@@ -160,6 +160,7 @@ function createLiveWebApp(env, opts = {}) {
         const { createTripWatch } = require('./tripwatch');
         let r = 'error';
         try { r = await createTripWatch({ env: applySecrets(env, sec), store, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }).tick(); } catch (e) { (opts.log || defaultLog)('trip-check', { kind: e.kind || 'error' }); }
+        (opts.log || defaultLog)('tick', { r });
         return { status: 200, body: r };
       }
       const k = JSON.stringify(sec || null);
