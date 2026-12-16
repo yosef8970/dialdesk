@@ -28,6 +28,10 @@ const MENU_PROMPT = 'Maps. For directions, press 1. To find places nearby, like 
 const DISCLAIMER = 'These are planned directions. A landline cannot track where you are, so I will not know if you miss a turn.';
 const SUM_KEYS = 'For turn by turn directions, press 1. Another way to travel, 2. Return trip, 3. Repeat, 5. To choose when you leave, 7. To save this trip, so each time you call you hear your next direction, 8. Star goes back.';
 const TRIP_KEYS = 'When you have done this, press 1, and I will save your place for your next call. To hear more or fewer steps at a time, 2. Previous step, 4. Repeat, 5. To end this trip, 9. For the main menu, star.';
+const ALERT_KEY = 'For a phone call if traffic changes on the way, press 3.';
+const ALERT_OFF_KEY = 'To stop traffic calls for this trip, press 3.';
+const TRIP_NEW = 'tripnew';
+const TRIP_WATCH = 'tripw';
 const TRIP_KEY = 'trip';
 const TRIP_TTL = 3 * 24 * 3600;
 const STEP_KEYS = 'Next step, 6. Previous, 4. Repeat, 5. To save this trip, 8. Star goes back to the summary.';
@@ -358,7 +362,15 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
     const { f, t, r } = await routeFor(s);
     if (!r || !r.steps.length) return start(s, ctx);
     const trip = { to: t.label, from: f.label, m: s.m, steps: r.steps.slice(0, 80).map((x) => clean(x)), j: Math.max(0, s.d === 'step' ? s.j || 0 : 0), n: 1, lv: s.lv || 0, at: now() };
+    // For traffic calls: where each step starts and how long it takes,
+    // the places to route between, and the phone to call back.
+    if (s.m === 'driving') {
+      Object.assign(trip, { fq: f.q, dq: t.q, sec: r.seconds, via: clean(r.via || ''), secs: (r.stepSecs || []).slice(0, 80), loc: (r.stepLocs || []).slice(0, 80) });
+      if (/^\+1\d{10}$/.test(ctx.from || '') && /^\+1\d{10}$/.test(ctx.line || '')) Object.assign(trip, { ph: ctx.from, ln: ctx.line });
+    }
     await ctx.store.set(TRIP_KEY, trip, TRIP_TTL);
+    await ctx.store.del(TRIP_WATCH).catch(() => {});
+    await ctx.store.del(TRIP_NEW).catch(() => {});
     log('trip', { step: 'saved', steps: trip.steps.length });
     return tripSay(fresh(s, { d: 'trip' }), ctx, `Saved. Each time you call, I will start with your next direction to ${trip.to}. `, trip);
   }
@@ -379,7 +391,10 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
     const part = trip.steps.slice(j, j + n);
     const said = part.map((x, i) => `Step ${j + i + 1} of ${trip.steps.length}. ${x}`).join(' ');
     const last = j + part.length >= trip.steps.length ? ' That is the last step.' : '';
-    return ctx.menu({ ...s, s: 'dir', d: 'trip' }, `${pre}${said}${last} ${TRIP_KEYS}`);
+    const nw = trip.ph ? await ctx.store.get(TRIP_NEW).catch(() => null) : null;
+    const offer = nw && Array.isArray(nw.steps) && nw.steps.length ? `Traffic changed. New directions from about where you should be now are ready. To switch to them, press 7. ` : '';
+    const alert = trip.ph ? ' ' + (trip.al ? ALERT_OFF_KEY : ALERT_KEY) : '';
+    return ctx.menu({ ...s, s: 'dir', d: 'trip' }, `${pre}${offer}${said}${last} ${TRIP_KEYS}${alert}`);
   }
   async function tripKey(s, k, ctx) {
     const trip = await getTrip(ctx);
@@ -398,8 +413,27 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
         return tripSay(s, ctx, '', back);
       }
       case '5': return tripSay(s, ctx, `Trip to ${trip.to}. `, trip);
+      case '3': {
+        if (!trip.ph) return tripSay(s, ctx, trip.m === 'driving' ? 'Traffic calls need a trip saved from a regular phone number. ' : 'Traffic calls are for driving trips. ', trip);
+        const next = { ...trip, al: trip.al ? 0 : 1 };
+        await ctx.store.set(TRIP_KEY, next, TRIP_TTL);
+        log('trip', { step: next.al ? 'alerts-on' : 'alerts-off' });
+        return tripSay(s, ctx, next.al
+          ? 'Traffic calls are on. While you drive, I check the traffic about every 10 minutes. If you would arrive 10 or more minutes later, I call this phone to tell you, at most 2 times for this trip. Each call costs about 2 cents. '
+          : 'Traffic calls are off for this trip. ', next);
+      }
+      case '7': {
+        const nw = await ctx.store.get(TRIP_NEW).catch(() => null);
+        if (!nw || !Array.isArray(nw.steps) || !nw.steps.length) return tripSay(s, ctx, 'That key is not an option. ', trip);
+        const next = { ...trip, steps: nw.steps, secs: nw.secs || [], loc: nw.loc || [], via: nw.via || trip.via, j: 0 };
+        await ctx.store.set(TRIP_KEY, next, TRIP_TTL);
+        await ctx.store.del(TRIP_NEW).catch(() => {});
+        log('trip', { step: 'rerouted' });
+        return tripSay(s, ctx, 'Switched to the new directions. ', next);
+      }
       case '9':
         await ctx.store.del(TRIP_KEY).catch(() => {});
+        await ctx.store.del(TRIP_NEW).catch(() => {});
         log('trip', { step: 'ended' });
         return ctx.menu(fresh(s, { d: 'menu' }), 'The trip is ended. ' + MENU_PROMPT);
       case '*': return ctx.back(fresh(s, { d: undefined }));

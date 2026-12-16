@@ -70,8 +70,10 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
   // leaveAt (ms): a future start time, for traffic and buses at that time.
   async function route(from, to, mode, leaveAt) {
     const drive = (TRAVEL[mode] || 'DRIVE') === 'DRIVE';
+    // from may be { lat, lng }: a point along a saved trip (trip alerts).
+    const at = (x) => (x && typeof x === 'object' ? { location: { latLng: { latitude: x.lat, longitude: x.lng } } } : { address: x });
     const body = {
-      origin: { address: from },
+      origin: at(from),
       destination: { address: to },
       travelMode: TRAVEL[mode] || 'DRIVE',
       units: 'IMPERIAL',
@@ -81,13 +83,20 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
     if (Number.isFinite(leaveAt) && leaveAt > 0) body.departureTime = new Date(leaveAt).toISOString();
     const j = await call('https://routes.googleapis.com/directions/v2:computeRoutes', {
       method: 'POST',
-      fields: 'routes.distanceMeters,routes.duration,routes.staticDuration,routes.description,routes.legs.steps.navigationInstruction,routes.legs.steps.transitDetails',
+      fields: 'routes.distanceMeters,routes.duration,routes.staticDuration,routes.description,routes.legs.steps.navigationInstruction,routes.legs.steps.transitDetails,routes.legs.steps.staticDuration,routes.legs.steps.startLocation',
       body,
     });
     const rt = (j.routes || [])[0];
     if (!rt) return null;
     const steps = [];
+    const stepSecs = [];
+    const stepLocs = [];
     let firstRide = null;
+    const mark = (st) => {
+      stepSecs.push(seconds(st.staticDuration) || 0);
+      const ll = st.startLocation?.latLng;
+      stepLocs.push(ll && Number.isFinite(ll.latitude) ? [Math.round(ll.latitude * 1e5) / 1e5, Math.round(ll.longitude * 1e5) / 1e5] : null);
+    };
     for (const leg of rt.legs || []) {
       for (const st of leg.steps || []) {
         const td = st.transitDetails;
@@ -96,8 +105,10 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
           const kind = td.transitLine?.vehicle?.name?.text || '';
           const from2 = td.stopDetails?.departureStop?.name || 'the stop';
           if (!firstRide) firstRide = { line, kind, stop: from2, at: td.stopDetails?.departureTime || null };
+          mark(st);
           steps.push(`Take the ${line}${kind ? ' ' + kind.toLowerCase() : ''} toward ${td.headsign || 'its last stop'} from ${from2}, and get off at ${td.stopDetails?.arrivalStop?.name || 'your stop'} after ${td.stopCount || 'several'} stops.`);
         } else if (st.navigationInstruction?.instructions) {
+          mark(st);
           steps.push(st.navigationInstruction.instructions.replace(/\n/g, '. '));
         }
       }
@@ -112,6 +123,8 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
       via: String(rt.description || '').slice(0, 80),
       firstRide,
       steps,
+      stepSecs,
+      stepLocs,
     };
   }
 

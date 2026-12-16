@@ -232,9 +232,9 @@ function fakeMaps(u, init, calls) {
         { navigationInstruction: { instructions: 'Walk to the destination' } }] }] }] });
     }
     return json({ routes: [{ distanceMeters: 8369, duration: '1560s', staticDuration: '1080s', description: 'Ocean Pkwy', legs: [{ steps: [
-      { navigationInstruction: { instructions: 'Head north on E 16th St' } },
-      { navigationInstruction: { instructions: 'Turn right onto Avenue J\nPass by the bank' } },
-      { navigationInstruction: { instructions: 'Destination will be on the left' } }] }] }] });
+      { navigationInstruction: { instructions: 'Head north on E 16th St' }, staticDuration: '300s', startLocation: { latLng: { latitude: 40.61, longitude: -73.96 } } },
+      { navigationInstruction: { instructions: 'Turn right onto Avenue J\nPass by the bank' }, staticDuration: '700s', startLocation: { latLng: { latitude: 40.62, longitude: -73.95 } } },
+      { navigationInstruction: { instructions: 'Destination will be on the left' }, staticDuration: '80s', startLocation: { latLng: { latitude: 40.63, longitude: -73.94 } } }] }] }] });
   }
   return json({}, 404);
 }

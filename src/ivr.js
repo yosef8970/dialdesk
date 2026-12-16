@@ -106,7 +106,7 @@ function createIvr(deps) {
     if (digits === '0') return render(s, { help: true });
 
     try {
-      return await route(s, digits, speech, String(req.From || ''));
+      return await route(s, digits, speech, String(req.From || ''), String(req.To || ''));
     } catch (e) {
       log('error', { step: s.s, kind: e.kind || 'internal', status: e.status || 0 });
       if (e.kind === 'api' && !s.rtd && digits) return goOn({ ...s, rt: digits });
@@ -133,7 +133,7 @@ function createIvr(deps) {
   }
 
   // ---------- routing ----------
-  async function route(s, digits, speech, from = '') {
+  async function route(s, digits, speech, from = '', line = '') {
     switch (s.s) {
       case 'svc': return servicesKey(s, digits);
       case 'car': return carKey(s, digits, from);
@@ -176,7 +176,7 @@ function createIvr(deps) {
       case 'read': return readKey(s, digits);
       case 'paused': return digits === '1' ? render({ ...s, s: 'read' }) : digits === '*' ? render({ ...s, s: 'msg' }) : render(s, { reprompt: true });
       case 'search': return searchKey(s, digits, speech);
-      case 'dir': return deps.directions ? deps.directions.key(s, digits, speech, ctx) : render({ ...s, s: 'main' });
+      case 'dir': return deps.directions ? deps.directions.key(s, digits, speech, { ...ctx, from, line }) : render({ ...s, s: 'main' });
       case 'wxzip': return weatherZipKey(s, digits);
       case 'wx': return weatherKey(s, digits);
       case 'pkg': return packageKey(s, digits);

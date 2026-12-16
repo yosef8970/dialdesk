@@ -154,6 +154,14 @@ function createLiveWebApp(env, opts = {}) {
     async handle(req) {
       let sec = null;
       try { sec = store ? await store.get('secrets') : null; } catch { /* use what we had */ }
+      // The free timer for traffic calls (src/tripwatch.js). No sign-in:
+      // it only checks the saved trip, and does nothing without one.
+      if (req.params && req.params.p === 'tick') {
+        const { createTripWatch } = require('./tripwatch');
+        let r = 'error';
+        try { r = await createTripWatch({ env: applySecrets(env, sec), store, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }).tick(); } catch (e) { (opts.log || defaultLog)('trip-check', { kind: e.kind || 'error' }); }
+        return { status: 200, body: r };
+      }
       const k = JSON.stringify(sec || null);
       if (!web || k !== key) { web = createWebApp(applySecrets(env, sec), { ...opts, store }); key = k; }
       return web.handle(req);
