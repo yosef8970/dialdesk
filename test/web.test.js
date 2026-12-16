@@ -251,3 +251,18 @@ test('website: contacts added by phone are listed on More services and can be re
   assert.match(r.body, /Removed\./);
   assert.deepEqual((await store.get('book')).map((x) => x.name), ['Aunt Rivky']);
 });
+
+test('robots.txt, sitemap.xml and llms.txt for search engines; the worker passes them on', async () => {
+  const { createWebApp } = require('../src/app');
+  const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: require('../src/shop/store').createMemoryStore() });
+  const r = await web.handle({ params: { p: 'robots' }, cookie: '' });
+  assert.match(r.body, /^User-agent: \*\nAllow: \/\nDisallow: \/shop\n\nSitemap: https:\/\/mydialdesk\.com\/sitemap\.xml/);
+  assert.match((await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body, /<loc>https:\/\/mydialdesk\.com\/llms\.txt<\/loc>/);
+  assert.match((await web.handle({ params: { p: 'llms' }, cookie: '' })).body, /^# Dialdesk/);
+  const g = (await web.handle({ params: {}, cookie: '' })).body;
+  assert.match(g, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/">/);
+  assert.match(g, /"@type":"SoftwareApplication"/);
+  assert.match((await web.handle({ params: { p: 'signin' }, cookie: '' })).body, /<meta name="robots" content="noindex,nofollow">/);
+  const { workerCode } = require('../src/worker-code');
+  assert.match(workerCode('https://example.twil.io'), /'\/robots\.txt': \['robots', 'text\/plain'\]/);
+});

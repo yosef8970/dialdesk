@@ -9,6 +9,13 @@ export default {
   async fetch(request) {
     const url = new URL(request.url);
     const mine = url.origin;
+    // Files for search engines and AI tools.
+    const FILES = { '/robots.txt': ['robots', 'text/plain'], '/sitemap.xml': ['sitemap', 'application/xml'], '/llms.txt': ['llms', 'text/plain'] };
+    const file = FILES[url.pathname];
+    if (file) {
+      const r = await fetch(SITE + '/shop?p=' + file[0]);
+      return new Response(await r.text(), { status: r.status, headers: { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    }
     // The home page and /guide show the public guide; /shop is my private site.
     const guide = url.pathname === '/' || url.pathname === '/guide';
     if (!guide && url.pathname !== '/shop') return new Response('Not found', { status: 404 });

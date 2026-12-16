@@ -52,6 +52,10 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
     const sess = valid(cookie);
     const a = String(params.a || '');
     // The how-to guide is a public page: no PIN, nothing private on it.
+    if (!a && ['robots', 'sitemap', 'llms'].includes(String(params.p || ''))) {
+      const seo = require('./seo');
+      return { status: 200, body: { robots: seo.ROBOTS, sitemap: seo.SITEMAP, llms: seo.LLMS }[params.p] };
+    }
     if (String(params.p || '') === 'guide' && !a) return guidePage();
     // The bare web address always shows the public guide, even to a signed-in
     // owner; the owner's own page is behind the link at its top.
