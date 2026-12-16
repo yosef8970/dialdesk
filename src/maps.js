@@ -24,10 +24,13 @@ const CATS = { 1: 'gas station', 2: 'pharmacy', 3: 'grocery store', 4: 'restaura
 const CAT_PROMPT = 'Find what? Gas, press 1. Pharmacy, 2. Grocery, 3. Restaurant, 4. Urgent care, 5. Bank, 6. Coffee, 7. Hospital, 9. To say what you are looking for, press 8, about 2 cents. Star goes back.';
 const SHOP_CATS = { 1: 'grocery store', 2: 'pharmacy', 3: 'Walmart', 4: 'Target', 5: 'dollar store', 6: 'hardware store', 7: 'clothing store' };
 const SHOP_PROMPT = 'Which store? Grocery, press 1. Pharmacy, 2. Walmart, 3. Target, 4. Dollar store, 5. Hardware, 6. Clothing, 7. To say a store name, press 8, about 2 cents. Star goes back.';
-const MENU_PROMPT = 'Maps. For directions, press 1. To find places nearby, like gas, a pharmacy or food, press 2. To look up a business by its phone number, press 3. Star goes back.';
+const MENU_PROMPT = 'Maps. For directions, press 1. To find places nearby, like gas, a pharmacy or food, press 2. To look up a business by its phone number, press 3. For your saved trip, press 4. Star goes back.';
 const DISCLAIMER = 'These are planned directions. A landline cannot track where you are, so I will not know if you miss a turn.';
-const SUM_KEYS = 'For turn by turn directions, press 1. Another way to travel, 2. Return trip, 3. Repeat, 5. Star goes back.';
-const STEP_KEYS = 'Next step, 6. Previous, 4. Repeat, 5. Star goes back to the summary.';
+const SUM_KEYS = 'For turn by turn directions, press 1. Another way to travel, 2. Return trip, 3. Repeat, 5. To choose when you leave, 7. To save this trip, so each time you call you hear your next direction, 8. Star goes back.';
+const TRIP_KEYS = 'When you have done this, press 1, and I will save your place for your next call. To hear more or fewer steps at a time, 2. Previous step, 4. Repeat, 5. To end this trip, 9. For the main menu, star.';
+const TRIP_KEY = 'trip';
+const TRIP_TTL = 3 * 24 * 3600;
+const STEP_KEYS = 'Next step, 6. Previous, 4. Repeat, 5. To save this trip, 8. Star goes back to the summary.';
 const PICK_OPTS = { numDigits: 11, finishOnKey: '#', timeout: 10 };
 const VOICE_OPTS = { input: 'speech', timeout: 5, speechTimeout: 'auto' };
 const TZ = 'America/New_York';
@@ -266,7 +269,7 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
   async function routeFor(s) {
     const [f, t] = [await resolve(s.f), await resolve(s.to)];
     if (!f || !t) return { f, t, r: null };
-    return { f, t, r: await provider.route(f.q, t.q, s.m) };
+    return { f, t, r: await provider.route(f.q, t.q, s.m, s.lv ? s.lv * 60000 : undefined) };
   }
 
   async function summary(s, ctx, pre = '') {
@@ -274,7 +277,8 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
     if (!f || !t) return start(s, ctx);
     log('maps-route', { mode: s.m, ok: Boolean(r && r.steps.length) });
     if (!r || !r.steps.length) return modePrompt(s, ctx, `${pre}I could not find a ${MODE_NAMES[s.m].toLowerCase()} route from ${f.label} to ${t.label}. Try another way. `);
-    const arrive = clock(now() + r.seconds * 1000);
+    const start = s.lv ? s.lv * 60000 : now();
+    const arrive = clock(start + r.seconds * 1000);
     let text = `${pre}${MODE_NAMES[s.m]} to ${t.label}: about ${r.duration}, ${r.distance}`;
     if (r.via && s.m !== 'transit') text += `, mostly on ${clean(r.via)}`;
     text += '. ';
@@ -283,7 +287,7 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
       const at = r.firstRide.at ? ` at ${clock(Date.parse(r.firstRide.at))}` : '';
       text += `First, catch the ${clean(r.firstRide.line)}${r.firstRide.kind ? ' ' + clean(r.firstRide.kind).toLowerCase() : ''}${at} from ${clean(r.firstRide.stop)}. `;
     }
-    text += `If you leave now, you would arrive around ${arrive}. `;
+    text += s.lv ? `If you leave at ${clock(start)}${dayWord(start, now())}, you would arrive around ${arrive}. ` : `If you leave now, you would arrive around ${arrive}. `;
     return ctx.menu({ ...s, d: 'sum', j: undefined }, text + SUM_KEYS);
   }
 
@@ -293,6 +297,8 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
       case '2': return modePrompt(s, ctx);
       case '3': return summary({ ...s, f: s.to, to: s.f }, ctx, 'Return trip. ');
       case '5': return summary(s, ctx);
+      case '7': return leavePrompt(s, ctx);
+      case '8': return tripSave(s, ctx);
       case '*': return start(s, ctx);
       default: return ctx.menu(s, 'That key is not an option. ' + SUM_KEYS);
     }
@@ -313,9 +319,106 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
       case '6': return s.j + 1 < r.steps.length ? stepSay({ ...s, j: s.j + 1 }, ctx) : stepSay(s, ctx, 'That was the last step. You have arrived. ');
       case '4': return s.j > 0 ? stepSay({ ...s, j: s.j - 1 }, ctx) : stepSay(s, ctx, 'This is the first step. ');
       case '5': return stepSay(s, ctx);
+      case '8': return tripSave(s, ctx);
       case '*': return summary(s, ctx);
       default: return stepSay(s, ctx, 'That key is not an option. ');
     }
+  }
+
+  // ---------- leave later ----------
+  // s.lv: the chosen start time, in minutes since 1970 (short for the URL).
+  const LEAVE_OPTS = { numDigits: 4, finishOnKey: '#', timeout: 10 };
+  function leavePrompt(s, ctx, pre = '') {
+    return ctx.menu({ ...s, d: 'leave' }, pre + 'What time do you want to leave? Type the time, like 8 3 0 for 8 30, then pound. To leave now, press 9 then pound. Star goes back.', LEAVE_OPTS);
+  }
+  async function leaveKey(s, k, ctx) {
+    if (k === '*') return summary(s, ctx);
+    if (k === '9') return summary({ ...s, lv: undefined }, ctx);
+    const d = String(k).replace(/\D/g, '');
+    if (!/^\d{3,4}$/.test(d)) return leavePrompt(s, ctx, 'Type 3 or 4 numbers, like 8 3 0 or 1 1 1 5. ');
+    const h = Number(d.slice(0, -2));
+    const m = Number(d.slice(-2));
+    if (h > 23 || m > 59) return leavePrompt(s, ctx, 'That is not a time. ');
+    if (h >= 13 || h === 0) return summary({ ...s, lv: Math.round(nextAt(h, m, now()) / 60000) }, ctx);
+    return ctx.menu({ ...s, d: 'leaveap', lh: h * 100 + m }, `${h} ${m ? String(m).padStart(2, '0') : 'o clock'}. In the morning, press 1. In the afternoon or evening, press 2.`, { numDigits: 1, timeout: 8 });
+  }
+  async function leaveApKey(s, k, ctx) {
+    if (k === '*') return leavePrompt(s, ctx);
+    if (k !== '1' && k !== '2') return ctx.menu(s, 'In the morning, press 1. In the afternoon or evening, press 2.', { numDigits: 1, timeout: 8 });
+    let h = Math.floor(s.lh / 100) % 12;
+    if (k === '2') h += 12;
+    return summary({ ...s, lh: undefined, lv: Math.round(nextAt(h, s.lh % 100, now()) / 60000) }, ctx);
+  }
+
+  // ---------- saved trip: your next direction on every call ----------
+  // The trip's steps are saved once, so they stay the same from call to
+  // call. j is the next step to do, n how many steps to hear each time.
+  async function tripSave(s, ctx) {
+    if (!ctx.store) return ctx.menu(s, 'Saving a trip is not set up on this line. ' + SUM_KEYS);
+    const { f, t, r } = await routeFor(s);
+    if (!r || !r.steps.length) return start(s, ctx);
+    const trip = { to: t.label, from: f.label, m: s.m, steps: r.steps.slice(0, 80).map((x) => clean(x)), j: Math.max(0, s.d === 'step' ? s.j || 0 : 0), n: 1, lv: s.lv || 0, at: now() };
+    await ctx.store.set(TRIP_KEY, trip, TRIP_TTL);
+    log('trip', { step: 'saved', steps: trip.steps.length });
+    return tripSay(fresh(s, { d: 'trip' }), ctx, `Saved. Each time you call, I will start with your next direction to ${trip.to}. `, trip);
+  }
+  async function getTrip(ctx) {
+    if (!ctx.store) return null;
+    const t = await ctx.store.get(TRIP_KEY).catch(() => null);
+    return t && Array.isArray(t.steps) && t.steps.length ? t : null;
+  }
+  async function tripSay(s, ctx, pre = '', trip) {
+    trip = trip || await getTrip(ctx);
+    if (!trip) return start(fresh(s, { d: 'menu' }), ctx);
+    const j = Math.min(trip.j, trip.steps.length);
+    if (j >= trip.steps.length) {
+      await ctx.store.del(TRIP_KEY).catch(() => {});
+      return ctx.menu(fresh(s, { d: 'menu' }), `${pre}That was the last step. You have arrived at ${trip.to}. The trip is finished. ` + MENU_PROMPT);
+    }
+    const n = Math.max(1, Math.min(9, trip.n || 1));
+    const part = trip.steps.slice(j, j + n);
+    const said = part.map((x, i) => `Step ${j + i + 1} of ${trip.steps.length}. ${x}`).join(' ');
+    const last = j + part.length >= trip.steps.length ? ' That is the last step.' : '';
+    return ctx.menu({ ...s, s: 'dir', d: 'trip' }, `${pre}${said}${last} ${TRIP_KEYS}`);
+  }
+  async function tripKey(s, k, ctx) {
+    const trip = await getTrip(ctx);
+    if (!trip) return start(fresh(s, { d: 'menu' }), ctx);
+    const n = Math.max(1, Math.min(9, trip.n || 1));
+    switch (k) {
+      case '1': {
+        const next = { ...trip, j: Math.min(trip.steps.length, trip.j + n) };
+        await ctx.store.set(TRIP_KEY, next, TRIP_TTL);
+        return tripSay(s, ctx, 'Saved. ', next);
+      }
+      case '2': return ctx.menu({ ...s, d: 'tripn' }, `You hear ${n} step${n === 1 ? '' : 's'} at a time. How many steps do you want to hear each time? Press 1 to 9.`, { numDigits: 1, timeout: 8 });
+      case '4': {
+        const back = { ...trip, j: Math.max(0, trip.j - 1) };
+        await ctx.store.set(TRIP_KEY, back, TRIP_TTL);
+        return tripSay(s, ctx, '', back);
+      }
+      case '5': return tripSay(s, ctx, `Trip to ${trip.to}. `, trip);
+      case '9':
+        await ctx.store.del(TRIP_KEY).catch(() => {});
+        log('trip', { step: 'ended' });
+        return ctx.menu(fresh(s, { d: 'menu' }), 'The trip is ended. ' + MENU_PROMPT);
+      case '*': return ctx.back(fresh(s, { d: undefined }));
+      default: return tripSay(s, ctx, 'That key is not an option. ', trip);
+    }
+  }
+  async function tripNKey(s, k, ctx) {
+    const trip = await getTrip(ctx);
+    if (!trip) return start(fresh(s, { d: 'menu' }), ctx);
+    if (!/^[1-9]$/.test(k)) return tripSay({ ...s, d: 'trip' }, ctx, '', trip);
+    const next = { ...trip, n: Number(k) };
+    await ctx.store.set(TRIP_KEY, next, TRIP_TTL);
+    return tripSay({ ...s, d: 'trip' }, ctx, `Now ${k} step${k === '1' ? '' : 's'} at a time. `, next);
+  }
+  // Used right after the PIN: the next direction of a saved trip, if any.
+  async function tripStart(s, ctx) {
+    const trip = await getTrip(ctx);
+    if (!trip) return null;
+    return tripSay(fresh(s, { d: 'trip' }), ctx, `You have a saved trip to ${trip.to}. `, trip);
   }
 
   // ---------- entry points used by ivr.js ----------
@@ -325,6 +428,7 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
         if (k === '1') return pickPrompt(fresh(s, { pp: 'from' }), ctx, 'Directions. ');
         if (k === '2') return pickPrompt(fresh(s, { pp: 'near' }), ctx, 'Find nearby. ');
         if (k === '3') return pickPrompt(fresh(s, { pp: 'biz' }), ctx, 'Business lookup. ');
+        if (k === '4') return (await getTrip(ctx)) ? tripSay(fresh(s, { d: 'trip' }), ctx) : ctx.menu(s, 'You have no saved trip. To save one, get directions, then press 8. ' + MENU_PROMPT);
         if (k === '*') return ctx.back(fresh(s, { d: undefined }));
         return ctx.menu(s, 'That key is not an option. ' + MENU_PROMPT);
       case 'pick': return pickKey(s, k, ctx);
@@ -338,6 +442,10 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
       case 'mode': return modeKey(s, k, ctx);
       case 'sum': return sumKey(s, k, ctx);
       case 'step': return stepKey(s, k, ctx);
+      case 'leave': return leaveKey(s, k, ctx);
+      case 'leaveap': return leaveApKey(s, k, ctx);
+      case 'trip': return tripKey(s, k, ctx);
+      case 'tripn': return tripNKey(s, k, ctx);
       default: return start(s, ctx);
     }
   }
@@ -353,6 +461,8 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
       case 'mode': return modePrompt(s, ctx, help);
       case 'sum': return opt.help ? ctx.menu(s, 'Help. ' + SUM_KEYS) : summary(s, ctx);
       case 'step': return opt.help ? ctx.menu(s, `Help. ${DISCLAIMER} ${STEP_KEYS}`) : stepSay(s, ctx);
+      case 'leave': case 'leaveap': return leavePrompt(s, ctx, help);
+      case 'trip': case 'tripn': return tripSay({ ...s, d: 'trip' }, ctx, opt.help ? `Help. ${DISCLAIMER} ` : '');
       default: return ctx.menu({ ...s, d: 'menu' }, help + MENU_PROMPT);
     }
   }
@@ -369,7 +479,7 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
     const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
     const score = (d) => d.rating * Math.log10(d.ratings + 1) + (d.website ? 1 : 0);
     return all
-      .filter((d) => d && !d.closed && d.phone && d.rating >= 3.8 && d.ratings >= 8)
+      .filter((d) => d && !d.closed && d.phone && d.rating >= 3.8 && d.ratings >= 8 && isRide(d))
       .sort((x, y) => score(y) - score(x))
       .slice(0, max)
       .map((d) => ({ name: clean(d.name).slice(0, 40), number: String(d.phone).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), rating: d.rating, ratings: d.ratings, website: /^https?:\/\//i.test(d.website) ? String(d.website).slice(0, 200) : '' }))
@@ -377,16 +487,56 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
   }
 
   // Phone number finder: a business name (and town) as said by the caller.
+  // Two searches at once: one near home and one anywhere, so a business in
+  // another town, or one whose town the caller does not know, is found too.
+  // Near ones come first, with how far they are.
   async function lookup(text, near = {}) {
-    const ids = await provider.search(String(text).slice(0, 120), { lat: near.lat, lng: near.lng, radius: 30000, max: 5 });
+    const q = String(text).slice(0, 120);
+    const hasNear = Number.isFinite(near.lat) && Number.isFinite(near.lng);
+    const [a, b] = await Promise.all([
+      hasNear ? provider.search(q, { lat: near.lat, lng: near.lng, radius: 30000, max: 5 }).catch(() => []) : [],
+      provider.search(q, { max: 5 }).catch(() => []),
+    ]);
+    const ids = [...new Set([...a, ...b])].slice(0, 8);
     const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
-    return all.filter((d) => d && !d.closed).map((d) => ({
-      name: clean(d.name).slice(0, 50), where: clean(d.short).slice(0, 80), number: String(d.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''),
-      rating: d.rating, openNow: d.openNow,
-    }));
+    const out = all.filter((d) => d && !d.closed).map((d) => {
+      const mi = hasNear && Number.isFinite(d.lat) ? miles(near.lat, near.lng, d.lat, d.lng) : null;
+      const town = String(d.address || '').replace(/,?\s*(USA|United States)$/i, '').split(',').slice(-2).join(',').replace(/\s+\d{5}(-\d{4})?\b/, '').trim();
+      return {
+        name: clean(d.name).slice(0, 50),
+        where: clean(mi !== null && mi <= 40 ? d.short : (town || d.short)).slice(0, 80),
+        miles: mi,
+        number: String(d.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''),
+        rating: d.rating, openNow: d.openNow,
+      };
+    });
+    // Near home (40 miles) first, closest first; then the rest in Google's order.
+    const close = out.filter((x) => x.miles !== null && x.miles <= 40).sort((x, y) => x.miles - y.miles);
+    const far = out.filter((x) => !(x.miles !== null && x.miles <= 40));
+    return [...close, ...far];
   }
 
-  return { start, startShop, key, render, taxis, lookup };
+  // A mailing address said on the phone, checked with Google: street, town,
+  // state and ZIP. Null when Google cannot find a full street address.
+  async function parseAddress(text) {
+    const g = (await provider.geocode(String(text).slice(0, 200)))[0];
+    if (!g || !g.label) return null;
+    const m = String(g.label).replace(/,?\s*(USA|United States)$/i, '').match(/^(.+?),\s*([^,]+),\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?$/);
+    if (!m || !/\d/.test(m[1])) return null;
+    return { line1: m[1].trim().slice(0, 60), city: m[2].trim().slice(0, 40), state: m[3], zip: m[4] };
+  }
+
+  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress };
+}
+
+// A real taxi or car service, not a car repair shop, dealer or car wash.
+const RIDE = /\b(taxi|taxis|cab|cabs|car service|car svc|limo|limousine|livery|chauffeur|shuttle|transportation|transport|rides?|airport)\b/i;
+const NOT_RIDE = /\b(repair|mechanic|automotive|auto parts|auto body|body shop|collision|tire|tires|car wash|dealer|dealership|service center|lube|oil change|towing|rental|insurance|driving school|garage)\b/i;
+function isRide(d) {
+  const name = String(d.name || '');
+  const kind = String(d.kind || '');
+  if (NOT_RIDE.test(kind) || NOT_RIDE.test(name)) return false;
+  return RIDE.test(kind) || RIDE.test(name);
 }
 
 // ---------- speaking helpers ----------
@@ -414,6 +564,13 @@ function openText(d) {
   return todayHours.trim();
 }
 
+function miles(lat1, lng1, lat2, lng2) {
+  const R = 3958.8;
+  const rad = (x) => (x * Math.PI) / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
 function distance(lat1, lng1, lat2, lng2) {
   const R = 3958.8;
   const rad = (x) => (x * Math.PI) / 180;
@@ -422,8 +579,29 @@ function distance(lat1, lng1, lat2, lng2) {
   return mi < 0.1 ? 'less than a tenth of a mile' : `${mi.toFixed(1)} miles`;
 }
 
+// The next time it is h:m in New York (today, or tomorrow if that passed).
+function nextAt(h, m, nowMs) {
+  const parts = (ms) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(ms)).map((p) => [p.type, Number(p.value)]));
+  const p = parts(nowMs);
+  for (let add = 0; add < 2; add++) {
+    let guess = Date.UTC(p.year, p.month - 1, p.day + add, h, m);
+    for (let i = 0; i < 2; i++) {
+      const q = parts(guess);
+      const shown = Date.UTC(q.year, q.month - 1, q.day, q.hour, q.minute);
+      guess += Date.UTC(p.year, p.month - 1, p.day + add, h, m) - shown;
+    }
+    if (guess > nowMs) return guess;
+  }
+  return nowMs;
+}
+
+function dayWord(ms, nowMs = Date.now()) {
+  const d = (x) => new Intl.DateTimeFormat('en-US', { timeZone: TZ, day: 'numeric' }).format(new Date(x));
+  return d(ms) === d(nowMs) ? "" : " tomorrow";
+}
+
 function clock(ms) {
   return new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
 }
 
-module.exports = { createMaps, sayPhone, clean, hours, distance, MODES, CATS, SHOP_CATS, DISCLAIMER };
+module.exports = { createMaps, isRide, nextAt, sayPhone, clean, hours, distance, MODES, CATS, SHOP_CATS, DISCLAIMER };

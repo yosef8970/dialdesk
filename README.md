@@ -1,9 +1,5 @@
 # Dialdesk
 
-**Website and step-by-step setup guide: https://mydialdesk.com**
-
-Email, maps, weather, shopping and more from any touch-tone phone (landline, kosher phone or basic phone). No smartphone or app needed.
-
 A private landline assistant. Call your Twilio number from any touch-tone phone, enter your PIN, and use the keypad.
 
 ## Keypad guide

@@ -449,7 +449,7 @@ test('mailing documents stays off until a PostGrid key is connected', () => with
   const c = await login(srv);
   await c.press('5');
   const r = await c.press('2');
-  assert.match(r.text, /^Sending letters is not set up yet\. On your website, add a mailing address, an email address or a fax number/);
+  assert.match(r.text, /^Sending letters needs someone to send to\. To add a mailing address, an email address or a fax number by phone, press 3 now/);
 }));
 
 test('a slow email script gets "One moment" and a second try, not an error', () => withServer(async (srv) => {
@@ -563,9 +563,70 @@ test('find a phone number by name and town, then call it', () => withServer(asyn
   const c = await login(srv);
   await c.press('8');
   let r = await c.press('2');
-  assert.match(r.text, /Say the business name and the town/);
+  assert.match(r.text, /Say the business name\. Add the town if you know it/);
   r = await c.sayWords('evergreen in monsey');
-  assert.match(r.text, /I found 1\. 1\. Evergreen Kosher, 59 NY-59, Monsey\. Open now\. Phone: 8 4 5, 5 5 5, 0 1 1 0\. To call one, press its number\./);
+  assert.match(r.text, /I found 1\. 1\. Evergreen Kosher, Monsey, NY\. Open now\. Phone: 8 4 5, 5 5 5, 0 1 1 0\. To call one, press its number\./);
   r = await c.press('1');
   assert.match(r.xml, /<Number>\+18455550110<\/Number>/);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
+
+test('phone finder: a company not on the map is looked up on the web', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('8');
+  await c.press('2');
+  const r = await c.sayWords('zzz no such place airline');
+  assert.match(r.text, /I did not find it on the map\. One moment, I am looking on the web\./);
+}, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
+
+test('address book by phone: add an address, an email and a phone number, then use them', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('5');
+  let r = await c.press('3');
+  assert.match(r.text, /^Address book\. To add a person or place, press 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /Say the name of the person or place\./);
+  r = await c.sayWords('Aunt Rivky');
+  assert.match(r.text, /^Aunt Rivky\. What do you want to save\? A mailing address, press 1\./);
+  r = await c.press('1');
+  r = await c.sayWords('twelve main street lakewood new jersey');
+  assert.match(r.text, /I found 12 Main St, Lakewood, NJ, 0 8 7 0 1\. To save it, press 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Saved for Aunt Rivky\. To save something else for Aunt Rivky, choose it now\./);
+  r = await c.press('2');
+  r = await c.sayWords('rivky dot cohen at gmail dot com');
+  assert.match(r.text, /I heard r i v k y dot c o h e n, at gmail dot com\. To save it, press 1\./);
+  r = await c.press('1');
+  r = await c.press('4');
+  r = await c.press('7325550188');
+  assert.match(r.text, /The phone number is 7 3 2, 5 5 5, 0 1 8 8\./);
+  r = await c.press('1');
+  r = await c.press('*');
+  assert.match(r.text, /Nothing was saved|Address book/);
+  r = await c.press('2');
+  assert.match(r.text, /Your contacts\. Aunt Rivky, 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /Aunt Rivky\. Address: 12 Main St, Lakewood\. Email: r i v k y dot c o h e n, at gmail dot com\. Phone: 7 3 2, 5 5 5, 0 1 8 8\. To call them, press 1\./);
+  r = await c.press('1');
+  assert.match(r.xml, /<Number>\+17325550188<\/Number>/);
+  const logs = srv.logs.join('\n');
+  for (const bad of ['Rivky', 'cohen', '5550188', 'Main St']) assert.ok(!logs.includes(bad), `log leaked ${bad}`);
+}, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
+
+test('address book: a contact added by phone can get an emailed letter', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('5'); await c.press('3'); await c.press('1');
+  await c.sayWords('Dovid');
+  await c.press('2');
+  await c.sayWords('dovid at example dot com');
+  await c.press('1');
+  await c.press('*');
+  await c.press('*');
+  let r = await c.press('2');
+  assert.match(r.text, /Write and send a letter/);
+  r = await c.press('1');
+  r = await c.sayWords('please call me back tomorrow');
+  r = await c.press('2');
+  assert.match(r.text, /To email it, press 2/);
+  r = await c.press('2');
+  assert.match(r.text, /Email it to: .*Dovid, \d\./);
+}, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32) }));

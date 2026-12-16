@@ -243,3 +243,85 @@ test('stores near you: kosher stores first for food, the best known next, 5 at a
   r = await c.press('6');
   assert.match(r.text, /6 of 10\./);
 }));
+
+test('taxi list keeps only real taxis and car services', () => {
+  const { isRide } = require('../src/maps');
+  assert.equal(isRide({ name: 'Prime Car Service', kind: 'Taxi service' }), true);
+  assert.equal(isRide({ name: 'Monsey Taxi', kind: '' }), true);
+  assert.equal(isRide({ name: 'Affordable Automotive', kind: 'Auto repair shop' }), false);
+  assert.equal(isRide({ name: 'BRICKTOWN SERVICE CENTER', kind: 'Car repair' }), false);
+  assert.equal(isRide({ name: "Lipa's Auto Service", kind: 'Mechanic' }), false);
+});
+
+test('phone finder: near home first with miles, then other towns; works with no home set', async () => {
+  const { createMaps } = require('../src/maps');
+  const places = {
+    near1: { id: 'near1', name: 'Walmart Supercenter', address: '1 Route 9, Lakewood, NJ 08701, USA', short: '1 Route 9, Lakewood', lat: 40.08, lng: -74.2, phone: '(732) 555-0101' },
+    far1: { id: 'far1', name: 'Walmart Supercenter', address: '121 Peter Pan Rd, Independence, KS 67301, USA', short: '121 Peter Pan Rd', lat: 37.2, lng: -95.7, phone: '(620) 555-0102' },
+  };
+  const provider = {
+    search: async (q, o) => (Number.isFinite(o.lat) ? ['near1'] : ['far1', 'near1']).map((x) => x),
+    details: async (id) => ({ ...places[id], week: [], closed: false }),
+  };
+  const m = createMaps({ provider });
+  const r = await m.lookup('walmart', { lat: 40.09, lng: -74.21 });
+  assert.equal(r[0].number, '7325550101');
+  assert.ok(r[0].miles < 2);
+  assert.equal(r[1].where, 'Independence, KS');
+  const anywhere = await m.lookup('walmart', {});
+  assert.equal(anywhere.length, 2, 'still finds them with no home place');
+});
+
+test('directions: choose when to leave, the route uses that time', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2'); await c.press('1'); await c.press('11230'); await c.press('11234');
+  let r = await c.press('1');
+  assert.match(r.text, /To choose when you leave, 7\./);
+  r = await c.press('7');
+  assert.match(r.text, /What time do you want to leave\? Type the time, like 8 3 0/);
+  r = await c.press('830');
+  assert.match(r.text, /8 30\. In the morning, press 1\. In the afternoon or evening, press 2\./);
+  r = await c.press('1');
+  assert.match(r.text, /If you leave at 8:30 AM tomorrow, you would arrive around 8:56 AM\./);
+  const rb = bodies(srv, 'routes.googleapis.com');
+  assert.equal(rb[rb.length - 1].departureTime, '2026-12-16T13:30:00.000Z');
+  r = await c.press('7');
+  r = await c.press('1745');
+  assert.match(r.text, /If you leave at 5:45 PM, you would arrive around 6:11 PM\./);
+  r = await c.press('7');
+  r = await c.press('9');
+  assert.match(r.text, /If you leave now/);
+}));
+
+test('saved trip: next direction on every call, press 1 saves your place, choose how many steps', () => withServer(async (srv) => {
+  let c = await login(srv);
+  await c.press('2'); await c.press('1'); await c.press('11230'); await c.press('11234'); await c.press('1');
+  let r = await c.press('8');
+  assert.match(r.text, /^Saved\. Each time you call, I will start with your next direction to ZIP code 1 1 2 3 4, Brooklyn\. Step 1 of 3\. Head north/);
+  r = await c.press('1');
+  assert.match(r.text, /^Saved\. Step 2 of 3\. Turn right onto Avenue J/);
+  r = await c.press('*');
+  assert.match(r.text, /Main menu/);
+  // A new call starts with the next direction.
+  c = new Call(srv);
+  await c.dial();
+  r = await c.press(PIN);
+  assert.match(r.text, /^You have a saved trip to ZIP code 1 1 2 3 4, Brooklyn\. Step 2 of 3\. Turn right onto Avenue J/);
+  r = await c.press('2');
+  assert.match(r.text, /How many steps do you want to hear each time\? Press 1 to 9\./);
+  r = await c.press('2');
+  assert.match(r.text, /^Now 2 steps at a time\. Step 2 of 3\. .*Step 3 of 3\. .*That is the last step\./);
+  r = await c.press('4');
+  assert.match(r.text, /^Step 1 of 3\. .*Step 2 of 3\./);
+  r = await c.press('1');
+  assert.match(r.text, /Step 3 of 3/);
+  r = await c.press('1');
+  assert.match(r.text, /You have arrived at ZIP code 1 1 2 3 4, Brooklyn\. The trip is finished\./);
+  c = new Call(srv);
+  await c.dial();
+  r = await c.press(PIN);
+  assert.match(r.text, /Main menu/, 'finished trip is gone');
+  r = await c.press('2');
+  r = await c.press('4');
+  assert.match(r.text, /You have no saved trip/);
+}));

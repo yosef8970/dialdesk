@@ -164,25 +164,29 @@ function pkgMailbox() {
   ];
 }
 
-test('packages: grouped by tracking number, newest status, not delivered first, delivered last', () => withServer(async (srv) => {
+test('packages: one list of everything found, choose one, not delivered first', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('7');
-  assert.match(r.text, /4 packages in the last 30 days, 3 not delivered yet/);
+  assert.match(r.text, /^One moment, I am checking your email for packages\. I found 3 packages on the way and 1 delivered/);
+  assert.match(r.text, /On the way: 1\. From .*out for delivery, expected today\. 2\. .*3\. .*To hear one, press its number\. For delivered packages, press 8\./);
+  assert.equal((r.text.match(/out for delivery/g) || []).length, 1, 'the lamp appears once, with its newest status');
+  r = await c.press('1');
+  assert.match(r.text, /Package 1 of 3\. .*Out for delivery\. Expected today\. Carrier U P S, tracking number ending in 6 7 8 4/);
   const heard = [r.text];
-  for (let i = 0; i < 3; i++) { r = await c.press('3'); heard.push(r.text); }
+  for (let i = 0; i < 2; i++) { r = await c.press('3'); heard.push(r.text); }
   const all = heard.join('\n');
-  // The lamp appears once, with its newest status.
-  assert.equal((all.match(/Desk lamp|1 Z|7 8 4/g) || []).length >= 1, true);
-  assert.match(all, /Out for delivery\. Expected today\. Carrier U P S, tracking number ending in 6 7 8 4/);
   assert.doesNotMatch(all, /1Z999AA10123456784/, 'full tracking number never spoken');
   assert.match(all, /Ordered, not shipped yet/);
   assert.match(all, /Delayed.*Carrier FedEx, tracking number ending in 9 0 1 2/);
-  assert.match(heard[3], /Package 4 of 4\. From Target\. Delivered\. Delivered Monday, December 14\. Carrier U S P S, tracking number ending in 1 2 3 4/);
-  assert.doesNotMatch(r.xml, /<Dial>/);
   r = await c.press('3');
   assert.match(r.text, /That was the last package/);
-  r = await c.press('4');
-  assert.match(r.text, /Package 3 of 4/);
+  r = await c.press('9');
+  assert.match(r.text, /On the way: 1\./);
+  r = await c.press('8');
+  assert.match(r.text, /Delivered: 1\. From Target, delivered, delivered Monday, December 14\./);
+  r = await c.press('1');
+  assert.match(r.text, /Package 1 of 1\. From Target\. Delivered\. Delivered Monday, December 14\. Carrier U S P S, tracking number ending in 1 2 3 4/);
+  assert.doesNotMatch(r.xml, /<Dial>/);
   r = await c.press('1');
   assert.match(r.text, /Message 1 of 1\. From/);
   r = await c.press('*');
@@ -195,7 +199,7 @@ test('packages: grouped by tracking number, newest status, not delivered first, 
 test('packages: none found is said plainly', () => withServer(async (srv) => {
   const c = await login(srv);
   const r = await c.press('7');
-  assert.match(r.text, /^Track your packages\. I look in your email .* I found none/);
+  assert.match(r.text, /Track your packages\. I looked in your email .* I found none/);
 }, {}, { mailbox: [] }));
 
 test('package detection ignores ordinary mail and FedEx-looking numbers without FedEx', () => {

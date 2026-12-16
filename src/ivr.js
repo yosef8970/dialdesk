@@ -9,7 +9,7 @@ const T = require('./twiml');
 const session = require('./session');
 const { SECTIONS, NEW_MAIL } = require('./gmail');
 const { chunk } = require('./clean');
-const { findPackages, detect, speakPackage } = require('./packages');
+const { findPackages, detect, speakPackage, shortPackage } = require('./packages');
 const { speakPeriod } = require('./weather');
 const { lookupZip, sayDigits } = require('./zips');
 
@@ -102,6 +102,7 @@ function createIvr(deps) {
       return render({ ...st, n }, { reprompt: true });
     }
     const s = { ...st, n: 0 };
+    if (deps.store && BOOK_STATES.test(s.s || '')) { try { await loadBook(); } catch { /* website lists only */ } }
     if (digits === '0') return render(s, { help: true });
 
     try {
@@ -114,10 +115,15 @@ function createIvr(deps) {
   }
 
   // ---------- PIN ----------
-  function pinStep(st, digits) {
+  async function pinStep(st, digits) {
     if (digits && session.checkPin(digits, cfg.pinHash)) {
       log('auth-ok', {});
-      return menu({ c: st.c, st: st.st, s: 'main', auth: 1, n: 0, r: cfg.defaultRate ?? 2 }, 'Main menu. ' + MAIN_PROMPT);
+      const home = { c: st.c, st: st.st, s: 'main', auth: 1, n: 0, r: cfg.defaultRate ?? 2 };
+      // A saved trip: start with the next direction.
+      if (deps.directions && deps.directions.tripStart && deps.store) {
+        try { const t = await deps.directions.tripStart(home, ctx); if (t) return t; } catch { /* main menu */ }
+      }
+      return menu(home, 'Main menu. ' + MAIN_PROMPT);
     }
     const a = (st.a || 0) + 1;
     log('auth-fail', { attempt: a });
@@ -139,6 +145,16 @@ function createIvr(deps) {
       case 'askans': return askAnswerKey(s, digits);
       case 'pfsay': return phoneHeard(s, speech, digits);
       case 'pf': return phoneKey(s, digits);
+      case 'ab': return bookKey(s, digits);
+      case 'abname': return bookName(s, speech, digits);
+      case 'abkind': return bookKindKey(s, digits);
+      case 'abaddr': return bookAddr(s, speech, digits);
+      case 'abmail': return bookMail(s, speech, digits);
+      case 'abnum': return bookNum(s, digits);
+      case 'abok': return bookOk(s, digits);
+      case 'abl': return bookListKey(s, digits);
+      case 'abone': return bookOneKey(s, digits);
+      case 'abdel': return bookDelKey(s, digits);
       case 'mlm': return mailMenuKey(s, digits);
       case 'mlsay': return letterHeard(s, speech, digits);
       case 'mlmore': return letterMoreKey(s, digits);
@@ -164,6 +180,7 @@ function createIvr(deps) {
       case 'wxzip': return weatherZipKey(s, digits);
       case 'wx': return weatherKey(s, digits);
       case 'pkg': return packageKey(s, digits);
+      case 'pkgl': return pkgListKey(s, digits);
       case 'pay': return payKey(s, digits);
       case 'bank': return bankKey(s, digits);
       case 'payto': return payToKey(s, digits);
@@ -177,7 +194,7 @@ function createIvr(deps) {
   }
 
   // Shared helpers handed to feature modules (maps).
-  const ctx = { menu, speak, goodbye, back: (s) => render({ ...s, s: 'main' }), shop: (s) => shopMenu(s), connect: cfg.connect ? connect : null, url, log, cfg };
+  const ctx = { menu, speak, goodbye, back: (s) => render({ ...s, s: 'main' }), shop: (s) => shopMenu(s), connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
 
   // ---------- connecting the caller to another number ----------
   // Only ordinary US numbers; never emergency, 900 or 976 lines. The caller
@@ -316,7 +333,8 @@ function createIvr(deps) {
       case '4': return payMenu(s);
       case '5': return servicesMenu(s);
       case '6': return startWeather(s);
-      case '7': return startPackages(s);
+      // Packages read several emails: they load in a fresh request too.
+      case '7': return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case '8': return askMenu(s);
       case '9': log('hangup', { reason: 'caller' }); return goodbye(s);
       case '*': return render(s);
@@ -334,7 +352,8 @@ function createIvr(deps) {
   const canReply = () => !!(deps.gmail && deps.gmail.reply);
   const canForward = () => !!(deps.gmail && deps.gmail.forward);
   // People in the address book (website, Settings) who have an email address.
-  const FWD_TO = (cfg.favoriteSenders || []).map((f) => ({ name: f.name, email: (String(f.q || '').match(/[^\s,<>"]+@[a-z0-9.-]+\.[a-z]{2,}/i) || [])[0] })).filter((f) => f.email).slice(0, 8);
+  const BASE_FWD = (cfg.favoriteSenders || []).map((f) => ({ name: f.name, email: (String(f.q || '').match(/[^\s,<>"]+@[a-z0-9.-]+\.[a-z]{2,}/i) || [])[0] })).filter((f) => f.email).slice(0, 8);
+  let FWD_TO = BASE_FWD;
 
   // ---------- forward an email (and its attachments) by phone ----------
   // Only to people saved on the website, and only after the caller presses 1.
@@ -370,12 +389,13 @@ function createIvr(deps) {
   const UBER = { name: 'Uber', number: '8338738237', uber: true };
   const CARS = [...(Array.isArray(cfg.cars) ? cfg.cars : []).filter((c) => c && c.name && /^\d{10}$/.test(String(c.number))).slice(0, 7), UBER];
   const PLACES = (Array.isArray(cfg.places) ? cfg.places : []).filter((p) => p && p.name && p.address).slice(0, 7);
-  const SVC_PROMPT = 'More services. To call a car, press 1. To write and send a letter, by mail, email or fax, press 2. Star goes back.';
+  const SVC_PROMPT = 'More services. To call a car, press 1. To write and send a letter, by mail, email or fax, press 2. Your address book, to add or call people and places, press 3. Star goes back.';
   function servicesMenu(s, pre = '') { return menu({ ...s, s: 'svc' }, pre + SVC_PROMPT); }
   async function servicesKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
     if (k === '1') return carMenu(s);
     if (k === '2') return mailMenu(s);
+    if (k === '3') return bookMenu(s);
     return servicesMenu(s, 'That key is not an option. ');
   }
   // Local taxis and car services (Google Maps) around home: the ZIP from
@@ -398,7 +418,7 @@ function createIvr(deps) {
   }
   // Kept for a week so the list does not change from call to call.
   async function localTaxis(area) {
-    const key = `taxis:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
+    const key = `taxis2:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
     if (deps.store) { try { const c = await deps.store.get(key); if (Array.isArray(c) && c.length) return c; } catch { /* look it up */ } }
     const list = await deps.directions.taxis(area.lat, area.lng);
     if (deps.store && list.length) deps.store.set(key, list, 7 * 24 * 3600).catch(() => {});
@@ -469,7 +489,8 @@ function createIvr(deps) {
   // Paid (about 1 to 2 dollars a letter), so: off until the owner connects
   // their own PostGrid key, only to addresses saved on the website, a
   // monthly limit, and the caller hears the cost and presses 1 every time.
-  const MAIL_TO = (Array.isArray(cfg.mailTo) ? cfg.mailTo : []).filter((a) => a && a.name && a.line1).slice(0, 6);
+  const BASE_MAIL = (Array.isArray(cfg.mailTo) ? cfg.mailTo : []).filter((a) => a && a.name && a.line1).slice(0, 6);
+  let MAIL_TO = BASE_MAIL;
   const MAIL_LIMIT = cfg.mailLimit || 5;
   const isPdf = (n) => /\.pdf$/i.test(String(n || ''));
   const lettersKey = () => 'letters:' + new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit' }).format(new Date(now()));
@@ -486,7 +507,8 @@ function createIvr(deps) {
   // Say it in your own words; the AI writes it up and reads it back; then
   // mail it (PostGrid), email it (your Gmail script) or fax it (Telnyx).
   // Only to people saved on the website, and only after pressing 1.
-  const FAX_TO = (Array.isArray(cfg.faxTo) ? cfg.faxTo : []).filter((f) => f && f.name && /^\d{10}$/.test(String(f.number))).slice(0, 6);
+  const BASE_FAX = (Array.isArray(cfg.faxTo) ? cfg.faxTo : []).filter((f) => f && f.name && /^\d{10}$/.test(String(f.number))).slice(0, 6);
+  let FAX_TO = BASE_FAX;
   const FAX_LIMIT = cfg.faxLimit || 10;
   const faxKey = () => 'faxes:' + lettersKey().slice(8);
   async function faxesUsed() { if (!deps.store) return 0; try { return Number(await deps.store.get(faxKey())) || 0; } catch { return 0; } }
@@ -495,7 +517,7 @@ function createIvr(deps) {
   const canFaxIt = () => !!(deps.fax && FAX_TO.length);
   async function mailMenu(s, pre = '') {
     if (!deps.store) return servicesMenu(s, 'Letters are not set up yet. ');
-    if (!canMailIt() && !canEmailIt() && !canFaxIt()) return servicesMenu(s, 'Sending letters is not set up yet. On your website, add a mailing address, an email address or a fax number, and connect mail or fax on the Connect page. ');
+    if (!canMailIt() && !canEmailIt() && !canFaxIt()) return servicesMenu(s, 'Sending letters needs someone to send to. To add a mailing address, an email address or a fax number by phone, press 3 now, for your address book. ');
     const pdfOk = canMailIt() && deps.gmail && deps.gmail.attachment;
     return menu({ ...s, s: 'mlm', lm: undefined, mq: undefined, mp: undefined, mt: undefined }, pre + `Write and send a letter. To say a new letter, press 1.${pdfOk ? ' To mail a P D F from your email, press 2.' : ''} Star goes back.`);
   }
@@ -667,6 +689,141 @@ function createIvr(deps) {
       log('postmail', { step: 'failed', kind: e.kind || 'internal', code: e.code });
       return servicesMenu(back, 'Sorry, PostGrid did not accept it. Nothing was mailed. ');
     }
+  }
+
+  // ---------- address book by phone (More services, 3) ----------
+  // People and places added on the phone are saved in Sync ("book") and
+  // join the lists from the website: mail to, email to, fax to, and call.
+  // A new entry is read back and saved only after pressing 1.
+  const BOOK_MAX = 30;
+  const BOOK_STATES = /^(svc|ml|lt|lo|fw|msg|ab|lok|lto)/;
+  async function getBook() {
+    if (!deps.store) return [];
+    const b = await deps.store.get('book').catch(() => null);
+    return Array.isArray(b) ? b.filter((x) => x && x.name).slice(0, BOOK_MAX) : [];
+  }
+  async function loadBook() {
+    const b = await getBook();
+    MAIL_TO = [...BASE_MAIL, ...b.filter((x) => x.line1 && x.city).map((x) => ({ name: x.name, line1: x.line1, city: x.city, state: x.state, zip: x.zip, country: 'US' }))].slice(0, 9);
+    FWD_TO = [...BASE_FWD, ...b.filter((x) => x.email).map((x) => ({ name: x.name, email: x.email }))].slice(0, 9);
+    FAX_TO = [...BASE_FAX, ...b.filter((x) => /^\d{10}$/.test(String(x.fax || ''))).map((x) => ({ name: x.name, number: x.fax }))].slice(0, 9);
+  }
+  const AB_NEW = (s) => 'abnew:' + s.c;
+  const AB_PROMPT = 'Address book. To add a person or place, press 1. To hear your contacts and call or remove one, press 2. Star goes back.';
+  function bookMenu(s, pre = '') {
+    if (!deps.store) return servicesMenu(s, 'The address book is not set up on this line. ');
+    return menu({ ...s, s: 'ab', ai: undefined }, pre + AB_PROMPT);
+  }
+  async function bookKey(s, k) {
+    if (k === '*') return servicesMenu(s);
+    if (k === '1') {
+      if ((await getBook()).length >= BOOK_MAX) return bookMenu(s, `Your address book is full, with ${BOOK_MAX} contacts. Remove one first. `);
+      return menu({ ...s, s: 'abname' }, 'Say the name of the person or place.', ASK_SAY);
+    }
+    if (k === '2') return bookList(s);
+    return bookMenu(s, 'That key is not an option. ');
+  }
+  async function bookName(s, speech, k) {
+    if (k === '*') return bookMenu(s);
+    const name = String(speech || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return menu(s, 'I did not catch the name. Say it again.', ASK_SAY);
+    const book = await getBook();
+    const old = book.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    await deps.store.set(AB_NEW(s), old ? { ...old } : { name }, 900);
+    return bookKind({ ...s, s: 'abkind' }, `${name}. `);
+  }
+  function bookKind(s, pre = '') {
+    return menu({ ...s, s: 'abkind' }, pre + 'What do you want to save? A mailing address, press 1. An email address, 2. A fax number, 3. A phone number, 4. Star cancels.');
+  }
+  async function bookKindKey(s, k) {
+    if (k === '*') return bookMenu(s, 'Nothing was saved. ');
+    if (k === '1') return menu({ ...s, s: 'abaddr' }, 'Say the full mailing address: the house number and street, the town, the state and the ZIP code.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    if (k === '2') return menu({ ...s, s: 'abmail' }, 'Say the email address, like john dot smith at gmail dot com.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    if (k === '3' || k === '4') return menu({ ...s, s: 'abnum', ak: k === '3' ? 'fax' : 'phone' }, `Type the 10 digit ${k === '3' ? 'fax' : 'phone'} number.`, { numDigits: 10, timeout: 12 });
+    return bookKind(s, 'That key is not an option. ');
+  }
+  async function bookAddr(s, speech, k) {
+    if (k === '*') return bookKind(s);
+    if (!speech) return menu(s, 'I did not catch that. Say the full address again.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    const a = deps.directions && deps.directions.parseAddress ? await deps.directions.parseAddress(speech).catch(() => null) : null;
+    if (!a) return menu(s, 'I could not find that address. Say it again, with the house number, the street, the town and the state.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
+    await deps.store.set(AB_NEW(s), { ...d, pend: { line1: a.line1, city: a.city, state: a.state, zip: a.zip } }, 900);
+    return menu({ ...s, s: 'abok' }, `I found ${a.line1}, ${a.city}, ${a.state}, ${sayDigits(a.zip)}. To save it, press 1. To say it again, 2. Star cancels.`);
+  }
+  async function bookMail(s, speech, k) {
+    if (k === '*') return bookKind(s);
+    const e = spokenEmail(speech);
+    if (!e) return menu(s, 'That did not sound like an email address. Say it again, like john dot smith at gmail dot com.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
+    await deps.store.set(AB_NEW(s), { ...d, pend: { email: e } }, 900);
+    return menu({ ...s, s: 'abok' }, `I heard ${spellEmail(e)}. To save it, press 1. To say it again, 2. Star cancels.`);
+  }
+  async function bookNum(s, k) {
+    if (k === '*') return bookKind(s);
+    const n = String(k).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    if (!/^\d{10}$/.test(n)) return menu(s, 'A number has 10 digits. Type it again.', { numDigits: 10, timeout: 12 });
+    const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
+    await deps.store.set(AB_NEW(s), { ...d, pend: { [s.ak]: n } }, 900);
+    return menu({ ...s, s: 'abok' }, `The ${s.ak} number is ${sayPhoneNum(n)}. To save it, press 1. To type it again, 2. Star cancels.`);
+  }
+  async function bookOk(s, k) {
+    const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
+    if (k === '2') {
+      const p = d.pend || {};
+      if (p.line1) return bookKindKey({ ...s, s: 'abkind' }, '1');
+      if (p.email) return bookKindKey({ ...s, s: 'abkind' }, '2');
+      return bookKindKey({ ...s, s: 'abkind' }, p.fax ? '3' : '4');
+    }
+    if (k !== '1' || !d.name || !d.pend) return bookMenu(s, 'Nothing was saved. ');
+    const book = await getBook();
+    const i = book.findIndex((x) => x.name.toLowerCase() === d.name.toLowerCase());
+    const entry = { ...(i >= 0 ? book[i] : { name: d.name }), ...d.pend };
+    if (i >= 0) book[i] = entry; else book.push(entry);
+    await deps.store.set('book', book.slice(0, BOOK_MAX));
+    await deps.store.set(AB_NEW(s), { name: d.name }, 900);
+    log('book', { step: 'saved', kind: Object.keys(d.pend)[0] === 'line1' ? 'address' : Object.keys(d.pend)[0] });
+    return bookKind({ ...s, s: 'abkind' }, `Saved for ${d.name}. To save something else for ${d.name}, choose it now. `);
+  }
+  async function bookList(s, pre = '') {
+    const book = await getBook();
+    if (!book.length) return bookMenu(s, `${pre}No contacts are saved by phone yet. `);
+    const page = Math.max(0, s.ap || 0);
+    const show = book.slice(page * 8, page * 8 + 8);
+    const more = book.length > (page + 1) * 8 ? ' For more, press 9.' : '';
+    return menu({ ...s, s: 'abl', ap: page }, `${pre}Your contacts. ` + show.map((x, i) => `${x.name}, ${i + 1}.`).join(' ') + `${more} Star goes back.`);
+  }
+  async function bookListKey(s, k) {
+    if (k === '*') return bookMenu({ ...s, ap: undefined });
+    const book = await getBook();
+    if (k === '9') return bookList({ ...s, ap: book.length > ((s.ap || 0) + 1) * 8 ? (s.ap || 0) + 1 : 0 });
+    const i = (s.ap || 0) * 8 + Number(k) - 1;
+    const x = book[i];
+    if (!x || !/^[1-8]$/.test(k)) return bookList(s, 'That key is not an option. ');
+    return bookOne({ ...s, s: 'abone', ai: i }, x);
+  }
+  function bookOne(s, x, pre = '') {
+    const parts = [x.line1 ? `Address: ${x.line1}, ${x.city}.` : '', x.email ? `Email: ${spellEmail(x.email)}.` : '', x.phone ? `Phone: ${sayPhoneNum(x.phone)}.` : '', x.fax ? `Fax: ${sayPhoneNum(x.fax)}.` : ''].filter(Boolean).join(' ');
+    const call = x.phone && cfg.connect ? ' To call them, press 1.' : '';
+    return menu(s, `${pre}${x.name}. ${parts}${call} To add or change something, 2. To remove ${x.name}, 3. Star goes back.`);
+  }
+  async function bookOneKey(s, k) {
+    const book = await getBook();
+    const x = book[s.ai];
+    if (!x || k === '*') return bookList({ ...s, ai: undefined });
+    if (k === '1' && x.phone && cfg.connect) return connect({ ...s }, x.phone, x.name) || bookOne(s, x, 'I cannot call that number from here. ');
+    if (k === '2') { await deps.store.set(AB_NEW(s), { ...x }, 900); return bookKind({ ...s, s: 'abkind' }, `${x.name}. `); }
+    if (k === '3') return menu({ ...s, s: 'abdel' }, `Remove ${x.name} from your address book? To remove, press 1. Star keeps it.`);
+    return bookOne(s, x, 'That key is not an option. ');
+  }
+  async function bookDelKey(s, k) {
+    const book = await getBook();
+    const x = book[s.ai];
+    if (k !== '1' || !x) return bookList({ ...s, ai: undefined }, 'Kept. ');
+    book.splice(s.ai, 1);
+    await deps.store.set('book', book);
+    log('book', { step: 'removed' });
+    return bookList({ ...s, ai: undefined, ap: 0 }, `${x.name} was removed. `);
   }
 
   async function resumePoint() {
@@ -975,10 +1132,13 @@ function createIvr(deps) {
     }
     return menu(s, 'That key is not an option. ' + ASK_KEYS);
   }
-  // Phone number finder: Google Maps, by name and town, best match first.
+  // Phone number finder: Google Maps near home and anywhere, then the web
+  // for a company that is not in one place (an airline, a bank, an online
+  // store). What the caller said stays in Sync for this call only.
+  const PF_KEY = (s) => 'pfq:' + s.c;
   function phoneSay(s, pre = '') {
     if (!deps.directions || !deps.directions.lookup) return askMenu(s, 'Finding phone numbers needs Google Maps. ');
-    return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Say the business name and the town, like Main Street Pharmacy in Monsey.', ASK_SAY);
+    return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name.', ASK_SAY);
   }
   async function phoneHeard(s, speech, k) {
     if (k === '*') return askMenu(s);
@@ -988,11 +1148,29 @@ function createIvr(deps) {
     try { area = await taxiArea(); } catch { /* search without it */ }
     const found = (await deps.directions.lookup(speech, area || {})).filter((f) => /^\d{10}$/.test(f.number)).slice(0, 5);
     log('phone-find', { found: found.length });
-    if (!found.length) return phoneSay(s, 'I could not find a phone number for that. Try saying the name and the town again. ');
-    return phoneList({ ...s, s: 'pf', pn: found.map((f) => ({ n: f.name, w: f.where, p: f.number, o: f.openNow })) });
+    if (!found.length) {
+      if (deps.ask && deps.store) {
+        await deps.store.set(PF_KEY(s), { q: speech.slice(0, 200) }, 600).catch(() => {});
+        return goOn({ ...s, s: 'pfweb', go: 1 }, 'I did not find it on the map. One moment, I am looking on the web.');
+      }
+      return phoneSay(s, 'I could not find a phone number for that. Try saying the name and the town again. ');
+    }
+    return phoneList({ ...s, s: 'pf', pn: found.map((f) => ({ n: f.name, w: f.where, p: f.number, o: f.openNow, m: f.miles === null || f.miles > 40 ? undefined : Math.round(f.miles * 10) / 10 })) });
+  }
+  // The web answer: the company's own customer service number.
+  async function phoneWeb(s) {
+    const d = (await deps.store.get(PF_KEY(s)).catch(() => null)) || {};
+    if (!d.q) return phoneSay(s);
+    const left = Math.max(3000, 8800 - (Date.now() - started));
+    const r = await deps.ask(`What is the main customer service phone number for: ${d.q}? Use web search and give the number from the company's own website. Reply in one short sentence with the company name and the phone number written as digits, like 800-555-1234. If you cannot find it, say so.`, { place: cfg.homeName || '', now: now(), timeoutMs: left });
+    const m = String(r.text || '').replace(/\b1[-. ]?(?=\(?\d{3})/g, '').match(/\(?(\d{3})\)?[-. ]?(\d{3})[-. ]?(\d{4})\b/);
+    log('phone-find', { step: 'web', found: !!m });
+    if (!m) return phoneSay(s, 'I could not find a phone number for that on the web either. Try saying it another way. ');
+    const name = d.q.replace(/\b(phone|number|customer service|the)\b/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'That company';
+    return phoneList({ ...s, s: 'pf', pn: [{ n: name, w: 'from the web, please check it', p: m[1] + m[2] + m[3] }] });
   }
   function phoneList(s, pre = '') {
-    const say = (f, i) => `${i + 1}. ${f.n}, ${f.w}. ${f.o === true ? 'Open now. ' : f.o === false ? 'Closed now. ' : ''}Phone: ${sayPhoneNum(f.p)}.`;
+    const say = (f, i) => `${i + 1}. ${f.n}, ${f.w}${f.m !== undefined ? `, ${f.m} miles away` : ''}. ${f.o === true ? 'Open now. ' : f.o === false ? 'Closed now. ' : ''}Phone: ${sayPhoneNum(f.p)}.`;
     const call = cfg.connect ? ' To call one, press its number.' : '';
     return menu(s, `${pre}I found ${s.pn.length}. ${s.pn.map(say).join(' ')}${call} To hear them again, 9. To find another, 8. Star goes back.`);
   }
@@ -1012,19 +1190,56 @@ function createIvr(deps) {
   }
 
   // ---------- packages (from order and shipping emails) ----------
-  const PKG_PROMPT = 'Next package, press 3. Previous, 4. Repeat, 5. To hear the email, press 1. Star goes back.';
+  // Every shipping email from the last 30 days is checked at once, then the
+  // caller hears a short list and picks one. The list is kept for this call
+  // only (10 minutes), so moving around it does not read the emails again.
+  const PKG_PROMPT = 'Next package, press 3. Previous, 4. Repeat, 5. To hear the email, press 1. Back to the list, 9. Star goes back.';
+  const PKG_KEY = (s) => 'pkg:' + s.c;
+  const PKG_PAGE = 7;
+  async function pkgAll(s) {
+    if (deps.store) {
+      const c = await deps.store.get(PKG_KEY(s)).catch(() => null);
+      if (Array.isArray(c)) return c;
+    }
+    const pk = await findPackages(deps.gmail);
+    if (deps.store) await deps.store.set(PKG_KEY(s), pk, 600).catch(() => {});
+    return pk;
+  }
 
   async function startPackages(s) {
-    const pk = await findPackages(deps.gmail);
+    if (!deps.gmail) return menu({ ...s, s: 'info' }, 'Track your packages needs your email connected. Connect it on your website, on the Connect page. Press star for the main menu.');
+    if (deps.store && deps.store.del) { try { await deps.store.del(PKG_KEY(s)); } catch { /* read fresh anyway */ } }
+    const pk = await pkgAll(s);
     log('packages', { count: pk.length });
-    if (!pk.length) return menu({ ...s, s: 'info' }, 'Track your packages. I look in your email for shipping and delivery emails from the last 30 days, and I found none. For orders you placed with Dialdesk shopping, go to Shopping, then press 4. Press star for the main menu.');
-    const open = pk.filter((p) => p.rank !== 5).length;
-    const intro = `Track your packages, from your shipping emails. ${pk.length} package${pk.length === 1 ? '' : 's'} in the last 30 days, ${open} not delivered yet. `;
-    return packageSay({ ...s, s: 'pkg', ids: pk.map((p) => p.id), i: 0 }, intro);
+    if (!pk.length) return menu({ ...s, s: 'info' }, 'Track your packages. I looked in your email for shipping and delivery emails from the last 30 days, and I found none. For orders you placed with Dialdesk shopping, go to Shopping, then press 4. Press star for the main menu.');
+    return pkgList({ ...s, s: 'pkgl', dl: 0 }, pk);
+  }
+
+  // dl: 0 = on the way, 1 = delivered.
+  async function pkgList(s, pk, pre = '') {
+    pk = pk || await pkgAll(s);
+    const open = pk.filter((p) => p.rank !== 5);
+    const done = pk.filter((p) => p.rank === 5);
+    const show = (s.dl ? done : open).slice(0, PKG_PAGE);
+    let text = pre;
+    if (!pre) text += `I found ${open.length} package${open.length === 1 ? '' : 's'} on the way and ${done.length} delivered, in the last 30 days. `;
+    if (!show.length) text += s.dl ? 'No delivered packages. ' : 'Nothing is on the way right now. ';
+    else text += (s.dl ? 'Delivered: ' : 'On the way: ') + show.map((p, i) => `${i + 1}. ${shortPackage(p)}`).join(' ') + ' To hear one, press its number. ';
+    text += s.dl ? (open.length ? 'For packages on the way, press 8. ' : '') : (done.length ? 'For delivered packages, press 8. ' : '');
+    return menu({ ...s, s: 'pkgl', ids: show.map((p) => p.id), i: undefined }, text + 'Star goes back.');
+  }
+
+  async function pkgListKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main', ids: undefined, i: undefined, dl: undefined });
+    if (k === '8') return pkgList({ ...s, dl: s.dl ? 0 : 1 }, null, ' ');
+    const i = Number(k) - 1;
+    if (!(s.ids || [])[i]) return pkgList(s, null, 'That key is not an option. ');
+    return packageSay({ ...s, s: 'pkg', i });
   }
 
   async function packageSay(s, intro = '') {
-    const p = detect(await deps.gmail.get(s.ids[s.i]));
+    const pk = await pkgAll(s);
+    const p = pk.find((x) => x.id === s.ids[s.i]) || detect(await deps.gmail.get(s.ids[s.i]));
     const text = p ? speakPackage(p) : 'I could not read this package update.';
     return menu(s, `${intro}Package ${s.i + 1} of ${s.ids.length}. ${text} ${PKG_PROMPT}`);
   }
@@ -1035,7 +1250,8 @@ function createIvr(deps) {
       case '4': return s.i > 0 ? packageSay({ ...s, i: s.i - 1 }) : menu(s, 'This is the first package. ' + PKG_PROMPT);
       case '5': return packageSay(s);
       case '1': return messageHeader({ ...s, s: 'msg', ids: [s.ids[s.i]], i: 0, nm: 'Package email', q: undefined });
-      case '*': return render({ ...s, s: 'main', ids: undefined, i: undefined });
+      case '9': return pkgList({ ...s, s: 'pkgl' }, null, ' ');
+      case '*': return render({ ...s, s: 'main', ids: undefined, i: undefined, dl: undefined });
       default: return menu(s, 'That key is not an option. ' + PKG_PROMPT);
     }
   }
@@ -1070,6 +1286,9 @@ function createIvr(deps) {
         return menu(s, (opt.help ? 'Help. Type the ZIP code of the place you want. ' : '') + zipPrompt(), ZIP_OPTS);
       case 'wx':
         return opt.help ? menu(s, 'Help. ' + WX_PROMPT) : weatherPage(s);
+      case 'pkgload': return startPackages(s);
+      case 'pkgl':
+        return opt.help ? pkgList(s, null, 'Help. Press a number to hear that package. I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. ') : pkgList(s, null, ' ');
       case 'pkg':
         return opt.help ? menu(s, 'Help. ' + PKG_PROMPT + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.') : packageSay(s);
       case 'pay':
@@ -1120,6 +1339,12 @@ function createIvr(deps) {
         return askAnswerKey(s, '5');
       case 'pfsay':
         return phoneSay(s);
+      case 'pfweb':
+        return phoneWeb(s);
+      case 'ab': case 'abname': case 'abkind': case 'abaddr': case 'abmail': case 'abnum': case 'abok': case 'abdel':
+        return s.s === 'abkind' ? bookKind(s, opt.help ? 'Help. ' : '') : bookMenu(s, opt.help ? 'Help. Contacts you add here can be used for letters, email, fax and calls. ' : '');
+      case 'abl': case 'abone':
+        return bookList(s, opt.help ? 'Help. ' : '');
       case 'pf':
         return phoneList(s, opt.help ? 'Help. These come from Google Maps. ' : '');
       case 'fwd':
@@ -1161,6 +1386,14 @@ function spellPhone(d) {
   return [x.slice(0, 3), x.slice(3, 6), x.slice(6)].map((g) => g.split('').join(' ')).join(', ');
 }
 // "jane.doe@gmail.com" -> "j a n e dot d o e, at gmail dot com"
+// "john dot smith at gmail dot com" -> "john.smith@gmail.com"
+function spokenEmail(said) {
+  let t = ' ' + String(said || '').toLowerCase() + ' ';
+  t = t.replace(/\s+at\s+/g, '@').replace(/\s+dot\s+/g, '.').replace(/\s+(dash|hyphen)\s+/g, '-').replace(/\s+underscore\s+/g, '_').replace(/\s+/g, '');
+  t = t.replace(/\.+$/, '');
+  return /^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(t) ? t : '';
+}
+
 function spellEmail(e) {
   const [local, domain = ''] = String(e).toLowerCase().split('@');
   const say = (t) => t.split('').map((c) => ({ '.': 'dot', '-': 'dash', _: 'underscore', '+': 'plus' }[c] || c)).join(' ');

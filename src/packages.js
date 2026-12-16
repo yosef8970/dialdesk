@@ -55,16 +55,33 @@ function detect(m) {
 }
 
 // Newest email per tracking number; packages not delivered come first.
-async function findPackages(gmail) {
+// Emails are read a few at a time in parallel, so a full scan fits in one
+// phone step. An email that cannot be read is skipped.
+async function findPackages(gmail, { max = MAX_SCAN, parallel = 6 } = {}) {
   const { ids } = await gmail.list(QUERY);
+  const todo = ids.slice(0, max);
+  const found = new Array(todo.length).fill(null);
+  let next = 0;
+  async function worker() {
+    while (next < todo.length) {
+      const i = next++;
+      try { found[i] = detect(await gmail.get(todo[i])); } catch { found[i] = null; }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(parallel, todo.length) }, worker));
   const seen = new Map();
-  for (const id of ids.slice(0, MAX_SCAN)) {
-    const p = detect(await gmail.get(id));
+  for (const p of found) {
     if (!p) continue;
     const prev = seen.get(p.key);
     if (!prev || p.date > prev.date || (p.date === prev.date && p.rank > prev.rank)) seen.set(p.key, p);
   }
   return [...seen.values()].sort((a, b) => (a.rank === 5) - (b.rank === 5) || b.date - a.date);
+}
+
+// One short line for the list: "From Amazon, out for delivery, expected today."
+function shortPackage(p) {
+  const when = p.when ? `, ${p.rank === 5 ? 'delivered' : 'expected'} ${p.when}` : '';
+  return `From ${p.from}, ${p.status.charAt(0).toLowerCase() + p.status.slice(1)}${when}.`;
 }
 
 function speakPackage(p) {
@@ -73,4 +90,4 @@ function speakPackage(p) {
   return `From ${p.from}. ${p.status}.${when}${trk}`;
 }
 
-module.exports = { findPackages, detect, speakPackage, QUERY };
+module.exports = { findPackages, detect, speakPackage, shortPackage, QUERY };

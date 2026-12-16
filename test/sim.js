@@ -195,7 +195,11 @@ function fakeMaps(u, init, calls) {
   const key = u.host === 'maps.googleapis.com' ? u.searchParams.get('key') : (init.headers || {})['X-Goog-Api-Key'];
   if (key !== 'fake-maps-key') return json({ error: { status: 'PERMISSION_DENIED' } }, 403);
   if (calls.mapsFail) return json({}, 503);
-  if (u.host === 'maps.googleapis.com') return json({ status: 'OK', results: [{ formatted_address: 'Somewhere, Brooklyn, NY', geometry: { location: { lat: 40.62, lng: -73.96 } } }] });
+  if (u.host === 'maps.googleapis.com') {
+    const a = u.searchParams.get('address') || '';
+    if (/main street/i.test(a)) return json({ status: 'OK', results: [{ formatted_address: '12 Main St, Lakewood, NJ 08701, USA', geometry: { location: { lat: 40.09, lng: -74.21 } } }] });
+    return json({ status: 'OK', results: [{ formatted_address: 'Somewhere, Brooklyn, NY', geometry: { location: { lat: 40.62, lng: -73.96 } } }] });
+  }
   if (u.host === 'places.googleapis.com' && u.pathname === '/v1/places:searchText') {
     const b = JSON.parse(init.body);
     const q = b.textQuery.toLowerCase();

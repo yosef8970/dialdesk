@@ -12,7 +12,7 @@ const { validAddress, label } = require('./shop');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', pgkey: 'connect', faxkey: 'connect' };
+const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect' };
 const PHONE_KEYS = [['1', 'Email: 1 new emails (a numbered list: press a number to open one, 7 newer, 8 older, 9 one after another), 2 continue, 3 your folders (Banking, Bills, Orders and more: choose them on the Email folders page), 4 address book. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward to someone'], ['2', 'Maps and directions'], ['3', 'Shopping: 1 best price, 2 your list (8 adds an item, by voice or barcode), 3 shopping assistant, 4 orders, 5 stores near you (kosher and Jewish stores first for food and clothing, then the best known; 5 at a time)'], ['4', 'Send money and Zelle: 1 someone you saved (type the amount, press 1, and it goes on your Zelle list), 2 Gelt, 3 your bank'], ['5', 'Taxi and letters: 1 call a car (9 for well rated local taxis and car services near your ZIP code, your own car services, or Uber, which needs an Uber account on your phone), 2 write and send a letter (1 say a new letter, then mail, email or fax it; 2 mail a PDF from your email)'], ['6', 'Weather'], ['7', 'Track your packages (found in your shipping emails)'], ['8', 'Ask anything: 1 ask a question out loud (weather, flights, recipes, facts; up to 100 a month), 2 find a business phone number by name and town, and call it'], ['9', 'Hang up'], ['0', 'Help']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
@@ -211,6 +211,13 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         await store.set('settings', { ...old, mailTo: filled.map(postmailLib.cleanMailAddress) });
         log('web-settings', { what: 'mailto', n: filled.length });
         return 'Saved. Your next call uses them (key 5, then 2).';
+      }
+      case 'bookdel': {
+        const book = (await store.get('book').catch(() => null)) || [];
+        const keep = (Array.isArray(book) ? book : []).filter((x, i) => !p['bd' + i]);
+        await store.set('book', keep);
+        log('web-settings', { what: 'book-remove', n: book.length - keep.length });
+        return book.length === keep.length ? 'Nothing was removed.' : 'Removed.';
       }
       case 'faxto': {
         const old = settingsLib.clean((await store.get('settings')) || {});
@@ -462,7 +469,19 @@ ${finder}
 <p class="muted">To remove one, clear its row, then save.</p><button class="big">Save</button>`)}</section>
 <section class="card"><h2>Fax numbers (for letters you say on the phone)</h2>${f('faxto', `${frows.map((r, i) => `<div class="grid"><label>Name<input name="fn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Doctor office' : ''}"></label><label>Fax number<input name="fp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
+${await bookSection(f)}
 <section class="card"><h2>People you can forward to</h2>${fwd.length ? `<p>${fwd.map((x) => esc(x.name)).join(' · ')}</p>` : '<p class="muted">No one yet.</p>'}<p class="muted">These come from your address book on the Settings page: add a name and their email address. Forwarding needs the new email script (the Connect page shows a yellow box if yours needs updating).</p></section>`;
+  }
+
+  // Contacts added on the phone (key 5, then 3). Shown here, removable.
+  async function bookSection(f) {
+    const book = (await store.get('book').catch(() => null)) || [];
+    const list = Array.isArray(book) ? book.filter((x) => x && x.name) : [];
+    const line = (x) => [x.line1 ? `${esc(x.line1)}, ${esc(x.city)}, ${esc(x.state)} ${esc(x.zip)}` : '', x.email ? esc(x.email) : '', x.phone ? 'phone ' + esc(x.phone) : '', x.fax ? 'fax ' + esc(x.fax) : ''].filter(Boolean).join(' · ');
+    const body = list.length
+      ? f('bookdel', `<ul class="zelle">${list.map((x, i) => `<li><label class="chk"><input type="checkbox" name="bd${i}"> <b>${esc(x.name)}</b></label> <span class="muted">${line(x)}</span></li>`).join('')}</ul><button class="ghost">Remove the checked ones</button>`)
+      : '<p class="muted">None yet. On the phone, press 5, then 3, then 1 to add a person or place by voice.</p>';
+    return `<section class="card"><h2>Added by phone (address book, key 5 then 3)</h2><p class="muted">These work for letters, email, fax and calls, the same as the lists above.</p>${body}</section>`;
   }
 
   async function settingsSection(f) {

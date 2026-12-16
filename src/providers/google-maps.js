@@ -67,7 +67,8 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
     };
   }
 
-  async function route(from, to, mode) {
+  // leaveAt (ms): a future start time, for traffic and buses at that time.
+  async function route(from, to, mode, leaveAt) {
     const drive = (TRAVEL[mode] || 'DRIVE') === 'DRIVE';
     const body = {
       origin: { address: from },
@@ -77,6 +78,7 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
       languageCode: 'en-US',
     };
     if (drive) body.routingPreference = 'TRAFFIC_AWARE';
+    if (Number.isFinite(leaveAt) && leaveAt > 0) body.departureTime = new Date(leaveAt).toISOString();
     const j = await call('https://routes.googleapis.com/directions/v2:computeRoutes', {
       method: 'POST',
       fields: 'routes.distanceMeters,routes.duration,routes.staticDuration,routes.description,routes.legs.steps.navigationInstruction,routes.legs.steps.transitDetails',

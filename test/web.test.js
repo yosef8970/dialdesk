@@ -238,3 +238,16 @@ test('website: the plain address shows the guide even when the owner is signed i
   r = await post({ p: 'signin' });
   assert.doesNotMatch(r.body, /Your Dialdesk PIN/, 'owner link opens the private page without asking again');
 });
+
+test('website: contacts added by phone are listed on More services and can be removed', async () => {
+  const { post, store } = setup();
+  await store.set('book', [{ name: 'Aunt Rivky', line1: '12 Main St', city: 'Lakewood', state: 'NJ', zip: '08701', email: 'r@example.com' }, { name: '<b>x</b>', phone: '7325550188' }]);
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ p: 'services' });
+  assert.match(r.body, /Added by phone \(address book, key 5 then 3\)/);
+  assert.match(r.body, /Aunt Rivky<\/b><\/label> <span class="muted">12 Main St, Lakewood, NJ 08701 · r@example\.com/);
+  assert.doesNotMatch(r.body, /<b><b>x<\/b>/, 'names are escaped');
+  r = await post({ a: 'bookdel', k: r.k, bd1: 'on' });
+  assert.match(r.body, /Removed\./);
+  assert.deepEqual((await store.get('book')).map((x) => x.name), ['Aunt Rivky']);
+});

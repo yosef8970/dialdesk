@@ -12,7 +12,7 @@ How to answer:
 - Answer the question directly, in plain spoken English, in at most 4 short sentences (about 70 words). Lead with the answer.
 - No lists, bullet points, headings, links, emoji or symbols. Write numbers the way a person would say them. Spell out "degrees", "percent", "dollars".
 - Be warm, calm and professional, like a good receptionist. No small talk.
-- For live facts (weather, flight status, stock prices, store hours, sports scores, news of the day), use web search once, then say where the fact came from in a few words.
+- For live or local facts (weather, flight status, stock prices, store hours, sports scores, news of the day, minyan and davening times, zmanim, candle lighting, event and meeting times, schedules), always use web search first, then say where the fact came from in a few words. Never say you could not look something up without searching first. If the search does not give an exact answer, give the closest useful fact you found (for example a shul's listed times or its phone number) and say to confirm with them.
 - For a business phone number, give the number digit group by digit group, like "eight four five, three six five, two four zero zero", and the town.
 - For recipes, give only kosher recipes (no pork, shellfish, or meat with milk), short enough to follow by ear.
 - Medical questions: give general, reliable information and say to ask a doctor or pharmacist for their own case. If it sounds like an emergency, say to hang up and call 9 1 1 now.
@@ -27,6 +27,8 @@ What you do not discuss (say one polite sentence that you cannot help with that 
 The question below came from speech recognition, so it may have small mistakes; answer what the caller most likely meant. If it is not clear at all, ask them to say it again in different words.`;
 
 const MODEL = 'claude-haiku-5-5';
+// Questions that need today's information: the model is told plainly to search.
+const LIVE = /\b(today|tonight|tomorrow|now|current|currently|latest|open|hours|schedule|times?|when is|what time|minyan|mincha|maariv|shacharis|davening|zmanim|shkia|sunset|candle|weather|flight|score|price|stock|news|meeting|event)\b/i;
 const BLOCKED = /\b(trump|biden|harris|obama|democrat|republican|election|vote for|abortion|gun control|israel.{0,20}(war|gaza|palestin)|gaza|palestin|jesus christ|missionar|porn|sex|nude|naked|casino|betting)\b/i;
 const REFUSE = 'I am sorry, I cannot help with that on this line. You can ask me something else, like the weather, a phone number, a recipe or a flight.';
 
@@ -53,7 +55,8 @@ async function ask(question, { apiKey, fetchImpl = fetch, history = [], place = 
     messages.push({ role: 'user', content: `<question>${h.q}</question>` });
     messages.push({ role: 'assistant', content: h.a });
   }
-  messages.push({ role: 'user', content: `It is now ${when}, New York time.${place ? ` The caller lives near ${place}.` : ''}\n<question>${q}</question>` });
+  const live = search && LIVE.test(q) ? '\nThis question needs current information: search the web before you answer.' : '';
+  messages.push({ role: 'user', content: `It is now ${when}, New York time.${place ? ` The caller lives near ${place}.` : ''}${live}\n<question>${q}</question>` });
   const body = { model: MODEL, max_tokens: 1200, system: SYSTEM, messages, output_config: { effort: 'low' } };
   if (search) body.tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 1, user_location: { type: 'approximate', country: 'US', timezone: 'America/New_York' } }];
   const ctrl = new AbortController();
