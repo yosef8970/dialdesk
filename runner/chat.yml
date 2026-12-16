@@ -1,0 +1,30 @@
+# Dialdesk website chat: the hidden browser, one run per chat.
+# Goes in a PRIVATE repository as .github/workflows/chat.yml, with
+# chat-runner.js next to it at the top of the repository.
+# Dialdesk starts it with the GitHub key you paste on its Connect page.
+name: chat
+on:
+  workflow_dispatch:
+    inputs:
+      id: { description: 'chat id', required: true }
+      k: { description: 'chat secret', required: true }
+      site: { description: 'Dialdesk address', required: true }
+permissions:
+  contents: read
+jobs:
+  chat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+      - run: |
+          echo "::add-mask::$CHAT_K"
+          node chat-runner.js "$CHAT_SITE" "$CHAT_ID" "$CHAT_K"
+        env:
+          CHAT_SITE: ${{ inputs.site }}
+          CHAT_ID: ${{ inputs.id }}
+          CHAT_K: ${{ inputs.k }}
+          CHROME_PATH: /usr/bin/google-chrome

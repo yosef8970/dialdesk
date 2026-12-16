@@ -85,6 +85,7 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     writeLetter: (said) => require('./letter').writeLetter(said, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
     describe: (a) => require('./describe').describeAttachment(a, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
     store: (shopping && shopping.store) || null,
+    webchat: env.DIALDESK_GITHUB_TOKEN && env.DIALDESK_CHAT_REPO ? { token: env.DIALDESK_GITHUB_TOKEN, repo: env.DIALDESK_CHAT_REPO, fetchImpl } : null,
     fax: require('./fax').createFax({ apiKey: env.TELNYX_API_KEY, fetchImpl }),
     postMail: require('./postmail').createPostMail({ apiKey: env.POSTGRID_API_KEY, fetchImpl }),
     log,
@@ -156,6 +157,10 @@ function createLiveWebApp(env, opts = {}) {
       try { sec = store ? await store.get('secrets') : null; } catch { /* use what we had */ }
       // The free timer for traffic calls (src/tripwatch.js). No sign-in:
       // it only checks the saved trip, and does nothing without one.
+      if (req.params && (req.params.p === 'chatjob' || req.params.p === 'chatsync')) {
+        if (!store) return { status: 404, body: '{}' };
+        try { return await require('./webchat').runnerRequest(req.params, { store, log: opts.log || defaultLog }); } catch { return { status: 500, body: '{}' }; }
+      }
       if (req.params && req.params.p === 'tick') {
         const { createTripWatch } = require('./tripwatch');
         let r = 'error';

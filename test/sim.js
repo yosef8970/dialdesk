@@ -110,11 +110,16 @@ function fakeGoogle(mailbox, calls) {
       if (op === 'reply' && init.method === 'POST') { (calls.replies = calls.replies || []).push({ id: m.id, text: prm.get('text') }); return json({ ok: true }); }
       return json({ error: 'op' });
     }
+    if (u.host === 'api.github.com') {
+      (calls.github = calls.github || []).push({ url: String(url), body: init && init.body ? JSON.parse(init.body) : null });
+      return { ok: calls.githubFail ? false : true, status: calls.githubFail || 204, json: async () => ({}) };
+    }
     if (u.host === 'api.upcitemdb.com') { const c = u.searchParams.get('upc'); return c === '037000862246' ? json({ items: [{ title: 'Bounty Select-A-Size Paper Towels, 6 Double Rolls', brand: 'Bounty' }] }) : json({ items: [] }); }
     if (u.host === 'api.anthropic.com') {
       const b = init && init.body ? JSON.parse(init.body) : {};
       if (String(b.system || '').includes('information line')) {
         (calls.asks = calls.asks || []).push(b);
+        if (JSON.stringify(b.messages || '').includes('start a live chat')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} });
         return calls.aiFail ? json({}, 500) : json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tomorrow in **Monsey** it will be sunny, with a high of 41 degrees, says the National Weather Service.' }], usage: { server_tool_use: { web_search_requests: 1 } } });
       }
       return calls.aiFail ? json({}, 500) : json({ content: [{ type: 'text', text: 'Jane asks whether dinner on Friday at 7 is still on.' }] });
@@ -287,6 +292,7 @@ class Call {
     if (r.action) this.next = r.action;
     // Like Twilio: follow <Redirect> (after "One moment") and join what is said.
     const red = xml.match(/<Redirect[^>]*>([^<]+)<\/Redirect>/);
+    if (red) this.next = unesc(red[1]);
     if (red && (this.hops = (this.hops || 0) + 1) < 5) {
       const r2 = await this.post(unesc(red[1]), {});
       this.hops = 0;

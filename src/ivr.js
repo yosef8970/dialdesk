@@ -92,6 +92,8 @@ function createIvr(deps) {
     }
     // The shopping assistant coming back after "one moment" (no key expected).
     if (st.s === 'shw' && shopPhone) return shopPhone.key({ ...st, n: 0 }, '', '', ctx);
+    // Website chat: quiet time is waiting for the agent, not silence.
+    if ((st.s === 'wcs' || st.s === 'wcw') && !digits && !speech) return chatWait({ ...st, n: 0 });
     // Silence handling for every authenticated menu.
     if (!digits && !speech) {
       const n = (st.n || 0) + 1;
@@ -141,6 +143,12 @@ function createIvr(deps) {
       case 'taxi': return taxiKey(s, digits, from);
       case 'tzip': return taxiZipKey(s, digits);
       case 'ask': return askMenuKey(s, digits);
+      case 'wc': return chatHeard(s, speech, digits);
+      case 'wcok': return chatOkKey(s, digits);
+      case 'wcs': return chatKey(s, digits);
+      case 'wcsay': return chatSaid(s, speech, digits);
+      case 'wcf': return chatFormSaid(s, speech, digits);
+      case 'wcw': return chatWait(s);
       case 'asksay': return askHeard(s, speech, digits);
       case 'askans': return askAnswerKey(s, digits);
       case 'pfsay': return phoneHeard(s, speech, digits);
@@ -1087,12 +1095,13 @@ function createIvr(deps) {
   const ASK_SAY = { input: 'speech', timeout: 8, speechTimeout: 'auto' };
   const ASK_KEYS = 'To ask another question, press 1. To hear the answer again, 5. To find a phone number, 2. Star goes back.';
   function askMenu(s, pre = '') {
-    return menu({ ...s, s: 'ask' }, pre + 'Ask anything. To ask a question, like the weather, a flight, a recipe or a fact, press 1. To find a business phone number and call it, press 2. Star goes back.');
+    return menu({ ...s, s: 'ask' }, pre + 'Ask anything. To ask a question, like the weather, a flight, a recipe or a fact, press 1. To find a business phone number and call it, press 2. To chat with a company on its website, with a live agent, press 3. Star goes back.');
   }
   async function askMenuKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
     if (k === '1') return askSay(s);
     if (k === '2') return phoneSay(s);
+    if (k === '3') return chatAsk(s);
     return askMenu(s, 'That key is not an option. ');
   }
   function askSay(s, pre = '') {
@@ -1183,6 +1192,134 @@ function createIvr(deps) {
     if (!cfg.connect) return phoneList(s, 'Connecting calls is turned off on your website, in Settings. ');
     return connect({ ...s }, f.p, f.n) || phoneList(s, 'I cannot call that number from here. ');
   }
+  // ---------- website live chat (src/webchat.js) ----------
+  const WC = require('./webchat');
+  const WCQ = (s) => 'wcq:' + s.c;
+  const WC_MAX_MS = 45 * 60000;
+  const WC_KEYS = 'To answer, press 1 and speak. To hear the last message again, 5. To end the chat, 9.';
+  function chatAsk(s, pre = '') {
+    if (!deps.webchat || !deps.ask || !deps.store) return askMenu(s, 'Website chat is not set up yet. It is turned on from your website, on the Connect page. ');
+    return menu({ ...s, s: 'wc' }, pre + 'Say the company you want to chat with, like Verizon, Amazon, or your bank. It works only for chats that do not need you to log in.', ASK_SAY);
+  }
+  async function chatHeard(s, speech, k) {
+    if (k === '*') return askMenu(s);
+    if (!speech) return chatAsk(s, 'I did not hear a name. ');
+    await deps.store.set(WCQ(s), { q: speech.slice(0, 80) }, 900);
+    log('webchat', { step: 'heard' });
+    return goOn({ ...s, s: 'wcfind', go: 1 }, 'One moment, I am finding their chat page.');
+  }
+  async function chatFind(s) {
+    const d = (await deps.store.get(WCQ(s)).catch(() => null)) || {};
+    if (!d.q) return chatAsk(s);
+    const left = Math.max(3000, 8800 - (Date.now() - started));
+    const r = await deps.ask(`Find the official web page where a customer can start a live chat with a customer service agent for: ${d.q}. It must work without logging in. Use web search. Reply with only the full https address of that page and nothing else. If there is no such page, reply NONE.`, { place: cfg.homeName || '', now: now(), timeoutMs: left });
+    const u = WC.firstUrl(r && (r.raw || r.text));
+    log('webchat', { step: 'find', found: !!u });
+    if (!u) return chatAsk(s, 'I could not find a chat page for that. Try saying the name another way. ');
+    await deps.store.set(WCQ(s), { ...d, url: u }, 900);
+    return menu({ ...s, s: 'wcok' }, `I found a chat page on ${WC.site(u).replace(/\./g, ' dot ')}. To start the chat, press 1. It takes about a minute to open, and agents often take a few minutes to answer. To try another name, 2. Star goes back.`);
+  }
+  async function chatOkKey(s, k) {
+    if (k === '*') return askMenu(s);
+    if (k === '2') return chatAsk(s);
+    if (k !== '1') return menu(s, 'To start the chat, press 1. To try another name, 2. Star goes back.');
+    const d = (await deps.store.get(WCQ(s)).catch(() => null)) || {};
+    if (!d.url) return chatAsk(s);
+    const chat = WC.newChat(d.url, d.q, now());
+    await deps.store.set('chat:' + chat.id, chat, WC.TTL);
+    await deps.store.set('chatping:' + chat.id, now(), WC.TTL);
+    const r = await WC.startRunner({ ...deps.webchat, chat, base: cfg.baseUrl });
+    log('webchat', { step: 'start', ok: r.ok, status: r.status });
+    if (!r.ok) return askMenu(s, r.status === 401 || r.status === 403 || r.status === 404 ? 'GitHub did not accept the chat key. Check it on your website, on the Connect page. ' : 'The chat could not start right now. Please try again in a few minutes. ');
+    return chatPause({ ...s, s: 'wcw', wi: chat.id, wo: 0, wt: now(), wq: 0 }, 'Opening the chat. Please hold.');
+  }
+  // Hold the line a few seconds, then look again.
+  function chatPause(s, text) {
+    const parts = text ? [speak(s, text)] : [];
+    return T.response(...parts, T.pause(4), T.redirect(url({ ...s, go: 1 })));
+  }
+  async function chatEnd(s, text) {
+    if (s.wi) await deps.store.set('chatend:' + s.wi, 1, WC.TTL).catch(() => {});
+    log('webchat', { step: 'end' });
+    return askMenu({ ...s, wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined }, text);
+  }
+  async function chatOut(s) {
+    return (await deps.store.get('chatout:' + s.wi).catch(() => null)) || { st: 'opening', out: [] };
+  }
+  const WHY = { nochat: 'I could not find a chat box on that page.', login: 'That chat needs you to log in first.', robot: 'That website wants to check that I am not a robot, so I cannot use it.', error: 'The chat page did not work.', time: 'The chat page took too long to open.' };
+  // Waiting for the chat to open or for the agent; reads new messages.
+  async function chatWait(s) {
+    if (!s.wi) return askMenu(s);
+    const o = await chatOut(s);
+    const t = now();
+    if ((s.wq || 0) % 5 === 0) deps.store.set('chatping:' + s.wi, t, WC.TTL).catch(() => {});
+    if (o.st === 'failed') return chatEnd(s, (WHY[o.why] || WHY.error) + ' ');
+    if (t - (s.wt || t) > WC_MAX_MS) return chatEnd(s, 'The chat has gone on for 45 minutes, so I ended it. ');
+    const out = Array.isArray(o.out) ? o.out : [];
+    const fresh = out.slice(s.wo || 0);
+    if (fresh.length) {
+      const said = fresh.join(' ').slice(0, 1200);
+      return menu({ ...s, s: 'wcs', wo: out.length, wl: out.length - fresh.length, wq: 0 }, `The chat says: ${said} ${WC_KEYS}`, { timeout: 8 });
+    }
+    if (o.st === 'form' && Array.isArray(o.form) && o.form.length && !s.wf) return chatFormAsk({ ...s, wf: 1, fi: 0 });
+    if (o.st === 'closed') return chatEnd(s, 'The chat has ended. ');
+    if (o.st === 'opening') {
+      if (t - (s.wt || t) > 4 * 60000) return chatEnd(s, WHY.time + ' ');
+      return chatPause({ ...s, s: 'wcw', wq: (s.wq || 0) + 1 }, (s.wq || 0) % 4 === 3 ? 'Still opening the chat.' : '');
+    }
+    // Ready: wait quietly, and let the caller press a key any time.
+    const q = (s.wq || 0) + 1;
+    return menu({ ...s, s: 'wcs', wq: q }, q % 6 === 0 ? 'Still waiting for the agent. To speak, press 1. To end the chat, 9.' : ' ', { timeout: 5 });
+  }
+  async function chatKey(s, k) {
+    if (k === '9' || k === '*') return chatEnd(s, 'The chat is ended. ');
+    if (k === '1') return menu({ ...s, s: 'wcsay' }, 'Say your message after the tone.', ASK_SAY);
+    if (k === '5') {
+      const o = await chatOut(s);
+      const last = (o.out || []).slice(s.wl || 0, s.wo || 0).join(' ').slice(0, 1200);
+      return menu({ ...s, s: 'wcs', wq: 0 }, `${last ? 'The chat said: ' + last + ' ' : 'Nothing from the chat yet. '}${WC_KEYS}`, { timeout: 8 });
+    }
+    return menu({ ...s, s: 'wcs', wq: 0 }, WC_KEYS, { timeout: 8 });
+  }
+  async function chatSaid(s, speech, k) {
+    if (k === '*' || (!speech && k)) return chatWait({ ...s, s: 'wcs' });
+    if (!speech) return menu({ ...s, s: 'wcs', wq: 0 }, `I did not hear anything. ${WC_KEYS}`, { timeout: 8 });
+    if (WC.blocked(speech)) {
+      log('webchat', { step: 'blocked' });
+      return menu({ ...s, s: 'wcs', wq: 0 }, `For your safety, I do not type passwords, PINs, codes, or card or account numbers. Nothing was sent. ${WC_KEYS}`, { timeout: 8 });
+    }
+    const list = (await deps.store.get('chatin:' + s.wi).catch(() => null)) || [];
+    await deps.store.set('chatin:' + s.wi, [...list, speech.slice(0, 500)].slice(-60), WC.TTL);
+    log('webchat', { step: 'said' });
+    return menu({ ...s, s: 'wcs', wq: 0 }, 'Sent. Waiting for the answer.', { timeout: 5 });
+  }
+  // The chat's start form: name, email, phone or question.
+  async function chatFormAsk(s, pre = '') {
+    const o = await chatOut(s);
+    const f = (o.form || [])[s.fi || 0];
+    if (!f) {
+      return chatPause({ ...s, s: 'wcw' }, pre + 'Thank you. Starting the chat.');
+    }
+    return menu({ ...s, s: 'wcf' }, `${pre}The chat asks for: ${f}. Say it after the tone. To skip it, press 2. To end the chat, 9.`, ASK_SAY);
+  }
+  async function chatFormSaid(s, speech, k) {
+    if (k === '9' || k === '*') return chatEnd(s, 'The chat is ended. ');
+    const o = await chatOut(s);
+    const f = (o.form || [])[s.fi || 0];
+    if (!f) return chatWait({ ...s, s: 'wcw' });
+    if (!speech && k !== '2') return chatFormAsk(s, 'I did not hear it. ');
+    let v = k === '2' ? '' : speech.slice(0, 200);
+    if (v && /mail/i.test(f)) v = spokenEmail(v) || v;
+    if (v && /phone|mobile/i.test(f)) v = v.replace(/\D/g, '').slice(-10) || v;
+    if (v && WC.blocked(v + ' ' + f)) return chatFormAsk(s, 'For your safety, I do not type passwords, PINs, codes, or card or account numbers. ');
+    const fv = (await deps.store.get('chatform:' + s.wi).catch(() => null)) || {};
+    fv[f] = v;
+    const next = (s.fi || 0) + 1;
+    if (next >= (o.form || []).length) fv._done = 1;
+    await deps.store.set('chatform:' + s.wi, fv, WC.TTL);
+    return chatFormAsk({ ...s, fi: next });
+  }
+
   function sayPhoneNum(p) {
     const d = String(p);
     const g = (x) => x.split('').join(' ');
@@ -1335,6 +1472,12 @@ function createIvr(deps) {
         return askSay(s, opt.help ? 'Help. Just ask, the way you would ask a person. ' : '');
       case 'askrun':
         return askRun(s);
+      case 'wc': return chatAsk(s, opt.help ? 'Help. Dialdesk opens the company chat on its website for you, types what you say, and reads you the answers. ' : '');
+      case 'wcfind': return chatFind(s);
+      case 'wcok': return menu(s, 'To start the chat, press 1. To try another name, 2. Star goes back.');
+      case 'wcw': case 'wcs': return opt.help ? menu({ ...s, s: 'wcs', wq: 0 }, 'Help. ' + WC_KEYS, { timeout: 8 }) : chatWait(s);
+      case 'wcsay': return menu(s, 'Say your message after the tone.', ASK_SAY);
+      case 'wcf': return chatFormAsk(s, opt.help ? 'Help. ' : '');
       case 'askans':
         return askAnswerKey(s, '5');
       case 'pfsay':

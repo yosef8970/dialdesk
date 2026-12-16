@@ -71,10 +71,11 @@ async function ask(question, { apiKey, fetchImpl = fetch, history = [], place = 
     if (!res.ok) return { text: 'Sorry, the answer service is not working right now. Please try again later.', ok: false, status: res.status };
     const j = await res.json();
     if (j.stop_reason === 'refusal') return { text: REFUSE, ok: true, blocked: true };
-    const text = spoken((j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' '));
+    const raw = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').slice(0, 2000);
+    const text = spoken(raw);
     const searches = (j.usage && j.usage.server_tool_use && j.usage.server_tool_use.web_search_requests) || 0;
-    if (!text) return { text: 'Sorry, I could not find an answer to that. Try asking in a different way.', ok: false, searches };
-    return { text, ok: true, searches };
+    if (!text && !raw) return { text: 'Sorry, I could not find an answer to that. Try asking in a different way.', ok: false, searches };
+    return { text, raw, ok: true, searches };
   } catch (e) {
     const slow = e && e.name === 'AbortError';
     return { text: slow ? 'Sorry, that took too long to look up. Please try again, maybe in fewer words.' : 'Sorry, the answer service is not working right now.', ok: false, slow };

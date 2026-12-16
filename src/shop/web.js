@@ -12,7 +12,7 @@ const { validAddress, label } = require('./shop');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect' };
+const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect' };
 const PHONE_KEYS = [['1', 'Email: 1 new emails (a numbered list: press a number to open one, 7 newer, 8 older, 9 one after another), 2 continue, 3 your folders (Banking, Bills, Orders and more: choose them on the Email folders page), 4 address book. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward to someone'], ['2', 'Maps and directions'], ['3', 'Shopping: 1 best price, 2 your list (8 adds an item, by voice or barcode), 3 shopping assistant, 4 orders, 5 stores near you (kosher and Jewish stores first for food and clothing, then the best known; 5 at a time)'], ['4', 'Send money and Zelle: 1 someone you saved (type the amount, press 1, and it goes on your Zelle list), 2 Gelt, 3 your bank'], ['5', 'Taxi and letters: 1 call a car (9 for well rated local taxis and car services near your ZIP code, your own car services, or Uber, which needs an Uber account on your phone), 2 write and send a letter (1 say a new letter, then mail, email or fax it; 2 mail a PDF from your email)'], ['6', 'Weather'], ['7', 'Track your packages (found in your shipping emails)'], ['8', 'Ask anything: 1 ask a question out loud (weather, flights, recipes, facts; up to 100 a month), 2 find a business phone number by name and town, and call it'], ['9', 'Hang up'], ['0', 'Help']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
@@ -240,6 +240,17 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         await putSecret('telnyxKey', key);
         log('web-connect', { what: 'fax' });
         return 'Faxing is connected. Each fax still needs you to press 1 on the phone.';
+      }
+      case 'ghchat': {
+        const key = String(p.ghkey || '').trim();
+        const repo = String(p.ghrepo || '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\/+$/, '');
+        if (!secretsLib.valid('chatRepo', repo)) return 'Type the repository as name/repository, like yourname/dialdesk-chat.';
+        if (!secretsLib.valid('githubToken', key)) return 'That does not look like a GitHub key. It starts with github_pat_. Copy it again.';
+        const r = await timed(`https://api.github.com/repos/${repo}/actions/workflows/chat.yml`, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/vnd.github+json', 'User-Agent': 'dialdesk' } }).catch(() => null);
+        if (!r || !r.ok) return r && r.status === 404 ? 'GitHub could not find the chat file in that repository with this key. Check the repository name, and that the key is for that repository.' : r && (r.status === 401 || r.status === 403) ? 'GitHub did not accept that key. Copy it again.' : 'Could not check the key right now. Try again in a minute.';
+        const s0 = await getSecrets(); s0.githubToken = key; s0.chatRepo = repo; await store.set('secrets', s0);
+        log('web-connect', { what: 'webchat' });
+        return 'Website chat is connected. On the phone: key 8, then 3.';
       }
       case 'pgkey': {
         const key = String(p.pgkey || '').trim();
@@ -544,6 +555,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
 <textarea readonly rows="6" class="code">${esc(code)}</textarea>
 ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec" class="md" data-go> <button>Connect email</button>')}`;
     const faxOn = !!env.TELNYX_API_KEY || secretsLib.valid('telnyxKey', sec.telnyxKey);
+    const chatOn = !!env.DIALDESK_GITHUB_TOKEN || (secretsLib.valid('githubToken', sec.githubToken) && secretsLib.valid('chatRepo', sec.chatRepo));
     const pgOn = !!env.POSTGRID_API_KEY || secretsLib.valid('postgridKey', sec.postgridKey);
     const pgLive = /^live_/.test(env.POSTGRID_API_KEY || sec.postgridKey || '');
     const pgForm = f('pgkey', '<input name="pgkey" type="password" autocomplete="off" placeholder="live_sk_..." class="md" data-go> <button>Connect mailing</button>');
@@ -560,7 +572,13 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <li>Click <b>Numbers</b> → <b>Search &amp; Buy</b>, buy one US number (about $1 a month), and in its settings choose the <b>Dialdesk</b> fax app.</li>
 <li>Open <a href="https://portal.telnyx.com/#/api-keys" target="_blank" rel="noreferrer">portal.telnyx.com/#/api-keys</a>, click <b>Create API Key</b>, and copy it (it starts with KEY).</li>
 <li>Paste it below and click <b>Connect fax</b>. This page checks the app and number for you.</li></ol>${f('faxkey', '<input name="faxkey" type="password" autocomplete="off" placeholder="KEY..." class="md" data-go> <button>Connect fax</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
-<section class="card"><h2>6. Your own web address (optional)</h2><p class="muted">Open this website at your own address, like mydialdesk.com, with a free Cloudflare Worker. Your phone line does not change.</p><ol>
+<section class="card"><h2>6. Website chat by phone ${st(chatOn)}</h2><p class="muted">Optional. Chat with a company's live agent on its website, by phone (key 8, then 3). A hidden browser runs for free on your own GitHub account. Only chats that need no log-in.</p>${chatOn ? '<p class="on">✓ Website chat is connected.</p>' : `<ol><li>Your private repository with the chat files must be ready (Claude sets it up for you).</li>
+<li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">github.com/settings/personal-access-tokens/new</a>. Name it <b>Dialdesk chat</b>. Expiration: <b>1 year</b>.</li>
+<li>Under <b>Repository access</b> choose <b>Only select repositories</b>, and pick your chat repository.</li>
+<li>Under <b>Permissions</b> → <b>Repository permissions</b>, set <b>Actions</b> to <b>Read and write</b>.</li>
+<li>Click <b>Generate token</b>, then copy it (it starts with github_pat_).</li>
+<li>Paste it below with the repository name, and click <b>Connect chat</b>.</li></ol>${f('ghchat', '<input name="ghrepo" autocomplete="off" placeholder="yourname/dialdesk-chat" class="md"> <input name="ghkey" type="password" autocomplete="off" placeholder="github_pat_..." class="md" data-go> <button>Connect chat</button>')}<p class="muted">The key is kept with your phone line and is never shown again. It can only start the chat browser in that one repository.</p>`}</section>
+<section class="card"><h2>7. Your own web address (optional)</h2><p class="muted">Open this website at your own address, like mydialdesk.com, with a free Cloudflare Worker. Your phone line does not change.</p><ol>
 <li>Open <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages/create" target="_blank" rel="noreferrer">dash.cloudflare.com → Workers &amp; Pages → Create</a> and sign in.</li>
 <li>Click <b>Start with Hello World!</b> (or <b>Create Worker</b>). Name it <b>mydialdesk</b>. Click <b>Deploy</b>.</li>
 <li>Click <b>Edit code</b>. Click in the code there, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
