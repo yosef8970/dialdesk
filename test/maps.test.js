@@ -1,0 +1,245 @@
+'use strict';
+// Maps over the phone, end to end, against a synthetic Google Maps
+// (test/sim.js). No real Google calls, no cost.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, Call, PIN } = require('./sim');
+const { sayPhone, hours, clean } = require('../src/maps');
+
+const MAPS = { GOOGLE_MAPS_KEY: 'fake-maps-key' };
+const NOON = Date.UTC(2026, 11, 15, 17, 0); // 12:00 PM Eastern
+
+async function withServer(fn, env = MAPS, opts = { now: () => NOON }) {
+  const srv = await startServer(env, opts);
+  try { await fn(srv); } finally { await srv.close(); }
+}
+
+async function login(srv) {
+  const c = new Call(srv);
+  await c.dial();
+  const r = await c.press(PIN);
+  assert.match(r.text, /Main menu/);
+  return c;
+}
+
+const bodies = (srv, host) => srv.calls.filter((x) => x.url.includes(host)).map((x) => (x.body ? JSON.parse(x.body) : {}));
+
+test('maps menu, then directions between two ZIP codes with a short summary', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('2');
+  assert.match(r.text, /^Maps\. For directions, press 1\. To find places nearby/);
+  r = await c.press('1');
+  assert.match(r.text, /Directions\. Where are you starting from\? Enter a 5 digit ZIP code, or a business's 10 digit phone number, then pound\./);
+  assert.match(r.text, /press 8 then pound, about 2 cents/);
+  assert.match(r.xml, /numDigits="11"/);
+  assert.match(r.xml, /finishOnKey="#"/);
+  r = await c.press('11230');
+  assert.match(r.text, /Starting from ZIP code 1 1 2 3 0, Brooklyn\. Where are you going\?/);
+  r = await c.press('11234');
+  assert.match(r.text, /Going to ZIP code 1 1 2 3 4, Brooklyn\. For driving, press 1\. Walking, 2\. Bus or train, 3\. Bike, 4\./);
+  r = await c.press('1');
+  assert.match(r.text, /Driving to ZIP code 1 1 2 3 4, Brooklyn: about 26 minutes, 5\.2 miles, mostly on Ocean Pkwy\. Traffic is adding about 8 minutes\. If you leave now, you would arrive around 12:26 PM\./);
+  assert.match(r.text, /For turn by turn directions, press 1/);
+  assert.ok(r.text.length < 400, 'summary stays short');
+
+  const rb = bodies(srv, 'routes.googleapis.com');
+  assert.equal(rb.length, 1);
+  assert.equal(rb[0].origin.address, 'Brooklyn, NY 11230');
+  assert.equal(rb[0].destination.address, 'Brooklyn, NY 11234');
+  assert.equal(rb[0].routingPreference, 'TRAFFIC_AWARE');
+
+  r = await c.press('1');
+  assert.match(r.text, /planned directions.*Step 1 of 3\. Head north on E 16th St/);
+  r = await c.press('6');
+  assert.match(r.text, /Step 2 of 3\. Turn right onto Avenue J\. Pass by the bank/);
+  r = await c.press('6');
+  assert.match(r.text, /Step 3 of 3.*That is the last step/);
+  r = await c.press('6');
+  assert.match(r.text, /You have arrived/);
+  r = await c.press('4');
+  assert.match(r.text, /Step 2 of 3/);
+  r = await c.press('*');
+  assert.match(r.text, /^Driving to/);
+  assert.equal(bodies(srv, 'routes.googleapis.com').length, 1, 'route cached while stepping');
+
+  r = await c.press('3');
+  assert.match(r.text, /^Return trip\. Driving to ZIP code 1 1 2 3 0/);
+  r = await c.press('2');
+  assert.match(r.text, /For driving, press 1/);
+  r = await c.press('3');
+  assert.match(r.text, /By bus or train to ZIP code 1 1 2 3 0, Brooklyn: about 33 minutes.*First, catch the Q subway at 12:14 PM from Avenue J\./);
+  r = await c.press('2');
+  r = await c.press('4');
+  assert.match(r.text, /I could not find a by bike route/);
+  r = await c.press('*');
+  assert.match(r.text, /^Maps\./);
+  r = await c.press('*');
+  assert.match(r.text, /Main menu/);
+}));
+
+test('find nearby: pharmacies closest first, phone, hours, next, directions there', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2');
+  let r = await c.press('2');
+  assert.match(r.text, /Find nearby\. Near which place\?/);
+  r = await c.press('11230');
+  assert.match(r.text, /^Find what\? Gas, press 1\. Pharmacy, 2\./);
+  r = await c.press('2');
+  assert.match(r.text, /I found 3 near ZIP code 1 1 2 3 0, Brooklyn\. Closest first\. 1 of 3\. CVS Pharmacy, Pharmacy\. 0\.\d miles away, at 1600 Avenue J, Brooklyn\. Open now\. Today, 8 AM to 10 30 PM\. Rated 4\.1 out of 5\./);
+  const sb = bodies(srv, 'places:searchText')[0];
+  assert.equal(sb.textQuery, 'pharmacy');
+  assert.equal(sb.rankPreference, 'DISTANCE');
+  assert.equal(sb.locationBias.circle.center.latitude, 40.623);
+
+  r = await c.press('1');
+  assert.match(r.text, /The phone number for CVS Pharmacy is 7 1 8, 5 5 5, 1 2 3 4\. Again: 7 1 8, 5 5 5, 1 2 3 4\./);
+  r = await c.press('2');
+  assert.match(r.text, /Hours for CVS Pharmacy\. Monday: 8 AM to 10 30 PM\. Tuesday/);
+  r = await c.press('6');
+  assert.match(r.text, /2 of 3\. Rite Aid Dial 15550001 \/Dial, Pharmacy\..*Closed right now\./);
+  assert.doesNotMatch(r.xml, /<Dial/);
+  r = await c.press('6');
+  assert.match(r.text, /3 of 3\. Walgreens/);
+  assert.doesNotMatch(r.text, /Rated/);
+  r = await c.press('1');
+  assert.match(r.text, /I do not have a phone number for this place/);
+  r = await c.press('6');
+  assert.match(r.text, /That was the last one/);
+  r = await c.press('4');
+  assert.match(r.text, /2 of 3/);
+  r = await c.press('8');
+  assert.match(r.text, /That key is not an option/);
+  r = await c.press('3');
+  assert.match(r.text, /^Directions to Rite Aid.*Where are you starting from\?/);
+  r = await c.press('11230');
+  assert.match(r.text, /Starting from ZIP code 1 1 2 3 0, Brooklyn\. For driving, press 1/);
+  r = await c.press('2');
+  assert.match(r.text, /^Walking to Rite Aid/);
+  assert.equal(bodies(srv, 'routes.googleapis.com')[0].destination.address, '1200 Kings Hwy, Brooklyn, NY 11229, USA');
+  assert.equal(bodies(srv, 'routes.googleapis.com')[0].routingPreference, undefined, 'traffic only for driving');
+}));
+
+test('business lookup by phone number', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2');
+  let r = await c.press('3');
+  assert.match(r.text, /Business lookup\. Enter the business's 10 digit phone number, then pound\./);
+  r = await c.press('123');
+  assert.match(r.text, /A phone number has 10 digits/);
+  r = await c.press('2125550000');
+  assert.match(r.text, /I could not find a business with the phone number 2 1 2, 5 5 5, 0 0 0 0/);
+  r = await c.press('17185551234');
+  assert.match(r.text, /^CVS Pharmacy, Pharmacy\. at 1600 Avenue J, Brooklyn\. Open now/);
+  assert.doesNotMatch(r.text, /Next, 6/);
+  assert.equal(bodies(srv, 'places:searchText').pop().textQuery, '+17185551234');
+  r = await c.press('*');
+  assert.match(r.text, /^Maps\./);
+}));
+
+test('voice only when 8 is pressed: speak a place, pick between matches, speak a search', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2');
+  await c.press('1');
+  let r = await c.press('8');
+  assert.match(r.text, /Say the address or the place name now/);
+  assert.match(r.xml, /input="speech"/);
+  r = await c.sayWords('Kings Plaza');
+  assert.match(r.text, /Starting from Kings Plaza\. Where are you going\?/);
+  r = await c.press('8');
+  r = await c.sayWords('shoe store');
+  assert.match(r.text, /I found 2 matches\. Shoe Town, 2 Ave M, Brooklyn: press 1\. Kings Plaza, 5100 Kings Plaza, Brooklyn: press 2\. To try again, press 9\./);
+  r = await c.press('1');
+  assert.match(r.text, /Going to Shoe Town\. For driving/);
+
+  await c.press('*');
+  await c.press('2');
+  r = await c.press('11230');
+  r = await c.press('8');
+  assert.match(r.text, /Say what you are looking for/);
+  r = await c.sayWords('shoe store');
+  assert.match(r.text, /I found 2 near ZIP code 1 1 2 3 0, Brooklyn\. Jewish stores first, then the best known ones\. 1 of 2\. Shoe Town/);
+  assert.equal(srv.logs.filter((l) => l.includes('speech-used')).length, 3, 'each voice use is counted');
+}));
+
+test('keypad-only callers never get a speech prompt unless they press 8', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2');
+  await c.press('2');
+  await c.press('11230');
+  await c.press('1');
+  for (const h of c.history) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
+  assert.ok(!srv.logs.some((l) => l.includes('speech-used')));
+}));
+
+test('saved places, bad ZIP, wrong keys, and a maps outage', async () => {
+  await withServer(async (srv) => {
+    const c = await login(srv);
+    await c.press('2');
+    let r = await c.press('1');
+    assert.match(r.text, /Saved places: Home, press 1 then pound\. Work, press 2 then pound\./);
+    r = await c.press('00000');
+    assert.match(r.text, /I could not find ZIP code 0 0 0 0 0/);
+    r = await c.press('9');
+    assert.match(r.text, /That is not a ZIP code or a phone number/);
+    r = await c.press('1');
+    assert.match(r.text, /Starting from Home\. Where are you going\?/);
+    r = await c.press('2');
+    assert.match(r.text, /Going to Work\./);
+    r = await c.press('7');
+    assert.match(r.text, /That key is not an option\. For driving/);
+    r = await c.press('1');
+    assert.equal(bodies(srv, 'routes.googleapis.com')[0].origin.address, '10 Home Ave, Brooklyn, NY');
+  }, { ...MAPS, DIALDESK_SAVED_PLACES: JSON.stringify([{ name: 'Home', address: '10 Home Ave, Brooklyn, NY' }, { name: 'Work', address: '1 Main St, Brooklyn, NY' }]) });
+
+  await withServer(async (srv) => {
+    srv.calls.mapsFail = true;
+    const c = await login(srv);
+    await c.press('2');
+    await c.press('2');
+    await c.press('11230');
+    const r = await c.press('2');
+    assert.match(r.text, /slow to answer|something went wrong/);
+    assert.match(r.text, /Email, 1\. Maps, 2/);
+  });
+});
+
+test('maps logs hold no addresses, names or phone numbers', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2');
+  await c.press('2');
+  await c.press('11230');
+  await c.press('2');
+  await c.press('1');
+  await c.press('3');
+  await c.press('7185551234');
+  const all = srv.logs.join('\n');
+  for (const bad of ['555', 'Avenue', 'CVS', '11230', 'Brooklyn', 'fake-maps-key']) assert.ok(!all.includes(bad), `log leaked ${bad}`);
+}));
+
+test('speaking helpers', () => {
+  assert.equal(sayPhone('(718) 555-1234'), '7 1 8, 5 5 5, 1 2 3 4');
+  assert.equal(hours('Friday: 8:00 AM – 2:30 PM'), 'Friday: 8 AM to 2 30 PM');
+  assert.equal(clean('<b>Hi</b> & "you"'), 'b Hi /b & you');
+});
+
+test('stores near you: kosher stores first for food, the best known next, 5 at a time with more', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('3');
+  let r = await c.press('5');
+  assert.match(r.text, /Stores near you/);
+  r = await c.press('10952');
+  r = await c.press('1');
+  assert.match(r.text, /I found 11 near .*Kosher stores first, then the best known ones\. 1 of 5\. Evergreen Kosher/);
+  const q = bodies(srv, 'places:searchText').map((b) => b.textQuery);
+  assert.ok(q.includes('kosher grocery store') && q.includes('grocery store'));
+  assert.ok(bodies(srv, 'places:searchText').every((b) => b.rankPreference !== 'DISTANCE'), 'shopping is not just closest first');
+  r = await c.press('6');
+  assert.match(r.text, /2 of 5\. Rockland Kosher/);
+  r = await c.press('6');
+  assert.match(r.text, /3 of 5\. ShopRite/);
+  await c.press('6');
+  r = await c.press('6');
+  assert.match(r.text, /5 of 5\..* For 5 more, press 6\./);
+  r = await c.press('6');
+  assert.match(r.text, /6 of 10\./);
+}));

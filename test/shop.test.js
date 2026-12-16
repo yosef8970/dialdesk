@@ -1,0 +1,284 @@
+'use strict';
+// Shopping by phone (main menu key 3) against a synthetic Zinc and Claude.
+// Nothing real is searched, bought or called.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, Call, PIN } = require('./sim');
+const { makePlan, money, blocked } = require('../src/shop/plan');
+const { parseSpoken } = require('../src/shop/phone');
+const { createShop, validAddress } = require('../src/shop/shop');
+const { createMemoryStore } = require('../src/shop/store');
+const { createAssistant, REFUSAL } = require('../src/shop/ai');
+
+const ON = { ZINC_API_KEY: 'zn_test_fake', ACCOUNT_SID: 'ACfake', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' };
+const LIST = { items: [
+  { id: 'a1', name: 'paper towels', qty: 1, skip: false, store: null },
+  { id: 'b2', name: 'AA batteries', qty: 2, skip: false, store: null },
+  { id: 'c3', name: 'laundry detergent', qty: 1, skip: false, store: null },
+] };
+
+async function withServer(fn, env = ON, opts = {}) {
+  const srv = await startServer(env, opts);
+  if (opts.list !== false) await srv.store.set('list', opts.list || LIST);
+  try { await fn(srv); } finally { await srv.close(); }
+}
+async function login(srv) { const c = new Call(srv); await c.dial(); await c.press(PIN); return c; }
+
+test('plan: cheapest total with shipping, tax and a fee per store; one store when that is cheaper', () => {
+  const offers = {
+    x: [{ r: 'walmart', p: 1000, t: 'x', u: 'u1' }, { r: 'amazon', p: 900, t: 'x', u: 'u2' }],
+    y: [{ r: 'walmart', p: 3000, t: 'y', u: 'u3' }, { r: 'amazon', p: 3050, t: 'y', u: 'u4' }],
+  };
+  const items = [{ id: 'x', name: 'x', qty: 1 }, { id: 'y', name: 'y', qty: 1 }];
+  const p = makePlan(items, offers, { taxRate: 0 });
+  // Split would be 900+699+100 + 3000+699+100; together at walmart 4000+0+100.
+  // Split would be 900+699+100 + 3000+699+100; all at Amazon 3950+0+100.
+  assert.deepEqual(p.groups.map((g) => g.r), ['amazon']);
+  assert.equal(p.total, 4050);
+  const avoid = makePlan(items, offers, { taxRate: 0, avoid: ['amazon'] });
+  assert.deepEqual(avoid.groups.map((g) => g.r), ['walmart']);
+  assert.equal(avoid.total, 4100);
+  const pinned = makePlan([{ id: 'x', name: 'x', qty: 2, store: 'walmart' }], offers, { taxRate: 10 });
+  assert.equal(pinned.groups[0].r, 'walmart');
+  assert.equal(pinned.total, 2000 + 699 + 200 + 100);
+  assert.equal(money(4110), '41 dollars and 10 cents');
+  assert.equal(money(100), '1 dollar');
+});
+
+test('nothing sexual is listed, offered or bought', () => {
+  assert.ok(blocked('sexy lingerie'));
+  assert.ok(!blocked('paper towels'));
+  const p = makePlan([{ id: 'x', name: 'adult toys', qty: 1 }], { x: [{ r: 'walmart', p: 100, t: 'x', u: 'u' }] });
+  assert.equal(p.count, 0);
+});
+
+test('spoken items: amounts in words or digits', () => {
+  assert.deepEqual(parseSpoken('Add two gallons of milk.'), { name: 'gallons of milk', qty: 2 });
+  assert.deepEqual(parseSpoken('3 boxes of tissues'), { name: 'boxes of tissues', qty: 3 });
+  assert.deepEqual(parseSpoken('paper towels'), { name: 'paper towels', qty: 1 });
+});
+
+test('phone: best price is one short sentence, store names only on request, then order with 1', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('3');
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. 3 items on your list\. Best price, 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Best total, \d+ dollars/);
+  assert.doesNotMatch(r.text, /Walmart|Amazon|Target/);
+  assert.match(r.text, /To order it, press 1\. Hear the stores, 2\./);
+  r = await c.press('2');
+  assert.match(r.text, /(Walmart|Amazon|Target), \d items?, \d+ dollars/);
+  r = await c.press('*');
+  r = await c.press('1');
+  assert.match(r.text, /Place the order: 4 items|Place the order: 3 items/);
+  assert.match(r.text, /To confirm, press 1\. Star cancels\./);
+  assert.equal(srv.calls.zincOrders, undefined, 'nothing is ordered before the second 1');
+  r = await c.press('1');
+  assert.match(r.text, /Done\. (Your order was|\d orders were) sent\./);
+  assert.ok(srv.calls.zincOrders.length >= 1);
+  const o = srv.calls.zincOrders[0];
+  assert.ok(o.max_price <= 15000);
+  assert.ok(o.products.every((p) => /zinc-sandbox/.test(p.url)));
+  assert.ok(!JSON.stringify(srv.calls.zincOrders).includes('lingerie'));
+  const list = await srv.store.get('list');
+  assert.equal(list.items.length, 0, 'ordered items leave the list');
+  r = await c.press('4');
+  assert.match(r.text, /on its way/);
+}));
+
+test('phone: skip a store, switch an item\'s store, skip and remove with undo', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('3');
+  let r = await c.press('1');
+  r = await c.press('2');
+  const first = r.text.match(/^(Walmart|Amazon|Target)/)[1];
+  r = await c.press('1');
+  assert.match(r.text, new RegExp(`^${first} will not be used\\. Best total`));
+  r = await c.press('3');
+  assert.match(r.text, /^1 of \d\. /);
+  r = await c.press('2');
+  assert.match(r.text, /^Choose a store for /);
+  r = await c.press('1');
+  assert.match(r.text, /^Now from /);
+  r = await c.press('3');
+  assert.match(r.text, /^Skipped this time\./);
+  r = await c.press('4');
+  assert.match(r.text, /^Removed .*To put it back, press 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Put back\./);
+  const list = await srv.store.get('list');
+  assert.equal(list.items.length, 3);
+  assert.ok(list.avoid.length === 1);
+}));
+
+test('phone: list, change amount, add by voice; refuses sexual items', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('3');
+  let r = await c.press('2');
+  assert.match(r.text, /^Your list\. 1, paper towels\. 2, AA batteries, 2\. 3, laundry detergent\./);
+  r = await c.press('2');
+  assert.match(r.text, /^AA batteries, 2\. Remove, 1\. Skip this time, 2\. Amount, 3\. Store, 4\. Brand, 5\./);
+  r = await c.press('3');
+  assert.equal(r.gather.finishOnKey, '#');
+  r = await c.press('5');
+  assert.match(r.text, /^AA batteries, now 5\./);
+  r = await c.press('8');
+  assert.equal(r.gather.input, 'dtmf speech');
+  r = await c.sayWords('two gallons of milk');
+  assert.match(r.text, /^Added gallons of milk, 2\./);
+  r = await c.sayWords('sexy lingerie');
+  assert.match(r.text, /^I can only help with shopping\./);
+  const list = await srv.store.get('list');
+  assert.deepEqual(list.items.map((i) => i.name), ['paper towels', 'AA batteries', 'laundry detergent', 'gallons of milk']);
+}));
+
+test('limits: an order over $150 is refused before anything is bought', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('3');
+  await c.press('1');
+  const r = await c.press('1');
+  assert.match(r.text, /over your 20 dollars limit/);
+  assert.equal(srv.calls.zincOrders, undefined);
+}, { ...ON, DIALDESK_ORDER_LIMIT: '20' }));
+
+test('a failed order says so plainly and nothing is recorded as bought', () => withServer(async (srv) => {
+  srv.calls.zincBroke = true;
+  const c = await login(srv);
+  await c.press('3');
+  await c.press('1');
+  await c.press('1');
+  const r = await c.press('1');
+  assert.match(r.text, /shopping wallet needs more money\. .*Nothing was ordered\./);
+  assert.equal((await srv.store.get('list')).items.length, 3);
+}));
+
+test('empty list: says so and keeps the menu short', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('3');
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Your list is empty\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Your list is empty\. Best price, 1\./);
+}, ON, { list: false }));
+
+test('stores near you (key 5) and back to shopping with star', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('3');
+  const r = await c.press('5');
+  assert.match(r.text, /^Stores near you\./);
+}));
+
+test('address is required for real orders, not for practice', async () => {
+  assert.ok(!validAddress(null));
+  assert.ok(validAddress({ first: 'A', last: 'B', line1: '1 Main St', city: 'Brooklyn', state: 'NY', zip: '11230', phone: '7185551234' }));
+  const store = createMemoryStore({ list: LIST });
+  const zinc = { practice: false, search: async () => [{ retailer: 'walmart', price: 500, title: 'paper towels', url: 'https://walmart.com/1' }, { retailer: 'walmart', price: 500, title: 'AA batteries', url: 'https://walmart.com/2' }, { retailer: 'walmart', price: 500, title: 'laundry detergent', url: 'https://walmart.com/3' }], createOrder: async () => { throw new Error('must not order'); } };
+  const shop = createShop({ store, zinc });
+  const p = await shop.plan();
+  assert.equal((await shop.canOrder(p)).why, 'no-address');
+  assert.equal((await shop.placeOrder(p.total, 'k')).why, 'no-address');
+});
+
+test('monthly limit counts earlier orders', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const store = createMemoryStore({ list: LIST, spend: { month, orders: 29000 } });
+  const zinc = { practice: true, search: async (q) => [{ retailer: 'walmart', price: 900, title: q, url: 'https://walmart.com/' + q }] };
+  const shop = createShop({ store, zinc });
+  const r = await shop.canOrder(await shop.plan());
+  assert.equal(r.why, 'over-month');
+  assert.equal(r.left, 1000);
+});
+
+// ---- the assistant ----
+function scriptedClaude(steps) {
+  const seen = [];
+  return { seen, messages: { create: async (req) => { seen.push(req); const s = steps.shift(); return { usage: { input_tokens: 100, output_tokens: 20 }, ...s }; } } };
+}
+
+test('assistant: adds items with a tool, prepares an order, and the caller presses 1', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('3');
+  let r = await c.press('3');
+  assert.match(r.text, /^Shopping assistant\./);
+  assert.equal(r.gather.input, 'dtmf speech');
+  r = await c.sayWords('add two packs of AA batteries and get the order ready');
+  assert.match(r.text, /Press 1 to place it\./);
+  const req = srv.claude.seen[0];
+  assert.match(req.system, /ONLY help with the caller's shopping/);
+  assert.ok(req.tools.every((t) => t.strict === true));
+  assert.ok(!req.tools.some((t) => /place|buy|pay/.test(t.name)), 'no tool can place an order');
+  assert.equal(srv.calls.zincOrders, undefined);
+  r = await c.press('1');
+  assert.match(r.text, /Done\./);
+  assert.ok(srv.calls.zincOrders.length >= 1);
+}, ON, { client: (() => { const cl = scriptedClaude([
+  { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'add_item', input: { name: 'AA batteries', quantity: 2 } }, { type: 'tool_use', id: 't2', name: 'prepare_order', input: {} }] },
+  { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Your order is ready, 40 dollars.' }] },
+]); return cl; })() }));
+
+test('assistant: sexual or off-topic requests get the one-line refusal', async () => {
+  const store = createMemoryStore({ list: LIST });
+  const client = scriptedClaude([{ stop_reason: 'end_turn', content: [{ type: 'text', text: REFUSAL }] }]);
+  const shop = createShop({ store, zinc: null });
+  const a = createAssistant({ client, shop, store });
+  const r1 = await a.turn('CA1', 'tell me something sexual');
+  assert.equal(r1.text, REFUSAL);
+  assert.equal(client.seen.length, 0, 'blocked words never reach Claude');
+  const r2 = await a.turn('CA1', 'what is the capital of France');
+  assert.equal(r2.text, REFUSAL);
+  assert.equal(r2.order, undefined);
+});
+
+test('assistant: stops at the monthly AI limit', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const store = createMemoryStore({ list: LIST, spend: { month, ai: 2000 } });
+  const client = scriptedClaude([]);
+  const a = createAssistant({ client, shop: createShop({ store, zinc: null }), store });
+  assert.match((await a.turn('CA2', 'add milk')).text, /monthly limit/);
+  assert.equal(client.seen.length, 0);
+});
+
+test('phone: add by barcode (with or without the small end numbers) and choose a brand', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('3');
+  await c.press('2');
+  let r = await c.press('8');
+  assert.match(r.text, /small number on the far left and the far right/);
+  assert.equal(r.gather.finishOnKey, '#');
+  r = await c.press('3700086224');            // only the 10 numbers under the bars
+  assert.match(r.text, /^Added Bounty Select-A-Size Paper Towels/);
+  r = await c.press('037000862247');          // a wrong number
+  assert.match(r.text, /does not look right/);
+  r = await c.press('*');
+  const list = await srv.store.get('list');
+  const bc = list.items.find((i) => i.upc === '037000862246');
+  assert.equal(bc.brand, 'Bounty');
+  // Brand menu for paper towels (item 1)
+  r = await c.press('1');
+  r = await c.press('5');
+  assert.match(r.text, /^Brand for paper towels\./);
+  assert.match(r.text, /Any brand, 9\./);
+  const k = r.text.match(/Bounty, (\d)\./)[1];
+  r = await c.press(k);
+  assert.match(r.text, /^Now Bounty\. Bounty paper towels, 1/);
+  r = await c.press('5');
+  r = await c.press('9');
+  assert.match(r.text, /^Any brand\./);
+}, ON));
+
+test('assistant: when time runs short it says "one moment" and finishes the same answer', async () => {
+  const store = createMemoryStore({ list: LIST });
+  let t = 0;
+  const client = scriptedClaude([
+    { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'get_list', input: {} }] },
+    { stop_reason: 'end_turn', content: [{ type: 'text', text: 'You have three things on your list.' }] },
+  ]);
+  const slow = { messages: { create: async (req) => { t += 7000; return client.messages.create(req); } }, seen: client.seen };
+  const shop = createShop({ store, zinc: null });
+  const a = createAssistant({ client: slow, shop, store, now: () => t });
+  const r1 = await a.turn('CA1', 'what is on my list');
+  assert.equal(r1.pending, true, 'out of time after the tool: save and come back');
+  const r2 = await a.resume('CA1');
+  assert.equal(r2.text, 'You have three things on your list.');
+  const r3 = await a.resume('CA1');
+  assert.match(r3.text, /lost my place/, 'a finished answer is not repeated');
+});

@@ -1,0 +1,1231 @@
+'use strict';
+// Dialdesk call flow. One webhook, POST /voice?t=<signed session token>.
+// handle() turns one Twilio request into one TwiML document.
+//
+// Keypad conventions everywhere: 0 help, * back, # finishes an entry.
+// Nothing personal is said before the PIN is accepted.
+
+const T = require('./twiml');
+const session = require('./session');
+const { SECTIONS, NEW_MAIL } = require('./gmail');
+const { chunk } = require('./clean');
+const { findPackages, detect, speakPackage } = require('./packages');
+const { speakPeriod } = require('./weather');
+const { lookupZip, sayDigits } = require('./zips');
+
+const MAX_PIN_TRIES = 3;
+const MAX_SILENCE = 3;
+
+function createIvr(deps) {
+  const cfg = deps.config;
+  const log = deps.log || (() => {});
+  const now = deps.now || (() => Date.now());
+
+  const url = (state) => `${cfg.baseUrl}/voice?t=${encodeURIComponent(session.encode(cfg.sessionSecret, state, now()))}`;
+  const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2 });
+
+  // A prompt the caller can interrupt with one key. Silence comes back to
+  // us too (actionOnEmptyResult) so it can be counted.
+  function menu(state, text, extra = {}) {
+    return T.response(T.gather(speak(state, text), { action: url(state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout }));
+  }
+
+  function goodbye(state, text = 'Goodbye.') {
+    return T.response(speak(state || {}, text), T.hangup());
+  }
+
+  // Twilio gives each request about 10 seconds. Slow services (the Gmail
+  // script waking up) get a "One moment" and a second try instead of a hang-up.
+  let started = Date.now();
+  const late = () => Date.now() - started > 4000;
+  const goOn = (state, text = 'One moment.') => T.response(speak(state, text), T.redirect(url(state)));
+
+  async function handle(req) {
+    started = Date.now();
+    const callSid = String(req.CallSid || '');
+    let digits = String(req.Digits ?? '').trim();
+    const speech = String(req.SpeechResult ?? '').trim();
+    if (!/^CA[0-9a-f]{32}$/i.test(callSid)) {
+      log('reject', { reason: 'no-callsid' });
+      return goodbye({});
+    }
+
+    // First request of a call: no token yet.
+    if (!req.t) {
+      log('call-start', {});
+      // Wake the email script while the caller types the PIN.
+      if (deps.gmail && deps.gmail.ping) await Promise.race([deps.gmail.ping().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+      return menu({ c: callSid, s: 'pin', a: 0, n: 0 }, cfg.pinLength ? 'Welcome to Dialdesk. Enter your PIN.' : 'Welcome to Dialdesk. Enter your PIN, then press pound.', { numDigits: cfg.pinLength || 12, finishOnKey: '#', timeout: 10 });
+    }
+
+    const d = session.decode(cfg.sessionSecret, req.t, callSid, now());
+    if (!d.ok) {
+      log('session-rejected', { reason: d.reason });
+      return goodbye({}, d.reason.includes('expired') ? 'Your session has expired. Please call again. Goodbye.' : 'Goodbye.');
+    }
+    let st = d.state;
+
+    if (st.s === 'pin') return pinStep(st, digits);
+    if (!st.auth) {
+      log('session-rejected', { reason: 'not-authenticated' });
+      return goodbye(st);
+    }
+
+    // Coming back after "One moment": try the same key again, or go on.
+    if (!digits && !speech && st.rt) { digits = st.rt; st = { ...st, rt: undefined, rtd: 1 }; }
+    else if (!digits && !speech && st.go) {
+      // A fresh request after "One moment", so slow services (like waking the Gmail script) get the full time.
+      const retried = st.gr;
+      const next = { ...st, go: undefined, gr: undefined, n: 0 };
+      try {
+        return await render(next);
+      } catch (e) {
+        log('error', { step: next.s, kind: e.kind || 'internal', status: e.status || 0, after: 'wait' });
+        if (e.kind === 'api' && !retried) return goOn({ ...st, gr: 1 }, 'Still loading. One more moment.');
+        return menu({ ...next, s: 'main' }, 'Sorry, that service is slow to answer right now. Please try again in a minute. Back at the main menu. ' + MAIN_PROMPT);
+      }
+    }
+    else if (st.rtd) st = { ...st, rtd: undefined };
+    // While reading, silence means "keep going": play the next part.
+    if (st.s === 'read' && !digits && !speech) {
+      return readPart({ ...st, n: 0, k: (st.k || 0) + 1 });
+    }
+    // The shopping assistant coming back after "one moment" (no key expected).
+    if (st.s === 'shw' && shopPhone) return shopPhone.key({ ...st, n: 0 }, '', '', ctx);
+    // Silence handling for every authenticated menu.
+    if (!digits && !speech) {
+      const n = (st.n || 0) + 1;
+      if (n >= MAX_SILENCE) {
+        log('hangup', { reason: 'silence' });
+        return goodbye(st, 'I did not hear anything. Goodbye.');
+      }
+      return render({ ...st, n }, { reprompt: true });
+    }
+    const s = { ...st, n: 0 };
+    if (digits === '0') return render(s, { help: true });
+
+    try {
+      return await route(s, digits, speech, String(req.From || ''));
+    } catch (e) {
+      log('error', { step: s.s, kind: e.kind || 'internal', status: e.status || 0 });
+      if (e.kind === 'api' && !s.rtd && digits) return goOn({ ...s, rt: digits });
+      return menu({ ...s, s: 'main', rtd: undefined }, (e.kind === 'api' ? 'Sorry, that service is slow to answer right now. Please try again in a minute. ' : 'Sorry, something went wrong reaching that service. ') + 'Back at the main menu. ' + MAIN_PROMPT);
+    }
+  }
+
+  // ---------- PIN ----------
+  function pinStep(st, digits) {
+    if (digits && session.checkPin(digits, cfg.pinHash)) {
+      log('auth-ok', {});
+      return menu({ c: st.c, st: st.st, s: 'main', auth: 1, n: 0, r: cfg.defaultRate ?? 2 }, 'Main menu. ' + MAIN_PROMPT);
+    }
+    const a = (st.a || 0) + 1;
+    log('auth-fail', { attempt: a });
+    if (a >= MAX_PIN_TRIES) return goodbye(st, 'That PIN is not correct. Goodbye.');
+    const how = cfg.pinLength ? 'Enter your PIN.' : 'Enter your PIN, then press pound.';
+    return menu({ ...st, a }, digits ? 'That PIN is not correct. ' + how : 'Please ' + how.charAt(0).toLowerCase() + how.slice(1), { numDigits: cfg.pinLength || 12, finishOnKey: '#', timeout: 10 });
+  }
+
+  // ---------- routing ----------
+  async function route(s, digits, speech, from = '') {
+    switch (s.s) {
+      case 'svc': return servicesKey(s, digits);
+      case 'car': return carKey(s, digits, from);
+      case 'carat': return carAtKey(s, digits, from);
+      case 'taxi': return taxiKey(s, digits, from);
+      case 'tzip': return taxiZipKey(s, digits);
+      case 'ask': return askMenuKey(s, digits);
+      case 'asksay': return askHeard(s, speech, digits);
+      case 'askans': return askAnswerKey(s, digits);
+      case 'pfsay': return phoneHeard(s, speech, digits);
+      case 'pf': return phoneKey(s, digits);
+      case 'mlm': return mailMenuKey(s, digits);
+      case 'mlsay': return letterHeard(s, speech, digits);
+      case 'mlmore': return letterMoreKey(s, digits);
+      case 'mlread': return letterReadKey(s, digits);
+      case 'lto': return letterToKey(s, digits);
+      case 'lok': return letterOkKey(s, digits);
+      case 'ml': return mailPickKey(s, digits);
+      case 'mlto': return mailToKey(s, digits);
+      case 'mlok': return mailOkKey(s, digits);
+      case 'fwd': return forwardToKey(s, digits);
+      case 'fwdok': return forwardOkKey(s, digits);
+      case 'main': return mainKey(s, digits);
+      case 'emenu': return emailMenuKey(s, digits);
+      case 'efold': return folderKey(s, digits);
+      case 'reply': return replyHeard(s, digits, speech);
+      case 'rconf': return replyConfirm(s, digits);
+      case 'elist': return listKey(s, digits);
+      case 'msg': return messageKey(s, digits);
+      case 'read': return readKey(s, digits);
+      case 'paused': return digits === '1' ? render({ ...s, s: 'read' }) : digits === '*' ? render({ ...s, s: 'msg' }) : render(s, { reprompt: true });
+      case 'search': return searchKey(s, digits, speech);
+      case 'dir': return deps.directions ? deps.directions.key(s, digits, speech, ctx) : render({ ...s, s: 'main' });
+      case 'wxzip': return weatherZipKey(s, digits);
+      case 'wx': return weatherKey(s, digits);
+      case 'pkg': return packageKey(s, digits);
+      case 'pay': return payKey(s, digits);
+      case 'bank': return bankKey(s, digits);
+      case 'payto': return payToKey(s, digits);
+      case 'payamt': return payAmountKey(s, digits);
+      case 'payok': return payOkKey(s, digits);
+      default:
+        if (/^sh/.test(s.s) && shopPhone) return shopPhone.key(s, digits, speech, ctx);
+        return render({ ...s, s: 'main' });
+      case 'info': return render({ ...s, s: 'main' }, { reprompt: digits !== '*' });
+    }
+  }
+
+  // Shared helpers handed to feature modules (maps).
+  const ctx = { menu, speak, goodbye, back: (s) => render({ ...s, s: 'main' }), shop: (s) => shopMenu(s), connect: cfg.connect ? connect : null, url, log, cfg };
+
+  // ---------- connecting the caller to another number ----------
+  // Only ordinary US numbers; never emergency, 900 or 976 lines. The caller
+  // comes back to the menu in state `back` when the other side hangs up.
+  const BLOCKED_AREA = /^(900|976|911)/;
+  function connect(back, number, name, before = '') {
+    const d = String(number).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    if (!/^[2-9]\d{9}$/.test(d) || BLOCKED_AREA.test(d)) return null;
+    log('connect', { kind: back.s });
+    const text = `${before}Connecting you to ${name}. This costs about 1 cent a minute. When they hang up, you come back here.`;
+    return T.response(speak(back, text), T.dial('+1' + d, { action: url({ ...back, n: 0 }), timeLimit: 1800, callerId: cfg.callerId }));
+  }
+
+  // ---------- shopping (src/shop/phone.js) ----------
+  const shopPhone = deps.shopPhone || null;
+  function shopMenu(s, pre = '') {
+    if (!shopPhone) return menu({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0, s: 'info' }, pre + 'Shopping is not set up yet. Press star for the main menu.');
+    return shopPhone.start(s, ctx, pre);
+  }
+
+  // ---------- send money: Gelt and the banks' own phone lines ----------
+  // Gelt (gelt.fi, 848-204-9000) sends money to anyone, including any Zelle
+  // account, by phone call, for people without smartphones ($2 a payment,
+  // Gelt's fee). Dialdesk only connects the call: the caller's Gelt or bank
+  // PIN and codes go to them, never through Dialdesk's menus or logs.
+  // Bank numbers come from each bank's own website (checked Dec 15, 2026)
+  // or DIALDESK_BANKS.
+  const BANKS = bankList(cfg);
+  const GELT = { name: 'Gelt', number: /^\d{10}$/.test(String(cfg.geltNumber || '')) ? cfg.geltNumber : '8482049000' };
+  const PAYEES = (Array.isArray(cfg.payees) ? cfg.payees : []).filter((x) => x && x.name && x.to).slice(0, 8);
+  const PAY_LIMIT = cfg.payLimit || 500;
+  const PAY_PROMPT = 'Send to someone saved, 1. Call Gelt, 2. Call your bank, 3. Star goes back.';
+  function payMenu(s, pre = '') {
+    if (!cfg.connect) return menu({ ...s, s: 'info' }, pre + payInfo() + ' Press star for the main menu.');
+    return menu({ ...s, s: 'pay', pp: undefined, amt: undefined }, pre + 'Send money. ' + PAY_PROMPT);
+  }
+  function bankMenu(s, pre = '') {
+    return menu({ ...s, s: 'bank' }, pre + BANKS.map((b, i) => `${b.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+  }
+  function payKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main' });
+    if (k === '1') return payeeMenu(s);
+    if (k === '2') return connect({ ...s, s: 'pay' }, GELT.number, 'Gelt. Your Gelt PIN and codes go only to Gelt');
+    if (k === '3') return bankMenu(s);
+    return payMenu(s, 'That key is not an option. ');
+  }
+  function bankKey(s, k) {
+    if (k === '*') return payMenu(s);
+    const b = BANKS[Number(k) - 1];
+    if (!b) return bankMenu(s, 'That key is not an option. ');
+    return connect({ ...s, s: 'pay' }, b.number, b.name) || bankMenu(s, 'I cannot call that bank from here. ');
+  }
+
+  // Saved people (website, "Send money" page): pick one, type the amount,
+  // hear it read back, then be connected to Gelt or the bank with the
+  // details said once more. Dialdesk never sends money itself and never
+  // hears a bank password, PIN or code.
+  function payeeMenu(s, pre = '') {
+    if (!PAYEES.length) return payMenu(s, 'No one is saved yet. Add people on your website, on the Send money page. ');
+    return menu({ ...s, s: 'payto' }, pre + 'Who do you want to pay? ' + PAYEES.map((x, i) => `${x.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+  }
+  function payToKey(s, k) {
+    if (k === '*') return payMenu(s);
+    const who = PAYEES[Number(k) - 1];
+    if (!who) return payeeMenu(s, 'That key is not an option. ');
+    return askAmount({ ...s, pp: Number(k) - 1 });
+  }
+  const askAmount = (s, pre = '') => menu({ ...s, s: 'payamt' }, `${pre}How many dollars to send to ${PAYEES[s.pp].name}? Type the amount. Star goes back.`, { numDigits: 5, finishOnKey: '#', timeout: 3 });
+  function payAmountKey(s, k) {
+    if (k === '*' || k === '') return payeeMenu(s);
+    const n = Number(String(k).replace(/\D/g, ''));
+    if (!(n >= 1)) return askAmount(s, 'Please type a whole number of dollars. ');
+    if (n > PAY_LIMIT) return askAmount(s, `That is more than your limit of ${PAY_LIMIT} dollars a payment. You can change the limit on your website. `);
+    return payConfirm({ ...s, amt: n });
+  }
+  // 'zelle' people are not called: the payment goes on the Zelle list on the
+  // website, and the owner sends it themselves at their bank's own website.
+  // No robot ever signs in to the bank.
+  const ZELLE = { name: 'Zelle', todo: true };
+  function payeeVia(who) {
+    if (who.via === 'bank') return BANKS[0] || GELT;
+    if (who.via === 'gelt') return GELT;
+    return ZELLE;
+  }
+  function payDetails(s) {
+    const who = PAYEES[s.pp];
+    return `${s.amt} dollar${s.amt === 1 ? '' : 's'} to ${who.name}, ${/@/.test(who.to) ? 'at email ' + spellEmail(who.to) : 'at phone number ' + spellPhone(who.to)}`;
+  }
+  function payConfirm(s, pre = '') {
+    const via = payeeVia(PAYEES[s.pp]);
+    if (via.todo) return menu({ ...s, s: 'payok' }, `${pre}Zelle ${payDetails(s)}. To put it on your Zelle list for the computer, press 1. To hear it again, 5. To change the amount, 2. Star cancels.`);
+    return menu({ ...s, s: 'payok' }, `${pre}Send ${payDetails(s)}, with ${via.name}. To be connected to ${via.name} now, press 1. To hear it again, 5. To change the amount, 2. Star cancels.`);
+  }
+  async function payOkKey(s, k) {
+    if (k === '*') return payMenu(s, 'Canceled. Nothing was sent. ');
+    if (k === '2') return askAmount(s);
+    if (k === '5') return payConfirm(s);
+    if (k !== '1') return payConfirm(s, 'That key is not an option. ');
+    const who = PAYEES[s.pp];
+    const via = payeeVia(who);
+    if (via.todo) {
+      if (!deps.store) return payMenu(s, 'I cannot save it right now. Nothing was sent. ');
+      try {
+        const list = (await deps.store.get('zelle-todo')) || [];
+        list.push({ id: Math.random().toString(36).slice(2, 10), name: who.name, to: who.to, amount: s.amt, at: now() });
+        await deps.store.set('zelle-todo', list.slice(-20));
+      } catch {
+        return payMenu(s, 'I could not save it. Nothing was sent. Please try again. ');
+      }
+      log('pay-zelle-list', {});
+      return payMenu({ ...s, pp: undefined, amt: undefined }, `Saved on your Zelle list. Nothing is sent yet. At your computer, open My Dialdesk, the Send money page, and follow the steps there to send it with Zelle. `);
+    }
+    if (deps.store) {
+      try {
+        const notes = (await deps.store.get('pay-notes')) || [];
+        notes.push({ name: who.name, amount: s.amt, via: via.name, at: now() });
+        await deps.store.set('pay-notes', notes.slice(-20));
+      } catch { /* the note is only a reminder */ }
+    }
+    log('pay-connect', { via: via === GELT ? 'gelt' : 'bank' });
+    const tell = `When ${via.name} answers, tell them: send ${payDetails(s)}. Gelt and your bank will ask for their own PIN or code; Dialdesk never hears it. `;
+    return connect({ ...s, s: 'pay', pp: undefined, amt: undefined }, via.number, via.name, tell) || payMenu(s, 'I cannot connect that call from here. ');
+  }
+
+  // ---------- main menu ----------
+  const MAIN_PROMPT = 'Email, 1. Maps, 2. Shopping, 3. Send money and Zelle, 4. Taxi and letters, 5. Weather, 6. Track your packages, 7. Ask anything, or find a phone number, 8. Hang up, 9. Help, 0.';
+
+  async function mainKey(s, k) {
+    switch (k) {
+      // Email answers in a fresh request: the Gmail script can take several seconds to wake up.
+      case '1': return goOn({ ...s, s: 'emenu', go: 1 }, 'One moment.');
+      case '2':
+        if (!deps.directions) return menu({ ...s, s: 'info' }, 'Maps are not connected right now. Press star for the main menu.');
+        return deps.directions.start(s, ctx);
+      case '3': return shopMenu(s);
+      case '4': return payMenu(s);
+      case '5': return servicesMenu(s);
+      case '6': return startWeather(s);
+      case '7': return startPackages(s);
+      case '8': return askMenu(s);
+      case '9': log('hangup', { reason: 'caller' }); return goodbye(s);
+      case '*': return render(s);
+      default: return menu(s, 'That key is not an option. ' + MAIN_PROMPT);
+    }
+  }
+
+  function payInfo() {
+    const bank = cfg.bankName ? `Your bank is set to ${cfg.bankName}. ` : '';
+    return `${bank}Money transfers and Zelle are turned off. Dialdesk will never ask for a banking password, PIN or code. To send money, use your bank's own official phone line.`;
+  }
+
+  // ---------- email ----------
+  // Email home: the new-mail count first, then four short choices.
+  const canReply = () => !!(deps.gmail && deps.gmail.reply);
+  const canForward = () => !!(deps.gmail && deps.gmail.forward);
+  // People in the address book (website, Settings) who have an email address.
+  const FWD_TO = (cfg.favoriteSenders || []).map((f) => ({ name: f.name, email: (String(f.q || '').match(/[^\s,<>"]+@[a-z0-9.-]+\.[a-z]{2,}/i) || [])[0] })).filter((f) => f.email).slice(0, 8);
+
+  // ---------- forward an email (and its attachments) by phone ----------
+  // Only to people saved on the website, and only after the caller presses 1.
+  function forwardMenu(s, pre = '') {
+    if (!FWD_TO.length) return menu({ ...s, s: 'msg' }, pre + 'No one with an email address is in your address book yet. Add them on your website, under Settings. ' + msgPrompt());
+    return menu({ ...s, s: 'fwd' }, pre + 'Forward this email to: ' + FWD_TO.map((f, i) => `${f.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+  }
+  async function forwardToKey(s, k) {
+    if (k === '*') return messageHeader({ ...s, s: 'msg' });
+    const to = FWD_TO[Number(k) - 1];
+    if (!to) return forwardMenu(s, 'That key is not an option. ');
+    const m = await deps.gmail.get(s.ids[s.i]);
+    const att = m.attachments.length ? `, with ${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'}` : '';
+    return menu({ ...s, s: 'fwdok', fw: Number(k) - 1 }, `Forward the email from ${niceFrom(m.from)}${att}, to ${to.name}, at ${spellEmail(to.email)}? To send it, press 1. Star cancels.`);
+  }
+  async function forwardOkKey(s, k) {
+    const to = FWD_TO[s.fw];
+    if (k !== '1' || !to) return messageHeader({ ...s, s: 'msg', fw: undefined }, 'Not sent. ');
+    try {
+      await deps.gmail.forward(s.ids[s.i], to.email);
+      log('email-forward', { step: 'sent' });
+      return messageHeader({ ...s, s: 'msg', fw: undefined }, `Sent to ${to.name}. `);
+    } catch (e) {
+      log('email-forward', { step: 'failed', kind: e.kind || 'internal' });
+      return messageHeader({ ...s, s: 'msg', fw: undefined }, e.kind === 'old-script' ? 'Forwarding needs the new email script. Update it on your website, on the Connect page. ' : 'Sorry, it did not go through. ');
+    }
+  }
+
+  // ---------- more services (main menu 8) ----------
+  // Uber's own call-to-ride line (uber.com/ride/call-to-ride): it knows the
+  // rider by the phone number they call from, so Dialdesk passes the
+  // caller's own number through. It needs a phone that gets texts.
+  const UBER = { name: 'Uber', number: '8338738237', uber: true };
+  const CARS = [...(Array.isArray(cfg.cars) ? cfg.cars : []).filter((c) => c && c.name && /^\d{10}$/.test(String(c.number))).slice(0, 7), UBER];
+  const PLACES = (Array.isArray(cfg.places) ? cfg.places : []).filter((p) => p && p.name && p.address).slice(0, 7);
+  const SVC_PROMPT = 'More services. To call a car, press 1. To write and send a letter, by mail, email or fax, press 2. Star goes back.';
+  function servicesMenu(s, pre = '') { return menu({ ...s, s: 'svc' }, pre + SVC_PROMPT); }
+  async function servicesKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main' });
+    if (k === '1') return carMenu(s);
+    if (k === '2') return mailMenu(s);
+    return servicesMenu(s, 'That key is not an option. ');
+  }
+  // Local taxis and car services (Google Maps) around home: the ZIP from
+  // the website's Settings, or one typed on the phone and remembered.
+  const CAN_TAXI = !!(deps.directions && deps.directions.taxis);
+  async function taxiArea() {
+    if (Number.isFinite(cfg.homeLat) && Number.isFinite(cfg.homeLng)) return { lat: cfg.homeLat, lng: cfg.homeLng, name: cfg.homeName || 'home' };
+    if (!deps.store) return null;
+    try {
+      const z = await deps.store.get('taxi-zip');
+      const p = z && lookupZip(String(z));
+      return p ? { lat: p.lat, lng: p.lon, name: p.city } : null;
+    } catch { return null; }
+  }
+  function carMenu(s, pre = '') {
+    if (!cfg.connect) return servicesMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
+    const local = CAN_TAXI ? 'For well rated local taxis and car services, press 9. ' : '';
+    const list = CARS.map((c, i) => c.uber ? `Uber, ${i + 1}, it needs an Uber account on this phone.` : `${c.name}, ${i + 1}.`).join(' ');
+    return menu({ ...s, s: 'car', tx: undefined }, pre + 'Call a car. ' + local + list + ' Star goes back.');
+  }
+  // Kept for a week so the list does not change from call to call.
+  async function localTaxis(area) {
+    const key = `taxis:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
+    if (deps.store) { try { const c = await deps.store.get(key); if (Array.isArray(c) && c.length) return c; } catch { /* look it up */ } }
+    const list = await deps.directions.taxis(area.lat, area.lng);
+    if (deps.store && list.length) deps.store.set(key, list, 7 * 24 * 3600).catch(() => {});
+    return list;
+  }
+  const ZIP5 = { numDigits: 5, timeout: 10 };
+  function taxiZipAsk(s, pre = '') {
+    return menu({ ...s, s: 'tzip' }, pre + 'Type the 5 digit ZIP code where you want to be picked up. I will remember it. Star goes back.', ZIP5);
+  }
+  async function taxiZipKey(s, k) {
+    if (k === '*') return carMenu(s);
+    if (!/^\d{5}$/.test(k) || !lookupZip(k)) return taxiZipAsk(s, 'I could not find that ZIP code. ');
+    if (deps.store) { try { await deps.store.set('taxi-zip', k); } catch { /* still try */ } }
+    const p = lookupZip(k);
+    return taxiMenu(s, '', { lat: p.lat, lng: p.lon, name: p.city });
+  }
+  async function taxiMenu(s, pre = '', area) {
+    area = area || await taxiArea();
+    if (!area) return taxiZipAsk(s);
+    let list = [];
+    try { list = await localTaxis(area); } catch (e) { log('taxis', { kind: e.kind || 'internal' }); }
+    if (!list.length) return taxiZipAsk(s, `I could not find well rated taxis near ${area.name} right now. To try another ZIP code, type it now. `);
+    log('taxis', { found: list.length });
+    const lines = list.map((t, i) => `${i + 1}. ${t.name}, rated ${t.rating.toFixed(1)} by ${t.ratings} people.`).join(' ');
+    return menu({ ...s, s: 'taxi', tx: list.map((t) => ({ name: t.name, number: t.number })) }, `${pre}Well rated taxis and car services near ${area.name}. ${lines} To call one, press its number. For a different ZIP code, 8. Star goes back.`);
+  }
+  function taxiKey(s, k, from) {
+    if (k === '*') return carMenu(s);
+    if (k === '8') return taxiZipAsk({ ...s, tx: undefined });
+    const t = (s.tx || [])[Number(k) - 1];
+    if (!t) return taxiMenu(s, 'That key is not an option. ');
+    return carKey({ ...s, tx: undefined }, k, from, t);
+  }
+  function carKey(s, k, from, picked) {
+    if (k === '*') return servicesMenu(s);
+    if (k === '9' && CAN_TAXI && !picked) return taxiMenu(s);
+    if (picked) {
+      if (!PLACES.length) return carCall(s, picked, null, from);
+      return menu({ ...s, s: 'carat', cr: undefined, ct: picked }, `Where should ${picked.name} pick you up? ` + PLACES.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Somewhere else, 9. Star goes back.');
+    }
+    const c = CARS[Number(k) - 1];
+    if (!c) return carMenu(s, 'That key is not an option. ');
+    if (!PLACES.length) return carCall(s, c, null, from);
+    return menu({ ...s, s: 'carat', cr: Number(k) - 1 }, `Where should ${c.name} pick you up? ` + PLACES.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Somewhere else, 9. Star goes back.');
+  }
+  function carAtKey(s, k, from) {
+    if (k === '*') return carMenu(s);
+    const c = s.ct || CARS[s.cr];
+    if (!c) return carMenu(s);
+    const p = k === '9' ? null : PLACES[Number(k) - 1];
+    if (k !== '9' && !p) return s.ct ? carKey(s, '1', from, s.ct) : carKey(s, String(s.cr + 1), from);
+    return carCall({ ...s, ct: undefined }, c, p, from);
+  }
+  function carCall(s, c, place, from) {
+    log('car', { uber: !!c.uber, place: !!place });
+    const tell = place ? `When ${c.name} answers, tell them: pick me up at ${place.address}. ` : '';
+    const note = c.uber ? 'Uber knows you by the phone you are calling from, and it texts you the ride details. ' : '';
+    const back = { ...s, s: 'svc', cr: undefined };
+    const d = c.number;
+    if (c.uber && /^\+1\d{10}$/.test(from)) {
+      log('connect', { kind: 'car' });
+      return T.response(speak(back, `${note}${tell}Connecting you to Uber. This costs about 1 cent a minute.`), T.dial('+1' + d, { action: url({ ...back, n: 0 }), timeLimit: 1800, callerId: from }));
+    }
+    return connect(back, d, c.name, note + tell) || servicesMenu(s, 'I cannot call that number from here. ');
+  }
+
+  // ---------- mail a PDF from an email as a real letter (PostGrid, USPS First-Class) ----------
+  // Paid (about 1 to 2 dollars a letter), so: off until the owner connects
+  // their own PostGrid key, only to addresses saved on the website, a
+  // monthly limit, and the caller hears the cost and presses 1 every time.
+  const MAIL_TO = (Array.isArray(cfg.mailTo) ? cfg.mailTo : []).filter((a) => a && a.name && a.line1).slice(0, 6);
+  const MAIL_LIMIT = cfg.mailLimit || 5;
+  const isPdf = (n) => /\.pdf$/i.test(String(n || ''));
+  const lettersKey = () => 'letters:' + new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit' }).format(new Date(now()));
+  async function lettersUsed() { if (!deps.store) return 0; try { return Number(await deps.store.get(lettersKey())) || 0; } catch { return 0; } }
+  async function returnAddress() {
+    if (!deps.store) return null;
+    try {
+      const a = ((await deps.store.get('list')) || {}).address;
+      if (!a || !a.line1) return null;
+      return require('./postmail').cleanMailAddress({ name: `${a.first || ''} ${a.last || ''}`, line1: a.line1, line2: a.line2, city: a.city, state: a.state, zip: a.zip });
+    } catch { return null; }
+  }
+  // ---------- write and send a letter (key 5, then 2) ----------
+  // Say it in your own words; the AI writes it up and reads it back; then
+  // mail it (PostGrid), email it (your Gmail script) or fax it (Telnyx).
+  // Only to people saved on the website, and only after pressing 1.
+  const FAX_TO = (Array.isArray(cfg.faxTo) ? cfg.faxTo : []).filter((f) => f && f.name && /^\d{10}$/.test(String(f.number))).slice(0, 6);
+  const FAX_LIMIT = cfg.faxLimit || 10;
+  const faxKey = () => 'faxes:' + lettersKey().slice(8);
+  async function faxesUsed() { if (!deps.store) return 0; try { return Number(await deps.store.get(faxKey())) || 0; } catch { return 0; } }
+  const canMailIt = () => !!(deps.postMail && MAIL_TO.length);
+  const canEmailIt = () => !!(deps.gmail && deps.gmail.send && FWD_TO.length);
+  const canFaxIt = () => !!(deps.fax && FAX_TO.length);
+  async function mailMenu(s, pre = '') {
+    if (!deps.store) return servicesMenu(s, 'Letters are not set up yet. ');
+    if (!canMailIt() && !canEmailIt() && !canFaxIt()) return servicesMenu(s, 'Sending letters is not set up yet. On your website, add a mailing address, an email address or a fax number, and connect mail or fax on the Connect page. ');
+    const pdfOk = canMailIt() && deps.gmail && deps.gmail.attachment;
+    return menu({ ...s, s: 'mlm', lm: undefined, mq: undefined, mp: undefined, mt: undefined }, pre + `Write and send a letter. To say a new letter, press 1.${pdfOk ? ' To mail a P D F from your email, press 2.' : ''} Star goes back.`);
+  }
+  async function mailMenuKey(s, k) {
+    if (k === '*') return servicesMenu(s);
+    if (k === '1') { await putDraft(s, {}); return letterSay(s); }
+    if (k === '2' && canMailIt() && deps.gmail && deps.gmail.attachment) return mailPickMenu(s);
+    return mailMenu(s, 'That key is not an option. ');
+  }
+  const LETTER_KEY = (s) => 'letter:' + s.c;
+  const SAY = { input: 'speech', timeout: 8, speechTimeout: 3 };
+  async function getDraft(s) { try { return (await deps.store.get(LETTER_KEY(s))) || {}; } catch { return {}; } }
+  const putDraft = (s, d) => deps.store.set(LETTER_KEY(s), d, 3600);
+  function letterSay(s, pre = '') {
+    return menu({ ...s, s: 'mlsay' }, pre + 'Say your letter now, in your own words. When you stop talking, I will write it up neatly.', SAY);
+  }
+  async function letterHeard(s, speech, k) {
+    if (k === '*') return mailMenu(s);
+    if (!speech) return letterSay(s, 'I did not catch that. ');
+    const d = await getDraft(s);
+    await putDraft(s, { said: ((d.said || '') + ' ' + speech).trim().slice(0, 6000) });
+    log('letter', { step: 'heard' });
+    return menu({ ...s, s: 'mlmore' }, 'Got it. To add more, press 1. To hear your letter, press 2. To start over, press 3. Star cancels.');
+  }
+  async function letterMoreKey(s, k) {
+    if (k === '*') { await putDraft(s, {}); return mailMenu(s, 'Cancelled. '); }
+    if (k === '1') return letterSay(s, 'Go ahead. ');
+    if (k === '3') { await putDraft(s, {}); return letterSay(s, 'Starting over. '); }
+    if (k !== '2') return menu(s, 'That key is not an option. To add more, press 1. To hear your letter, press 2. To start over, press 3.');
+    const d = await getDraft(s);
+    if (!d.said) return letterSay(s, 'There is nothing in your letter yet. ');
+    const w = deps.writeLetter ? await deps.writeLetter(d.said) : { text: require('./letter').tidy(d.said), ai: false };
+    await putDraft(s, { said: d.said, text: w.text });
+    log('letter', { step: 'written', ai: w.ai });
+    if (late()) return goOn({ ...s, s: 'mlread', go: 1 }, 'Your letter is ready.');
+    return letterRead({ ...s, s: 'mlread' });
+  }
+  function sendChoices() {
+    return [canMailIt() ? 'To mail it by U S P S, press 1.' : '', canEmailIt() ? 'To email it, press 2.' : '', canFaxIt() ? 'To fax it, press 3.' : ''].filter(Boolean).join(' ');
+  }
+  async function letterRead(s, pre = '') {
+    const d = await getDraft(s);
+    if (!d.text) return mailMenu(s, 'Your letter is gone. Please say it again. ');
+    return menu({ ...s, s: 'mlread', lm: undefined, mt: undefined }, `${pre}Here is your letter. ${d.text} ${sendChoices()} To hear it again, 4. To change it, 5. Star cancels.`, { timeout: 8 });
+  }
+  const METHOD = { 1: 'm', 2: 'e', 3: 'f' };
+  const toList = (lm) => (lm === 'm' ? MAIL_TO : lm === 'e' ? FWD_TO : FAX_TO);
+  async function letterReadKey(s, k) {
+    if (k === '4') return letterRead(s);
+    if (k === '5') { await putDraft(s, {}); return letterSay(s, 'Say the whole letter again. '); }
+    if (k === '*') { await putDraft(s, {}); return mailMenu(s, 'Not sent. '); }
+    const lm = METHOD[k];
+    const ok = lm === 'm' ? canMailIt() : lm === 'e' ? canEmailIt() : lm === 'f' ? canFaxIt() : false;
+    if (!ok) return letterRead(s, 'That key is not an option. ');
+    return letterToMenu({ ...s, lm });
+  }
+  function letterToMenu(s, pre = '') {
+    const verb = s.lm === 'm' ? 'Mail' : s.lm === 'e' ? 'Email' : 'Fax';
+    return menu({ ...s, s: 'lto' }, pre + `${verb} it to: ` + toList(s.lm).map((a, i) => `${a.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+  }
+  async function letterToKey(s, k) {
+    if (k === '*') return letterRead(s);
+    const to = toList(s.lm)[Number(k) - 1];
+    if (!to) return letterToMenu(s, 'That key is not an option. ');
+    const t = { ...s, s: 'lok', mt: Number(k) - 1 };
+    if (s.lm === 'm') {
+      if ((await lettersUsed()) >= MAIL_LIMIT) return letterRead(s, `You already mailed ${MAIL_LIMIT} letters this month, your limit. `);
+      if (!(await returnAddress())) return letterRead(s, 'To mail it, I need your own address for the return address. Add it on your website, on the Orders page. ');
+      const practice = deps.postMail.live ? '' : ' This is practice mode, so nothing is really mailed.';
+      return menu(t, `Mail it to ${to.name}, ${to.line1}, ${to.city}, by U S P S first class, for about 1 to 2 dollars?${practice} To send it, press 1. Star cancels.`);
+    }
+    if (s.lm === 'e') return menu(t, `Email it to ${to.name}, at ${spellEmail(to.email)}? To send it, press 1. Star cancels.`);
+    if ((await faxesUsed()) >= FAX_LIMIT) return letterRead(s, `You already sent ${FAX_LIMIT} faxes this month, your limit. `);
+    return menu(t, `Fax it to ${to.name}, at ${sayDigits(to.number)}? It costs about 2 cents. To send it, press 1. Star cancels.`);
+  }
+  async function letterOkKey(s, k) {
+    if (k !== '1') return letterRead(s, 'Not sent. ');
+    const d = await getDraft(s);
+    const to = toList(s.lm)[s.mt];
+    if (!d.text || !to) return mailMenu(s, 'Your letter is gone. Nothing was sent. ');
+    const me = await returnAddress();
+    const myName = me ? me.name : '';
+    const date = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(now()));
+    const L = require('./letter');
+    const back = { ...s, lm: undefined, mt: undefined };
+    try {
+      if (s.lm === 'm') {
+        if (!me) return letterRead(s, 'I need your own address for the return address. ');
+        if ((await lettersUsed()) >= MAIL_LIMIT) return letterRead(s, `You already mailed ${MAIL_LIMIT} letters this month, your limit. `);
+        const r = await deps.postMail.send({ html: L.letterHtml({ body: d.text, toName: to.name, fromName: myName, date }), to, from: me, description: 'Dialdesk spoken letter' });
+        if (r.live) await deps.store.set(lettersKey(), (await lettersUsed()) + 1, 40 * 24 * 3600).catch(() => {});
+        log('letter', { step: 'sent', how: 'mail', live: r.live });
+        await putDraft(s, {});
+        return servicesMenu(back, r.live ? `Done. Your letter goes to ${to.name} by U S P S first class, usually in 3 to 5 business days. ` : 'Done, in practice mode. Nothing was really mailed. ');
+      }
+      if (s.lm === 'e') {
+        await deps.gmail.send(to.email, myName ? `A letter from ${myName}` : 'A letter', L.letterText({ body: d.text, toName: to.name, fromName: myName }));
+        log('letter', { step: 'sent', how: 'email' });
+        await putDraft(s, {});
+        return servicesMenu(back, `Done. Your letter was emailed to ${to.name}. `);
+      }
+      if ((await faxesUsed()) >= FAX_LIMIT) return letterRead(s, `You already sent ${FAX_LIMIT} faxes this month, your limit. `);
+      const { pdf } = require('./pdf').textPdf(L.letterText({ body: d.text, toName: to.name, fromName: myName, date }));
+      await deps.fax.send({ pdf, to: to.number });
+      await deps.store.set(faxKey(), (await faxesUsed()) + 1, 40 * 24 * 3600).catch(() => {});
+      log('letter', { step: 'sent', how: 'fax' });
+      await putDraft(s, {});
+      return servicesMenu(back, `Done. Your fax is on its way to ${to.name}. It usually arrives in a few minutes. `);
+    } catch (e) {
+      log('letter', { step: 'failed', how: s.lm, kind: e.kind || 'internal', status: e.status || 0 });
+      const why = e.kind === 'old-script' ? 'Emailing letters needs the new email script. Update it on your website, on the Connect page. ' : e.kind === 'fax-setup' ? 'Your fax account is not finished. See the Connect page on your website. ' : 'Sorry, it did not go through. Nothing was sent. ';
+      return letterRead(s, why);
+    }
+  }
+  async function mailPickMenu(s, pre = '') {
+    if (!deps.postMail) return servicesMenu(s, 'Mailing documents is not set up yet. On your website, on the Connect page, add a PostGrid key. ');
+    if (!MAIL_TO.length) return servicesMenu(s, 'You have no mailing addresses yet. Add them on your website, on the More services page. ');
+    if (!deps.gmail || !deps.gmail.attachment) return servicesMenu(s, 'Your email is not connected. ');
+    if ((await lettersUsed()) >= MAIL_LIMIT) return servicesMenu(s, `You already mailed ${MAIL_LIMIT} letters this month, your limit. `);
+    let found = [];
+    try {
+      const { ids } = await deps.gmail.list('has:attachment filename:pdf newer_than:60d');
+      for (const id of ids.slice(0, 8)) {
+        const m = await deps.gmail.get(id);
+        const n = m.attachments.findIndex(isPdf);
+        if (n >= 0) found.push({ id, n, from: niceFrom(m.from), sub: niceSubject(m.subject, 8), date: m.date });
+        if (found.length >= 5) break;
+      }
+    } catch (e) { log('postmail', { step: 'list', kind: e.kind || 'internal' }); return servicesMenu(s, 'I could not read your email right now. '); }
+    if (!found.length) return servicesMenu(s, 'I did not find any emails with a P D F document in the last two months. ');
+    const lines = found.map((f, i) => `${i + 1}. From ${f.from}, ${dayWord(f.date, now())}. ${f.sub}.`).join(' ');
+    return menu({ ...s, s: 'ml', mq: found.map((f) => ({ id: f.id, n: f.n })), mt: undefined }, `${pre}Mail a document by U S P S. These emails have a P D F. ${lines} To mail one, press its number. Star goes back.`);
+  }
+  function mailToMenu(s, pre = '') {
+    return menu({ ...s, s: 'mlto' }, pre + 'Mail it to: ' + MAIL_TO.map((a, i) => `${a.name}, in ${a.city}, ${i + 1}.`).join(' ') + ' Star goes back.');
+  }
+  function mailPickKey(s, k) {
+    if (k === '*') return servicesMenu({ ...s, mq: undefined });
+    const pick = (s.mq || [])[Number(k) - 1];
+    if (!pick) return mailPickMenu(s, 'That key is not an option. ');
+    return mailToMenu({ ...s, mp: Number(k) - 1 });
+  }
+  async function mailToKey(s, k) {
+    if (k === '*') return mailPickMenu(s);
+    const to = MAIL_TO[Number(k) - 1];
+    if (!to) return mailToMenu(s, 'That key is not an option. ');
+    const from = await returnAddress();
+    if (!from) return servicesMenu({ ...s, mq: undefined }, 'I need your own address for the return address. Add it on your website, on the Orders page. ');
+    const practice = deps.postMail.live ? '' : ' This is practice mode, so nothing is really mailed.';
+    return menu({ ...s, s: 'mlok', mt: Number(k) - 1 }, `Mail this document to ${to.name}, ${to.line1}, ${to.city}, by U S P S first class? It costs about 1 to 2 dollars, on your PostGrid account.${practice} To mail it, press 1. Star cancels.`);
+  }
+  async function mailOkKey(s, k) {
+    const pick = (s.mq || [])[s.mp];
+    const to = MAIL_TO[s.mt];
+    const back = { ...s, mq: undefined, mp: undefined, mt: undefined };
+    if (k !== '1' || !pick || !to) return servicesMenu(back, 'Not mailed. ');
+    if ((await lettersUsed()) >= MAIL_LIMIT) return servicesMenu(back, `You already mailed ${MAIL_LIMIT} letters this month, your limit. `);
+    const from = await returnAddress();
+    if (!from) return servicesMenu(back, 'I need your own address for the return address. ');
+    let a;
+    try { a = await deps.gmail.attachment(pick.id, pick.n); } catch (e) { log('postmail', { step: 'att', kind: e.kind || 'internal' }); return servicesMenu(back, e.kind === 'old-script' ? 'This needs the new email script. Update it on your website, on the Connect page. ' : 'I could not open that document. Nothing was mailed. '); }
+    if (a.big || !a.data || !(isPdf(a.name) || /pdf/i.test(a.type))) return servicesMenu(back, 'That document is too big or is not a P D F. Nothing was mailed. ');
+    try {
+      const r = await deps.postMail.send({ pdf: a.data, to, from, description: 'Dialdesk letter' });
+      if (deps.store && r.live) await deps.store.set(lettersKey(), (await lettersUsed()) + 1, 40 * 24 * 3600).catch(() => {});
+      log('postmail', { step: 'sent', live: r.live });
+      return servicesMenu(back, r.live ? `Done. It goes to ${to.name} by U S P S first class, usually in 3 to 5 business days. ` : 'Done, in practice mode. Nothing was really mailed. ');
+    } catch (e) {
+      log('postmail', { step: 'failed', kind: e.kind || 'internal', code: e.code });
+      return servicesMenu(back, 'Sorry, PostGrid did not accept it. Nothing was mailed. ');
+    }
+  }
+
+  async function resumePoint() {
+    if (!deps.store) return null;
+    try { return await deps.store.get('mail-resume'); } catch { return null; }
+  }
+  async function emailHome(s, pre = '') {
+    const [{ ids, more }, rp] = await Promise.all([deps.gmail.list(NEW_MAIL), resumePoint()]);
+    const n = ids.length;
+    const count = n ? `You have ${more ? 'more than ' : ''}${n} new email${n === 1 ? '' : 's'}. To hear ${n === 1 ? 'it' : 'them'}, press 1. ` : 'You have no new emails. ';
+    const text = `${pre}${count}${rp ? 'To continue where you left off, press 2. ' : ''}For folders, press 3. To find emails from someone, press 4. Star goes back.`;
+    return menu({ ...s, s: 'emenu', ids: undefined, i: undefined, k: undefined }, text);
+  }
+  // Folders from the website (Email page) when set, else the standard ones.
+  const FOLDER_LIST = (Array.isArray(cfg.mailFolders) && cfg.mailFolders.filter((x) => x && x.name && x.q).length ? cfg.mailFolders.filter((x) => x && x.name && x.q) : SECTIONS)
+    .slice(0, 9).map((x, i) => ({ key: i + 1, name: String(x.name).slice(0, 40), q: String(x.q).slice(0, 400) }));
+  const FOLDERS = FOLDER_LIST.map((x) => `${x.name}, ${x.key}.`).join(' ') + ' Star goes back.';
+
+  async function emailMenuKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main' });
+    if (k === '1') return openList(s, NEW_MAIL, 'New emails');
+    if (k === '2') {
+      const rp = await resumePoint();
+      if (!rp) return emailHome(s, 'There is no place to continue from yet. ');
+      const { ids } = await deps.gmail.list(rp.q);
+      if (!ids.length) return emailHome(s, `${rp.nm} is empty now. `);
+      const at = ids.indexOf(rp.id);
+      return messageHeader({ ...s, s: 'msg', ids, i: Math.max(0, at), nm: rp.nm, q: rp.q }, at < 0 ? 'That email moved, so here is the newest one. ' : 'Continuing. ');
+    }
+    if (k === '3') return menu({ ...s, s: 'efold' }, 'Folders. ' + FOLDERS);
+    if (k === '4' || k === '8') return startSearch(s);
+    return emailHome(s, 'That key is not an option. ');
+  }
+
+  async function folderKey(s, k) {
+    if (k === '*') return emailHome(s);
+    const sec = FOLDER_LIST.find((x) => String(x.key) === k);
+    if (!sec) return menu(s, 'That key is not an option. ' + FOLDERS);
+    return openList({ ...s, s: 'efold' }, sec.q, sec.name);
+  }
+
+  async function openList(s, q, name, hint = '') {
+    const { ids, more } = await deps.gmail.list(q);
+    log('email-list', { count: ids.length, more });
+    if (!ids.length) return emailHome(s, `${name}: no messages. `);
+    const n = ids.length;
+    const intro = `${name}. ${more ? 'More than ' : ''}${n} message${n === 1 ? '' : 's'}. ${hint}`;
+    if (late()) return goOn({ ...s, s: n === 1 ? 'msg' : 'elist', ids, i: n === 1 ? 0 : undefined, nm: name, q, pg: n === 1 ? undefined : 0, go: 1 }, intro + 'One moment.');
+    if (n === 1) return messageHeader({ ...s, s: 'msg', ids, i: 0, nm: name, q, pg: undefined }, intro);
+    return listPage({ ...s, ids, nm: name, q }, 0, intro);
+  }
+
+  // A page of up to 6 emails read as a numbered list (an idea from other
+  // phone email services): press a number to open one, 7 newer, 8 older,
+  // 9 to hear them one after another.
+  const PAGE = 6;
+  async function listPage(s, pg, intro = '') {
+    const from = pg * PAGE;
+    const ids = s.ids.slice(from, from + PAGE);
+    const ms = await Promise.all(ids.map((id) => deps.gmail.get(id).catch(() => null)));
+    const lines = ms.map((m, j) => m ? `${j + 1}. ${niceFrom(m.from)}, ${dayWord(m.date, now())}. ${niceSubject(m.subject, 14)}.` : `${j + 1}. This one could not load.`).join(' ');
+    const last = from + ids.length >= s.ids.length;
+    const keys = `To open one, press its number.${pg > 0 ? ' For newer ones, 7.' : ''}${last ? '' : ' For older ones, 8.'} To hear them one after another, 9. Star goes back.`;
+    return menu({ ...s, s: 'elist', pg, i: undefined, k: undefined }, `${intro}${lines} ${keys}`);
+  }
+
+  async function listKey(s, k) {
+    const pg = s.pg || 0;
+    if (k === '*') return emailHome(s);
+    if (k === '7') return pg > 0 ? listPage(s, pg - 1) : listPage(s, 0, 'These are the newest. ');
+    if (k === '8') return (pg + 1) * PAGE < s.ids.length ? listPage(s, pg + 1) : listPage(s, pg, 'There are no older ones here. ');
+    if (k === '9') return messageHeader({ ...s, s: 'msg', i: pg * PAGE });
+    const i = pg * PAGE + Number(k) - 1;
+    if (/^[1-6]$/.test(k) && i < s.ids.length) return messageHeader({ ...s, s: 'msg', i });
+    return listPage(s, pg, 'That key is not an option. ');
+  }
+
+  async function messageHeader(s, intro = '') {
+    const m = await deps.gmail.get(s.ids[s.i]);
+    log('email-open', { index: s.i });
+    const canAtt = m.attachments.length && deps.gmail.attachment;
+    const att = m.attachments.length ? ` It has ${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'}: ${m.attachments.slice(0, 3).map(fileLabel).join(', ')}.${canAtt ? ' To hear it, press 7.' : ''}` : '';
+    if (deps.store && s.q) deps.store.set('mail-resume', { q: s.q, nm: s.nm, id: s.ids[s.i] }, 30 * 24 * 3600).catch(() => {});
+    const text = `${intro}Message ${s.i + 1} of ${s.ids.length}. From ${niceFrom(m.from)}, ${dayWord(m.date, now(), true)}. ${niceSubject(m.subject)}.${att} ` + msgPrompt();
+    return menu({ ...s, ai: undefined }, text);
+  }
+
+  const msgPrompt = () => `Summary, 1. Hear it all, 2. Next, 3. Previous, 4. Repeat, 5.${canReply() ? ' Reply, 6.' : ''}${canForward() ? ' Forward, 8.' : ''} Star goes back.`;
+
+  // ---------- reply by voice (sent only after the caller presses 1) ----------
+  const LISTEN = { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto' };
+  async function replyHeard(s, k, said) {
+    if (k === '*') return messageHeader({ ...s, s: 'msg' }, 'Not sent. ');
+    const text = String(said || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+    if (!text) return menu(s, 'I did not hear anything. Say your reply now, or press star to cancel.', LISTEN);
+    log('email-reply', { step: 'heard' });
+    return menu({ ...s, s: 'rconf', d: text }, `Your reply: ${text}. To send it, press 1. To say it again, 2. Star cancels.`);
+  }
+  async function replyConfirm(s, k) {
+    if (k === '2') return menu({ ...s, s: 'reply', d: undefined }, 'Say your reply now.', LISTEN);
+    if (k !== '1' || !s.d) return messageHeader({ ...s, s: 'msg', d: undefined }, 'Not sent. ');
+    try {
+      await deps.gmail.reply(s.ids[s.i], s.d);
+      log('email-reply', { step: 'sent' });
+      return messageHeader({ ...s, s: 'msg', d: undefined }, 'Your reply was sent. ');
+    } catch (e) {
+      log('email-reply', { step: 'failed', kind: e.kind || 'internal' });
+      return messageHeader({ ...s, s: 'msg', d: undefined }, e.kind === 'old-script' ? 'Replying needs the new email script. Update it on your website, on the Connect page. ' : 'Sorry, the reply did not go through. ');
+    }
+  }
+
+  async function messageKey(s, k) {
+    switch (k) {
+      case '1': {
+        const m = await deps.gmail.get(s.ids[s.i]);
+        const sum = await deps.summarize(m);
+        log('email-summary', { ai: sum.ai });
+        return menu(s, `Summary. ${sum.text} ` + msgPrompt());
+      }
+      case '2': return render({ ...s, s: 'read', k: 0 });
+      case '3': return s.i + 1 < s.ids.length ? messageHeader({ ...s, i: s.i + 1 }) : menu(s, 'That was the last message. ' + msgPrompt());
+      case '4': return s.i > 0 ? messageHeader({ ...s, i: s.i - 1 }) : menu(s, 'This is the first message. ' + msgPrompt());
+      case '5': return messageHeader(s);
+      case '6': {
+        if (!canReply()) return menu(s, 'Replying needs the email script from your website. ' + msgPrompt());
+        const m = await deps.gmail.get(s.ids[s.i]);
+        return menu({ ...s, s: 'reply' }, `Reply to ${m.from}. Say your reply after the tone, then stop talking. Star cancels.`, LISTEN);
+      }
+      case '7': {
+        const m = await deps.gmail.get(s.ids[s.i]);
+        if (!m.attachments.length || !deps.gmail.attachment) return menu(s, 'This message has no attachment I can open. ' + msgPrompt());
+        const n = (s.ai || 0) % m.attachments.length;
+        let out = 'I could not open that attachment.';
+        try { const a = await deps.gmail.attachment(s.ids[s.i], n); out = await deps.describe(a); } catch (e) { log('email-attachment', { kind: e.kind || 'internal' }); if (e.kind === 'old-script') out = 'Opening attachments needs the new email script. Update it on your website, on the Connect page.'; }
+        log('email-attachment', { n });
+        const more = m.attachments.length > 1 ? ` For the next attachment, press 7 again.` : '';
+        return menu({ ...s, ai: n + 1 }, `Attachment ${n + 1} of ${m.attachments.length}, ${fileLabel(m.attachments[n])}. ${out}${more} ` + msgPrompt());
+      }
+      case '8': return canForward() ? forwardMenu(s) : menu(s, 'Forwarding needs the new email script. Update it on your website, on the Connect page. ' + msgPrompt());
+      case '*': return s.pg !== undefined && s.ids.length > 1 ? listPage(s, s.pg) : emailHome(s);
+      default: return menu(s, 'That key is not an option. ' + msgPrompt());
+    }
+  }
+
+  const READ_KEYS = 'While I read: 1 pauses, 4 goes back a part, 5 repeats it, 6 skips ahead, 7 slower, 9 faster, 3 next message, star stops.';
+
+  async function readPart(s) {
+    const m = await deps.gmail.get(s.ids[s.i]);
+    const parts = chunk(m.text);
+    if (s.k >= parts.length) {
+      return menu({ ...s, s: 'msg', k: undefined }, 'End of message. ' + msgPrompt());
+    }
+    const first = s.k === 0 ? 'Reading. Press 0 for reading keys. ' : '';
+    log('email-read', { part: s.k, of: parts.length });
+    // Short timeout: with no key, the next part follows automatically.
+    return T.response(T.gather(speak(s, first + parts[s.k]) + T.pause(1), { action: url({ ...s, s: 'read' }), numDigits: 1, timeout: 1, actionOnEmptyResult: true }));
+  }
+
+  async function readKey(s, k) {
+    switch (k) {
+      case '1': return menu({ ...s, s: 'paused' }, 'Paused. Press 1 to continue, or star for message options.', { timeout: 30 });
+      case '4': return readPart({ ...s, k: Math.max(0, s.k - 1) });
+      case '5': return readPart(s);
+      case '6': return readPart({ ...s, k: s.k + 1 });
+      case '7': return readPart({ ...s, r: Math.max(0, (s.r ?? 2) - 1) });
+      case '9': return readPart({ ...s, r: Math.min(3, (s.r ?? 2) + 1) });
+      case '3': return s.i + 1 < s.ids.length ? messageHeader({ ...s, s: 'msg', i: s.i + 1, k: undefined }) : menu({ ...s, s: 'msg' }, 'That was the last message. ' + msgPrompt());
+      case '*': return menu({ ...s, s: 'msg', k: undefined }, msgPrompt());
+      default: return readPart(s);
+    }
+  }
+
+  // ---------- search by sender ----------
+  function startSearch(s) {
+    const favs = (cfg.favoriteSenders || []).slice(0, 8);
+    const favText = favs.map((f, i) => `${f.name}: press ${i + 1}.`).join(' ');
+    if (cfg.speech) {
+      return menu({ ...s, s: 'search' }, `Address book. ${favs.length ? favText + ' Or say' : 'Say'} a sender's name after the tone. Star goes back.`, { input: 'dtmf speech', timeout: 6 });
+    }
+    if (!favs.length) return emailHome(s, 'Your address book is empty. Add people on your website, under Settings. ');
+    return menu({ ...s, s: 'search' }, `Address book. ${favText} Star goes back.`);
+  }
+
+  async function searchKey(s, k, speech) {
+    if (k === '*') return emailHome(s);
+    const favs = cfg.favoriteSenders || [];
+    let who = null;
+    if (k && favs[Number(k) - 1]) who = favs[Number(k) - 1];
+    else if (speech && cfg.speech) who = { name: speech.slice(0, 60), q: speech.replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) };
+    if (!who) return startSearch(s);
+    const q = `from:(${who.q || who.email || who.name})`;
+    log('email-search', { kind: k ? 'favorite' : 'speech' });
+    return openList({ ...s, s: 'emenu' }, q, `Messages from ${who.name}`);
+  }
+
+  // ---------- weather (National Weather Service, free) ----------
+  // Any US ZIP code typed on the keypad; "1" alone means the saved home.
+  const WX_PROMPT = 'For more days, press 1. Earlier, 4. Repeat, 5. A different ZIP code, 7. Star goes back.';
+  const ZIP_OPTS = { numDigits: 5, finishOnKey: '#', timeout: 10 };
+
+  function zipPrompt() {
+    const home = deps.weather && deps.weather.home;
+    return 'Enter a 5 digit ZIP code.' + (home ? ` For ${home.name}, press 1 then pound.` : '') + ' Star goes back.';
+  }
+
+  function startWeather(s, pre = 'Weather. ') {
+    if (!deps.weather) return menu({ ...s, s: 'info' }, 'Weather is not available. Press star for the main menu.');
+    return menu({ ...s, s: 'wxzip', z: undefined, p: undefined }, pre + zipPrompt(), ZIP_OPTS);
+  }
+
+  function weatherPlace(s) {
+    if (s.z === 'h') return deps.weather.home;
+    return lookupZip(s.z);
+  }
+
+  async function weatherZipKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main', z: undefined });
+    if (k === '1' && deps.weather.home) return weatherPage({ ...s, s: 'wx', z: 'h', p: 0 });
+    if (!/^\d{5}$/.test(k)) return menu(s, 'A ZIP code has 5 digits. ' + zipPrompt(), ZIP_OPTS);
+    if (!lookupZip(k)) {
+      log('weather-zip', { found: false });
+      return menu(s, `I could not find ZIP code ${sayDigits(k)}. ` + zipPrompt(), ZIP_OPTS);
+    }
+    log('weather-zip', { found: true });
+    return weatherPage({ ...s, s: 'wx', z: k, p: 0 });
+  }
+
+  async function weatherPage(s) {
+    const place = weatherPlace(s);
+    if (!place) return startWeather(s);
+    const list = await deps.weather.forecast(place.lat, place.lon);
+    const p = Math.max(0, Math.min(s.p || 0, list.length - 1));
+    const page = list.slice(p, p + 2).map(speakPeriod).join('. ');
+    const where = p === 0 ? `Weather for ${place.name}. ` : '';
+    const end = p + 2 >= list.length ? ' That is the last forecast. ' : ' ';
+    log('weather', { page: p });
+    return menu({ ...s, p }, `${where}${page}.${end}${WX_PROMPT}`);
+  }
+
+  async function weatherKey(s, k) {
+    const place = weatherPlace(s);
+    if (!place) return startWeather(s);
+    const list = await deps.weather.forecast(place.lat, place.lon);
+    switch (k) {
+      case '1': return s.p + 2 < list.length ? weatherPage({ ...s, p: s.p + 2 }) : menu(s, 'That is the last forecast. ' + WX_PROMPT);
+      case '4': return s.p > 0 ? weatherPage({ ...s, p: s.p - 2 }) : menu(s, 'This is the first forecast. ' + WX_PROMPT);
+      case '5': return weatherPage(s);
+      case '7': return startWeather(s, '');
+      case '*': return render({ ...s, s: 'main', p: undefined, z: undefined });
+      default: return menu(s, 'That key is not an option. ' + WX_PROMPT);
+    }
+  }
+
+  // ---------- ask anything and find a phone number (main menu 8) ----------
+  // The question and answer stay in Sync for this call only (10 minutes),
+  // never in the call's URL or the logs. A monthly limit keeps the cost
+  // small: about 1 cent a question at most, plus 2 cents for the voice.
+  const ASK_LIMIT = cfg.askLimit || 100;
+  const ASK_KEY = (s) => 'ask:' + s.c;
+  const asksKey = () => 'asks:' + lettersKey().slice(8);
+  const ASK_SAY = { input: 'speech', timeout: 8, speechTimeout: 'auto' };
+  const ASK_KEYS = 'To ask another question, press 1. To hear the answer again, 5. To find a phone number, 2. Star goes back.';
+  function askMenu(s, pre = '') {
+    return menu({ ...s, s: 'ask' }, pre + 'Ask anything. To ask a question, like the weather, a flight, a recipe or a fact, press 1. To find a business phone number and call it, press 2. Star goes back.');
+  }
+  async function askMenuKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main' });
+    if (k === '1') return askSay(s);
+    if (k === '2') return phoneSay(s);
+    return askMenu(s, 'That key is not an option. ');
+  }
+  function askSay(s, pre = '') {
+    if (!deps.ask || !deps.store) return askMenu(s, 'Ask anything is not set up yet. ');
+    return menu({ ...s, s: 'asksay' }, pre + 'Say your question after the tone.', ASK_SAY);
+  }
+  async function askHeard(s, speech, k) {
+    if (k === '*') return askMenu(s);
+    if (!speech) return askSay(s, 'I did not hear a question. ');
+    const used = Number(await deps.store.get(asksKey()).catch(() => 0)) || 0;
+    if (used >= ASK_LIMIT) return askMenu(s, `You have used all ${ASK_LIMIT} questions for this month. `);
+    const prev = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
+    await deps.store.set(ASK_KEY(s), { hist: prev.hist || [], q: speech.slice(0, 500) }, 600);
+    log('ask', { step: 'heard' });
+    return goOn({ ...s, s: 'askrun', go: 1 }, 'One moment, I am looking that up.');
+  }
+  async function askRun(s) {
+    const d = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
+    if (!d.q) return askMenu(s);
+    const left = Math.max(3000, 8800 - (Date.now() - started));
+    const r = await deps.ask(d.q, { history: d.hist || [], place: cfg.homeName || '', now: now(), timeoutMs: left });
+    log('ask', { step: 'answered', ok: !!r.ok, searches: r.searches || 0, blocked: !!r.blocked, slow: !!r.slow });
+    if (r.ok) {
+      deps.store.get(asksKey()).then((n) => deps.store.set(asksKey(), (Number(n) || 0) + 1, 40 * 24 * 3600)).catch(() => {});
+    }
+    const hist = r.ok && !r.blocked ? [...(d.hist || []), { q: d.q, a: r.text }].slice(-3) : (d.hist || []);
+    await deps.store.set(ASK_KEY(s), { hist, a: r.text }, 600);
+    return menu({ ...s, s: 'askans' }, r.text + ' ' + ASK_KEYS);
+  }
+  async function askAnswerKey(s, k) {
+    if (k === '*') return askMenu(s);
+    if (k === '1') return askSay(s, 'Go ahead. ');
+    if (k === '2') return phoneSay(s);
+    if (k === '5') {
+      const d = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
+      return menu(s, (d.a || 'I do not have an answer to repeat.') + ' ' + ASK_KEYS);
+    }
+    return menu(s, 'That key is not an option. ' + ASK_KEYS);
+  }
+  // Phone number finder: Google Maps, by name and town, best match first.
+  function phoneSay(s, pre = '') {
+    if (!deps.directions || !deps.directions.lookup) return askMenu(s, 'Finding phone numbers needs Google Maps. ');
+    return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Say the business name and the town, like Main Street Pharmacy in Monsey.', ASK_SAY);
+  }
+  async function phoneHeard(s, speech, k) {
+    if (k === '*') return askMenu(s);
+    if (!speech) return phoneSay(s, 'I did not hear a name. ');
+    log('phone-find', { step: 'heard' });
+    let area = null;
+    try { area = await taxiArea(); } catch { /* search without it */ }
+    const found = (await deps.directions.lookup(speech, area || {})).filter((f) => /^\d{10}$/.test(f.number)).slice(0, 5);
+    log('phone-find', { found: found.length });
+    if (!found.length) return phoneSay(s, 'I could not find a phone number for that. Try saying the name and the town again. ');
+    return phoneList({ ...s, s: 'pf', pn: found.map((f) => ({ n: f.name, w: f.where, p: f.number, o: f.openNow })) });
+  }
+  function phoneList(s, pre = '') {
+    const say = (f, i) => `${i + 1}. ${f.n}, ${f.w}. ${f.o === true ? 'Open now. ' : f.o === false ? 'Closed now. ' : ''}Phone: ${sayPhoneNum(f.p)}.`;
+    const call = cfg.connect ? ' To call one, press its number.' : '';
+    return menu(s, `${pre}I found ${s.pn.length}. ${s.pn.map(say).join(' ')}${call} To hear them again, 9. To find another, 8. Star goes back.`);
+  }
+  function phoneKey(s, k) {
+    if (k === '*') return askMenu({ ...s, pn: undefined });
+    if (k === '8') return phoneSay(s);
+    if (k === '9') return phoneList(s);
+    const f = (s.pn || [])[Number(k) - 1];
+    if (!f) return phoneList(s, 'That key is not an option. ');
+    if (!cfg.connect) return phoneList(s, 'Connecting calls is turned off on your website, in Settings. ');
+    return connect({ ...s }, f.p, f.n) || phoneList(s, 'I cannot call that number from here. ');
+  }
+  function sayPhoneNum(p) {
+    const d = String(p);
+    const g = (x) => x.split('').join(' ');
+    return `${g(d.slice(0, 3))}, ${g(d.slice(3, 6))}, ${g(d.slice(6))}`;
+  }
+
+  // ---------- packages (from order and shipping emails) ----------
+  const PKG_PROMPT = 'Next package, press 3. Previous, 4. Repeat, 5. To hear the email, press 1. Star goes back.';
+
+  async function startPackages(s) {
+    const pk = await findPackages(deps.gmail);
+    log('packages', { count: pk.length });
+    if (!pk.length) return menu({ ...s, s: 'info' }, 'Track your packages. I look in your email for shipping and delivery emails from the last 30 days, and I found none. For orders you placed with Dialdesk shopping, go to Shopping, then press 4. Press star for the main menu.');
+    const open = pk.filter((p) => p.rank !== 5).length;
+    const intro = `Track your packages, from your shipping emails. ${pk.length} package${pk.length === 1 ? '' : 's'} in the last 30 days, ${open} not delivered yet. `;
+    return packageSay({ ...s, s: 'pkg', ids: pk.map((p) => p.id), i: 0 }, intro);
+  }
+
+  async function packageSay(s, intro = '') {
+    const p = detect(await deps.gmail.get(s.ids[s.i]));
+    const text = p ? speakPackage(p) : 'I could not read this package update.';
+    return menu(s, `${intro}Package ${s.i + 1} of ${s.ids.length}. ${text} ${PKG_PROMPT}`);
+  }
+
+  async function packageKey(s, k) {
+    switch (k) {
+      case '3': return s.i + 1 < s.ids.length ? packageSay({ ...s, i: s.i + 1 }) : menu(s, 'That was the last package. ' + PKG_PROMPT);
+      case '4': return s.i > 0 ? packageSay({ ...s, i: s.i - 1 }) : menu(s, 'This is the first package. ' + PKG_PROMPT);
+      case '5': return packageSay(s);
+      case '1': return messageHeader({ ...s, s: 'msg', ids: [s.ids[s.i]], i: 0, nm: 'Package email', q: undefined });
+      case '*': return render({ ...s, s: 'main', ids: undefined, i: undefined });
+      default: return menu(s, 'That key is not an option. ' + PKG_PROMPT);
+    }
+  }
+
+  // ---------- rendering the current state ----------
+  async function render(s, opt = {}) {
+    const pre = opt.wrong ? 'That key is not an option. ' : opt.reprompt ? '' : '';
+    switch (s.s) {
+      case 'main':
+        return menu(s, opt.help ? 'Help. ' + MAIN_PROMPT + ' On every menu, 0 is help and star goes back.' : (opt.reprompt ? '' : 'Main menu. ') + MAIN_PROMPT);
+      case 'emenu':
+        return emailHome(s, opt.help ? 'Help. Press 1 to hear new emails, 3 for folders like Bills or Sent, 4 to find emails from someone. While a message plays, 6 replies by voice and 7 opens an attachment. ' : pre + 'Email. ');
+      case 'efold':
+        return menu(s, (opt.help ? 'Help. ' : pre) + 'Folders. ' + FOLDERS);
+      case 'reply':
+        return menu(s, 'Say your reply now, or press star to cancel.', LISTEN);
+      case 'rconf':
+        return menu(s, `Your reply: ${s.d}. To send it, press 1. To say it again, 2. Star cancels.`);
+      case 'elist':
+        return listPage(s, s.pg || 0, opt.help ? 'Help. Press a number to open that email. ' : '');
+      case 'msg':
+        return opt.help ? menu(s, 'Help. ' + msgPrompt() + ' Your messages stay unread.') : messageHeader(s);
+      case 'read':
+        return opt.help ? menu({ ...s, s: 'paused' }, READ_KEYS + ' Press 1 to continue.', { timeout: 30 }) : readPart(s);
+      case 'paused':
+        return menu(s, 'Paused. Press 1 to continue, or star for message options.', { timeout: 30 });
+      case 'search':
+        return startSearch(s);
+      case 'dir':
+        return deps.directions ? deps.directions.render(s, opt, ctx) : render({ ...s, s: 'main' });
+      case 'wxzip':
+        return menu(s, (opt.help ? 'Help. Type the ZIP code of the place you want. ' : '') + zipPrompt(), ZIP_OPTS);
+      case 'wx':
+        return opt.help ? menu(s, 'Help. ' + WX_PROMPT) : weatherPage(s);
+      case 'pkg':
+        return opt.help ? menu(s, 'Help. ' + PKG_PROMPT + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.') : packageSay(s);
+      case 'pay':
+        return payMenu(s, opt.help ? 'Help. Press 1 to pay someone you saved on your website. Gelt sends money to anyone by phone, including Zelle, for 2 dollars a payment. ' : '');
+      case 'bank':
+        return bankMenu(s, opt.help ? 'Help. Choose your bank to be connected to its own phone line. ' : '');
+      case 'payto':
+        return payeeMenu(s, opt.help ? 'Help. These are the people you saved on your website. ' : '');
+      case 'payamt':
+        return askAmount(s, opt.help ? 'Help. Type dollars only, like 5 0 for fifty dollars. ' : '');
+      case 'payok':
+        return payConfirm(s, opt.help ? 'Help. Nothing is sent until you talk to Gelt or your bank. ' : '');
+      case 'svc':
+        return servicesMenu(s, opt.help ? 'Help. Call a car service, a well rated local taxi, or Uber. Or mail a P D F from your email as a real letter. ' : '');
+      case 'mlm':
+        return mailMenu(s, opt.help ? 'Help. Say a letter in your own words and I write it up neatly, then mail, email or fax it. Or mail a P D F you got by email. Nothing is sent until you press 1. ' : '');
+      case 'mlsay':
+        return letterSay(s, opt.help ? 'Help. Just talk, the way you would tell someone what to write. ' : '');
+      case 'mlmore':
+        return menu(s, 'To add more, press 1. To hear your letter, press 2. To start over, press 3. Star cancels.');
+      case 'mlread':
+        return letterRead(s, opt.help ? 'Help. Nothing is sent until you press 1. Add mailing addresses, email addresses and fax numbers on your website. ' : '');
+      case 'lto':
+        return letterToMenu(s, opt.help ? 'Help. These are saved on your website. ' : '');
+      case 'lok':
+        return letterToKey(s, String((s.mt || 0) + 1));
+      case 'ml':
+        return mailPickMenu(s, opt.help ? 'Help. Pick the email that has the document. ' : '');
+      case 'mlto':
+        return mailToMenu(s, opt.help ? 'Help. Add mailing addresses on your website, on the More services page. ' : '');
+      case 'mlok':
+        return mailToKey(s, String((s.mt || 0) + 1));
+      case 'car':
+        return carMenu(s, opt.help ? 'Help. Add your own car services on your website, on the More services page. ' : '');
+      case 'carat':
+        return s.ct ? carKey(s, '1', '', s.ct) : carKey(s, String((s.cr || 0) + 1));
+      case 'taxi':
+        return taxiMenu(s, opt.help ? 'Help. These come from Google Maps: open, with a phone number, and well rated by real customers. ' : '');
+      case 'tzip':
+        return taxiZipAsk(s);
+      case 'ask':
+        return askMenu(s, opt.help ? 'Help. Ask a question out loud, and get a short answer. Or say a business name and town to hear its phone number and be connected. ' : '');
+      case 'asksay':
+        return askSay(s, opt.help ? 'Help. Just ask, the way you would ask a person. ' : '');
+      case 'askrun':
+        return askRun(s);
+      case 'askans':
+        return askAnswerKey(s, '5');
+      case 'pfsay':
+        return phoneSay(s);
+      case 'pf':
+        return phoneList(s, opt.help ? 'Help. These come from Google Maps. ' : '');
+      case 'fwd':
+        return forwardMenu(s, opt.help ? 'Help. These are the people in your address book with an email address. ' : '');
+      case 'fwdok':
+        return forwardToKey(s, String((s.fw || 0) + 1));
+      case 'info':
+        return menu(s, 'Press star for the main menu.');
+      default:
+        if (/^sh/.test(s.s) && shopPhone) return shopPhone.render(s, opt, ctx);
+        return render({ ...s, s: 'main' });
+    }
+  }
+
+  return { handle };
+}
+
+const DEFAULT_BANKS = [
+  { name: 'Capital One', number: '8006552265' },
+  { name: 'Chase', number: '8009359935' },
+  { name: 'Bank of America', number: '8004321000' },
+  { name: 'Wells Fargo', number: '8008693557' },
+  { name: 'Citi', number: '8003749700' },
+  { name: 'TD Bank', number: '8887519000' },
+];
+function bankList(cfg) {
+  const custom = Array.isArray(cfg.banks) ? cfg.banks.filter((b) => b && b.name && /^\+?1?\d{10}$/.test(String(b.number || '').replace(/\D/g, ''))) : [];
+  let list = (custom.length ? custom : DEFAULT_BANKS).slice(0, 8);
+  if (cfg.bankName) { // the caller's own bank goes first
+    const i = list.findIndex((b) => b.name.toLowerCase() === cfg.bankName.toLowerCase());
+    if (i > 0) list = [list[i], ...list.slice(0, i), ...list.slice(i + 1)];
+  }
+  return list;
+}
+
+// "555-123-4567" -> "5 5 5, 1 2 3, 4 5 6 7"
+function spellPhone(d) {
+  const x = String(d).replace(/\D/g, '');
+  return [x.slice(0, 3), x.slice(3, 6), x.slice(6)].map((g) => g.split('').join(' ')).join(', ');
+}
+// "jane.doe@gmail.com" -> "j a n e dot d o e, at gmail dot com"
+function spellEmail(e) {
+  const [local, domain = ''] = String(e).toLowerCase().split('@');
+  const say = (t) => t.split('').map((c) => ({ '.': 'dot', '-': 'dash', _: 'underscore', '+': 'plus' }[c] || c)).join(' ');
+  const common = /^(gmail|yahoo|outlook|hotmail|aol|icloud|verizon|optonline|comcast)$/;
+  return `${say(local)}, at ${domain.split('.').map((p) => (common.test(p) || ['com', 'net', 'org', 'edu', 'gov'].includes(p) ? p : say(p))).join(' dot ')}`;
+}
+
+function fileLabel(name) {
+  const ext = (String(name).split('.').pop() || '').toLowerCase();
+  const kinds = { pdf: 'a P D F', doc: 'a Word document', docx: 'a Word document', xls: 'a spreadsheet', xlsx: 'a spreadsheet', csv: 'a spreadsheet', jpg: 'a picture', jpeg: 'a picture', png: 'a picture', gif: 'a picture', heic: 'a picture', zip: 'a zip file', ics: 'a calendar invite' };
+  return kinds[ext] || 'a file';
+}
+
+// Friendlier sender names and subjects for the ear: "Amazon.com" -> "Amazon",
+// "no-reply@walmart.com" -> "Walmart", "RE: FW: Lunch" -> "Reply: Lunch".
+// Digits are kept (a subject may hold a code or an order number).
+function niceFrom(from) {
+  let f = String(from || '').replace(/["']/g, '').trim();
+  const addr = f.match(/^([^\s@]+) at ([a-z0-9.-]+)$/i) || f.match(/^([^\s@]+)@([a-z0-9.-]+)$/i);
+  if (addr) {
+    const host = addr[2].toLowerCase().replace(/^(mail|email|e|info|news|notify|alerts?|em|mg|ses)\./, '').split('.');
+    const brand = host.length > 1 ? host[host.length - 2] : host[0];
+    if (/^(no-?reply|do-?not-?reply|info|news|notifications?|alerts?|orders?|support|service|hello|team|mailer|updates?|account|accounts|billing|auto-confirm|shipment-tracking|digest|marketing|offers|promo)/i.test(addr[1])) return brand.charAt(0).toUpperCase() + brand.slice(1);
+    return f.replace(/@/, ' at ');
+  }
+  f = f.replace(/\.(com|net|org|co|us)\b/gi, '').replace(/\s+/g, ' ').trim();
+  return f || 'an unknown sender';
+}
+
+function niceSubject(subj, maxWords = 30) {
+  let s = String(subj || '');
+  let reply = false;
+  for (;;) {
+    const m = s.match(/^\s*(re|fwd?|aw)\s*(\[\d+\])?\s*:\s*/i);
+    if (!m) break;
+    if (/^re|^aw/i.test(m[1])) reply = true;
+    s = s.slice(m[0].length);
+  }
+  s = s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/[|~^*_=<>{}\[\]]+/g, ' ').replace(/\s*[!?.]{2,}/g, '!').replace(/\s+/g, ' ').trim().replace(/[.!?:;,]+$/, '');
+  if (!s || /^no subject$/i.test(s)) return 'No subject';
+  const words = s.split(' ');
+  if (words.length > maxWords) s = words.slice(0, maxWords).join(' ') + ', and more';
+  return (reply ? 'Reply about: ' : '') + s;
+}
+
+// "today", "yesterday", "on Monday", "on March 3" (with the time if asked).
+function dayWord(ms, nowMs, withTime = false) {
+  if (!ms) return 'date unknown';
+  const z = { timeZone: 'America/New_York' };
+  const day = (t) => new Intl.DateTimeFormat('en-CA', { ...z, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+  const time = withTime ? ' at ' + new Intl.DateTimeFormat('en-US', { ...z, hour: 'numeric', minute: '2-digit' }).format(new Date(ms)) : '';
+  const diff = Math.round((Date.parse(day(nowMs)) - Date.parse(day(ms))) / 864e5);
+  if (diff === 0) return 'today' + time;
+  if (diff === 1) return 'yesterday' + time;
+  if (diff > 1 && diff < 7) return 'on ' + new Intl.DateTimeFormat('en-US', { ...z, weekday: 'long' }).format(new Date(ms)) + time;
+  return 'on ' + new Intl.DateTimeFormat('en-US', { ...z, month: 'long', day: 'numeric' }).format(new Date(ms)) + time;
+}
+
+function spokenDate(ms) {
+  if (!ms) return 'Date unknown';
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+}
+
+function easternTime(ms) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(ms)) + ', Eastern time';
+}
+
+module.exports = { createIvr, spellPhone, spellEmail, DEFAULT_BANKS, spokenDate, niceFrom, niceSubject, dayWord, easternTime, fileLabel, MAX_PIN_TRIES, MAX_SILENCE };

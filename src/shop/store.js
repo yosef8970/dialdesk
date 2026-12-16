@@ -1,0 +1,98 @@
+'use strict';
+// Small key-value store for the shopping list, prices and orders.
+// Live: one Twilio Sync Map (each key holds up to 16 KB of JSON).
+// Tests: an in-memory map with the same interface.
+//
+//   get(key) -> data | null      set(key, data, ttlSeconds?)
+//   del(key)                     all(prefix) -> { key: data }
+
+const MAP = 'dialdesk-shop';
+
+function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl = fetch, timeoutMs = 4000 }) {
+  if (!accountSid || !authToken) return null;
+  const base = `https://sync.twilio.com/v1/Services/${encodeURIComponent(service)}`;
+  const auth = 'Basic ' + Buffer.from(`${accountSid}:${authToken}`).toString('base64');
+
+  async function call(method, path, form) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetchImpl(base + path, {
+        method,
+        signal: ctrl.signal,
+        headers: { authorization: auth, ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}) },
+        body: form ? new URLSearchParams(form).toString() : undefined,
+      });
+      const text = await res.text();
+      let body = null;
+      try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+      return { status: res.status, body };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const fail = (r) => Object.assign(new Error('store error'), { kind: 'store', status: r.status });
+  const item = (key) => `/Maps/${MAP}/Items/${encodeURIComponent(key)}`;
+
+  async function ensureMap() {
+    const r = await call('POST', '/Maps', { UniqueName: MAP });
+    if (r.status >= 300 && r.status !== 409) throw fail(r);
+  }
+
+  async function get(key) {
+    const r = await call('GET', item(key));
+    if (r.status === 404) return null;
+    if (r.status >= 300) throw fail(r);
+    return r.body && r.body.data !== undefined ? r.body.data : null;
+  }
+
+  async function set(key, data, ttl) {
+    const form = { Data: JSON.stringify(data) };
+    if (ttl) form.Ttl = String(ttl);
+    let r = await call('POST', item(key), form);
+    if (r.status === 404) {
+      r = await call('POST', `/Maps/${MAP}/Items`, { Key: key, ...form });
+      if (r.status === 404) { // the map itself does not exist yet
+        await ensureMap();
+        r = await call('POST', `/Maps/${MAP}/Items`, { Key: key, ...form });
+      }
+    }
+    if (r.status >= 300) throw fail(r);
+  }
+
+  async function del(key) {
+    const r = await call('DELETE', item(key));
+    if (r.status >= 300 && r.status !== 404) throw fail(r);
+  }
+
+  async function all(prefix = '') {
+    const out = {};
+    let path = `/Maps/${MAP}/Items?PageSize=100`;
+    for (let page = 0; page < 5 && path; page++) {
+      const r = await call('GET', path);
+      if (r.status === 404) return out;
+      if (r.status >= 300) throw fail(r);
+      for (const it of r.body.items || []) if (it.key.startsWith(prefix)) out[it.key] = it.data;
+      const next = r.body.meta && r.body.meta.next_page_url;
+      path = next ? next.slice(next.indexOf('/Maps/')) : null;
+    }
+    return out;
+  }
+
+  return { get, set, del, all };
+}
+
+function createMemoryStore(initial = {}) {
+  const m = new Map(Object.entries(initial).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
+  const copy = (v) => (v === undefined || v === null ? null : JSON.parse(JSON.stringify(v)));
+  return {
+    m,
+    async get(k) { return copy(m.get(k)); },
+    async set(k, v) { m.set(k, copy(v)); },
+    async del(k) { m.delete(k); },
+    async all(prefix = '') { const o = {}; for (const [k, v] of m) if (k.startsWith(prefix)) o[k] = copy(v); return o; },
+  };
+}
+
+module.exports = { createSyncStore, createMemoryStore, MAP };

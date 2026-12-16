@@ -1,0 +1,240 @@
+'use strict';
+// The shopping-list website, against an in-memory store and a fake Zinc.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const { createWebApp } = require('../src/app');
+const { createMemoryStore } = require('../src/shop/store');
+const { hashPin } = require('../src/session');
+
+const PIN = '48291573';
+function setup() {
+  const store = createMemoryStore();
+  const orders = [];
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url);
+    if (u.pathname === '/search') {
+      const q = u.searchParams.get('q');
+      return { ok: true, status: 200, json: async () => ({ results: [{ retailer: 'walmart', price: 500, title: q, url: 'https://walmart.com/' + encodeURIComponent(q), available: true }, { retailer: 'target', price: 450, title: q + ' <script>', url: 'https://target.com/x', available: true }] }) };
+    }
+    if (u.pathname === '/orders') { const b = JSON.parse(init.body); assert.ok(b.idempotency_key.length <= 36); assert.ok(b.products.every((p) => p.condition_in.every((c) => c === 'New'))); orders.push(b); return { ok: true, status: 200, json: async () => ({ id: 'o' + orders.length }) }; }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const env = { DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: crypto.randomBytes(32).toString('hex'), DIALDESK_PIN_HASH: hashPin(PIN), ZINC_API_KEY: 'zn_test_x' };
+  const web = createWebApp(env, { store, fetchImpl, client: null, log: () => {} });
+  let cookie = '';
+  const post = async (params) => {
+    const out = await web.handle({ params, cookie });
+    if (out.setCookie) cookie = out.setCookie;
+    if (out.clearCookie) cookie = '';
+    const k = (out.body.match(/name="k" value="([^"]+)"/) || [])[1];
+    return { ...out, k };
+  };
+  return { web, store, orders, post };
+}
+
+test('website: PIN sign-in, wrong PINs lock it, nothing shown before sign-in', async () => {
+  const { post } = setup();
+  let r = await post({});
+  assert.match(r.body, /Your landline, made smart/, 'visitors see the public guide');
+  assert.match(r.body, /href="https:\/\/dd\.example\/shop\?p=signin"[^>]*>Owner sign in/);
+  r = await post({ p: 'signin' });
+  assert.match(r.body, /Your Dialdesk PIN/);
+  assert.doesNotMatch(r.body, /Delivery address/);
+  for (let i = 0; i < 5; i++) r = await post({ a: 'login', pin: '11111111' });
+  r = await post({ a: 'login', pin: PIN });
+  assert.match(r.body, /Too many tries/);
+});
+
+test('website: add, change, skip, remove items; check price; place order', async () => {
+  const { post, store, orders } = setup();
+  let r = await post({ a: 'login', pin: PIN });
+  assert.match(r.body, /Signed in\./);
+  r = await post({ a: 'add', k: r.k, name: 'paper towels', qty: '2' });
+  assert.match(r.body, /Added paper towels\./);
+  r = await post({ a: 'add', k: r.k, name: 'sexy lingerie', qty: '1' });
+  assert.match(r.body, /not allowed/);
+  r = await post({ a: 'add', k: r.k, name: 'milk', qty: '1' });
+  const list = await store.get('list');
+  r = await post({ a: 'item', k: r.k, id: list.items[1].id, qty: '3', store: 'walmart' });
+  assert.match(r.body, /Saved\./);
+  r = await post({ a: 'add', k: r.k, name: 'eggs', qty: '1' });
+  r = await post({ a: 'item', k: r.k, id: (await store.get('list')).items[2].id, remove: '1' });
+  assert.equal((await store.get('list')).items.length, 2);
+  r = await post({ a: 'price', k: r.k });
+  assert.match(r.body, /Best total: \$/);
+  assert.equal(r.body.split('<script>').length - 1, 1, 'titles are escaped: only the page\'s own script');
+  assert.ok(r.body.includes('<script>' + require('../src/shop/web').PAGE_JS + '</script>'));
+  const total = r.body.match(/name="total" value="(\d+)"/)[1];
+  r = await post({ a: 'order', k: r.k, total });
+  assert.match(r.body, /Order sent:/);
+  assert.ok(orders.length >= 1);
+});
+
+test('website: forms without the right token do nothing', async () => {
+  const { post, store } = setup();
+  await post({ a: 'login', pin: PIN });
+  const r = await post({ a: 'add', k: 'wrong', name: 'milk' });
+  assert.match(r.body, /sign in again/);
+  assert.equal(await store.get('list'), null);
+});
+
+test('website: brand and size menus from what stores sell; add another store', async () => {
+  const { post, store } = setup();
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'add', k: r.k, name: 'paper towels 12 rolls', qty: '2', find: '1' });
+  assert.match(r.body, /Pick a brand and size for paper towels 12 rolls/);
+  assert.match(r.body, /<option>12 rolls<\/option>/);
+  assert.match(r.body, /Any brand/);
+  r = await post({ a: 'add', k: r.k, name: 'paper towels', brand: '', brand2: 'Bounty', details: '12 rolls', qty: '2' });
+  assert.match(r.body, /Added Bounty paper towels, 12 rolls\./);
+  assert.equal(await store.get('sugg-last'), null);
+  r = await post({ a: 'stores', k: r.k, s_walmart: 'on', newstore: 'https://www.Bombas.com/socks' });
+  assert.match(r.body, /Stores saved\./);
+  assert.deepEqual((await store.get('list')).stores, ['walmart', 'bombas.com']);
+  assert.match(r.body, /Bombas <span class="muted">\(bombas.com\)/);
+  assert.match(r.body, /Costco/);
+  r = await post({ a: 'stores', k: r.k, s_walmart: 'on', newstore: 'not a store' });
+  assert.match(r.body, /does not look like a store website/);
+  r = await post({ a: 'stores', k: r.k, s_walmart: 'on', s_costco: 'on' });
+  assert.deepEqual((await store.get('list')).stores, ['walmart', 'costco'], 'unchecking an added store removes it');
+});
+
+test('website: email folders and people to pay, kept apart from other settings', async () => {
+  const { post, store } = setup();
+  const { applySettings } = require('../src/settings');
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'folders', k: r.k, p: 'email', f_banking: 'on', f_codes: 'on', f_bills: 'on', cn0: 'Kids school', cw0: 'school, PTA, teacher@school.org' });
+  assert.match(r.body, /Folders saved/);
+  assert.match(r.body, /1 Bills · 2 Banking · 3 Security codes · 4 Kids school/);
+  r = await post({ a: 'folders', k: r.k, cn0: 'Half', cw0: '' , f_all: 'on' });
+  assert.match(r.body, /needs a name and some words/);
+  const ten = Object.fromEntries(require('../src/settings').FOLDER_PRESETS.slice(0, 10).map((x) => ['f_' + x.id, 'on']));
+  r = await post({ a: 'folders', k: r.k, ...ten });
+  assert.match(r.body, /at most 9 folders/);
+  r = await post({ a: 'payees', k: r.k, pn0: 'Mom', pt0: '(212) 555-0199', pv0: 'gelt', pn1: 'Sam', pt1: 'Sam.Lee@gmail.com', pv1: 'bank', payLimit: '200' });
+  assert.match(r.body, /Saved\. Your next call uses them/);
+  r = await post({ a: 'payees', k: r.k, pn0: 'Bad', pt0: '123' });
+  assert.match(r.body, /Check Bad/);
+  r = await post({ a: 'settings', k: r.k, voice: 'Polly.Matthew-Neural', rate: '1' });
+  const env = applySettings({ DIALDESK_CONNECT: 'on' }, await store.get('settings'));
+  assert.equal(env.DIALDESK_PAY_LIMIT, '200');
+  assert.deepEqual(JSON.parse(env.DIALDESK_PAYEES), [{ name: 'Mom', to: '2125550199', via: 'gelt' }, { name: 'Sam', to: 'sam.lee@gmail.com', via: 'bank' }]);
+  const fl = JSON.parse(env.DIALDESK_MAIL_FOLDERS);
+  assert.deepEqual(fl.map((x) => x.name), ['Bills', 'Banking', 'Security codes', 'Kids school']);
+  assert.equal(fl[3].q, 'in:inbox {school PTA from:teacher@school.org}');
+  assert.equal(env.DIALDESK_VOICE, 'Polly.Matthew-Neural', 'settings page saved too');
+  r = await post({ k: r.k, p: 'money' });
+  assert.match(r.body, /never asks for or keeps a bank password/);
+});
+
+test('website: Zelle list shows steps and a bank link; "I sent it" removes one', async () => {
+  const { post, store } = setup();
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'payees', k: r.k, pn0: 'Mom', pt0: '2125550199', payLimit: '200' });
+  assert.equal((await store.get('settings')).payees[0].via, 'zelle', 'Zelle list is the default');
+  await store.set('zelle-todo', [{ id: 'abc123', name: 'Mom', to: '2125550199', amount: 40, at: Date.now() }]);
+  r = await post({ k: r.k, p: 'money' });
+  assert.match(r.body, /\$40 to Mom<\/b> — Zelle \(212\) 555-0199/);
+  assert.match(r.body, /href="https:\/\/www\.capitalone\.com\/"/);
+  assert.match(r.body, /Sign in yourself/);
+  r = await post({ a: 'zdone', k: r.k, p: 'money', zid: 'abc123' });
+  assert.match(r.body, /Taken off your Zelle list/);
+  assert.deepEqual(await store.get('zelle-todo'), []);
+  assert.match(r.body, /Your Zelle list is empty/);
+});
+
+test('website: More services page saves car services, kept apart from other settings', async () => {
+  const { post, store } = setup();
+  const { applySettings } = require('../src/settings');
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'cars', k: r.k, p: 'services', cn0: 'Town Car', cp0: '(732) 555-0199', cn1: 'Bad', cp1: '12' });
+  assert.match(r.body, /Check Bad/);
+  r = await post({ a: 'cars', k: r.k, p: 'services', cn0: 'Town Car', cp0: '(732) 555-0199' });
+  assert.match(r.body, /Saved\. Your next call uses them \(key 5, then 1\)/);
+  r = await post({ a: 'settings', k: r.k, voice: 'Polly.Matthew-Neural', rate: '1' });
+  const env = applySettings({}, await store.get('settings'));
+  assert.deepEqual(JSON.parse(env.DIALDESK_CARS), [{ name: 'Town Car', number: '7325550199' }]);
+  r = await post({ k: r.k, p: 'services' });
+  assert.match(r.body, /well rated local taxis near home/i);
+});
+
+test('website: car services near a ZIP code, with websites, added with one click', async () => {
+  const { post, store } = setup();
+  const { lookupZip } = require('../src/zips');
+  const z = lookupZip('08701');
+  await store.set(`taxis:${Number(z.lat).toFixed(3)},${Number(z.lon).toFixed(3)}`, [
+    { name: 'Lakeview Taxi', number: '7325550101', rating: 4.8, ratings: 320, website: 'https://lakeview.example' },
+    { name: 'Quick Cab', number: '7325550102', rating: 4.5, ratings: 40, website: 'https://quick.example' },
+  ]);
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'taxizip', k: r.k, p: 'services', zip: '08701' });
+  assert.match(r.body, /Found 2 well rated car services near 08701/);
+  assert.match(r.body, /href="https:\/\/lakeview\.example"/);
+  r = await post({ a: 'taxiadd', k: r.k, p: 'services', zip: '08701', t1: 'on' });
+  assert.match(r.body, /Added\. You have 1 car service on the phone/);
+  assert.deepEqual((await store.get('settings')).cars, [{ name: 'Quick Cab', number: '7325550102' }]);
+  assert.match(r.body, /Quick Cab<\/b><\/label>.*✓ added/);
+});
+
+test('website: mailing addresses for USPS letters are checked and saved', async () => {
+  const { post, store } = setup();
+  const { applySettings } = require('../src/settings');
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'mailto', k: r.k, p: 'services', mn0: 'County Clerk', ma0: '33 Washington St', mc0: 'Toms River', ms0: 'New Jersey', mz0: '08753' });
+  assert.match(r.body, /Check County Clerk/);
+  r = await post({ a: 'mailto', k: r.k, p: 'services', mn0: 'County Clerk', ma0: '33 Washington St', mc0: 'Toms River', ms0: 'nj', mz0: '08753' });
+  assert.match(r.body, /Saved\. Your next call uses them \(key 5, then 2\)/);
+  const env = applySettings({}, await store.get('settings'));
+  assert.equal(JSON.parse(env.DIALDESK_MAIL_TO)[0].state, 'NJ');
+  r = await post({ k: r.k, p: 'connect' });
+  assert.match(r.body, /Mail letters by USPS/);
+  assert.match(r.body, /postgrid\.com\/sign-up/);
+});
+
+test('website: Connect page gives the Cloudflare Worker code for an own web address', async () => {
+  const { post } = setup();
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ k: r.k, p: 'connect' });
+  assert.match(r.body, /Your own web address/);
+  assert.match(r.body, /const SITE = &#39;https:\/\/dd\.example&#39;|const SITE = &#x27;https:\/\/dd\.example&#x27;|const SITE = 'https:\/\/dd\.example'/);
+});
+
+test('website: fax numbers are saved, and the Connect page explains fax setup', async () => {
+  const { post, store } = setup();
+  const { applySettings } = require('../src/settings');
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'faxto', k: r.k, p: 'services', fn0: 'Doctor', fp0: '12' });
+  assert.match(r.body, /Check Doctor: it needs a name and a 10-digit fax number/);
+  r = await post({ a: 'faxto', k: r.k, p: 'services', fn0: 'Doctor', fp0: '(732) 555-0123' });
+  assert.match(r.body, /Saved\. Your next call uses them/);
+  assert.deepEqual(JSON.parse(applySettings({}, await store.get('settings')).DIALDESK_FAX_TO), [{ name: 'Doctor', number: '7325550123' }]);
+  r = await post({ k: r.k, p: 'connect' });
+  assert.match(r.body, /5\. Fax/);
+  assert.match(r.body, /Connect fax/);
+  r = await post({ a: 'faxkey', k: r.k, p: 'connect', faxkey: 'nope' });
+  assert.match(r.body, /does not look like a Telnyx key/);
+});
+
+test('website: the guide is a public page on the owner\'s own site', async () => {
+  const { post } = setup();
+  let r = await post({ p: 'guide' });
+  assert.match(r.body, /<title>Dialdesk: email, maps, weather and shopping from any phone/);
+  assert.match(r.body, /Ask anything/);
+  assert.doesNotMatch(r.body, /noindex/);
+  assert.doesNotMatch(r.body, /dd\.example/, 'no link into the private site');
+  r = await post({ p: 'list' });
+  assert.match(r.body, /Your Dialdesk PIN/, 'the private site still needs the PIN');
+  r = await post({ a: 'login', pin: PIN });
+  assert.match(r.body, /\?p=guide"[^>]*>Guide</);
+});
+
+test('website: the plain address shows the guide even when the owner is signed in', async () => {
+  const { post } = setup();
+  let r = await post({ a: 'login', pin: PIN });
+  assert.match(r.body, /Signed in/);
+  r = await post({});
+  assert.match(r.body, /Your landline, made smart/, 'plain address = public guide');
+  r = await post({ p: 'signin' });
+  assert.doesNotMatch(r.body, /Your Dialdesk PIN/, 'owner link opens the private page without asking again');
+});

@@ -1,0 +1,10 @@
+{
+  "name": "dialdesk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private landline assistant: dial in from a touch-tone phone (Twilio Voice).",
+  "type": "commonjs",
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test/*.test.js", "test:status": "node scripts/test-status.js", "start": "node server.js" },
+  "license": "UNLICENSED"
+}

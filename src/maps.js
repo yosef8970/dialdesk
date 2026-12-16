@@ -1,0 +1,429 @@
+'use strict';
+// Maps over the phone (main menu key 2), keypad first with an optional
+// voice key. Every answer starts with a short summary; details are one key
+// away. Places are typed as a 5-digit ZIP code, a business's 10-digit phone
+// number, or a saved place number. Press 8 to say a place instead (Twilio
+// speech recognition, about 2 cents each time; only when pressed).
+//
+// Session tokens hold references, not addresses: 'z11230' (ZIP),
+// 's2' (saved place 2), 'p<placeId>' (Google place).
+//
+// s.s === 'dir', sub-step s.d:
+//   menu   maps menu            pick   choose a place (purpose s.pp)
+//   voice  say a place          vpick  choose between spoken matches
+//   cat    what to find nearby  catv   say what to find
+//   biz    a place's card       mode   how to travel
+//   sum    route summary        step   turn by turn
+
+const { lookupZip, sayDigits } = require('./zips');
+
+const MODES = { 1: 'driving', 2: 'walking', 3: 'transit', 4: 'bicycling' };
+const MODE_NAMES = { driving: 'Driving', walking: 'Walking', transit: 'By bus or train', bicycling: 'By bike' };
+const MODE_PROMPT = 'For driving, press 1. Walking, 2. Bus or train, 3. Bike, 4.';
+const CATS = { 1: 'gas station', 2: 'pharmacy', 3: 'grocery store', 4: 'restaurant', 5: 'urgent care', 6: 'bank', 7: 'coffee shop', 9: 'hospital' };
+const CAT_PROMPT = 'Find what? Gas, press 1. Pharmacy, 2. Grocery, 3. Restaurant, 4. Urgent care, 5. Bank, 6. Coffee, 7. Hospital, 9. To say what you are looking for, press 8, about 2 cents. Star goes back.';
+const SHOP_CATS = { 1: 'grocery store', 2: 'pharmacy', 3: 'Walmart', 4: 'Target', 5: 'dollar store', 6: 'hardware store', 7: 'clothing store' };
+const SHOP_PROMPT = 'Which store? Grocery, press 1. Pharmacy, 2. Walmart, 3. Target, 4. Dollar store, 5. Hardware, 6. Clothing, 7. To say a store name, press 8, about 2 cents. Star goes back.';
+const MENU_PROMPT = 'Maps. For directions, press 1. To find places nearby, like gas, a pharmacy or food, press 2. To look up a business by its phone number, press 3. Star goes back.';
+const DISCLAIMER = 'These are planned directions. A landline cannot track where you are, so I will not know if you miss a turn.';
+const SUM_KEYS = 'For turn by turn directions, press 1. Another way to travel, 2. Return trip, 3. Repeat, 5. Star goes back.';
+const STEP_KEYS = 'Next step, 6. Previous, 4. Repeat, 5. Star goes back to the summary.';
+const PICK_OPTS = { numDigits: 11, finishOnKey: '#', timeout: 10 };
+const VOICE_OPTS = { input: 'speech', timeout: 5, speechTimeout: 'auto' };
+const TZ = 'America/New_York';
+const PAGE = 5;
+const MAX_NEAR = 15;
+const FOOD = /\b(grocer|supermarket|food|bakery|bagel|pizza|restaurant|takeout|take out|butcher|meat|fish|deli|cafe|coffee|ice cream|candy|sushi|grill|dairy|caterer|catering)/i;
+const CLOTHES = /\b(cloth|shoe|dress|suit|hat|wig|sheitel|children|kids|boys|girls|men's|women's|baby|outlet|fashion|tailor)/i;
+// What to search first for a category: kosher for food, Jewish for clothing.
+function preferred(term) {
+  const t = String(term || '');
+  if (/\b(kosher|jewish|judaica)\b/i.test(t)) return '';
+  if (FOOD.test(t)) return 'kosher ' + t;
+  if (CLOTHES.test(t)) return 'Jewish ' + t;
+  return '';
+}
+
+function createMaps({ provider, places = [], log = () => {}, now = () => Date.now() }) {
+  const saved = places.filter((p) => p && p.name && p.address).slice(0, 7);
+
+  // ---------- places ----------
+  async function resolve(ref) {
+    if (!ref) return null;
+    const kind = ref[0];
+    const v = ref.slice(1);
+    if (kind === 'z') {
+      const z = lookupZip(v);
+      return z && { label: `ZIP code ${sayDigits(z.zip)}, ${z.city}`, q: `${z.city}, ${z.state} ${z.zip}`, lat: z.lat, lng: z.lon };
+    }
+    if (kind === 's') {
+      const p = saved[Number(v) - 1];
+      return p && { label: clean(p.name), q: p.address };
+    }
+    if (kind === 'p') {
+      const d = await provider.details(v);
+      return { label: clean(d.name), q: d.address || d.name, lat: d.lat, lng: d.lng, det: d };
+    }
+    return null;
+  }
+
+  async function center(ref) {
+    const c = await resolve(ref);
+    if (!c) return null;
+    if (!Number.isFinite(c.lat)) {
+      const g = (await provider.geocode(c.q))[0];
+      if (g) { c.lat = g.lat; c.lng = g.lng; }
+    }
+    return c;
+  }
+
+  // ---------- menus ----------
+  // s.cs === 1 marks the shopping version of "find nearby": its back key
+  // returns to the shopping menu.
+  function start(s, ctx) {
+    if (s.cs && ctx.shop) return ctx.shop(fresh(s, { d: undefined, cs: undefined }));
+    return ctx.menu(fresh(s, { d: 'menu' }), MENU_PROMPT);
+  }
+
+  function startShop(s, ctx) {
+    return pickPrompt(fresh(s, { pp: 'near', cs: 1 }), ctx, 'Stores near you. ');
+  }
+
+  function fresh(s, extra) {
+    return { ...s, s: 'dir', pp: undefined, f: undefined, to: undefined, ctr: undefined, ids: undefined, i: undefined, m: undefined, j: undefined, ...extra };
+  }
+
+  function savedText() {
+    return saved.length ? ' Saved places: ' + saved.map((p, i) => `${clean(p.name)}, press ${i + 1} then pound.`).join(' ') : '';
+  }
+
+  function pickPrompt(s, ctx, pre = '') {
+    const st = { ...s, s: 'dir', d: 'pick' };
+    if (s.pp === 'biz') {
+      return ctx.menu(st, `${pre}Enter the business's 10 digit phone number, then pound. To say its name instead, press 8 then pound, about 2 cents. Star goes back.`, PICK_OPTS);
+    }
+    const ask = { from: 'Where are you starting from?', to: 'Where are you going?', near: 'Near which place?' }[s.pp] || 'Which place?';
+    return ctx.menu(st, `${pre}${ask} Enter a 5 digit ZIP code, or a business's 10 digit phone number, then pound.${savedText()} To say an address or place name instead, press 8 then pound, about 2 cents. Star goes back.`, PICK_OPTS);
+  }
+
+  function voicePrompt(s, ctx, d = 'voice') {
+    log('speech-used', {});
+    const what = d === 'catv' ? 'Say what you are looking for, like shoe store or post office.' : 'Say the address or the place name now.';
+    return ctx.menu({ ...s, d }, what, VOICE_OPTS);
+  }
+
+  async function pickKey(s, k, ctx) {
+    if (k === '*') return start(s, ctx);
+    if (k === '8') return voicePrompt(s, ctx);
+    if (/^[1-7]$/.test(k) && saved[Number(k) - 1] && s.pp !== 'biz') return gotPlace(s, 's' + k, ctx);
+    if (/^\d{5}$/.test(k) && s.pp !== 'biz') {
+      if (!lookupZip(k)) return pickPrompt(s, ctx, `I could not find ZIP code ${sayDigits(k)}. `);
+      return gotPlace(s, 'z' + k, ctx);
+    }
+    if (/^1?\d{10}$/.test(k)) {
+      const num = k.slice(-10);
+      const ids = await provider.search('+1' + num, { max: 1 });
+      log('maps-phone', { found: ids.length > 0 });
+      if (!ids.length) return pickPrompt(s, ctx, `I could not find a business with the phone number ${sayPhone(num)}. `);
+      return gotPlace(s, 'p' + ids[0], ctx);
+    }
+    return pickPrompt(s, ctx, s.pp === 'biz' ? 'A phone number has 10 digits. ' : 'That is not a ZIP code or a phone number. ');
+  }
+
+  async function voiceKey(s, speech, k, ctx) {
+    if (k === '*') return pickPrompt(s, ctx);
+    if (!speech) return pickPrompt(s, ctx, 'I did not catch that. ');
+    const c = s.ctr ? await center(s.ctr) : null;
+    const ids = await provider.search(speech.slice(0, 120), { lat: c?.lat, lng: c?.lng, max: 3 });
+    log('maps-voice', { found: ids.length });
+    if (!ids.length) return pickPrompt(s, ctx, 'I could not find that place. ');
+    if (ids.length === 1) return gotPlace(s, 'p' + ids[0], ctx);
+    return vpickSay({ ...s, d: 'vpick', ids }, ctx);
+  }
+
+  async function vpickSay(s, ctx) {
+    const list = [];
+    for (let i = 0; i < s.ids.length; i++) {
+      const d = await provider.details(s.ids[i]);
+      list.push(`${clean(d.name)}, ${clean(d.short)}: press ${i + 1}.`);
+    }
+    return ctx.menu(s, `I found ${s.ids.length} matches. ${list.join(' ')} To try again, press 9.`);
+  }
+
+  async function vpickKey(s, k, ctx) {
+    if (k === '9') return pickPrompt({ ...s, ids: undefined }, ctx);
+    if (k === '*') return start(s, ctx);
+    const id = (s.ids || [])[Number(k) - 1];
+    if (!id) return ctx.menu(s, 'Choose a match by number, or press 9 to try again.');
+    return gotPlace({ ...s, ids: undefined }, 'p' + id, ctx);
+  }
+
+  async function gotPlace(s, ref, ctx) {
+    const st = { ...s, ids: undefined, i: undefined };
+    switch (s.pp) {
+      case 'near': return catPrompt({ ...st, ctr: ref }, ctx);
+      case 'biz': return bizSay({ ...st, d: 'biz', ids: [ref.slice(1)], i: 0, pp: undefined }, ctx, '', ref[0] === 'p');
+      case 'from': {
+        const p = await resolve(ref);
+        const next = { ...st, f: ref };
+        if (!next.to) return pickPrompt({ ...next, pp: 'to' }, ctx, `Starting from ${p.label}. `);
+        return modePrompt(next, ctx, `Starting from ${p.label}. `);
+      }
+      case 'to':
+      default: {
+        const p = await resolve(ref);
+        const next = { ...st, to: ref };
+        if (!next.f) return pickPrompt({ ...next, pp: 'from' }, ctx, `Going to ${p.label}. `);
+        return modePrompt(next, ctx, `Going to ${p.label}. `);
+      }
+    }
+  }
+
+  // ---------- nearby ----------
+  function catPrompt(s, ctx, pre = '') {
+    return ctx.menu({ ...s, s: 'dir', d: 'cat', pp: undefined }, pre + (s.cs ? SHOP_PROMPT : CAT_PROMPT));
+  }
+
+  async function catKey(s, k, ctx) {
+    const cats = s.cs ? SHOP_CATS : CATS;
+    if (k === '*') return start(s, ctx);
+    if (k === '8') return voicePrompt(s, ctx, 'catv');
+    if (!cats[k]) return catPrompt(s, ctx, 'That key is not an option. ');
+    return findNearby(s, cats[k], ctx);
+  }
+
+  // Food and clothing: kosher and Jewish stores first, then the best known
+  // (most popular) ones, not just the closest little shop. Up to 15, read
+  // 5 at a time with "more". Place-id searches are the cheapest Google call.
+  async function findNearby(s, term, ctx) {
+    const c = await center(s.ctr);
+    if (!c || !Number.isFinite(c.lat)) return start(s, ctx);
+    const pref = preferred(term);
+    const near = { lat: c.lat, lng: c.lng };
+    const [first, rest] = await Promise.all([
+      pref ? provider.search(pref, { ...near, radius: 15000, max: 10 }).catch(() => []) : [],
+      provider.search(term, { ...near, byDistance: !pref && !s.cs, max: pref || s.cs ? 10 : 5 }),
+    ]);
+    const ids = [...new Set([...first, ...rest])].slice(0, MAX_NEAR);
+    log('maps-nearby', { found: ids.length, pref: first.length });
+    if (!ids.length) return catPrompt(s, ctx, `I found no ${clean(term)} near ${c.label}. `);
+    const how = first.length ? `${pref.startsWith('kosher') ? 'Kosher' : 'Jewish'} stores first, then the best known ones. ` : (pref || s.cs ? 'Best known first. ' : 'Closest first. ');
+    return bizSay({ ...s, d: 'biz', ids, i: 0 }, ctx, `I found ${ids.length} near ${c.label}. ${how}`);
+  }
+
+  // ---------- a place's card ----------
+  function bizKeys(s, ctx) {
+    const pageEnd = s.i % PAGE === PAGE - 1 && s.i + 1 < s.ids.length;
+    const more = pageEnd ? ` For ${Math.min(PAGE, s.ids.length - s.i - 1)} more, press 6. Previous, 4.` : s.ids.length > 1 ? ' Next, 6. Previous, 4.' : '';
+    const call = ctx && ctx.connect ? ' To call them now, 7.' : '';
+    return `For the phone number, press 1. Hours, 2. Directions there, 3.${call}${more} Repeat, 5. Star goes back.`;
+  }
+
+  async function bizSay(s, ctx, intro = '') {
+    const d = await provider.details(s.ids[s.i]);
+    const c = s.ctr ? await center(s.ctr) : null;
+    const dist = c && Number.isFinite(c.lat) && Number.isFinite(d.lat) ? `${distance(c.lat, c.lng, d.lat, d.lng)} away, ` : '';
+    const shown = Math.min(s.ids.length, (Math.floor(s.i / PAGE) + 1) * PAGE);
+    const count = s.ids.length > 1 ? `${s.i + 1} of ${shown}. ` : '';
+    const kind = d.kind ? `, ${clean(d.kind)}` : '';
+    const text = `${intro}${count}${clean(d.name)}${kind}. ${dist}at ${clean(d.short)}. ${openText(d)}${d.rating ? ` Rated ${d.rating.toFixed(1)} out of 5.` : ''} `;
+    return ctx.menu(s, text + bizKeys(s, ctx));
+  }
+
+  async function bizKey(s, k, ctx) {
+    const d = await provider.details(s.ids[s.i]);
+    switch (k) {
+      case '1':
+        return ctx.menu(s, (d.phone ? `The phone number for ${clean(d.name)} is ${sayPhone(d.phone)}. Again: ${sayPhone(d.phone)}. ` : 'I do not have a phone number for this place. ') + bizKeys(s, ctx));
+      case '2':
+        return ctx.menu(s, (d.week.length ? `Hours for ${clean(d.name)}. ${d.week.map(hours).join('. ')}. ` : 'I do not have hours for this place. ') + bizKeys(s, ctx));
+      case '3':
+        return pickPrompt(fresh(s, { to: 'p' + d.id, pp: 'from' }), ctx, `Directions to ${clean(d.name)}. `);
+      case '7': {
+        const r = ctx.connect && d.phone ? ctx.connect({ ...s }, d.phone, clean(d.name)) : null;
+        if (r) return r;
+        return ctx.menu(s, (ctx.connect ? 'I cannot call this place from here. ' : 'Connecting calls is turned off. ') + bizKeys(s, ctx));
+      }
+      case '6': return s.i + 1 < s.ids.length ? bizSay({ ...s, i: s.i + 1 }, ctx) : ctx.menu(s, 'That was the last one. ' + bizKeys(s, ctx));
+      case '4': return s.i > 0 ? bizSay({ ...s, i: s.i - 1 }, ctx) : ctx.menu(s, 'This is the first one. ' + bizKeys(s, ctx));
+      case '5': return bizSay(s, ctx);
+      case '*': return s.ctr ? catPrompt({ ...s, ids: undefined, i: undefined }, ctx) : start(s, ctx);
+      default: return ctx.menu(s, 'That key is not an option. ' + bizKeys(s, ctx));
+    }
+  }
+
+  // ---------- directions ----------
+  async function modePrompt(s, ctx, pre = '') {
+    return ctx.menu({ ...s, s: 'dir', d: 'mode', pp: undefined }, pre + MODE_PROMPT + ' Star goes back.');
+  }
+
+  async function modeKey(s, k, ctx) {
+    if (k === '*') return start(s, ctx);
+    if (!MODES[k]) return modePrompt(s, ctx, 'That key is not an option. ');
+    return summary({ ...s, m: MODES[k] }, ctx);
+  }
+
+  async function routeFor(s) {
+    const [f, t] = [await resolve(s.f), await resolve(s.to)];
+    if (!f || !t) return { f, t, r: null };
+    return { f, t, r: await provider.route(f.q, t.q, s.m) };
+  }
+
+  async function summary(s, ctx, pre = '') {
+    const { f, t, r } = await routeFor(s);
+    if (!f || !t) return start(s, ctx);
+    log('maps-route', { mode: s.m, ok: Boolean(r && r.steps.length) });
+    if (!r || !r.steps.length) return modePrompt(s, ctx, `${pre}I could not find a ${MODE_NAMES[s.m].toLowerCase()} route from ${f.label} to ${t.label}. Try another way. `);
+    const arrive = clock(now() + r.seconds * 1000);
+    let text = `${pre}${MODE_NAMES[s.m]} to ${t.label}: about ${r.duration}, ${r.distance}`;
+    if (r.via && s.m !== 'transit') text += `, mostly on ${clean(r.via)}`;
+    text += '. ';
+    if (s.m === 'driving' && r.extraTrafficMin !== null) text += r.extraTrafficMin >= 5 ? `Traffic is adding about ${r.extraTrafficMin} minutes. ` : 'Traffic is light. ';
+    if (s.m === 'transit' && r.firstRide) {
+      const at = r.firstRide.at ? ` at ${clock(Date.parse(r.firstRide.at))}` : '';
+      text += `First, catch the ${clean(r.firstRide.line)}${r.firstRide.kind ? ' ' + clean(r.firstRide.kind).toLowerCase() : ''}${at} from ${clean(r.firstRide.stop)}. `;
+    }
+    text += `If you leave now, you would arrive around ${arrive}. `;
+    return ctx.menu({ ...s, d: 'sum', j: undefined }, text + SUM_KEYS);
+  }
+
+  async function sumKey(s, k, ctx) {
+    switch (k) {
+      case '1': return stepSay({ ...s, d: 'step', j: 0 }, ctx, DISCLAIMER + ' ');
+      case '2': return modePrompt(s, ctx);
+      case '3': return summary({ ...s, f: s.to, to: s.f }, ctx, 'Return trip. ');
+      case '5': return summary(s, ctx);
+      case '*': return start(s, ctx);
+      default: return ctx.menu(s, 'That key is not an option. ' + SUM_KEYS);
+    }
+  }
+
+  async function stepSay(s, ctx, pre = '') {
+    const { r } = await routeFor(s);
+    if (!r || !r.steps.length) return start(s, ctx);
+    const j = Math.max(0, Math.min(s.j || 0, r.steps.length - 1));
+    const last = j === r.steps.length - 1 ? ' That is the last step.' : '';
+    return ctx.menu({ ...s, j }, `${pre}Step ${j + 1} of ${r.steps.length}. ${clean(r.steps[j])}${last} ${STEP_KEYS}`);
+  }
+
+  async function stepKey(s, k, ctx) {
+    const { r } = await routeFor(s);
+    if (!r) return start(s, ctx);
+    switch (k) {
+      case '6': return s.j + 1 < r.steps.length ? stepSay({ ...s, j: s.j + 1 }, ctx) : stepSay(s, ctx, 'That was the last step. You have arrived. ');
+      case '4': return s.j > 0 ? stepSay({ ...s, j: s.j - 1 }, ctx) : stepSay(s, ctx, 'This is the first step. ');
+      case '5': return stepSay(s, ctx);
+      case '*': return summary(s, ctx);
+      default: return stepSay(s, ctx, 'That key is not an option. ');
+    }
+  }
+
+  // ---------- entry points used by ivr.js ----------
+  async function key(s, k, speech, ctx) {
+    switch (s.d) {
+      case 'menu':
+        if (k === '1') return pickPrompt(fresh(s, { pp: 'from' }), ctx, 'Directions. ');
+        if (k === '2') return pickPrompt(fresh(s, { pp: 'near' }), ctx, 'Find nearby. ');
+        if (k === '3') return pickPrompt(fresh(s, { pp: 'biz' }), ctx, 'Business lookup. ');
+        if (k === '*') return ctx.back(fresh(s, { d: undefined }));
+        return ctx.menu(s, 'That key is not an option. ' + MENU_PROMPT);
+      case 'pick': return pickKey(s, k, ctx);
+      case 'voice': return voiceKey(s, speech, k, ctx);
+      case 'vpick': return vpickKey(s, k, ctx);
+      case 'cat': return catKey(s, k, ctx);
+      case 'catv':
+        if (k === '*' || !speech) return catPrompt(s, ctx, speech ? '' : 'I did not catch that. ');
+        return findNearby(s, speech.slice(0, 80), ctx);
+      case 'biz': return bizKey(s, k, ctx);
+      case 'mode': return modeKey(s, k, ctx);
+      case 'sum': return sumKey(s, k, ctx);
+      case 'step': return stepKey(s, k, ctx);
+      default: return start(s, ctx);
+    }
+  }
+
+  async function render(s, opt, ctx) {
+    const help = opt.help ? 'Help. ' : '';
+    switch (s.d) {
+      case 'pick': return pickPrompt(s, ctx, help);
+      case 'voice': case 'catv': return pickPrompt({ ...s, pp: s.d === 'catv' ? 'near' : s.pp }, ctx, 'I did not catch that. ');
+      case 'vpick': return vpickSay(s, ctx);
+      case 'cat': return catPrompt(s, ctx, help);
+      case 'biz': return opt.help ? ctx.menu(s, 'Help. ' + bizKeys(s, ctx)) : bizSay(s, ctx);
+      case 'mode': return modePrompt(s, ctx, help);
+      case 'sum': return opt.help ? ctx.menu(s, 'Help. ' + SUM_KEYS) : summary(s, ctx);
+      case 'step': return opt.help ? ctx.menu(s, `Help. ${DISCLAIMER} ${STEP_KEYS}`) : stepSay(s, ctx);
+      default: return ctx.menu({ ...s, d: 'menu' }, help + MENU_PROMPT);
+    }
+  }
+
+  // Reliable local taxis near a point: open for business, with a phone
+  // number and a website, rated 4 or better by at least 15 people. Best
+  // rated (weighted by how many people rated them) first.
+  async function taxis(lat, lng, max = 6) {
+    const [a, b] = await Promise.all([
+      provider.search('taxi', { lat, lng, radius: 12000, max: 10 }).catch(() => []),
+      provider.search('car service', { lat, lng, radius: 12000, max: 10 }).catch(() => []),
+    ]);
+    const ids = [...new Set([...a, ...b])].slice(0, 14);
+    const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
+    const score = (d) => d.rating * Math.log10(d.ratings + 1) + (d.website ? 1 : 0);
+    return all
+      .filter((d) => d && !d.closed && d.phone && d.rating >= 3.8 && d.ratings >= 8)
+      .sort((x, y) => score(y) - score(x))
+      .slice(0, max)
+      .map((d) => ({ name: clean(d.name).slice(0, 40), number: String(d.phone).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), rating: d.rating, ratings: d.ratings, website: /^https?:\/\//i.test(d.website) ? String(d.website).slice(0, 200) : '' }))
+      .filter((t) => /^\d{10}$/.test(t.number));
+  }
+
+  // Phone number finder: a business name (and town) as said by the caller.
+  async function lookup(text, near = {}) {
+    const ids = await provider.search(String(text).slice(0, 120), { lat: near.lat, lng: near.lng, radius: 30000, max: 5 });
+    const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
+    return all.filter((d) => d && !d.closed).map((d) => ({
+      name: clean(d.name).slice(0, 50), where: clean(d.short).slice(0, 80), number: String(d.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''),
+      rating: d.rating, openNow: d.openNow,
+    }));
+  }
+
+  return { start, startShop, key, render, taxis, lookup };
+}
+
+// ---------- speaking helpers ----------
+function clean(s) {
+  return String(s || '').replace(/[   ]/g, ' ').replace(/\s*[–—]\s*/g, ' to ').replace(/[^\p{L}\p{N} .,:;'/&()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+function hours(line) {
+  return clean(line).replace(/:00(?=\s?[AP]M)/g, '').replace(/(\d):30/g, '$1 30');
+}
+
+function sayPhone(p) {
+  const d = String(p).replace(/\D/g, '').slice(-10);
+  if (d.length !== 10) return sayDigits(d);
+  return `${sayDigits(d.slice(0, 3))}, ${sayDigits(d.slice(3, 6))}, ${sayDigits(d.slice(6))}`;
+}
+
+function openText(d) {
+  if (d.closed) return 'It is marked as closed.';
+  const today = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long' }).format(new Date());
+  const line = d.week.find((w) => w.startsWith(today));
+  const todayHours = line ? ` Today, ${hours(line.slice(today.length + 1))}.` : '';
+  if (d.openNow === true) return `Open now.${todayHours}`;
+  if (d.openNow === false) return `Closed right now.${todayHours}`;
+  return todayHours.trim();
+}
+
+function distance(lat1, lng1, lat2, lng2) {
+  const R = 3958.8;
+  const rad = (x) => (x * Math.PI) / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  const mi = 2 * R * Math.asin(Math.sqrt(a));
+  return mi < 0.1 ? 'less than a tenth of a mile' : `${mi.toFixed(1)} miles`;
+}
+
+function clock(ms) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
+}
+
+module.exports = { createMaps, sayPhone, clean, hours, distance, MODES, CATS, SHOP_CATS, DISCLAIMER };

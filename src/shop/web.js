@@ -1,0 +1,581 @@
+'use strict';
+// The shopping-list website (Twilio Function /shop). Sign in with the
+// Dialdesk PIN; 5 wrong tries lock it for 15 minutes. Edit the list, pick
+// stores, see the best price, and place the order (after seeing the total).
+// Every form posts a hidden "a" (action) and a CSRF token tied to the
+// sign-in cookie. Pages are plain HTML, no scripts.
+
+const crypto = require('crypto');
+const session = require('../session');
+const { money, storeName, STORES, cleanDomain } = require('./plan');
+const { validAddress, label } = require('./shop');
+const settingsLib = require('../settings');
+
+const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
+const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', pgkey: 'connect', faxkey: 'connect' };
+const PHONE_KEYS = [['1', 'Email: 1 new emails (a numbered list: press a number to open one, 7 newer, 8 older, 9 one after another), 2 continue, 3 your folders (Banking, Bills, Orders and more: choose them on the Email folders page), 4 address book. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward to someone'], ['2', 'Maps and directions'], ['3', 'Shopping: 1 best price, 2 your list (8 adds an item, by voice or barcode), 3 shopping assistant, 4 orders, 5 stores near you (kosher and Jewish stores first for food and clothing, then the best known; 5 at a time)'], ['4', 'Send money and Zelle: 1 someone you saved (type the amount, press 1, and it goes on your Zelle list), 2 Gelt, 3 your bank'], ['5', 'Taxi and letters: 1 call a car (9 for well rated local taxis and car services near your ZIP code, your own car services, or Uber, which needs an Uber account on your phone), 2 write and send a letter (1 say a new letter, then mail, email or fax it; 2 mail a PDF from your email)'], ['6', 'Weather'], ['7', 'Track your packages (found in your shipping emails)'], ['8', 'Ask anything: 1 ask a question out loud (weather, flights, recipes, facts; up to 100 a month), 2 find a business phone number by name and town, and call it'], ['9', 'Hang up'], ['0', 'Help']];
+const COOKIE = 'dd_shop';
+// The page's only script, allowed by its hash in the Content-Security-Policy
+// (functions/shop.js). It adds Copy buttons to code boxes and sends a form
+// as soon as something is pasted into a box marked data-go.
+const PAGE_JS = "document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},function(){t.select();b.textContent='Press Ctrl+C to copy';});};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});";
+const jsHash = (js) => "'sha256-" + require('crypto').createHash('sha256').update(js).digest('base64') + "'";
+// The guide page's own script is allowed by its hash too.
+const GUIDE_JS = (require('./guide').match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
+// On the bare web address, show just the domain in the address bar.
+const CLEAN_URL_JS = "if(location.pathname==='/shop'&&!location.search){history.replaceState(null,'','/'+location.hash);}";
+const PAGE_JS_HASH = jsHash(PAGE_JS) + (GUIDE_JS ? ' ' + jsHash(GUIDE_JS) : '') + ' ' + jsHash(CLEAN_URL_JS);
+const SESSION_MS = 60 * 60 * 1000;
+
+function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = () => Date.now(), log = () => {}, fetchImpl = fetch }) {
+  const { scriptCode } = require('../mailscript');
+  const { lookupZip } = require('../zips');
+  const secretsLib = require('../secrets');
+  const postmailLib = require('../postmail');
+  const { workerCode } = require('../worker-code');
+  const getSecrets = async () => (await store.get('secrets')) || {};
+  const putSecret = async (k, v) => { const s0 = await getSecrets(); s0[k] = v; await store.set('secrets', s0); };
+  const timed = async (url, init = {}, ms = 6000) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { return await fetchImpl(url, { ...init, signal: c.signal }); } finally { clearTimeout(t); } };
+  const sign = (p) => crypto.createHmac('sha256', secret).update('shop|' + p).digest('base64url');
+  const makeCookie = () => { const p = String(now() + SESSION_MS) + '.' + crypto.randomBytes(8).toString('hex'); return `${p}.${sign(p)}`; };
+  function valid(c) {
+    if (!c) return null;
+    const i = c.lastIndexOf('.');
+    const p = c.slice(0, i), mac = c.slice(i + 1);
+    const want = sign(p);
+    if (!mac || mac.length !== want.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return null;
+    return Number(p.split('.')[0]) > now() ? p : null;
+  }
+  const csrf = (p) => sign('csrf|' + p).slice(0, 24);
+
+  async function handle({ params = {}, cookie = '' }) {
+    const sess = valid(cookie);
+    const a = String(params.a || '');
+    // The how-to guide is a public page: no PIN, nothing private on it.
+    if (String(params.p || '') === 'guide' && !a) return guidePage();
+    // The bare web address always shows the public guide, even to a signed-in
+    // owner; the owner's own page is behind the link at its top.
+    if (!a && !params.p) return guidePage(base);
+    if (a === 'login') return login(params);
+    if (!sess) return page(loginForm());
+    if (a && params.k !== csrf(sess)) return page(loginForm('Please sign in again.'));
+    const k = csrf(sess);
+    let msg = '';
+    try {
+      msg = await act(a, params);
+    } catch (e) {
+      log('web-error', { kind: e.kind || 'internal' });
+      msg = 'Something went wrong. Please try again.';
+    }
+    if (a === 'logout') return { ...(await page(loginForm('Signed out.'))), clearCookie: true };
+    const want = String(params.p || '');
+    const pg = PAGES[want] ? want : (AFTER[a] || 'home');
+    return page(await main(k, msg, pg));
+  }
+
+  async function login(params) {
+    const lock = (await store.get('web-lock')) || { n: 0, until: 0 };
+    if (lock.until > now()) return page(loginForm('Too many tries. Wait 15 minutes.'));
+    if (session.checkPin(String(params.pin || '').replace(/\D/g, ''), pinHash)) {
+      await store.set('web-lock', { n: 0, until: 0 });
+      log('web-login', { ok: true });
+      const c = makeCookie();
+      return { ...(await page(await main(csrf(c.slice(0, c.lastIndexOf('.'))), 'Signed in.', 'home'))), setCookie: c };
+    }
+    const n = lock.n + 1;
+    await store.set('web-lock', n >= 5 ? { n: 0, until: now() + 15 * 60 * 1000 } : { n, until: 0 });
+    log('web-login', { ok: false });
+    return page(loginForm('That PIN is not right.'));
+  }
+  async function act(a, p) {
+    switch (a) {
+      case 'add': {
+        if (p.find) {
+          const name = String(p.name || '').trim();
+          if (!name) return 'Type the item first, like paper towels, then press "Show brands and sizes".';
+          const sg = await shop.suggest(name);
+          await store.set('sugg-last', { ...sg, qty: Math.max(1, Math.min(99, Number(p.qty) || 1)) }, 3600);
+          return sg.brands.length || sg.sizes.length ? `Pick a brand and size for ${sg.name} below, then press "Add to list".` : `I could not find brands for ${sg.name} right now. You can still type them and add it.`;
+        }
+        p = { ...p, brand: String(p.brand2 || '').trim() || p.brand, details: String(p.details2 || '').trim() || p.details };
+        await store.del('sugg-last');
+        const bc = String(p.barcode || '').replace(/\D/g, '');
+        if (bc) {
+          const r = await shop.addBarcode(bc, p.qty);
+          if (r.ok && (p.brand || p.details)) await shop.changeItem(r.item.id, { ...(p.brand ? { brand: p.brand } : {}), ...(p.details ? { details: p.details } : {}) });
+          if (!r.ok) return r.why === 'blocked' ? 'That item is not allowed.' : r.why === 'barcode-check' ? 'That barcode number does not look right. Check the numbers and try again.' : r.why === 'full' ? 'The list is full.' : 'A barcode number has 12 numbers (8 on small items). Check it and try again.';
+          return r.found ? `Added ${label(r.item)} (from the barcode${r.fixed ? '; I filled in the small end numbers' : ''}).` : 'Added. I could not find the name for that barcode, so stores will be searched by its number.';
+        }
+        const r = await shop.addItem(p.name, p.qty, { brand: p.brand, details: p.details });
+        return r.ok ? `Added ${label(r.item)}.` : r.why === 'blocked' ? 'That item is not allowed.' : r.why === 'full' ? 'The list is full.' : 'Type an item name or a barcode number.';
+      }
+      case 'item': {
+        if (p.remove) { await shop.changeItem(p.id, { remove: true }); return 'Removed.'; }
+        await shop.changeItem(p.id, { qty: p.qty, skip: p.skip === 'on', store: p.store || null, brand: p.brand || '', details: p.details || '' });
+        return 'Saved.';
+      }
+      case 'stores': {
+        const l = await shop.getList();
+        const add = cleanDomain(p.newstore);
+        if (String(p.newstore || '').trim() && !add) return 'That does not look like a store website. Type it like bombas.com';
+        let extra = l.extraStores.filter((d) => p['s_' + d] === 'on');
+        if (add && !extra.includes(add)) {
+          if (extra.length >= 3) return 'You can add up to 3 store websites. Uncheck one first.';
+          extra = [...extra, add];
+        }
+        l.extraStores = extra;
+        const chosen = [...Object.keys(STORES).filter((r) => p['s_' + r] === 'on'), ...extra];
+        l.stores = chosen.length ? chosen : l.stores;
+        l.avoid = [];
+        await shop.saveList(l);
+        return 'Stores saved.';
+      }
+      case 'address': {
+        const l = await shop.getList();
+        const a2 = { first: clip(p.first), last: clip(p.last), line1: clip(p.line1), line2: clip(p.line2), city: clip(p.city), state: clip(p.state).toUpperCase().slice(0, 2), zip: clip(p.zip).slice(0, 10), phone: clip(p.phone).replace(/[^\d]/g, '').slice(-10) };
+        if (!validAddress(a2)) return 'Please fill in every address line (apartment is optional), a 5 digit ZIP and a 10 digit phone.';
+        l.address = a2;
+        const t = Number(p.tax);
+        if (Number.isFinite(t) && t >= 0 && t <= 15) l.taxRate = t;
+        await shop.saveList(l);
+        return 'Address saved.';
+      }
+      case 'order': {
+        const r = await shop.placeOrder(Number(p.total), 'web-' + p.total + '-' + String(p.k).slice(0, 8));
+        if (r.ok) return `Order sent: ${r.placed.map((o) => `${o.name} ${money(o.total)}`).join(', ')}.` + (r.failed.length ? ' Some stores failed.' : '');
+        return r.why === 'changed' ? 'Prices changed. Check the new total, then order again.' : `Not ordered (${r.why}).`;
+      }
+      case 'settings': {
+        const old = settingsLib.clean((await store.get('settings')) || {});
+        await store.set('settings', { ...settingsLib.fromForm(p), payees: old.payees, payLimit: old.payLimit, folders: old.folders, cars: old.cars, mailTo: old.mailTo, faxTo: old.faxTo });
+        log('web-settings', {});
+        return 'Settings saved. Your next call uses them.';
+      }
+      case 'folders': {
+        const old = settingsLib.clean((await store.get('settings')) || {});
+        const on = settingsLib.FOLDER_PRESETS.filter((x) => p['f_' + x.id] === 'on').map((x) => x.id);
+        const custom = [0, 1, 2, 3].map((i) => ({ name: p['cn' + i], words: p['cw' + i] })).filter((c) => String(c.name || '').trim() && String(c.words || '').trim());
+        const half = [0, 1, 2, 3].find((i) => !!String(p['cn' + i] || '').trim() !== !!String(p['cw' + i] || '').trim());
+        if (half !== undefined) return 'Each folder of your own needs a name and some words or senders.';
+        if (on.length + custom.length > settingsLib.MAX_FOLDERS) return `The phone has keys 1 to 9, so choose at most ${settingsLib.MAX_FOLDERS} folders. You chose ${on.length + custom.length}.`;
+        if (!on.length && !custom.length) return 'Choose at least one folder.';
+        await store.set('settings', { ...old, folders: { on, custom } });
+        log('web-settings', { what: 'folders' });
+        return 'Folders saved. Your next call uses them (Email, then 3).';
+      }
+      case 'payees': {
+        const old = settingsLib.clean((await store.get('settings')) || {});
+        const rows = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ name: String(p['pn' + i] || '').trim(), to: String(p['pt' + i] || '').trim(), via: p['pv' + i] }));
+        const bad = rows.find((r) => (r.name || r.to) && !settingsLib.cleanPayee(r));
+        if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit phone number or an email address.`;
+        const payees = rows.map(settingsLib.cleanPayee).filter(Boolean);
+        const lim = Number(p.payLimit);
+        await store.set('settings', { ...old, payees, payLimit: Number.isFinite(lim) && lim >= 1 ? Math.min(5000, Math.round(lim)) : old.payLimit });
+        log('web-settings', { what: 'payees', n: payees.length });
+        return 'Saved. Your next call uses them (key 4, then 1).';
+      }
+      case 'cars': {
+        const old = settingsLib.clean((await store.get('settings')) || {});
+        const rows = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ name: String(p['cn' + i] || '').trim(), number: String(p['cp' + i] || '').trim() }));
+        const bad = rows.find((r) => (r.name || r.number) && !settingsLib.cleanCar(r));
+        if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit phone number.`;
+        await store.set('settings', { ...old, cars: rows.map(settingsLib.cleanCar).filter(Boolean) });
+        log('web-settings', { what: 'cars' });
+        return 'Saved. Your next call uses them (key 5, then 1).';
+      }
+      case 'taxizip': {
+        const zip = String(p.zip || '').trim();
+        const z = /^\d{5}$/.test(zip) && lookupZip(zip);
+        if (!z) return 'Please type a 5-digit ZIP code.';
+        await store.set('taxi-zip', zip);
+        const list = await taxisNear(zip, true);
+        return list === null ? 'Finding car services needs Google Maps (Connect page).' : list.length ? `Found ${list.length} well rated car services near ${zip}.` : `I found no well rated car services near ${zip}.`;
+      }
+      case 'taxiadd': {
+        const list = (await taxisNear(String(p.zip || ''), false)) || [];
+        const pick = list.filter((t, i) => p['t' + i] === 'on');
+        if (!pick.length) return 'Check at least one car service to add.';
+        const old = settingsLib.clean((await store.get('settings')) || {});
+        const cars = [...old.cars];
+        for (const t of pick) if (!cars.some((c) => c.number === t.number) && cars.length < 7) cars.push({ name: t.name.slice(0, 30), number: t.number });
+        await store.set('settings', { ...old, cars: cars.map(settingsLib.cleanCar).filter(Boolean) });
+        log('web-settings', { what: 'cars-found', n: pick.length });
+        return `Added. You have ${cars.length} car service${cars.length === 1 ? '' : 's'} on the phone (key 5, then 1).`;
+      }
+      case 'mailto': {
+        const old = settingsLib.clean((await store.get('settings')) || {});
+        const rows = [0, 1, 2, 3, 4, 5].map((i) => ({ name: p['mn' + i], line1: p['ma' + i], line2: p['mb' + i], city: p['mc' + i], state: p['ms' + i], zip: p['mz' + i] }));
+        const filled = rows.filter((r) => Object.values(r).some((v) => String(v || '').trim()));
+        const bad = filled.find((r) => !postmailLib.cleanMailAddress(r));
+        if (bad) return `Check ${String(bad.name || '').trim() || 'a row'}: it needs a name, street, city, a 2-letter state like NJ, and a 5-digit ZIP code.`;
+        await store.set('settings', { ...old, mailTo: filled.map(postmailLib.cleanMailAddress) });
+        log('web-settings', { what: 'mailto', n: filled.length });
+        return 'Saved. Your next call uses them (key 5, then 2).';
+      }
+      case 'faxto': {
+        const old = settingsLib.clean((await store.get('settings')) || {});
+        const rows = [0, 1, 2, 3, 4, 5].map((i) => ({ name: String(p['fn' + i] || '').trim(), number: String(p['fp' + i] || '').trim() }));
+        const bad = rows.find((r) => (r.name || r.number) && !settingsLib.cleanCar(r));
+        if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit fax number.`;
+        await store.set('settings', { ...old, faxTo: rows.map(settingsLib.cleanCar).filter(Boolean) });
+        log('web-settings', { what: 'faxto' });
+        return 'Saved. Your next call uses them (key 5, then 2, then 1).';
+      }
+      case 'faxkey': {
+        const key = String(p.faxkey || '').trim();
+        if (!secretsLib.valid('telnyxKey', key)) return 'That does not look like a Telnyx key. It starts with KEY. Copy it again.';
+        const fx = require('../fax').createFax({ apiKey: key, fetchImpl: (u, i) => timed(u, i) });
+        try { await fx.setup(); } catch (e) {
+          if (e.why === 'app') return 'Telnyx took the key, but there is no Fax Application yet. Do step 3 on this page, then paste the key again.';
+          if (e.why === 'number') return 'Telnyx took the key, but no number is on your Fax Application. Do step 4 on this page, then paste the key again.';
+          return e.status === 401 || e.status === 403 ? 'Telnyx did not accept that key. Copy it again.' : 'Could not check the key right now. Try again in a minute.';
+        }
+        await putSecret('telnyxKey', key);
+        log('web-connect', { what: 'fax' });
+        return 'Faxing is connected. Each fax still needs you to press 1 on the phone.';
+      }
+      case 'pgkey': {
+        const key = String(p.pgkey || '').trim();
+        if (!secretsLib.valid('postgridKey', key)) return 'That does not look like a PostGrid key. It starts with live_sk_ or test_sk_. Copy it again.';
+        const r = await timed('https://api.postgrid.com/print-mail/v1/letters?limit=1', { headers: { 'x-api-key': key } }).catch(() => null);
+        if (!r || !r.ok) return r && (r.status === 401 || r.status === 403) ? 'PostGrid did not accept that key. Copy it again.' : 'Could not check the key right now. Try again in a minute.';
+        await putSecret('postgridKey', key);
+        log('web-connect', { what: 'postgrid', live: key.startsWith('live_') });
+        return key.startsWith('live_') ? 'Mailing is connected. Each letter still needs you to press 1 on the phone.' : 'Mailing is connected in practice mode (test key): nothing is really mailed.';
+      }
+      case 'zdone': {
+        const list = (await store.get('zelle-todo')) || [];
+        const left = list.filter((x) => x.id !== String(p.zid || ''));
+        if (left.length === list.length) return 'That one was already taken off the list.';
+        await store.set('zelle-todo', left);
+        log('web-settings', { what: 'zelle-done' });
+        return 'Taken off your Zelle list.';
+      }
+      case 'aikey': {
+        const key = String(p.aikey || '').trim();
+        if (!secretsLib.valid('anthropicKey', key)) return 'That does not look like a Claude key. It starts with sk-ant-. Copy it again.';
+        const r = await timed('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } }).catch(() => null);
+        if (!r || !r.ok) return r && (r.status === 401 || r.status === 403) ? 'Claude did not accept that key. Make a new one and try again.' : 'Could not check the key right now. Try again in a minute.';
+        await putSecret('anthropicKey', key);
+        log('web-connect', { what: 'ai' });
+        return 'The AI is connected. The shopping assistant and email summaries work on your next call.';
+      }
+      case 'zinc-start': {
+        const r = await timed('https://api.zinc.com/device/code', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(/^zn_test_/.test(env.ZINC_API_KEY || '') ? { Authorization: 'Bearer ' + env.ZINC_API_KEY } : {}) }, body: JSON.stringify({ name: 'My Dialdesk' }) }).catch(() => null);
+        const j = r && r.ok ? await r.json().catch(() => null) : null;
+        if (!j || !j.device_code || !/^https:\/\/app\.zinc\.com\//.test(j.verification_uri_complete || '')) return 'Could not start the connection right now. Try again in a minute.';
+        await store.set('zinc-device', { dc: j.device_code, link: j.verification_uri_complete, code: j.user_code, until: now() + (j.expires_in || 900) * 1000 }, j.expires_in || 900);
+        return 'Step 1 is below: open the link and click Allow.';
+      }
+      case 'zinc-check': {
+        const d = await store.get('zinc-device');
+        if (!d || d.until < now()) return 'The link expired. Press "Connect real orders" again.';
+        const r = await timed('https://api.zinc.com/device/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_code: d.dc }) }).catch(() => null);
+        const j = r ? await r.json().catch(() => ({})) : {};
+        const key = j.api_key || j.key;
+        if (r && r.ok && secretsLib.valid('zincKey', key)) {
+          await putSecret('zincKey', key);
+          await store.del('zinc-device');
+          log('web-connect', { what: 'orders' });
+          return `Real orders are connected. Your Zinc wallet has ${dollars(Number(j.wallet_balance_cents) || 0)}. Add your delivery address below if you have not yet.`;
+        }
+        const code = (j.error && (j.error.code || j.error)) || j.code || '';
+        if (code === 'access_denied') { await store.del('zinc-device'); return 'You clicked Deny, so nothing was connected.'; }
+        if (code === 'expired_token') { await store.del('zinc-device'); return 'The link expired. Press "Connect real orders" again.'; }
+        return 'Not approved yet. Open the link, click Allow, then press "I clicked Allow" again.';
+      }
+      case 'mail-url': {
+        const u = String(p.mailurl || '').trim();
+        const sec = await getSecrets();
+        if (!secretsLib.valid('mailUrl', u)) return 'That is not the right link. It starts with https://script.google.com/macros/s/ and ends with /exec.';
+        const r = await timed(u + '?op=ping&s=' + encodeURIComponent(sec.mailSecret || ''), { redirect: 'follow' }, 9000).catch(() => null);
+        const j = r && r.ok ? await r.json().catch(() => null) : null;
+        if (!j || !j.ok) return 'The link did not answer. Check that "Who has access" is "Anyone", and that you pasted the code from this page.';
+        await putSecret('mailUrl', u);
+        log('web-connect', { what: 'email' });
+        return 'Email is connected. Press 1 on your next call.';
+      }
+      case 'price':
+      case 'logout':
+      case '':
+        return '';
+      default:
+        return '';
+    }
+  }
+
+  async function main(k, msg, pg) {
+    const l = await shop.getList();
+    const f = (a, inner, cls = '') => `<form method="post" action="${base}/shop" class="${cls}"><input type="hidden" name="a" value="${a}"><input type="hidden" name="k" value="${k}"><input type="hidden" name="p" value="${pg}">${inner}</form>`;
+    const go = (to, text, cls = '') => `<a href="${base}/shop?p=${to}" class="${cls}">${text}</a>`;
+    const sec = await getSecrets();
+    const on = {
+      ai: !!env.ANTHROPIC_API_KEY || secretsLib.valid('anthropicKey', sec.anthropicKey),
+      orders: /^zn_live_/.test(env.ZINC_API_KEY || '') || secretsLib.valid('zincKey', sec.zincKey),
+      mail: !!(env.GMAIL_REFRESH_TOKEN || env.DIALDESK_MAIL_URL || secretsLib.valid('mailUrl', sec.mailUrl)),
+    };
+    const nav = `<nav class="nav">${Object.entries(PAGES).map(([key, t]) => key === pg ? `<b>${t}</b>` : go(key, t)).join('')}</nav>`;
+    const banner = !on.orders && ['list', 'price', 'orders'].includes(pg) ? `<p class="warn">Practice mode: nothing is really bought yet. ${go('connect', 'Turn on real orders')}</p>` : '';
+    let body = '';
+    if (pg === 'home') body = await homePage(l, on, go);
+    else if (pg === 'list') body = await listPage(l, f, go);
+    else if (pg === 'price') body = await pricePage(l, f, go);
+    else if (pg === 'orders') body = await ordersPage(l, f);
+    else if (pg === 'email') body = await foldersPage(f);
+    else if (pg === 'money') body = await moneyPage(f);
+    else if (pg === 'services') body = await servicesPage(f);
+    else if (pg === 'settings') body = await settingsSection(f);
+    else if (pg === 'connect') body = await connectSection(f, sec, on);
+    return `<header><h1>My Dialdesk</h1>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header>${nav}${msg ? `<p class="msg">${esc(msg)}</p>` : ''}${banner}${body}`;
+  }
+
+  async function homePage(l, on, go) {
+    const todo = [!on.ai && 'the AI (shopping assistant and email summaries)', !on.orders && 'real orders', !on.mail && 'email'].filter(Boolean);
+    const items = l.items.filter((i) => !i.skip).length;
+    const tile = (to, icon, title, sub) => go(to, `<span class="ic">${icon}</span><b>${title}</b><span class="muted">${sub}</span>`, 'tile');
+    return `${todo.length ? `<section class="card todo"><h2>To finish setting up</h2><p>Still to turn on: ${todo.join(', ')}.</p><p>${go('connect', 'Go to Connect →', 'btn')}</p></section>` : '<p class="msg">Everything is connected.</p>'}
+<div class="tiles">
+${tile('list', '🛒', 'Shopping list', `${items} item${items === 1 ? '' : 's'}`)}
+${tile('price', '💲', 'Best price and order', 'Compare stores, then order')}
+${tile('orders', '📦', 'Orders and delivery', 'Address, stores, limits')}
+${tile('email', '📧', 'Email folders', 'Banking, bills, orders and more')}
+${tile('money', '💸', 'Send money', 'People you pay, and a limit')}
+${tile('services', '🚕', 'More services', 'Taxis and car services')}
+${tile('settings', '⚙️', 'Settings', 'Voice, speed, bank, limits')}
+${tile('connect', '🔌', 'Connect', `${3 - todo.length} of 3 connected`)}
+</div>
+<section class="card"><h2>Your phone menu</h2><p class="muted">Call your Dialdesk number, enter your PIN, then press:</p>
+<table class="keys">${PHONE_KEYS.map(([key, what]) => `<tr><td class="key">${key}</td><td>${what}</td></tr>`).join('')}</table>
+<p class="muted">Star (*) always goes back. 0 is help.</p></section>`;
+  }
+
+  async function listPage(l, f, go) {
+    const sg = await store.get('sugg-last');
+    const storeOpts = (sel) => `<option value="">Any store (best price)</option>` + l.stores.map((r) => `<option value="${r}"${sel === r ? ' selected' : ''}>${esc(storeName(r))}</option>`).join('');
+    const rows = l.items.map((it) => `<div class="item${it.skip ? ' skipped' : ''}">${f('item', `<input type="hidden" name="id" value="${esc(it.id)}"><div class="iname">${esc(label(it))}${it.upc ? ` <span class="muted">· barcode ${esc(it.upc)}</span>` : ''}${it.skip ? ' <span class="muted">· skipped this time</span>' : ''}</div>
+<div class="grid"><label>How many<input name="qty" type="number" min="1" max="99" value="${it.qty}"></label><label>Brand<input name="brand" maxlength="30" value="${esc(it.brand || '')}" placeholder="Any brand"></label><label>Size or details<input name="details" maxlength="60" value="${esc(it.details || '')}" placeholder="Like 12 rolls"></label><label>Store<select name="store">${storeOpts(it.store)}</select></label></div>
+<label class="chk"><input type="checkbox" name="skip"${it.skip ? ' checked' : ''}> Skip this time</label> <button>Save</button> <button name="remove" value="1" class="ghost">Remove</button>`)}</div>`).join('');
+    const pick = (name, label2, any, opts, ph) => `<label>${label2}<select name="${name}"><option value="">${any}</option>${opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select><input name="${name}2" maxlength="${name === 'brand' ? 30 : 60}" placeholder="${ph}" class="or"></label>`;
+    const addFields = sg && (sg.brands.length || sg.sizes.length)
+      ? `<div class="grid"><label>Item<input name="name" maxlength="60" value="${esc(sg.name)}"></label>${pick('brand', `Brand <span class="muted">(${sg.brands.length} found)</span>`, 'Any brand', sg.brands, 'or type another brand')}${pick('details', `Size <span class="muted">(${sg.sizes.length} found)</span>`, 'Any size', sg.sizes, 'or type another size')}<label>How many<input name="qty" type="number" min="1" max="99" value="${sg.qty || 1}"></label></div>`
+      : `<div class="grid"><label>Item<input name="name" maxlength="60" placeholder="Paper towels" autofocus></label><label>Brand<input name="brand" maxlength="30" placeholder="Any brand"></label><label>Size or details<input name="details" maxlength="60" placeholder="12 rolls"></label><label>How many<input name="qty" type="number" min="1" max="99" value="1"></label></div><p class="muted">Tip: type the item, then press <b>Show brands and sizes</b> to pick from what the stores sell.</p>`;
+    return `<section class="card"><h2>Add an item</h2>${f('add', `${addFields}
+<details><summary>Or add by barcode number</summary><label class="f">Type every number under the bars, including the small number on the far left and the far right (12 numbers).<input name="barcode" inputmode="numeric" maxlength="16" placeholder="0 12345 67890 5"></label></details><button class="big">Add to list</button> <button name="find" value="1" class="ghost big">Show brands and sizes</button>`)}</section>
+<section class="card"><h2>My list</h2>${rows || '<p class="muted">Your list is empty.</p>'}</section>
+${l.items.length ? `<p>${go('price', 'Check best price →', 'btn big')}</p>` : ''}`;
+  }
+
+  async function pricePage(l, f, go) {
+    if (!l.items.length) return `<section class="card"><p>Your list is empty. ${go('list', 'Add items first')}.</p></section>`;
+    const p = await shop.plan();
+    const can = await shop.canOrder(p);
+    return `<section class="card"><h2>Best total: ${dollars(p.total)}</h2><p class="muted">Includes estimated shipping, tax and the $1 ordering fee per store.</p>` +
+      p.groups.map((g) => `<h3>${esc(g.name)} — ${dollars(g.total)}</h3><ul>${g.items.map((i) => `<li>${esc(i.name)} ×${i.qty}: ${dollars(i.price)} <span class="muted">${esc(i.title || '')}</span></li>`).join('')}</ul><p class="muted">Items ${dollars(g.subtotal)}, shipping ${dollars(g.ship)}, tax ${dollars(g.tax)}, fee ${dollars(g.fee)}</p>`).join('') +
+      (p.missing.length ? `<p>Not found: ${p.missing.map((i) => esc(i.name)).join(', ')}</p>` : '') +
+      (can.ok ? f('order', `<input type="hidden" name="total" value="${p.total}"><button class="big">Place order for ${dollars(p.total)}</button>`) : `<p><b>Cannot order yet:</b> ${esc(reason(can))}</p>`) + '</section>';
+  }
+
+  async function ordersPage(l, f) {
+    const sp = await shop.spent();
+    const ad = l.address || {};
+    const orders = ((await store.get('orders')) || []).slice(-5).reverse();
+    return `<section class="card"><h2>Recent orders</h2><ul>${orders.map((o) => `<li>${esc(o.name)} ${dollars(o.total)} — ${new Date(o.at).toLocaleDateString('en-US')}${o.practice ? ' (practice)' : ''}</li>`).join('') || '<li class="muted">No orders yet.</li>'}</ul><p class="muted">Each order up to ${dollars(shop.limits.perOrder)}. Each month up to ${dollars(shop.limits.perMonth)}; used ${dollars(sp.orders || 0)} this month. Change limits in Settings.</p></section>
+<section class="card"><h2>Delivery address</h2>${f('address', '<div class="grid">' + ['first:First name', 'last:Last name', 'line1:Street address', 'line2:Apartment (optional)', 'city:City', 'state:State (2 letters)', 'zip:ZIP', 'phone:Phone'].map((x) => { const [n, lab] = x.split(':'); return `<label>${lab}<input name="${n}" value="${esc(ad[n] || '')}" maxlength="60"></label>`; }).join('') + `<label>Sales tax %<input name="tax" value="${l.taxRate}" maxlength="6"></label></div><button>Save address</button>`)}</section>
+<section class="card"><h2>Stores to compare</h2><p class="muted">Check the stores to search. More stores find more brands, but each search takes a little longer.</p>${f('stores', `<div class="stores">${Object.keys(STORES).map((r) => `<label class="chk"><input type="checkbox" name="s_${r}"${l.stores.includes(r) ? ' checked' : ''}> ${esc(storeName(r))}</label>`).join(' ')}${l.extraStores.map((d) => `<label class="chk"><input type="checkbox" name="s_${esc(d)}"${l.stores.includes(d) ? ' checked' : ''}> ${esc(storeName(d))} <span class="muted">(${esc(d)})</span></label>`).join(' ')}</div>
+<label class="f">Add another online store by its website (up to 3)<input name="newstore" maxlength="60" placeholder="like bombas.com" class="md"></label><p class="muted">To remove a store you added, uncheck it and save.</p><button>Save stores</button>`)}</section>`;
+  }
+
+  async function foldersPage(f) {
+    const st = settingsLib.clean((await store.get('settings')) || {});
+    const fo = st.folders || { on: settingsLib.FOLDER_PRESETS.filter((x) => x.on).map((x) => x.id), custom: [] };
+    const order = settingsLib.folderList(fo) || [];
+    const own = [0, 1, 2, 3].map((i) => fo.custom[i] || { name: '', words: '' });
+    return `<section class="card"><h2>Email folders on the phone</h2><p class="muted">On the phone: Email (1), then Folders (3). Each folder gets a key, 1 to 9, in the order below. Check the ones you want.</p>
+${order.length ? `<p><b>Right now:</b> ${order.map((x, i) => `${i + 1} ${esc(x.name)}`).join(' · ')}</p>` : ''}
+${f('folders', `<div class="folders">${settingsLib.FOLDER_PRESETS.map((x) => `<label class="chk"><input type="checkbox" name="f_${x.id}"${fo.on.includes(x.id) ? ' checked' : ''}> ${esc(x.name)}</label>`).join('')}</div>
+<h3>Make your own folders (they come after the ones above)</h3><p class="muted">Give it a name, then words or senders to look for, separated by commas. Example: <b>Kids school</b> — <i>school, PTA, teacher@school.org</i></p>
+${own.map((c, i) => `<div class="grid"><label>Folder name<input name="cn${i}" maxlength="30" value="${esc(c.name)}" placeholder="${['Kids school', 'Synagogue', 'Work', 'Family'][i]}"></label><label>Words or senders<input name="cw${i}" maxlength="200" value="${esc(c.words)}" placeholder="${['school, PTA, teacher@school.org', 'shul, minyan, kiddush', 'boss@work.com, invoice, schedule', 'mom@gmail.com, dad@gmail.com'][i]}"></label></div>`).join('')}
+<button class="big">Save folders</button>`)}</section>`;
+  }
+
+  // Each bank's own home page; the owner signs in there themselves.
+  const BANK_SITES = { 'Capital One': 'https://www.capitalone.com/', Chase: 'https://www.chase.com/', 'Bank of America': 'https://www.bankofamerica.com/', 'Wells Fargo': 'https://www.wellsfargo.com/', Citi: 'https://www.citi.com/', 'TD Bank': 'https://www.td.com/us/en/personal-banking' };
+  async function moneyPage(f) {
+    const st = settingsLib.clean((await store.get('settings')) || {});
+    const rows = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => st.payees[i] || { name: '', to: '', via: 'zelle' });
+    const notes = ((await store.get('pay-notes')) || []).slice(-8).reverse();
+    const todo = ((await store.get('zelle-todo')) || []).slice().reverse();
+    const bank = st.bank || 'Capital One';
+    const site = BANK_SITES[bank] || BANK_SITES['Capital One'];
+    const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const showTo = (to) => /@/.test(to) ? to : to.replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+    return `<section class="card"><h2>Zelle to send on your computer</h2>
+<p>On the phone press <b>4</b>, then <b>1</b>, pick the person, type the amount, then press 1. It lands here. Nothing is sent until <b>you</b> send it at ${esc(bank)}'s own website.</p>
+${todo.length ? `<ol class="steps"><li>Click <b>Open ${esc(bank)}</b>. It opens in a new tab. Sign in yourself, the same way as always.</li><li>Click <b>Send money with Zelle</b> (in the menu, or under "Pay &amp; Move").</li><li>Pick the person, or type their phone or email shown below. Type the amount. Check it and click <b>Send</b>.</li><li>Come back to this tab and click <b>I sent it</b>.</li></ol>
+<p><a class="btn big" href="${site}" target="_blank" rel="noopener noreferrer">Open ${esc(bank)}</a></p>
+<ul class="zelle">${todo.map((x) => `<li><b>$${esc(x.amount)} to ${esc(x.name)}</b> — Zelle ${esc(showTo(String(x.to || '')))}<span class="muted"> (saved ${when(x.at)})</span>${f('zdone', `<input type="hidden" name="zid" value="${esc(x.id)}"><button>I sent it</button>`, 'inline')}</li>`).join('')}</ul>`
+: '<p class="muted">Your Zelle list is empty.</p>'}
+<p class="muted">Dialdesk never signs in to your bank, never sends money, and never asks for or keeps a bank password, PIN or code. Your bank may send you a code by text or call; type it only on your bank's website.</p></section>
+<section class="card"><h2>People you pay</h2>${f('payees', `${rows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="pn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Mom' : ''}"></label><label>Their Zelle phone or email<input name="pt${i}" maxlength="80" value="${esc(r.to)}" placeholder="${i === 0 ? '212 555 0199' : ''}"></label><label>Send with<select name="pv${i}"><option value="zelle"${r.via === 'zelle' ? ' selected' : ''}>Zelle list (I send it on my computer)</option><option value="gelt"${r.via === 'gelt' ? ' selected' : ''}>Gelt</option><option value="bank"${r.via === 'bank' ? ' selected' : ''}>My bank${st.bank ? ' (' + esc(st.bank) + ')' : ''}</option></select></label></div>`).join('')}
+<label class="f">Most for one payment, in dollars (a typo guard)<input name="payLimit" type="number" min="1" max="5000" value="${st.payLimit}"></label>
+<p class="muted">To remove someone, clear their name and number, then save. Pick your bank on the Settings page.</p><button class="big">Save</button>`)}</section>
+<section class="card"><h2>Payments you started by phone</h2><p class="muted">A reminder list only. Check your bank or Gelt to see what was really sent.</p><ul>${notes.map((n) => `<li>${esc(n.name)} — $${esc(n.amount)} with ${esc(n.via)}, ${new Date(n.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</li>`).join('') || '<li class="muted">None yet.</li>'}</ul></section>`;
+  }
+
+  // Well rated car services near a ZIP code, from Google Maps, kept a week
+  // under the same key the phone line uses (key 5, 1, then 9).
+  async function taxisNear(zip, lookUp) {
+    const z = /^\d{5}$/.test(zip) && lookupZip(zip);
+    if (!z) return [];
+    const key = `taxis:${Number(z.lat).toFixed(3)},${Number(z.lon).toFixed(3)}`;
+    const have = await store.get(key).catch(() => null);
+    if (Array.isArray(have)) return have;
+    if (!lookUp) return [];
+    if (!env.GOOGLE_MAPS_KEY) return null;
+    const { createMaps } = require('../maps');
+    const { createGoogleMaps } = require('../providers/google-maps');
+    const maps = createMaps({ provider: createGoogleMaps({ apiKey: String(env.GOOGLE_MAPS_KEY).trim(), fetchImpl }), places: [], log, now });
+    const list = await maps.taxis(Number(z.lat), Number(z.lon), 7).catch(() => []);
+    if (list.length) await store.set(key, list, 7 * 24 * 3600).catch(() => {});
+    return list;
+  }
+
+  async function servicesPage(f) {
+    const st = settingsLib.clean((await store.get('settings')) || {});
+    const zip = (await store.get('taxi-zip').catch(() => null)) || st.homeZip || '';
+    const found = zip ? await taxisNear(zip, true) : [];
+    const finder = `<section class="card"><h2>Find car services near a ZIP code</h2><p class="muted">From Google Maps: open, with a website and a phone number, rated 4 or better by at least 15 people.</p>
+${f('taxizip', `<label class="f">ZIP code<input name="zip" inputmode="numeric" maxlength="5" value="${esc(zip)}" placeholder="08701" class="sm"></label> <button>Find</button>`)}
+${found === null ? '<p class="muted">This needs Google Maps, on the Connect page.</p>' : found.length ? f('taxiadd', `<input type="hidden" name="zip" value="${esc(zip)}"><ul class="zelle">${found.map((t, i) => `<li><label class="chk"><input type="checkbox" name="t${i}"${st.cars.some((c) => c.number === t.number) ? ' disabled' : ''}> <b>${esc(t.name)}</b></label> — rated ${esc(Number(t.rating).toFixed(1))} by ${esc(t.ratings)} people · ${esc(String(t.number).replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3'))}${t.website ? ` · <a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">website (book online)</a>` : ''}${st.cars.some((c) => c.number === t.number) ? ' <span class="on">✓ added</span>' : ''}</li>`).join('')}</ul><button class="big">Add the checked ones to my car services</button>`) : zip ? `<p class="muted">No well rated car services found near ${esc(zip)}.</p>` : '<p class="muted">Type a ZIP code and click Find.</p>'}</section>`;
+    const rows = [0, 1, 2, 3, 4, 5, 6].map((i) => st.cars[i] || { name: '', number: '' });
+    const fwd = st.senders.filter((x) => /@/.test(x.q));
+    const frows = [0, 1, 2, 3, 4, 5].map((i) => st.faxTo[i] || { name: '', number: '' });
+    const mrows = [0, 1, 2, 3, 4, 5].map((i) => st.mailTo[i] || { name: '', line1: '', line2: '', city: '', state: '', zip: '' });
+    return `<section class="card"><h2>More services on the phone (key 5)</h2>
+<p><b>1 — Call a car.</b> Your own car services below come first, then <b>Uber</b> (its call-to-ride line; it knows you by the phone you call from and texts you the ride details, so call Dialdesk from your mobile). Press <b>9</b> for <b>well rated local taxis near home</b>, found with Google Maps near your home ZIP code: open, with a website and phone number, rated 4 or better by at least 15 people. If you saved places (Settings), it asks where to pick you up and tells you what to say.</p>
+<p><b>2 — Write and send a letter.</b> Press <b>1</b> to <b>say a new letter</b> in your own words. The AI writes it up neatly and reads it back. Then choose: <b>1 mail it by USPS</b> (to a mailing address below, about $1–2), <b>2 email it</b> (to someone in your address book, free), or <b>3 fax it</b> (to a fax number below, about 1 cent a page). Nothing is sent until you press 1 to confirm. Or press <b>2</b> to mail a <b>PDF from your email</b>: pick the email, pick a mailing address you saved below, and press 1. PostGrid prints it and mails it by USPS First-Class (about $1–2 a letter, paid on your own PostGrid account; set it up on the Connect page). Your delivery address (Orders page) is the return address. Up to 5 letters a month.</p>
+<p><b>Forwarding emails</b> is in Email (key 1): in any email, press <b>8</b>, pick a person, press 1.</p></section>
+${finder}
+<section class="card"><h2>My car services</h2>${f('cars', `${rows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="cn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Town Car Service' : ''}"></label><label>Phone number<input name="cp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
+<p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
+<section class="card"><h2>Mailing addresses (for key 5, then 2)</h2>${f('mailto', `${mrows.map((r, i) => `<div class="grid"><label>Name<input name="mn${i}" maxlength="40" value="${esc(r.name)}" placeholder="${i === 0 ? 'County Clerk' : ''}"></label><label>Street<input name="ma${i}" maxlength="60" value="${esc(r.line1)}"></label><label>Apt / suite<input name="mb${i}" maxlength="60" value="${esc(r.line2)}"></label><label>City<input name="mc${i}" maxlength="40" value="${esc(r.city)}"></label><label>State<input name="ms${i}" maxlength="2" value="${esc(r.state)}" placeholder="${i === 0 ? 'NJ' : ''}" class="sm"></label><label>ZIP<input name="mz${i}" maxlength="10" inputmode="numeric" value="${esc(r.zip)}" class="sm"></label></div>`).join('')}
+<p class="muted">To remove one, clear its row, then save.</p><button class="big">Save</button>`)}</section>
+<section class="card"><h2>Fax numbers (for letters you say on the phone)</h2>${f('faxto', `${frows.map((r, i) => `<div class="grid"><label>Name<input name="fn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Doctor office' : ''}"></label><label>Fax number<input name="fp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
+<p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
+<section class="card"><h2>People you can forward to</h2>${fwd.length ? `<p>${fwd.map((x) => esc(x.name)).join(' · ')}</p>` : '<p class="muted">No one yet.</p>'}<p class="muted">These come from your address book on the Settings page: add a name and their email address. Forwarding needs the new email script (the Connect page shows a yellow box if yours needs updating).</p></section>`;
+  }
+
+  async function settingsSection(f) {
+    const st = settingsLib.clean((await store.get('settings')) || {});
+    const sw = (name, label, help, on) => `<label class="sw"><input type="checkbox" name="${name}"${on ? ' checked' : ''}> <b>${label}</b><span class="muted"> ${help}</span></label>`;
+    const sel = (name, opts, val) => `<select name="${name}">${Object.entries(opts).map(([k, v]) => `<option value="${esc(k)}"${String(val) === String(k) ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+    const caps = { o: Number(env.DIALDESK_ORDER_LIMIT) > 0 ? Number(env.DIALDESK_ORDER_LIMIT) : 150, m: Number(env.DIALDESK_MONTH_LIMIT) > 0 ? Number(env.DIALDESK_MONTH_LIMIT) : 300, a: Number(env.DIALDESK_AI_LIMIT) > 0 ? Number(env.DIALDESK_AI_LIMIT) : 20 };
+    return `<section class="card"><h2>Settings</h2>${f('settings', `
+<h3>Switches</h3>
+${sw('connect', 'Connect my calls', 'to stores, Gelt and my bank (about 1 cent a minute).', st.connect)}
+${sw('shopSpeech', 'Talking in shopping', 'speak items and talk to the shopping assistant (about 2 cents each time you speak).', st.shopSpeech)}
+${sw('speech', 'Talking in email and maps', 'say a sender name or an address instead of typing (about 2 cents each time).', st.speech)}
+<h3>Voice</h3>
+<label class="f">Voice ${sel('voice', settingsLib.VOICES, st.voice)}</label>
+<label class="f">Reading speed ${sel('rate', settingsLib.RATES, st.rate)}</label>
+<h3>Money and limits</h3>
+<label class="f">My bank (said first on key 4, then 2) ${sel('bank', Object.fromEntries([['', 'Not set'], ...settingsLib.BANKS.map((b) => [b, b])]), st.bank)}</label>
+<label class="f">Most for one order, in dollars (up to ${caps.o})<input name="orderLimit" type="number" min="1" max="${caps.o}" value="${Math.min(st.orderLimit, caps.o)}"></label>
+<label class="f">Most per month for orders, in dollars (up to ${caps.m})<input name="monthLimit" type="number" min="1" max="${caps.m}" value="${Math.min(st.monthLimit, caps.m)}"></label>
+<label class="f">Most per month for the AI assistant, in dollars (up to ${caps.a})<input name="aiLimit" type="number" min="0" max="${caps.a}" value="${Math.min(st.aiLimit, caps.a)}"></label>
+<h3>Places and people</h3>
+<label class="f">Home ZIP code, for weather (press 1 then pound in weather)<input name="homeZip" maxlength="5" inputmode="numeric" value="${esc(st.homeZip)}"></label>
+<label class="f">Saved places for maps, one per line: Name, address<textarea name="places" rows="4" placeholder="Doctor, 123 Main St, Brooklyn NY">${esc(st.places.map((x) => `${x.name}, ${x.address}`).join('\n'))}</textarea></label>
+<label class="f">Favorite email senders, one per line: Name, email<textarea name="senders" rows="4" placeholder="Jane, jane@example.com">${esc(st.senders.map((x) => `${x.name}, ${x.q}`).join('\n'))}</textarea></label>
+<button class="big">Save settings</button>`)}</section>`;
+  }
+
+  async function connectSection(f, sec, onNow) {
+    if (!secretsLib.valid('mailSecret', sec.mailSecret)) { sec.mailSecret = crypto.randomBytes(16).toString('hex'); await putSecret('mailSecret', sec.mailSecret); }
+    const aiOn = !!env.ANTHROPIC_API_KEY || secretsLib.valid('anthropicKey', sec.anthropicKey);
+    const liveOn = /^zn_live_/.test(env.ZINC_API_KEY || '') || secretsLib.valid('zincKey', sec.zincKey);
+    const mailOn = !!(env.GMAIL_REFRESH_TOKEN || env.DIALDESK_MAIL_URL || secretsLib.valid('mailUrl', sec.mailUrl));
+    const dev = await store.get('zinc-device');
+    const pending = dev && dev.until > now();
+    const ai = aiOn ? '<p class="on">✓ The AI is connected.</p>' : `<ol><li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com/settings/keys</a> and sign in.</li><li>Click <b>Create Key</b>, name it <b>Dialdesk</b>, click <b>Add</b>, then click <b>Copy</b>.</li><li>Click in the box below, paste (Ctrl+V), and click <b>Connect the AI</b>.</li></ol>${f('aikey', '<input name="aikey" type="password" autocomplete="off" placeholder="sk-ant-..." class="md" data-go> <button>Connect the AI</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`;
+    const orders = liveOn ? '<p class="on">✓ Real orders are connected. Each order still needs your OK.</p>'
+      : pending ? `<ol><li>Open this link: <a href="${esc(dev.link)}" target="_blank" rel="noreferrer"><b>${esc(dev.link)}</b></a></li><li>Sign in (Google is easiest) and click <b>Allow</b>. The code shown should be <b>${esc(dev.code)}</b>.</li><li>Come back here and click:</li></ol>${f('zinc-check', '<button class="big">I clicked Allow</button>')}`
+        : `<p>Right now shopping is in practice mode. To buy for real, connect a free Zinc account (it places the orders at the stores). It comes with $5 credit; you add more money there only when you want.</p>${f('zinc-start', '<button class="big">Connect real orders</button>')}`;
+    const code = scriptCode(sec.mailSecret);
+    let mailV = 0;
+    if (mailOn && secretsLib.valid('mailUrl', sec.mailUrl)) {
+      const r = await timed(sec.mailUrl + '?op=ping&s=' + encodeURIComponent(sec.mailSecret || ''), { redirect: 'follow' }, 8000).catch(() => null);
+      const j = r && r.ok ? await r.json().catch(() => null) : null;
+      mailV = j && j.ok ? (Number(j.v) || 1) : 0;
+    }
+    const update = mailOn && mailV >= 1 && mailV < 4 ? `<div class="todo card"><b>Update your email script (one time)</b> so you can reply by voice, hear attachments, forward emails, and email letters you say on the phone:<ol>
+<li>Open <a href="https://script.google.com/home" target="_blank" rel="noreferrer">script.google.com/home</a> and click your Dialdesk project (it may be called Untitled project).</li>
+<li>Click in its code box, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
+<li>Click in the box below, press <b>Ctrl+A</b>, <b>Ctrl+C</b>; go back and press <b>Ctrl+V</b>. Click save 💾.</li>
+<li>Click <b>Deploy</b> → <b>Manage deployments</b> → the pencil ✏️ → under Version choose <b>New version</b> → <b>Deploy</b>. If Google asks, click <b>Authorize access</b> and <b>Allow</b>.</li>
+<li>Come back and refresh this page. This box disappears when it worked.</li></ol>
+<textarea readonly rows="6" class="code">${esc(code)}</textarea></div>` : '';
+    const mail = mailOn ? '<p class="on">✓ Email is connected.</p>' + update : `<ol>
+<li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noreferrer">script.google.com/home/projects/create</a>, signed in to the Gmail you want to hear.</li>
+<li>Click inside the big code box there, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
+<li>Click in the box below, press <b>Ctrl+A</b>, <b>Ctrl+C</b>; go back and press <b>Ctrl+V</b>. Click the <b>save</b> icon (💾).</li>
+<li>Click the blue <b>Deploy</b> button → <b>New deployment</b> → the gear ⚙ → <b>Web app</b>. Set <b>Who has access</b> to <b>Anyone</b>. Click <b>Deploy</b>.</li>
+<li>Click <b>Authorize access</b>, choose your Gmail, click <b>Advanced</b> → <b>Go to Untitled project (unsafe)</b> → <b>Allow</b>. (It is your own script. It reads your email, and sends a reply only when you press 1 on the phone.)</li>
+<li>Under <b>Web app</b>, click <b>Copy</b>. Paste it in the box below and click <b>Connect email</b>.</li></ol>
+<textarea readonly rows="6" class="code">${esc(code)}</textarea>
+${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec" class="md" data-go> <button>Connect email</button>')}`;
+    const faxOn = !!env.TELNYX_API_KEY || secretsLib.valid('telnyxKey', sec.telnyxKey);
+    const pgOn = !!env.POSTGRID_API_KEY || secretsLib.valid('postgridKey', sec.postgridKey);
+    const pgLive = /^live_/.test(env.POSTGRID_API_KEY || sec.postgridKey || '');
+    const pgForm = f('pgkey', '<input name="pgkey" type="password" autocomplete="off" placeholder="live_sk_..." class="md" data-go> <button>Connect mailing</button>');
+    const pg = pgOn ? `<p class="on">✓ Mailing is connected${pgLive ? '' : ' in practice mode (nothing is really mailed)'}.</p>${pgLive ? '' : `<p>When you are ready for real letters, paste your <b>live</b> key (it starts with live_sk_):</p>${pgForm}`}`
+      : `<ol><li>Open <a href="https://www.postgrid.com/sign-up/" target="_blank" rel="noreferrer">postgrid.com/sign-up</a> and make a free account (choose <b>Print &amp; Mail</b>).</li><li>Add a payment card there (letters are paid on your PostGrid account).</li><li>Click <b>Settings</b> → <b>API Keys</b>, then copy the <b>live</b> key (live_sk_...). A test key (test_sk_...) is practice: nothing is mailed.</li><li>Paste it below and click <b>Connect mailing</b>.</li></ol>${pgForm}<p class="muted">The key is kept with your phone line and is never shown again.</p>`;
+    const st = (x) => (x ? '<span class="on">✓ On</span>' : '<span class="off">Not yet</span>');
+    return `<section class="card"><h2>1. AI ${st(aiOn)}</h2><p class="muted">Makes the shopping assistant and email summaries work. About $1–3 a month.</p>${ai}</section>
+<section class="card"><h2>2. Real orders ${st(liveOn)}</h2>${orders}</section>
+<section class="card"><h2>3. Email ${st(mailOn)}</h2><p class="muted">Hear your Gmail on the phone (key 1).</p>${mail}</section>
+<section class="card"><h2>4. Mail letters by USPS ${st(pgOn)}</h2><p class="muted">Optional. Say a letter on the phone, or mail a PDF from your email, as a real letter (key 5, then 2). PostGrid charges about $1–2 a letter, on your own account; no monthly fee.</p>${pg}</section>
+<section class="card"><h2>5. Fax ${st(faxOn)}</h2><p class="muted">Optional. Fax a letter you say on the phone. Telnyx charges about 1 cent a page plus $1 a month for the fax number, on your own account.</p>${faxOn ? '<p class="on">✓ Faxing is connected.</p>' : `<ol><li>Open <a href="https://telnyx.com/sign-up" target="_blank" rel="noreferrer">telnyx.com/sign-up</a> and make an account. Add a payment method and a little money (Billing).</li>
+<li>Click <b>Real-time Communications</b> → <b>Fax</b> → <b>Programmable Fax</b> (or open <a href="https://portal.telnyx.com/#/programmable-fax" target="_blank" rel="noreferrer">portal.telnyx.com/#/programmable-fax</a>).</li>
+<li>Click <b>Add new App</b>, name it <b>Dialdesk</b>, and click <b>Save</b>.</li>
+<li>Click <b>Numbers</b> → <b>Search &amp; Buy</b>, buy one US number (about $1 a month), and in its settings choose the <b>Dialdesk</b> fax app.</li>
+<li>Open <a href="https://portal.telnyx.com/#/api-keys" target="_blank" rel="noreferrer">portal.telnyx.com/#/api-keys</a>, click <b>Create API Key</b>, and copy it (it starts with KEY).</li>
+<li>Paste it below and click <b>Connect fax</b>. This page checks the app and number for you.</li></ol>${f('faxkey', '<input name="faxkey" type="password" autocomplete="off" placeholder="KEY..." class="md" data-go> <button>Connect fax</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
+<section class="card"><h2>6. Your own web address (optional)</h2><p class="muted">Open this website at your own address, like mydialdesk.com, with a free Cloudflare Worker. Your phone line does not change.</p><ol>
+<li>Open <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages/create" target="_blank" rel="noreferrer">dash.cloudflare.com → Workers &amp; Pages → Create</a> and sign in.</li>
+<li>Click <b>Start with Hello World!</b> (or <b>Create Worker</b>). Name it <b>mydialdesk</b>. Click <b>Deploy</b>.</li>
+<li>Click <b>Edit code</b>. Click in the code there, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
+<li>Click <b>Copy the code</b> under the box below; go back and press <b>Ctrl+V</b>. Click <b>Deploy</b> (top right).</li>
+<li>Go back to the Worker (the arrow at the top left) → <b>Settings</b> → <b>Domains &amp; Routes</b> → <b>+ Add</b> → <b>Custom domain</b>. Type your domain (like <b>mydialdesk.com</b>) and click <b>Add domain</b>.</li>
+<li>Wait about 5 minutes, then open your domain. You should see the sign-in page. Bookmark it.</li></ol>
+<textarea readonly rows="6" class="code">${esc(workerCode(base))}</textarea><p class="muted">It is free (up to 100,000 visits a day). It only passes pages back and forth; it keeps nothing.</p></section>
+<section class="card"><h2>Always on</h2><p>Phone line and PIN ${st(true)} · Maps and directions ${st(!!env.GOOGLE_MAPS_KEY)} · Send money, connecting to Gelt and your bank ${st(env.DIALDESK_CONNECT === 'on')}</p></section>`;
+  }
+
+  return { handle, COOKIE, SESSION_MS };
+}
+
+function reason(r) {
+  return { 'over-order': 'one order is over the per-order limit', 'over-month': 'this is over the monthly limit', 'no-address': 'add your delivery address below', 'not-connected': 'ordering is not connected yet', empty: 'nothing to order' }[r.why] || r.why;
+}
+const dollars = (c) => '$' + (Math.round(c) / 100).toFixed(2);
+const clip = (v) => String(v || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 60);
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+function loginForm(msg = '') {
+  return `<h1>My Dialdesk</h1>${msg ? `<p class="msg">${esc(msg)}</p>` : ''}<form method="post" action="shop" class="card"><input type="hidden" name="a" value="login"><label class="f">Your Dialdesk PIN<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" required autofocus></label><button class="big">Sign in</button></form>`;
+}
+
+// The how-to guide, public on the owner's own web address.
+function guidePage(signIn) {
+  const html = require('./guide');
+  if (signIn === undefined) return { status: 200, body: html };
+  const bar = `<div style="background:#18181b;padding:8px 16px;text-align:right;font:16px system-ui,sans-serif"><a href="${signIn}/shop?p=signin" style="color:#fff">Owner sign in</a></div>`;
+  return { status: 200, body: html.replace(/<body([^>]*)>/, (m) => m + bar + `<script>${CLEAN_URL_JS}</script>`) };
+}
+
+async function page(body) {
+  return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialdesk</title><style>body{font:20px/1.5 system-ui,sans-serif;max-width:860px;margin:20px auto;padding:0 14px;color:#1b1b1b;background:#fafafa}h1{font-size:30px}h2{font-size:23px;margin:0 0 8px}.card{background:#fff;border:1px solid #ddd;border-radius:10px;padding:14px;margin:14px 0}table{width:100%;border-collapse:collapse}td{border-top:1px solid #eee;padding:8px 0}input,select,button{font:inherit;padding:6px 8px}input[type=number]{width:70px}button{background:#c8102e;color:#fff;border:0;border-radius:8px;padding:8px 16px;cursor:pointer}.big{font-size:22px;padding:12px 22px;margin-top:10px}.ghost{background:#eee;color:#333}.muted{color:#666;font-size:17px}.msg{background:#e7f5ea;padding:8px 12px;border-radius:8px}.warn{background:#fff4d6;padding:8px 12px;border-radius:8px}.f{display:block;margin:6px 0}.f input{display:block;width:100%;max-width:420px}.chk{margin-right:14px;white-space:nowrap}.sw{display:block;margin:10px 0}.sw input{transform:scale(1.5);margin-right:10px}textarea{font:inherit;width:100%;max-width:600px}.nav a{margin-right:18px;font-size:19px}.on{color:#0a7a2f;font-weight:600}.off{color:#a15c00;font-weight:600}h3{margin:16px 0 4px}header{display:flex;justify-content:space-between;align-items:center}header h1{margin:8px 0}.small{font-size:16px;padding:6px 12px}.nav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}.nav a,.nav b{padding:8px 14px;border-radius:20px;background:#eee;color:#222;text-decoration:none;font-size:18px}.nav b{background:#c8102e;color:#fff}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}.tile{display:flex;flex-direction:column;background:#fff;border:1px solid #ddd;border-radius:12px;padding:16px;color:#1b1b1b;text-decoration:none}.tile:hover{border-color:#c8102e}.ic{font-size:30px}.todo{border-color:#f0c36d;background:#fffaf0}.btn{display:inline-block;background:#c8102e;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none}.keys td{padding:6px 8px}.key{font-weight:700;font-size:24px;width:40px;text-align:center}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.grid label{display:flex;flex-direction:column;font-size:17px}.grid input,.grid select{width:100%;box-sizing:border-box}.item{border-top:1px solid #eee;padding:12px 0}.iname{font-weight:700;font-size:21px}.skipped .iname{color:#888}.addrow{display:flex;flex-wrap:wrap;gap:10px}.addrow label{display:flex;flex-direction:column;font-size:17px}.addrow input{width:200px}.addrow input[type=number]{width:70px}.sm{width:130px}.md{width:260px}.code{font:13px monospace;width:100%}.or{margin-top:4px;font-size:16px}.folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 12px;margin:8px 0}.stores .chk{display:inline-block;margin:4px 14px 4px 0}summary{cursor:pointer;margin:8px 0;color:#0645ad}ol li{margin:4px 0}textarea.code{margin-top:8px}.inline{display:inline;margin-left:10px}.inline button{font-size:16px;padding:4px 12px}.zelle li{margin:10px 0}</style></head><body>${body}<script>${PAGE_JS}</script></body></html>` };
+}
+
+module.exports = { createWeb, COOKIE, SESSION_MS, PAGE_JS, PAGE_JS_HASH };

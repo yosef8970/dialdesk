@@ -1,0 +1,330 @@
+'use strict';
+// Shopping service shared by the phone menus, the AI assistant and the
+// shopping-list website. Holds the rules that make ordering safe:
+//   - an order is only placed after the caller has heard the exact total
+//     and pressed 1 (phone) or clicked Place order (website);
+//   - at most $150 per order and $300 per calendar month (changeable only
+//     in the Twilio settings, not by phone, website or assistant);
+//   - nothing sexual is ever searched, offered or bought.
+
+const crypto = require('crypto');
+const { makePlan, alternatives, blocked, DEFAULT_STORES, STORES, isStore, matchStore } = require('./plan');
+const { normalizeUpc } = require('./upc');
+
+const FRESH_MS = 12 * 60 * 60 * 1000;
+const MAX_ITEMS = 30;
+const PRACTICE_ADDRESS = { first_name: 'Practice', last_name: 'Order', address_line1: '101 Market St', city: 'San Francisco', state: 'CA', postal_code: '94105', phone_number: '4155552671', country: 'US' };
+
+function createShop({ store, zinc, matcher = null, upcLookup = null, now = () => Date.now(), log = () => {}, limits = {} }) {
+  const perOrder = limits.perOrder ?? 15000;
+  const perMonth = limits.perMonth ?? 30000;
+
+  const month = () => new Date(now()).toISOString().slice(0, 7);
+  const newId = () => crypto.randomBytes(4).toString('hex');
+
+  async function getList() {
+    const l = (await store.get('list')) || {};
+    return {
+      items: Array.isArray(l.items) ? l.items : [],
+      stores: Array.isArray(l.stores) && l.stores.length ? l.stores.filter(isStore) : DEFAULT_STORES.slice(),
+      avoid: Array.isArray(l.avoid) ? l.avoid : [],
+      extraStores: Array.isArray(l.extraStores) ? l.extraStores.filter(isStore).slice(0, 3) : [],
+      address: l.address || null,
+      taxRate: Number.isFinite(l.taxRate) ? l.taxRate : 8.875,
+    };
+  }
+  const saveList = (l) => store.set('list', { ...l, updated: now() });
+
+  function cleanName(name) {
+    return String(name || '').replace(/[^\p{L}\p{N} .,'&%/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  }
+
+  // ---- list editing (returns a short result for speech) ----
+  const cleanExtra = (v, n) => cleanName(v).slice(0, n);
+
+  async function addItem(name, qty = 1, extra = {}) {
+    const n = cleanName(name);
+    if (!n) return { ok: false, why: 'empty' };
+    const brand = cleanExtra(extra.brand, 30);
+    const details = cleanExtra(extra.details, 60);
+    if (blocked(n) || blocked(brand) || blocked(details)) return { ok: false, why: 'blocked' };
+    const upc = /^\d{8,13}$/.test(String(extra.upc || '')) ? String(extra.upc) : '';
+    const l = await getList();
+    const same = l.items.find((i) => (upc && i.upc === upc) || (!upc && !i.upc && i.name.toLowerCase() === n.toLowerCase() && (i.brand || '') === brand && (i.details || '') === details));
+    const q = Math.max(1, Math.min(99, Math.round(Number(qty) || 1)));
+    if (same) { same.qty = q; same.skip = false; await saveList(l); return { ok: true, item: same, updated: true }; }
+    if (l.items.length >= MAX_ITEMS) return { ok: false, why: 'full' };
+    const item = { id: newId(), name: n, qty: q, skip: false, store: null, brand, details, upc };
+    l.items.push(item);
+    await saveList(l);
+    return { ok: true, item };
+  }
+
+  // Add by barcode number. Looks up the product name and brand.
+  async function addBarcode(digits, qty = 1) {
+    const u = normalizeUpc(digits);
+    if (!u.ok) return { ok: false, why: 'barcode-' + u.why };
+    const found = upcLookup ? await upcLookup(u.code).catch(() => null) : null;
+    if (found && blocked(found.title)) return { ok: false, why: 'blocked' };
+    const title = found ? cleanName(found.title) : '';
+    const brand = found ? cleanExtra(found.brand, 30) : '';
+    const name = title ? title.replace(new RegExp('^' + brand.replace(/[^\w ]/g, '') + '\\s+', 'i'), '') || title : 'barcode ' + u.code;
+    const r = await addItem(name, qty, { brand: title ? brand : '', upc: u.code });
+    return { ...r, found: !!found, fixed: u.fixed, code: u.code };
+  }
+
+  async function changeItem(id, change) {
+    const l = await getList();
+    const i = l.items.findIndex((x) => x.id === id);
+    if (i < 0) return null;
+    const it = l.items[i];
+    if (change.remove) l.items.splice(i, 1);
+    if (change.qty !== undefined) it.qty = Math.max(1, Math.min(99, Math.round(Number(change.qty) || 1)));
+    if (change.skip !== undefined) it.skip = !!change.skip;
+    if (change.store !== undefined) it.store = change.store && isStore(change.store) ? change.store : null;
+    if (change.brand !== undefined) { const b = cleanExtra(change.brand, 30); if (!blocked(b)) { it.brand = b; await store.del('price:' + it.id); } }
+    if (change.details !== undefined) { const d = cleanExtra(change.details, 60); if (!blocked(d)) { it.details = d; await store.del('price:' + it.id); } }
+    if (change.name !== undefined) { const n = cleanName(change.name); if (n && !blocked(n)) { it.name = n; await store.del('price:' + it.id); } }
+    await saveList(l);
+    return it;
+  }
+
+  async function restoreItem(item, index = 0) {
+    const l = await getList();
+    if (l.items.some((x) => x.id === item.id)) return;
+    l.items.splice(Math.min(index, l.items.length), 0, item);
+    await saveList(l);
+  }
+
+  async function setAvoid(r, on) {
+    const l = await getList();
+    l.avoid = on ? [...new Set([...l.avoid, r])] : r ? l.avoid.filter((x) => x !== r) : [];
+    await saveList(l);
+    return l.avoid;
+  }
+
+  // ---- prices ----
+  async function loadOffers(items, { refresh = true, force = false } = {}) {
+    const cached = await store.all('price:');
+    const offers = {};
+    const need = [];
+    for (const it of items) {
+      const c = cached['price:' + it.id];
+      if (c && c.name === sig(it) && now() - c.at < FRESH_MS && !force) offers[it.id] = c.offers;
+      else if (!it.skip) need.push(it);
+    }
+    if (refresh && need.length && zinc) {
+      const l = await getList();
+      const found = await Promise.all(need.map((it) => searchItem(it, l.stores).catch((e) => { log('price-error', { status: e.status || 0 }); return null; })));
+      const picked = matcher ? await matcher(need, found).catch(() => null) : null;
+      await Promise.all(need.map(async (it, k) => {
+        if (!found[k]) return;
+        const list = (picked && picked[k]) || heuristic(it, found[k]);
+        offers[it.id] = list;
+        await store.set('price:' + it.id, { name: sig(it), at: now(), offers: list, brands: topBrands(found[k]) }, 3 * 24 * 3600);
+      }));
+      log('price-search', { items: need.length });
+    }
+    return offers;
+  }
+
+  async function searchItem(it, stores) {
+    let rows = await zinc.search(query(it), stores, 20);
+    if (!rows.length && it.upc) rows = await zinc.search(it.upc, stores, 20);
+    return rows
+      .filter((r) => r && r.url && r.price > 0 && matchStore(r.retailer, stores) && r.available !== false && !blocked(r.title))
+      .map((r) => ({ r: matchStore(r.retailer, stores), p: r.price, t: String(r.title || '').slice(0, 90), u: String(r.url).slice(0, 400), s: r.stars || 0, n: r.num_reviews || 0, b: String(r.brand || '').slice(0, 30) }));
+  }
+
+  async function plan({ refresh = true, force = false } = {}) {
+    const l = await getList();
+    const offers = await loadOffers(l.items, { refresh, force });
+    const p = makePlan(l.items, offers, { stores: l.stores, avoid: l.avoid, taxRate: l.taxRate });
+    return { ...p, list: l, offers };
+  }
+
+  // Brands seen in the search results for one item (most common first).
+  async function itemBrands(itemId) {
+    const l = await getList();
+    const it = l.items.find((i) => i.id === itemId);
+    if (!it) return [];
+    const probe = { ...it, brand: '' };
+    let c = await store.get('price:b:' + it.id);
+    if (!c || c.name !== sig(probe)) {
+      if (!zinc) return [];
+      const rows = await searchItem(probe, l.stores).catch(() => []);
+      c = { name: sig(probe), brands: topBrands(rows) };
+      await store.set('price:b:' + it.id, c, 3 * 24 * 3600);
+    }
+    return c.brands || [];
+  }
+
+  // Brands and sizes the stores sell for an item name, for the website's
+  // drop-down menus. Cached for 3 days per name.
+  async function suggest(name) {
+    const n = cleanName(name);
+    if (!n || blocked(n)) return { name: n, brands: [], sizes: [] };
+    const key = 'sugg:' + n.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60);
+    const hit = await store.get(key);
+    if (hit) return hit;
+    if (!zinc) return { name: n, brands: [], sizes: [] };
+    const l = await getList();
+    const rows = (await zinc.search(n, l.stores, 40).catch(() => [])).filter((r) => r && !blocked(r.title));
+    const out = { name: n, brands: topBrands(rows.map((r) => ({ b: r.brand, t: r.title })), 15), sizes: topSizes(rows.map((r) => r.title), 15) };
+    if (rows.length) await store.set(key, out, 3 * 24 * 3600);
+    return out;
+  }
+
+  async function itemAlternatives(itemId) {
+    const l = await getList();
+    const offers = await loadOffers(l.items.filter((i) => i.id === itemId));
+    return alternatives(itemId, offers, { stores: l.stores });
+  }
+
+  // ---- spending ----
+  async function spent() {
+    const s = (await store.get('spend')) || {};
+    return s.month === month() ? s : { month: month(), orders: 0, ai: 0 };
+  }
+
+  async function addAiCost(cents) {
+    const s = await spent();
+    s.ai = Math.round(((s.ai || 0) + cents) * 1000) / 1000;
+    await store.set('spend', s);
+  }
+
+  // Checks every rule; returns { ok } or { ok:false, why } with a reason
+  // the phone can speak.
+  async function canOrder(p) {
+    if (!zinc) return { ok: false, why: 'not-connected' };
+    if (!p.count) return { ok: false, why: 'empty' };
+    for (const g of p.groups) if (g.total > perOrder) return { ok: false, why: 'over-order', limit: perOrder };
+    const s = await spent();
+    if ((s.orders || 0) + p.total > perMonth) return { ok: false, why: 'over-month', left: Math.max(0, perMonth - (s.orders || 0)) };
+    if (!zinc.practice && !validAddress(p.list.address)) return { ok: false, why: 'no-address' };
+    return { ok: true };
+  }
+
+  // Places one Zinc order per store. expectTotal must match the total the
+  // caller just heard, or nothing is ordered.
+  async function placeOrder(expectTotal, key) {
+    const p = await plan({ refresh: false });
+    if (p.total !== expectTotal) return { ok: false, why: 'changed', plan: p };
+    const check = await canOrder(p);
+    if (!check.ok) return { ...check, plan: p };
+    const address = zinc.practice && !validAddress(p.list.address) ? PRACTICE_ADDRESS : toZincAddress(p.list.address);
+    const placed = [];
+    const failed = [];
+    for (const g of p.groups) {
+      // Ceiling: our estimate plus 10% for tax and shipping differences,
+      // never above the per-order limit.
+      const ceiling = Math.min(perOrder, Math.ceil(((g.total - g.fee) * 1.1) / 100) * 100);
+      try {
+        const o = await zinc.createOrder({
+          products: g.items.map((i) => ({ url: i.url, quantity: i.qty, condition_in: ['New'] })),
+          max_price: ceiling,
+          shipping_address: address,
+          idempotency_key: 'dd' + crypto.createHash('sha256').update(`${key}|${g.r}`).digest('hex').slice(0, 32), // Zinc allows 36 characters
+          fulfillment: g.r === 'walmart' || g.r === 'amazon' ? { first_party_only: true } : undefined,
+        });
+        placed.push({ id: o.id, r: g.r, name: g.name, total: g.total, items: g.items.map((i) => i.name), ids: g.items.map((i) => i.id) });
+      } catch (e) {
+        log('order-error', { code: e.code || 'error', status: e.status || 0, fields: e.fields });
+        failed.push({ r: g.r, name: g.name, why: e.code || 'error' });
+      }
+    }
+    if (placed.length) {
+      const s = await spent();
+      s.orders = (s.orders || 0) + placed.reduce((a, o) => a + o.total, 0);
+      await store.set('spend', s);
+      const hist = ((await store.get('orders')) || []).slice(-9);
+      for (const o of placed) hist.push({ id: o.id, r: o.r, name: o.name, total: o.total, items: o.items, at: now(), practice: zinc.practice });
+      await store.set('orders', hist);
+      // Ordered items leave the list; skipped items come back next time.
+      const done = new Set(placed.flatMap((o) => o.ids));
+      const l = await getList();
+      l.items = l.items.filter((i) => !done.has(i.id)).map((i) => ({ ...i, skip: false }));
+      await saveList(l);
+    }
+    log('order', { placed: placed.length, failed: failed.length, practice: !!zinc.practice });
+    return { ok: placed.length > 0, placed, failed, why: placed.length ? undefined : (failed[0] && failed[0].why) };
+  }
+
+  async function orders() {
+    const hist = ((await store.get('orders')) || []).slice(-5).reverse();
+    if (!zinc) return hist;
+    return Promise.all(hist.map(async (o) => {
+      try {
+        const z = await zinc.getOrder(o.id);
+        return { ...o, status: z.status, items_status: (z.items || []).map((i) => i.status) };
+      } catch {
+        return o;
+      }
+    }));
+  }
+
+  return { getList, saveList, addItem, addBarcode, itemBrands, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
+}
+
+// What to search for: brand, item and details (size, flavor, count).
+const query = (it) => [it.brand, it.name, it.details].filter(Boolean).join(' ');
+const sig = (it) => [it.name, it.brand || '', it.details || '', it.upc || ''].join('|');
+// How an item is read out: "Bounty paper towels, 12 rolls".
+const label = (it) => `${it.brand && !it.name.toLowerCase().startsWith(it.brand.toLowerCase()) ? it.brand + ' ' : ''}${it.name}${it.details ? ', ' + it.details : ''}`;
+
+// Sizes like "12 rolls", "64 fl oz", "2 lb" pulled out of product titles.
+const SIZE = /(\d+(?:\.\d+)?)\s*-?\s*(fl\.?\s?oz|oz|ounces?|lbs?|pounds?|ct|count|pk|packs?|rolls?|sheets?|gallons?|gal|quarts?|qt|ml|liters?|litres?|l|kg|g|grams?|pcs|pieces|bars?|cans?|bottles?|pods?|bags?|tablets?|capsules?)\b/gi;
+const UNIT = { 'fl oz': 'fl oz', 'fl. oz': 'fl oz', floz: 'fl oz', ounce: 'oz', ounces: 'oz', lbs: 'lb', pound: 'lb', pounds: 'lb', count: 'count', ct: 'count', pk: 'pack', packs: 'pack', gal: 'gallon', gallons: 'gallon', qt: 'quart', quarts: 'quart', liter: 'liter', liters: 'liter', litre: 'liter', litres: 'liter', l: 'liter', grams: 'g', gram: 'g', pcs: 'pieces', piece: 'pieces' };
+function topSizes(titles, max = 15) {
+  const count = {};
+  for (const t of titles || []) {
+    for (const m of String(t || '').matchAll(SIZE)) {
+      let u = m[2].toLowerCase().replace(/\s+/g, ' ');
+      u = UNIT[u] || UNIT[u.replace(/\./g, '')] || u;
+      const n = Number(m[1]);
+      if (!(n > 0) || n > 5000) continue;
+      const k = `${n} ${u}`;
+      count[k] = (count[k] || 0) + 1;
+    }
+  }
+  return Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, max).map(([k]) => k);
+}
+
+function topBrands(rows, max = 6) {
+  const count = {};
+  for (const r of rows || []) {
+    let b = (r.b || '').trim();
+    if (!b) { const m = String(r.t || '').match(/^([A-Z][\w'&.-]+(?: [A-Z][\w'&.-]+)?)/); b = m ? m[1].split(' ')[0] : ''; }
+    if (!b || b.length < 2 || /^(the|new|pack|set|\d+)$/i.test(b)) continue;
+    const k = b.toLowerCase();
+    count[k] = count[k] || { name: b, n: 0 };
+    count[k].n++;
+  }
+  return Object.values(count).sort((a, b) => b.n - a.n).slice(0, max).map((x) => x.name);
+}
+
+// Without AI: per store, the cheapest result whose title contains most of
+// the words of the item (and the brand, when one is chosen).
+function heuristic(item, rows) {
+  if (item.brand) { const b = item.brand.toLowerCase(); const withBrand = rows.filter((r) => r.t.toLowerCase().includes(b) || (r.b || '').toLowerCase() === b); if (withBrand.length) rows = withBrand; }
+  if (item.upc && /^barcode /.test(item.name)) { const best = {}; for (const r of rows) if (!best[r.r] || r.p < best[r.r].p) best[r.r] = r; return Object.values(best).map(({ r, p, t, u }) => ({ r, p, t, u })); }
+  const words = String(item.name).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^\d+$/.test(w));
+  const score = (t) => { const tl = t.toLowerCase(); return words.length ? words.filter((w) => tl.includes(w.replace(/s$/, ''))).length / words.length : 1; };
+  const good = rows.filter((r) => score(r.t) >= 0.5);
+  const best = {};
+  for (const r of good) if (!best[r.r] || r.p < best[r.r].p) best[r.r] = r;
+  return Object.values(best).map(({ r, p, t, u }) => ({ r, p, t, u }));
+}
+
+function validAddress(a) {
+  return !!(a && a.first && a.last && a.line1 && a.city && a.state && /^\d{5}(-\d{4})?$/.test(a.zip || '') && /^\d{10}$/.test(String(a.phone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')));
+}
+
+function toZincAddress(a) {
+  return {
+    first_name: a.first, last_name: a.last, address_line1: a.line1, address_line2: a.line2 || null,
+    city: a.city, state: a.state, postal_code: a.zip, phone_number: String(a.phone).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), country: 'US',
+  };
+}
+
+module.exports = { createShop, label, query, topBrands, topSizes, heuristic, validAddress, FRESH_MS };

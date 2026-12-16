@@ -1,0 +1,32 @@
+'use strict';
+// The free Cloudflare Worker that puts the website on the owner's own
+// domain. It only passes pages to and from the Twilio site, and changes the
+// Twilio address in links to the owner's domain. It keeps nothing.
+function workerCode(twilioBase) {
+  return `// My Dialdesk on my own web address. Paste this in a Cloudflare Worker.
+const SITE = '${twilioBase}';
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const mine = url.origin;
+    // The home page and /guide show the public guide; /shop is my private site.
+    const guide = url.pathname === '/' || url.pathname === '/guide';
+    if (!guide && url.pathname !== '/shop') return new Response('Not found', { status: 404 });
+    const res = await fetch(SITE + (guide ? '/shop?p=guide' : url.pathname + url.search), {
+      method: request.method,
+      headers: request.headers,
+      body: request.method === 'POST' ? await request.arrayBuffer() : undefined,
+      redirect: 'manual',
+    });
+    const headers = new Headers(res.headers);
+    const loc = headers.get('location');
+    if (loc) headers.set('location', loc.split(SITE).join(mine));
+    if (!(headers.get('content-type') || '').includes('text/html')) return new Response(res.body, { status: res.status, headers });
+    const text = (await res.text()).split(SITE).join(mine);
+    headers.delete('content-length');
+    return new Response(text, { status: res.status, headers });
+  },
+};
+`;
+}
+module.exports = { workerCode };
