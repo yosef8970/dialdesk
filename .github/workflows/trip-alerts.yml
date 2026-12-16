@@ -1,0 +1,17 @@
+# Free timer for Dialdesk traffic calls. About every 10 minutes it opens
+# the tick page, which checks a saved trip only if traffic calls are on
+# for it, and otherwise does nothing. It runs only in the owner's copy.
+# In your own copy, change the address and the repository name below.
+name: Trip alerts timer
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  tick:
+    if: github.repository == 'yosef8970/dialdesk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: curl -fsS --max-time 30 "https://mydialdesk.com/shop?p=tick" || true
