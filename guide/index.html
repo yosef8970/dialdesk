@@ -188,7 +188,7 @@ Go fast: first get my phone line answering with only my Twilio account (about 10
 3. Make a random 8-digit PIN. Save only its hash in Twilio. Put the PIN in a private file for me to open, and never print it in the chat or logs.
 4. Keep every menu short. Main menu: 1 Email and packages, 2 Getting around (directions, call a car, flights), 3 Shopping, money and letters, 4 Ask and call (ask a question, find a phone number, website chat, address book, speed dial), 5 Today (weather, markets), 6 Minyan and zmanim, 8 just say what you want, # shortcut (pound, the keys, pound), 9 hang up, 0 help, star goes back. Nothing appears in two places.
 5. Make a private website that opens with my PIN, where I paste my own keys on a Connect page (never in the chat) and change my settings, lists and address book.
-6. Add each extra only when I say yes: Google Maps (a key that stays inside Google's free monthly amount), email (a small Google Apps Script in my own Gmail), the AI (my own Anthropic key), shopping through Zinc in practice mode first, letters by PostGrid, fax by Telnyx, flights by a free SerpApi key, live package tracking by a free Ship24 key (the free plan only; no card), and website chat on my own GitHub account (a private copy that only I own).
+6. Add each extra only when I say yes: Google Maps (a key that stays inside Google's free monthly amount), email (a small Google Apps Script in my own Gmail), the AI (my own Anthropic key), shopping through Zinc in practice mode first, letters by PostGrid, fax by Telnyx, flights by a free SerpApi key, live package tracking by a free Ship24 key (no card: the FREE 10-shipments plan of "Tracking API &amp; Webhook (Per-shipment)", at dashboard.ship24.com/general/subscriptions?subscriptionModal=true&amp;subStep=1&amp;subProductId=s24-prod-track-api-shipment; the "All-in-One" free plan has no API key, so never pick that one), and website chat on my own GitHub account (a private copy that only I own).
 7. Before you change my Twilio number, save its current settings so we can undo it. Then point the number's voice webhook at Dialdesk.
 8. Set a monthly spending limit with me before turning on anything that costs money.
 
@@ -205,6 +205,7 @@ Lessons from earlier builds, so nothing breaks:
 - If a company's website chat needs a log-in or cannot open, offer to call its customer service number instead.
 - Taxi lists keep only real taxi and car services: no ambulettes, medical transport, county or town offices, or repair shops.
 - For a bare company name ("Google"), look up its customer service number on the web, not far-away office addresses.
+- Ship24: only the per-shipment Tracking API plan gives an API key. Its free plan is 10 shipments a month; cap Dialdesk at 10 so it never costs money.
 - No news headlines on the phone. Today is only the date, the weather and the markets.
 - Test every menu with fake services (no calls, no cost) before each deploy, including a random walk through all the keys.
 
