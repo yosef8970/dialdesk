@@ -11,9 +11,11 @@
 //   phone_menu_steps, support_email, callback (how to ask for one),
 //   notes (said after the name, like an emergency line), last_verified, src.
 //
-// Checked December 17, 2026. Not on the list yet, because their contact
-// pages could not be read: Verizon, JCP&L, UPS, AT&T, NJ MVC, Social
-// Security. For those the phone searches the web instead.
+// Checked December 17, 2026. The entries at the end, with an empty src, are
+// ready to fill: their own contact pages could not be read from here, so
+// they have no checked route yet and the phone searches the web for them
+// instead. To fill one, copy each field from the company's own contact page
+// and set src and last_verified to that page and the date you read it.
 
 const C = (o) => ({ aliases: [], guest_chat_url: '', direct_phone: '', phone_menu_steps: '', support_email: '', callback: '', notes: '', last_verified: '2026-12-17', ...o });
 
@@ -25,7 +27,26 @@ const COMPANIES = [
   C({ id: 'pseg', name: 'P S E and G', aliases: ['pseg', 'pse and g', 'p s e and g', 'p s e g', 'public service electric and gas', 'public service electric', 'public service'], category: 'electric and gas utility', direct_phone: '8004367734', notes: 'For a gas leak, leave the building first and call 8 0 0, 8 8 0, 7 7 3 4', src: 'https://nj.pseg.com/' }),
   C({ id: 'tmobile', name: 'T-Mobile', aliases: ['t mobile', 'tmobile', 'tee mobile'], category: 'cell phone', direct_phone: '8009378997', notes: 'Their live chat is only in their phone app', src: 'https://www.t-mobile.com/contact-us' }),
   C({ id: 'usps', name: 'the Post Office', aliases: ['usps', 'u s p s', 'post office', 'postal service', 'us postal service', 'united states postal service'], category: 'mail and packages', direct_phone: '8002758777', src: 'https://www.usps.com/help/contact-us.htm' }),
+  C({ id: 'coned', name: 'Con Edison', aliases: ['con ed', 'coned', 'con edison', 'consolidated edison'], category: 'electric, gas and steam utility', direct_phone: '8007526633', notes: 'For a gas leak or carbon monoxide, leave the building first and call 9 1 1 or this same number', src: 'https://www.coned.com/en/contact-us' }),
+  C({ id: 'oru', name: 'Orange and Rockland', aliases: ['o and r', 'orange and rockland', 'orange rockland', 'oru'], category: 'electric and gas utility', direct_phone: '8774344100', notes: 'For a gas leak, leave the building first and call 9 1 1 or 8 0 0, 5 3 3, 5 3 2 5', src: 'https://www.oru.com/en/contact-us' }),
+  C({ id: 'jcpl', name: 'J C P and L', aliases: ['jcpl', 'jcp and l', 'j c p and l', 'j c p l', 'jersey central', 'jersey central power and light', 'jersey central power'], category: 'electric utility', notes: 'Their own page gives this number to report a power outage: 8 8 8, 5 4 4, 4 8 7 7', src: 'https://www.firstenergycorp.com/jersey_central_power_light.html' }),
+  C({ id: 'ezpassnj', name: 'New Jersey E-ZPass', aliases: ['ez pass', 'e z pass', 'ezpass', 'e zpass', 'easy pass', 'nj ez pass', 'new jersey ez pass', 'new jersey e z pass'], category: 'tolls', direct_phone: '8882886865', notes: 'Their phone system is automated first, and it can connect you to a person', src: 'https://www.ezpassnj.com/en/home/index.shtml' }),
+  C({ id: 'delta', name: 'Delta Air Lines', aliases: ['delta', 'delta airlines', 'delta air lines'], category: 'airline', direct_phone: '8002211212', notes: 'This is their reservations line', src: 'https://www.delta.com/us/en/need-help/overview' }),
   C({ id: 'fedex', name: 'FedEx', aliases: ['fed ex', 'federal express', 'fedx'], category: 'packages', direct_phone: '8004633339', src: 'https://www.fedex.com/en-us/customer-support.html' }),
+
+  // Ready to fill: no checked route yet (see the note at the top).
+  ...[
+    ['njaw', 'New Jersey American Water', ['nj american water', 'new jersey american water', 'american water', 'njaw'], 'water utility'],
+    ['verizon', 'Verizon', ['verizon', 'verizon fios', 'fios', 'verizon wireless'], 'phone and internet'],
+    ['xfinity', 'Xfinity', ['xfinity', 'comcast', 'comcast xfinity'], 'cable and internet'],
+    ['amazon', 'Amazon', ['amazon', 'amazon com'], 'shopping'],
+    ['ups', 'U P S', ['ups', 'u p s', 'united parcel service', 'united parcel'], 'packages'],
+    ['walmart', 'Walmart', ['walmart', 'wal mart'], 'shopping'],
+    ['ezpassny', 'New York E-ZPass', ['new york ez pass', 'ny ez pass', 'new york e z pass', 'new york e zpass', 'ez pass new york', 'e z pass new york'], 'tolls'],
+    ['united', 'United Airlines', ['united airlines', 'united air lines', 'united'], 'airline'],
+    ['jetblue', 'JetBlue', ['jetblue', 'jet blue'], 'airline'],
+    ['ssa', 'Social Security', ['social security', 'social security administration', 's s a'], 'government benefits'],
+  ].map(([id, name, aliases, category]) => C({ id, name, aliases, category, last_verified: '', src: '' })),
 ];
 
 module.exports = { COMPANIES };

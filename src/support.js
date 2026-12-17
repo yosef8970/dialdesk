@@ -55,6 +55,8 @@ function createSupport({ log = () => {} } = {}) {
     return ctx.menu({ ...s, s: 'sr', si: undefined, sq: undefined }, pre + 'Contact a company, without logging in. Say the company, like Verizon, P S E and G, Medicare or U P S.', SAY);
   }
 
+  const hasRoute = (c) => !!(c.guest_chat_url || c.direct_phone || c.support_email);
+
   function choices(c, ctx) {
     const out = [];
     if (c.guest_chat_url && ctx.canChat()) out.push('To chat with them without logging in, press 1.');
@@ -78,9 +80,11 @@ function createSupport({ log = () => {} } = {}) {
     if (!speech) return ask(s, ctx, 'I did not hear a name. ');
     const c = findCompany(speech);
     log('support', { step: 'heard', known: !!c });
-    if (c) return options({ ...s, si: c.id }, ctx);
-    const sq = String(speech).replace(/[^\w &'.-]/g, '').slice(0, 60);
-    return ctx.menu({ ...s, s: 'sru', sq }, `I do not have checked routes for ${sq} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, 2. To say another name, 3. Star goes back.`);
+    if (c && hasRoute(c, ctx)) return options({ ...s, si: c.id }, ctx);
+    // Known name but nothing checked yet: say any checked note, then search the web.
+    const sq = c ? c.name : String(speech).replace(/[^\w &'.-]/g, '').slice(0, 60);
+    const note = c && c.notes && c.src ? `${c.name}. ${c.notes}. ` : '';
+    return ctx.menu({ ...s, s: 'sru', sq }, `${note}I do not have checked routes for ${sq} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, 2. To say another name, 3. Star goes back.`);
   }
 
   async function unknownKey(s, ctx, k) {

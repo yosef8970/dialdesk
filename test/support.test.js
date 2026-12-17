@@ -11,6 +11,11 @@ const afterDial = (r) => r.xml.match(/<Dial[^>]*action="([^"]+)"/)[1].replace(/&
 
 test('the checked company list: every entry has its source page, a date and only real fields', () => {
   for (const c of COMPANIES) {
+    if (!c.src) {
+      // Ready to fill: nothing claimed until its own page is read.
+      assert.ok(!c.last_verified && !c.direct_phone && !c.guest_chat_url && !c.support_email && !c.notes && !c.phone_menu_steps, c.id);
+      continue;
+    }
     assert.ok(/^https:\/\//.test(c.src) && /^\d{4}-\d\d-\d\d$/.test(c.last_verified), c.id);
     assert.ok(!c.direct_phone || /^[2-9]\d{9}$/.test(c.direct_phone), c.id);
     assert.ok(!c.guest_chat_url || /^https:\/\//.test(c.guest_chat_url), c.id);
@@ -20,6 +25,13 @@ test('the checked company list: every entry has its source page, a date and only
 });
 
 test('company names as people say them', () => {
+  assert.equal(findCompany('con ed').id, 'coned');
+  assert.equal(findCompany('E-ZPass').id, 'ezpassnj');
+  assert.equal(findCompany('new york e z pass').id, 'ezpassny');
+  assert.equal(findCompany('united airlines').id, 'united');
+  assert.equal(findCompany('the united states postal service').id, 'usps');
+  assert.equal(findCompany('u p s').id, 'ups');
+  assert.equal(findCompany('orange and rockland').id, 'oru');
   assert.equal(findCompany('P S E and G').id, 'pseg');
   assert.equal(findCompany('I want to call PSE&G please').id, 'pseg');
   assert.equal(findCompany('the IRS').id, 'irs');
@@ -86,6 +98,16 @@ test('by phone: Medicare offers its no-login chat; an unknown company goes to th
     await c2.dial(); await c2.press(PIN); await c2.press('8'); await c2.press('3');
     r = await c2.sayWords('Acme');
     assert.match(r.text, /I do not have checked routes for Acme yet/);
+    // A company on the list that is not filled in yet goes to the web search too.
+    const c3 = new Call(srv);
+    await c3.dial(); await c3.press(PIN); await c3.press('8'); await c3.press('3');
+    r = await c3.sayWords('Verizon');
+    assert.match(r.text, /I do not have checked routes for Verizon yet\. To look for a chat page/);
+    // JCP&L: only its checked outage line is said, then the web search.
+    const c4 = new Call(srv);
+    await c4.dial(); await c4.press(PIN); await c4.press('8'); await c4.press('3');
+    r = await c4.sayWords('Jersey Central Power and Light');
+    assert.match(r.text, /J C P and L\. Their own page gives this number to report a power outage: 8 8 8, 5 4 4, 4 8 7 7\. I do not have checked routes/);
   } finally { await srv.close(); }
 });
 
