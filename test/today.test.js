@@ -19,17 +19,17 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu\. .*Today: weather, news and markets, 5\. Minyan and zmanim, 6\. Or, to just say what you want, press 8\./);
+  assert.match(r.text, /Main menu\. .*Today: weather and markets, 5\. Minyan and zmanim, 6\. Or, to just say what you want, press 8\./);
   return c;
 }
 const NOW = Date.parse('2026-12-17T15:00:00Z');
 const KEY = 'apik_good' + 'x'.repeat(24);
 
-test('news feeds: titles, summaries without tags, Google News paper names dropped', () => {
-  const x = parseFeed('<rss><item><title><![CDATA[Big storm coming - Daily Paper]]></title><description>&lt;p&gt;Six inches &amp; more.&lt;/p&gt;</description></item><item><title>Short</title></item></rss>', 'https://news.google.com/rss');
+test('news feeds: titles, Google News paper names dropped, said who reported it', () => {
+  const x = parseFeed('<rss><item><title><![CDATA[Big storm coming - Daily Paper]]></title><description>&lt;ol&gt;&lt;li&gt;&lt;a&gt;Big storm&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Daily Paper&lt;/font&gt;&lt;/li&gt;&lt;/ol&gt;</description></item><item><title>Short</title></item></rss>', 'https://news.google.com/rss');
   assert.equal(x.length, 1);
   assert.equal(x[0].t, 'Big storm coming');
-  assert.equal(x[0].d, 'Six inches & more.');
+  assert.equal(x[0].d, 'Reported by Daily Paper.');
 });
 
 test('markets are spoken plainly, with the day\'s move and dollar rates', () => {
@@ -37,28 +37,18 @@ test('markets are spoken plainly, with the day\'s move and dollar rates', () => 
   assert.match(t, /The S and P 500 is at 6,060, up 1\.0 percent\. Apple is at 256 dollars, up 2\.2 percent\. One U S dollar buys 3\.65 Israeli shekels, 0\.92 euros\./);
 });
 
-test('Today menu: the date, then news headlines by page with more about each, and markets', () => withServer(async (srv) => {
+test('Today menu: the date, the weather and the markets; no news', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('5');
-  assert.match(r.text, /^Today is Thursday, December 17, the 7th of Tevet\. .*Weather, 1\. News headlines, 2\. Markets and dollar rates, 3\. Star goes back\.$/);
+  assert.match(r.text, /^Today is Thursday, December 17, the 7th of Tevet\. .*Weather, 1\. Markets and dollar rates, 2\. Star goes back\.$/);
+  assert.doesNotMatch(r.text, /news|headline/i);
   r = await c.press('2');
-  assert.match(r.text, /Headlines\. 1\. Snow expected across the Northeast this weekend\. 2\. Gedolim call for tefillos\. 3\. Congress passes the budget\. 4\. Markets close higher on tech gains\./);
-  assert.doesNotMatch(r.text, /The Weather Paper|Snow expected.*Snow expected/, 'paper names dropped, the same story once');
-  r = await c.press('2');
-  assert.match(r.text, /^Gedolim call for tefillos\. A kol koreh was issued today\. From Yeshiva World News\./);
-  assert.doesNotMatch(r.text, /appeared first/);
-  r = await c.press('9');
-  assert.match(r.text, /For the first headlines again, 9\./);
-  r = await c.press('*');
-  r = await c.press('3');
   assert.match(r.text, /The S and P 500 is at 6,060, up 1\.0 percent\. The Dow is at 43,780, down 0\.5 percent\. The Nasdaq is at 20,000, about unchanged\. Apple is at 256 dollars, up 2\.2 percent\. One U S dollar buys 3\.65 Israeli shekels/);
   r = await c.press('*');
   assert.match(r.text, /Weather, 1\./);
   r = await c.press('*');
   assert.match(r.text, /Main menu/);
-  // Read once, then from Sync for the rest of the call.
-  r = await c.press('5'); r = await c.press('2');
-  assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 1);
+  assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 0, 'no news is read');
 }, { DIALDESK_STOCKS: '["AAPL"]' }, { now: () => NOW }));
 
 test('shortcut: pound, the keys, pound plays them without reading the menus on the way', () => withServer(async (srv) => {
@@ -66,7 +56,7 @@ test('shortcut: pound, the keys, pound plays them without reading the menus on t
   let r = await c.press('#');
   assert.match(r.text, /^Shortcut\. Type the keys you would press, then pound\./);
   r = await c.press('52');
-  assert.match(r.text, /Headlines\. 1\. Snow expected/);
+  assert.match(r.text, /One moment, getting the markets\. The S and P 500/);
   assert.doesNotMatch(r.text, /Weather, 1\./, 'the Today menu was not read');
   r = await c.press('*'); r = await c.press('*');
   r = await c.press('#');
@@ -91,15 +81,15 @@ test('say what you want: words go straight to the right place', () => {
   assert.equal(rules('who is the mayor of Lakewood').do, 'ask');
 });
 
-test('say what you want on the phone: news, weather at home, call a saved person, a question', () => withServer(async (srv) => {
+test('say what you want on the phone: no news, weather at home, call a saved person, a question', () => withServer(async (srv) => {
   await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }]);
   const c = await login(srv);
   let r = await c.press('8');
   assert.match(r.text, /^Say what you want\. For example: Mincha near home\./);
   assert.match(r.xml, /input="speech"/);
   r = await c.sayWords('the news please');
-  assert.match(r.text, /^The news\. One moment, getting the headlines\. Headlines\. 1\./);
-  r = await c.press('*'); r = await c.press('*');
+  assert.match(r.text, /^Dialdesk does not read the news\. Weather, 1\./);
+  r = await c.press('*');
   await c.press('8');
   r = await c.sayWords('what is the weather');
   assert.match(r.text, /^Weather\. Weather for Home\. Today:/);

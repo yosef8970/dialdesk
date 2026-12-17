@@ -18,7 +18,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Email and packages, 1\. Getting around: directions, a car or flights, 2\. Shopping, money and letters, 3\. Ask, call or chat, 4\. Today: weather, news and markets, 5\./);
+  assert.match(r.text, /Email and packages, 1\. Getting around: directions, a car or flights, 2\. Shopping, money and letters, 3\. Ask, call or chat, 4\. Today: weather and markets, 5\./);
   return c;
 }
 

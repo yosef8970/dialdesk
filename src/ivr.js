@@ -204,7 +204,7 @@ function createIvr(deps) {
       case 'code': return codeKeys(s, digits);
       case 'say': return sayHeard(s, speech, digits);
       case 'td': return todayKey(s, digits);
-      case 'tdn': return newsKey(s, digits);
+      case 'tdn': return todayMenu(s);
       case 'tdm': return marketsKey(s, digits);
       case 'sd': return speedKey(s, digits);
       case 'pktype': return pkgTyped(s, digits);
@@ -378,8 +378,8 @@ function createIvr(deps) {
   // ---------- main menu ----------
   // Five groups, so the main menu is short. Old keys 6, 7 and 8 still work
   // quietly (weather, packages, ask), for people who learned them.
-  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Today: weather, news and markets, 5. Minyan and zmanim, 6. Or, to just say what you want, press 8. Hang up, 9. Help, 0.';
-  const MAIN_HELP = 'Shortcut: press pound, then the keys you would press, then pound. For example, pound 5 2 pound is the news, and pound 4 5 pound is your speed dial. On every menu, 0 is help and star goes back.';
+  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Today: weather and markets, 5. Minyan and zmanim, 6. Or, to just say what you want, press 8. Hang up, 9. Help, 0.';
+  const MAIN_HELP = 'Shortcut: press pound, then the keys you would press, then pound. For example, pound 5 1 pound is the weather, and pound 4 5 pound is your speed dial. On every menu, 0 is help and star goes back.';
   const GO_PROMPT = 'Getting around. Directions, 1. Call a car, 2. Flights, 3. Star goes back.';
   const ERR_PROMPT = 'Shopping, money and letters. Shopping, 1. Send money, 2. Write a letter, to mail, email or fax, 3. Get help from an agent, like Shopasgo, 4. Star goes back.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
@@ -425,7 +425,7 @@ function createIvr(deps) {
       // Packages read several emails: they load in a fresh request too.
       case '7': return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case '8': return sayWhat(s);
-      case '#': return menu({ ...s, s: 'code' }, 'Shortcut. Type the keys you would press, then pound. For example, 5 2, then pound, for the news.', { numDigits: 12, finishOnKey: '#', timeout: 8 });
+      case '#': return menu({ ...s, s: 'code' }, 'Shortcut. Type the keys you would press, then pound. For example, 5 1, then pound, for the weather.', { numDigits: 12, finishOnKey: '#', timeout: 8 });
       case '9': log('hangup', { reason: 'caller' }); return goodbye(s);
       case '*': return render(s);
       default: return menu(s, 'That key is not an option. ' + MAIN_PROMPT);
@@ -1717,7 +1717,7 @@ function createIvr(deps) {
     if (r.ok) text = speakLive(r, CARRIER_SAY[d.cid] || '', now());
     else if (r.why === 'limit') text = `Live tracking has used all ${r.limit} free packages for this month. It starts again next month.`;
     else if (r.why === 'key') text = 'Ship24 did not accept the key. Connect it again on your website, on the Connect page, box 9.';
-    else if (r.why === 'none') text = 'The carrier has no news for this number yet. A new label can take a day to show up.';
+    else if (r.why === 'none') text = 'The carrier has no update for this number yet. A new label can take a day to show up.';
     else text = 'The carrier did not answer in time. Try again in a minute.';
     log('packages', { step: 'live', ok: !!r.ok, why: r.why || '' });
     return menu(back, `${text} ${keys}`);
@@ -1841,9 +1841,9 @@ function createIvr(deps) {
     log('shortcut', { n: keys.length });
     return play(s, keys);
   }
-  const SAY_HINTS = 'Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, news, stocks, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
+  const SAY_HINTS = 'Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
   function sayWhat(s, pre = '') {
-    return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The news. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: SAY_HINTS });
+    return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The weather. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: SAY_HINTS });
   }
   async function sayHeard(s, speech, k) {
     const m = mainOf(s);
@@ -1868,8 +1868,8 @@ function createIvr(deps) {
       case 'email': return play(m, ['1'], 'Your email.');
       case 'packages': return play(m, ['7'], 'Your packages.');
       case 'weather': return play(m, deps.weather && deps.weather.home ? ['5', '1', '1'] : ['5', '1'], 'Weather.');
-      case 'news': return play(m, ['5', '2'], 'The news.');
-      case 'markets': return play(m, ['5', '3'], 'Markets.');
+      case 'news': return todayMenu(m, 'Dialdesk does not read the news. ');
+      case 'markets': return play(m, ['5', '2'], 'Markets.');
       case 'flights': return play(m, ['2', '3'], 'Flights.');
       case 'car': return play(m, ['2', '2'], 'A car.');
       case 'directions': return play(m, ['2', '1', '1'], 'Directions.');
@@ -1933,8 +1933,8 @@ function createIvr(deps) {
     return connect({ ...s, s: 'ask' }, x.phone, x.name) || speedList(s, 'I cannot call that number from here. ');
   }
 
-  // ---------- Today (main menu 5): weather, news, markets (src/today.js) ----------
-  const TODAY_PROMPT = 'Weather, 1. News headlines, 2. Markets and dollar rates, 3. Star goes back.';
+  // ---------- Today (main menu 5): weather, markets (src/today.js) ----------
+  const TODAY_PROMPT = 'Weather, 1. Markets and dollar rates, 2. Star goes back.';
   function todayLine() {
     try {
       const Z = require('./zmanim');
@@ -1953,32 +1953,8 @@ function createIvr(deps) {
     if (k === '*') return render({ ...s, s: 'main' });
     if (k === '1') return startWeather(s);
     if (!deps.today && (k === '2' || k === '3')) return todayMenu(s, 'That is not available right now. ');
-    if (k === '2') return goOn({ ...s, s: 'tdload', np: 0, go: 1 }, 'One moment, getting the headlines.');
-    if (k === '3') return goOn({ ...s, s: 'tdm', go: 1 }, 'One moment, getting the markets.');
+    if (k === '2' || k === '3') return goOn({ ...s, s: 'tdm', go: 1 }, 'One moment, getting the markets.');
     return todayMenu(s, 'That key is not an option. ');
-  }
-  const NEWS_PAGE = 4;
-  async function newsList() {
-    return deps.today.news(Array.isArray(cfg.newsFeeds) && cfg.newsFeeds.length ? cfg.newsFeeds : undefined);
-  }
-  async function newsPage(s, pre = '') {
-    const all = await newsList();
-    if (!all.length) return todayMenu(s, 'I could not get the news right now. Try again in a few minutes. ');
-    const np = Math.max(0, s.np || 0) * NEWS_PAGE < all.length ? Math.max(0, s.np || 0) : 0;
-    const show = all.slice(np * NEWS_PAGE, np * NEWS_PAGE + NEWS_PAGE);
-    const last = (np + 1) * NEWS_PAGE >= all.length;
-    log('news', { page: np });
-    return menu({ ...s, s: 'tdn', np, ni: undefined }, `${pre}${np === 0 && !pre ? 'Headlines. ' : ''}${show.map((x, i) => `${i + 1}. ${x.t}.`).join(' ')} To hear more about one, press its number. ${last ? 'For the first headlines again, 9.' : 'More headlines, 9.'} Star goes back.`);
-  }
-  async function newsKey(s, k) {
-    if (k === '*') return todayMenu(s);
-    if (k === '9') return newsPage({ ...s, np: (s.np || 0) + 1 });
-    if (k === '5') return newsPage(s);
-    const all = await newsList();
-    const x = all[(s.np || 0) * NEWS_PAGE + Number(k) - 1];
-    if (!x || !/^[1-4]$/.test(k)) return newsPage(s, 'That key is not an option. ');
-    const src = (require('./today').FEEDS[x.s] || {}).name || '';
-    return menu({ ...s, ni: Number(k) }, `${x.t}. ${x.d || 'There is no more about this one in the news feed.'}${src ? ` From ${src}.` : ''} To hear more about another headline, press its number. The headlines again, 5. More headlines, 9. Star goes back.`);
   }
   async function marketsSay(s, pre = '') {
     if (!deps.today) return todayMenu(s, 'That is not available right now. ');
@@ -2029,9 +2005,8 @@ function createIvr(deps) {
       case 'pktl': return pkgTypedSay(s);
       case 'code': return render({ ...s, s: 'main' }, { help: true });
       case 'say': return sayWhat(s, opt.help ? 'Help. ' : '');
-      case 'td': return todayMenu(s, opt.help ? 'Help. Today has the weather, the news headlines from the papers you choose on your website, and stock prices and dollar rates. ' : '');
-      case 'tdn': return opt.help ? newsPage(s, 'Help. Press a headline\'s number to hear more about it. ') : newsPage(s);
-      case 'tdload': return newsPage({ ...s, s: 'tdn' });
+      case 'td': return todayMenu(s, opt.help ? 'Help. Today has the weather, and stock prices and dollar rates. ' : '');
+      case 'tdn': case 'tdload': return todayMenu(s);
       case 'tdm': return marketsSay(s, opt.help ? 'Help. ' : '');
       case 'sd': return speedList(s, opt.help ? 'Help. Press a number to call that person. To save people, go to your address book: press 4, then 4. ' : '');
       case 'pkgl':

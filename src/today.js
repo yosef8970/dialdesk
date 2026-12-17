@@ -28,6 +28,9 @@ const CURRENCIES = { ILS: 'Israeli shekels', EUR: 'euros', GBP: 'British pounds'
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", rsquo: "'", lsquo: "'", rdquo: '"', ldquo: '"', ndash: '-', mdash: ', ', hellip: '...' };
 function untag(s) {
+  return untag1(untag1(s));
+}
+function untag1(s) {
   return String(s || '')
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/<[^>]+>/g, ' ')
@@ -49,7 +52,14 @@ function parseFeed(xml, source = '') {
     let title = pick('title');
     // Google News adds " - Paper name" at the end.
     if (/news\.google/.test(source)) title = title.replace(/\s+-\s+[^-]{2,60}$/, '');
-    const sum = (pick('description') || pick('summary')).replace(/\s*(The post .* appeared first on .*|Continue reading.*|Read more.*)$/i, '');
+    let sum = (pick('description') || pick('summary')).replace(/\s*(The post .* appeared first on .*|Continue reading.*|Read more.*)$/i, '');
+    if (/news\.google/.test(source)) {
+      // Google News gives only a list of other papers' headlines: say who reported it instead.
+      const raw = (it.match(/<description\b[^>]*>([\s\S]*?)<\/description>/i) || [])[1] || '';
+      const html = String(raw).replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+      const papers = [...new Set((html.match(/<font\b[^>]*>([\s\S]*?)<\/font>/gi) || []).map((f) => untag(f)).filter((x) => x && x.length < 60))].slice(0, 4);
+      sum = papers.length ? `Reported by ${papers.length > 1 ? `${papers.slice(0, -1).join(', ')} and ${papers[papers.length - 1]}` : papers[0]}.` : '';
+    }
     const when = Date.parse(pick('pubDate') || pick('updated') || pick('published')) || 0;
     if (title.length < 8) continue;
     out.push({ t: title.slice(0, 220), d: sum && sum !== title ? sum.slice(0, 600) : '', w: when });
@@ -86,7 +96,7 @@ function createToday({ fetchImpl = globalThis.fetch, store = null, now = () => D
   // Headlines from the chosen feeds, newest first, the feeds taking turns.
   async function news(feeds = DEFAULT_FEEDS) {
     const ids = (Array.isArray(feeds) && feeds.length ? feeds : DEFAULT_FEEDS).filter((f) => FEEDS[f]).slice(0, 4);
-    return (await cached('today:news2:' + ids.join(','), 20 * 60, async () => {
+    return (await cached('today:news3:' + ids.join(','), 20 * 60, async () => {
       const lists = await Promise.all(ids.map((id) => get(FEEDS[id].url).then((x) => parseFeed(x, FEEDS[id].url).filter(okItem).slice(0, 10).map((i) => ({ ...i, s: id }))).catch(() => [])));
       log('today', { what: 'news', got: lists.map((l) => l.length).join(',') });
       const out = [];

@@ -181,14 +181,14 @@ footer p{margin:0}
 <div class="promptbox"><button type="button" id="copy">Copy</button><pre id="ptext">Please set up Dialdesk for me: a private phone assistant I call from my landline.
 
 I'm not technical. Do every step you can yourself, and when you need me, give me one short step at a time with the exact link and button to click.
-Go fast: first get my phone line answering with only my Twilio account (about 10 minutes). Then offer each extra (Google Maps, email, AI, shopping, letters, fax, flights) one at a time, and let me skip any of them.
+Go fast: first get my phone line answering with only my Twilio account (about 10 minutes). Then offer each extra (Google Maps, email, AI, live package tracking, shopping, letters, fax, flights, website chat) one at a time, and let me skip any of them.
 
 1. Get the Dialdesk code from its GitHub repository and run its tests.
 2. Deploy it as a Twilio Function (service name "dialdesk"). Ask me for my Twilio API key with a secure credential pop-up, never in the chat.
 3. Make a random 8-digit PIN. Save only its hash in Twilio. Put the PIN in a private file for me to open, and never print it in the chat or logs.
-4. Keep every menu short. Main menu: 1 Email and packages, 2 Getting around (directions, call a car, flights), 3 Shopping, money and letters, 4 Ask and call (ask a question, find a phone number, website chat, address book, speed dial), 5 Today (weather, news, markets), 6 Minyan and zmanim, 8 just say what you want, # shortcut (pound, the keys, pound), 9 hang up, 0 help, star goes back. Nothing appears in two places.
+4. Keep every menu short. Main menu: 1 Email and packages, 2 Getting around (directions, call a car, flights), 3 Shopping, money and letters, 4 Ask and call (ask a question, find a phone number, website chat, address book, speed dial), 5 Today (weather, markets), 6 Minyan and zmanim, 8 just say what you want, # shortcut (pound, the keys, pound), 9 hang up, 0 help, star goes back. Nothing appears in two places.
 5. Make a private website that opens with my PIN, where I paste my own keys on a Connect page (never in the chat) and change my settings, lists and address book.
-6. Add each extra only when I say yes: Google Maps (a key that stays inside Google's free monthly amount), email (a small Google Apps Script in my own Gmail), the AI (my own Anthropic key), shopping through Zinc in practice mode first, letters by PostGrid, fax by Telnyx, flights by a free SerpApi key, and website chat on my own GitHub.
+6. Add each extra only when I say yes: Google Maps (a key that stays inside Google's free monthly amount), email (a small Google Apps Script in my own Gmail), the AI (my own Anthropic key), shopping through Zinc in practice mode first, letters by PostGrid, fax by Telnyx, flights by a free SerpApi key, live package tracking by a free Ship24 key (the free plan only; no card), and website chat on my own GitHub account (a private copy that only I own).
 7. Before you change my Twilio number, save its current settings so we can undo it. Then point the number's voice webhook at Dialdesk.
 8. Set a monthly spending limit with me before turning on anything that costs money.
 
@@ -201,6 +201,11 @@ Lessons from earlier builds, so nothing breaks:
 - Speech recognition mishears names and towns: always read back what was understood ("From Newark. If that is wrong, press star"), and give a keypad way too (ZIP codes, airport codes, numbered lists).
 - If Google Maps does not have a place, also look on the web, but only keep phone numbers and times that are really written in the results. Never make one up.
 - Anything that needs a card, a payment method or a log-in is done online by me, or with an agent I call. Say that plainly on the phone.
+- Long searches (flights) start in the background and the caller hears "Still searching" until the answer is ready, instead of timing out.
+- If a company's website chat needs a log-in or cannot open, offer to call its customer service number instead.
+- Taxi lists keep only real taxi and car services: no ambulettes, medical transport, county or town offices, or repair shops.
+- For a bare company name ("Google"), look up its customer service number on the web, not far-away office addresses.
+- No news headlines on the phone. Today is only the date, the weather and the markets.
 - Test every menu with fake services (no calls, no cost) before each deploy, including a random walk through all the keys.
 
 Safety rules: Dialdesk never moves money, never signs in to a bank, never takes card numbers, and never asks for bank passwords, PINs or one-time codes. To book a flight it connects me to the airline or emails me the details. No purchase, letter or fax without hearing it back and pressing 1.</pre></div>
@@ -249,10 +254,10 @@ const keys=[
  ['2','Getting around','Directions by car, bus or walking, with live traffic. Save a trip to hear your next step each time you call. Call a local taxi or Uber, from Google Maps and the web, or book a car service on its own website (you always pay the driver; no card numbers). Flights: nonstop or all flights, cheapest first, with deals; type the 3-letter airport code on the keypad if a city is misheard. Then be connected to the airline, or to an agent like Shopasgo, to book.','Google Maps, SerpApi'],
  ['3','Shopping, money and letters','Your shopping list and the best price across stores; press 1 to order. Send money: Dialdesk only connects your call to Gelt or your bank\'s own phone line; it never sends money itself. Say a letter and mail, email or fax it. Get help from an agent like Shopasgo: Dialdesk connects the call, and you type your card or codes to them.','Zinc, PostGrid, Telnyx'],
  ['4','Ask and call','Ask a question out loud and hear a short answer; ask up to 4 follow-up questions, then the conversation is erased. Find any business phone number and be connected. Chat with a company\'s live agent on its website (only chats that need no log-in; when a chat cannot open, press 1 to call their customer service instead). Your address book, and speed dial: press 5 and one key calls anyone saved.','Claude AI'],
- ['5','Today','Today\'s date and Hebrew date, then 1 the weather (home or any ZIP code), 2 the news headlines from the papers you choose (press a headline\'s number to hear more), 3 the stock market and dollar rates (shekels, euros, pounds). Free, no keys.','Weather.gov, RSS, Yahoo Finance, ECB'],
+ ['5','Today','Today\'s date and Hebrew date, then 1 the weather (home or any ZIP code), 2 the stock market and dollar rates (shekels, euros, pounds). Free, no keys.','Weather.gov, Yahoo Finance, ECB'],
  ['6','Minyan and zmanim','The next Shacharis, Mincha or Maariv near home, a ZIP code, or any place you say, like an airport or a hospital, anywhere in the world. It searches Google Maps and the web for every shul, Chabad house and minyan group there, reads their websites for minyan times and phone numbers, and tells you the soonest first, with the website each time came from. Press 3 to be connected. Nothing is made up; call to confirm.','Google Maps, SerpApi, Hebcal'],
- ['8','Just say what you want','Say one sentence, like "Mincha near home", "call Mom", "where is my package", "the news" or any question, and it goes straight there.','Claude AI'],
- ['#','Shortcut','Press pound, the keys you would press, then pound, and it goes straight there without reading the menus. For example # 5 2 # is the news.',''],
+ ['8','Just say what you want','Say one sentence, like "Mincha near home", "call Mom", "where is my package", "the weather" or any question, and it goes straight there.','Claude AI'],
+ ['#','Shortcut','Press pound, the keys you would press, then pound, and it goes straight there without reading the menus. For example # 5 1 # is the weather.',''],
  ['9','Hang up',''],
  ['0','Help','Explains the keys again. Star goes back.','']
 ];
