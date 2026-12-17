@@ -41,11 +41,11 @@ A simple website that only opens with your PIN lets you change your lists, addre
 
 ## Cost
 
-About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost about one cent a minute. Weather, email and maps are free for normal personal use. Orders, letters, faxes and questions have monthly limits.
+About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost 0.85 cents a minute (Twilio's price, checked December 2026). Weather, email and maps are free for normal personal use. Orders, letters, faxes and questions have monthly limits. Dialdesk itself is free: we make no money from it, and you pay each company directly.
 
 ## What you need
 
-A home computer (for the setup, once), any phone (a landline or a basic cell phone), a payment card for Twilio (about $20 of credit lasts most people many months), a Claude plan, and a Gmail address if you want email on the phone.
+A home computer (for the setup, once), any phone (a landline or a basic cell phone), a payment card for Twilio (about $20 of credit lasts most people many months), a paid Claude plan (Pro, $20 a month, needed only for the setup), and a Gmail address if you want email on the phone.
 
 ## Safety
 
