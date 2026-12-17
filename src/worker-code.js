@@ -16,10 +16,13 @@ export default {
       const r = await fetch(SITE + '/shop?p=' + file[0]);
       return new Response(await r.text(), { status: r.status, headers: { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     }
+    // Short public pages that answer common questions.
+    const PAGES = { '/gmail-on-a-kosher-phone': 'gmail', '/landline': 'landline' };
     // The home page and /guide show the public guide; /shop is my private site.
     const guide = url.pathname === '/' || url.pathname === '/guide';
-    if (!guide && url.pathname !== '/shop') return new Response('Not found', { status: 404 });
-    const res = await fetch(SITE + (guide ? '/shop?p=guide' : url.pathname + url.search), {
+    const pg = PAGES[url.pathname];
+    if (!guide && !pg && url.pathname !== '/shop') return new Response('Not found', { status: 404 });
+    const res = await fetch(SITE + (pg ? '/shop?p=' + pg : guide ? '/shop?p=guide' : url.pathname + url.search), {
       method: request.method,
       headers: request.headers,
       body: request.method === 'POST' ? await request.arrayBuffer() : undefined,

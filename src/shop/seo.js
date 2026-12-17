@@ -13,6 +13,8 @@ Sitemap: https://mydialdesk.com/sitemap.xml
 const SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://mydialdesk.com/</loc></url>
+  <url><loc>https://mydialdesk.com/gmail-on-a-kosher-phone</loc></url>
+  <url><loc>https://mydialdesk.com/landline</loc></url>
   <url><loc>https://mydialdesk.com/llms.txt</loc></url>
 </urlset>
 `;

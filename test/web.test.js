@@ -267,3 +267,30 @@ test('robots.txt, sitemap.xml and llms.txt for search engines; the worker passes
   assert.match(workerCode('https://example.twil.io'), /'\/robots\.txt': \['robots', 'text\/plain'\]/);
 });
 
+
+test('two short public pages: Gmail on a kosher phone and the landline page, in the sitemap, linked from home, passed on by the worker', async () => {
+  const { createWebApp } = require('../src/app');
+  const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: require('../src/shop/store').createMemoryStore() });
+  const gm = await web.handle({ params: { p: 'gmail' }, cookie: '' });
+  assert.equal(gm.status, 200);
+  assert.match(gm.body, /<title>How to get Gmail on a kosher phone \| Dialdesk<\/title>/);
+  assert.match(gm.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/gmail-on-a-kosher-phone">/);
+  assert.match(gm.body, /<meta name="description" content="Hear and reply to your Gmail from a kosher or basic phone/);
+  assert.match(gm.body, /href="\/">Start the free setup</);
+  const ll = await web.handle({ params: { p: 'landline' }, cookie: '' });
+  assert.match(ll.body, /<title>Email, directions and weather on your landline \| Dialdesk<\/title>/);
+  assert.match(ll.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/landline">/);
+  assert.match(ll.body, /href="\/">See the free guide</);
+  // The keys on the page are the real main menu keys.
+  const { MAIN_PROMPT } = { MAIN_PROMPT: require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8').match(/const MAIN_PROMPT = '([^']+)'/)[1] };
+  assert.match(MAIN_PROMPT, /Email and packages, 1\. Getting around.*, 2\..*weather and markets, 5\. Minyan and zmanim, 6\./);
+  assert.match(ll.body, /<b>5<\/b> Today: the weather/);
+  const sm = (await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body;
+  assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/gmail-on-a-kosher-phone<\/loc>/);
+  assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/landline<\/loc>/);
+  const home = (await web.handle({ params: {}, cookie: '' })).body;
+  assert.match(home, /href="\/gmail-on-a-kosher-phone">Gmail on a kosher phone</);
+  assert.match(home, /href="\/landline">Email on a landline</);
+  const { workerCode } = require('../src/worker-code');
+  assert.match(workerCode('https://example.twil.io'), /'\/gmail-on-a-kosher-phone': 'gmail', '\/landline': 'landline'/);
+});
