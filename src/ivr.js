@@ -377,7 +377,7 @@ function createIvr(deps) {
   }
   const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
   const fctx = {
-    ...ctx, goOn, ask: deps.ask || null, back: (s) => goMenu(s),
+    ...ctx, goOn, ask: deps.ask || null, back: (s) => goMenu(s), agents: () => getAgents(),
     emailTo: () => (canEmailIt() ? FWD_TO : []),
     sendEmail: (to, subject, text) => deps.gmail.send(to, subject, text),
   };

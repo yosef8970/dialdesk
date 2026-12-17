@@ -84,6 +84,9 @@ test('flights: say from and to, type dates and people, hear the cheapest first w
   assert.match(r.text, /^Email it to: Me, 1\./);
   r = await c.press('1');
   assert.match(r.text, /^Sent to Me\./);
+  assert.match(r.text, /To have one of your agents book it for you, 3\./);
+  r = await c.press('3');
+  assert.match(r.text, /No agents are saved yet/);
   // Book: connect to United's own line; Dialdesk never pays.
   r = await c.press('1');
   assert.match(r.text, /You pay the airline yourself\. Connecting you to United\./);
@@ -143,3 +146,17 @@ test('phone finder: a number typed on the keypad is connected', () => withServer
   assert.match(r.xml, /\+17325550100/);
   assert.match(r.text, /Connecting you to that number/);
 }));
+
+test('flights: an agent books it with you; the flight is read first, your card goes only to them', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2'); await c.press('3');
+  await c.sayWords('Newark'); await c.sayWords('Orlando');
+  let r = await c.press('0120');
+  for (let i = 0; i < 4 && !/I found/.test(r.text); i++) r = await c.press(/one way/i.test(r.text) ? '1' : /people|travelers|how many/i.test(r.text) ? '1' : '2');
+  r = await c.press('1');
+  assert.match(r.text, /To have one of your agents book it for you, 3\./);
+  r = await c.press('3');
+  assert.match(r.text, /First, the flight to tell them\. .*flight .*dollars.*Type or say your card number only to them/);
+  assert.match(r.text, /Connecting you to Shopasgo/);
+  assert.match(r.xml, /\+17325550188/);
+}, { ...ENV, DIALDESK_AGENTS: JSON.stringify([{ name: 'Shopasgo', number: '7325550188' }]) }));

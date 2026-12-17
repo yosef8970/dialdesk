@@ -302,6 +302,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       case 'fll': return listKey(s, k, ctx);
       case 'flone': return oneKey(s, k, ctx);
       case 'flmail': return mailKey(s, k, ctx);
+      case 'flagt': return agentKey(s, k, ctx);
       default: return start(s, ctx);
     }
   }
@@ -361,7 +362,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   function one(s, ctx, r, pre = '') {
     const f = r.list[s.j];
     const phone = airlinePhone(f.a.split(' and ')[0]);
-    const keys = `${phone && ctx.connect ? ` To call ${f.a.split(' and ')[0]} and book it, press 1.` : ''}${ctx.emailTo().length ? ' To email the details and a booking link, press 2.' : ''} To hear it again, 5. Star goes back to the list.`;
+    const keys = `${phone && ctx.connect ? ` To call ${f.a.split(' and ')[0]} and book it, press 1.` : ''}${ctx.emailTo().length ? ' To email the details and a booking link, press 2.' : ''}${ctx.connect && ctx.agents ? ' To have one of your agents book it for you, 3.' : ''} To hear it again, 5. Star goes back to the list.`;
     return ctx.menu(s, `${pre}${details(f, s)}${keys}`);
   }
   async function oneKey(s, k, ctx) {
@@ -377,12 +378,34 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       const c = phone && ctx.connect ? ctx.connect({ ...s }, phone, f.a.split(' and ')[0], tell) : null;
       return c || one(s, ctx, r, 'I do not have a booking number for that airline. ');
     }
+    if (k === '3' && ctx.connect && ctx.agents) {
+      const list = await ctx.agents();
+      if (!list.length) return one(s, ctx, r, 'No agents are saved yet. To add one, from the main menu press 3, then 4, then 8. ');
+      if (list.length === 1) return toAgent(s, ctx, r, list[0]);
+      return ctx.menu({ ...s, s: 'flagt' }, 'Which agent? ' + list.map((a, i) => `${a.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+    }
     if (k === '2') {
       const to = ctx.emailTo();
       if (!to.length) return one(s, ctx, r, 'No one with an email address is in your address book yet. ');
       return ctx.menu({ ...s, s: 'flmail' }, 'Email it to: ' + to.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
     }
     return one(s, ctx, r, 'That key is not an option. ');
+  }
+  // An agent (like Shopasgo) books it with you on their line: Dialdesk
+  // reads the flight first so you can tell them, and never hears your card.
+  function toAgent(s, ctx, r, a) {
+    const f = r.list[s.j];
+    const tell = `First, the flight to tell them. ${details(f, s)} From ${f.fa.split('').join(' ')} to ${f.ta.split('').join(' ')}. Type or say your card number only to them, on their line. Dialdesk does not record this call or keep anything. `;
+    ctx.log('flights', { step: 'agent' });
+    return ctx.connect({ ...s, s: 'flone' }, a.number, a.name, tell) || one({ ...s, s: 'flone' }, ctx, r, 'I cannot call that number from here. ');
+  }
+  async function agentKey(s, k, ctx) {
+    const r = await load(s, ctx);
+    if (!r || !r.list[s.j]) return start(s, ctx, 'That search expired. ');
+    if (k === '*') return one({ ...s, s: 'flone' }, ctx, r);
+    const a = (await ctx.agents())[Number(k) - 1];
+    if (!a) return ctx.menu(s, 'That key is not an option. Press a number, or star to go back.');
+    return toAgent(s, ctx, r, a);
   }
   async function mailKey(s, k, ctx) {
     const r = await load(s, ctx);
@@ -412,7 +435,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   }
 
   async function render(s, opt, ctx) {
-    const help = opt.help ? 'Help. Say a city or airport, then type dates as month and day. I read the cheapest flights first. To book, I connect you to the airline, or email you the details. Dialdesk never pays or takes card numbers. ' : '';
+    const help = opt.help ? 'Help. Say a city or airport, then type dates as month and day. I read the cheapest flights first. To book, I connect you to the airline or to one of your agents, or email you the details. Dialdesk never pays or takes card numbers. ' : '';
     switch (s.s) {
       case 'flrun': return run(s, ctx);
       case 'flto': return askTo(s, ctx, help);
@@ -421,7 +444,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       case 'flpax': return askPax(s, ctx, help);
       case 'flstop': return askStops(s, ctx, help);
       case 'flcode': case 'flpick': return askCode(s, ctx, help);
-      case 'fll': case 'flone': case 'flmail': {
+      case 'fll': case 'flone': case 'flmail': case 'flagt': {
         const r = await load(s, ctx);
         if (!r || (s.s !== 'fll' && !r.list[s.j])) return start(s, ctx, help);
         return s.s === 'fll' ? page(s, ctx, r, help) : one({ ...s, s: 'flone' }, ctx, r, help);
