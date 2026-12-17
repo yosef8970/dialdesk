@@ -16,6 +16,7 @@ test('the checked company list: every entry has its source page, a date and only
       assert.ok(!c.last_verified && !c.direct_phone && !c.guest_chat_url && !c.support_email && !c.notes && !c.phone_menu_steps, c.id);
       continue;
     }
+    if (c.from_search) { assert.ok(/^https:\/\//.test(c.src) && !c.last_verified && /^[2-9]\d{9}$/.test(c.direct_phone), c.id); continue; }
     assert.ok(/^https:\/\//.test(c.src) && /^\d{4}-\d\d-\d\d$/.test(c.last_verified), c.id);
     assert.ok(!c.direct_phone || /^[2-9]\d{9}$/.test(c.direct_phone), c.id);
     assert.ok(!c.guest_chat_url || /^https:\/\//.test(c.guest_chat_url), c.id);
@@ -98,11 +99,14 @@ test('by phone: Medicare offers its no-login chat; an unknown company goes to th
     await c2.dial(); await c2.press(PIN); await c2.press('8'); await c2.press('3');
     r = await c2.sayWords('Acme');
     assert.match(r.text, /I do not have checked routes for Acme yet/);
-    // A company on the list that is not filled in yet goes to the web search too.
+    // A number from a search is offered, but callers are told to double-check it.
     const c3 = new Call(srv);
     await c3.dial(); await c3.press(PIN); await c3.press('8'); await c3.press('3');
     r = await c3.sayWords('Verizon');
-    assert.match(r.text, /I do not have checked routes for Verizon yet\. To look for a chat page/);
+    assert.match(r.text, /Verizon, phone and internet\. This is their wireless line\. This number is from a search, not checked on their own website\. Please double-check it\./);
+    assert.doesNotMatch(r.text, /Checked/);
+    r = await c3.press('5');
+    assert.match(r.text, /8 0 0, 9 2 2, 0 2 0 4.*From a search, please double-check\./);
     // JCP&L: its checked Customer Care line, with the outage line in the note.
     const c4 = new Call(srv);
     await c4.dial(); await c4.press(PIN); await c4.press('8'); await c4.press('3');

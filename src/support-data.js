@@ -9,7 +9,10 @@
 //   guest_chat_url (a chat the page says works without logging in),
 //   direct_phone (10 digits, a human support line),
 //   phone_menu_steps, support_email, callback (how to ask for one),
-//   notes (said after the name, like an emergency line), last_verified, src.
+//   notes (said after the name, like an emergency line), last_verified, src,
+//   from_search (true: the number came from a search and could not be read
+//   on the company's own page from here; callers are told to double-check it,
+//   src is the page to check it on, and last_verified stays empty).
 //
 // Checked December 17, 2026. The entries at the end, with an empty src, are
 // ready to fill: their own contact pages could not be read from here, so
@@ -34,18 +37,19 @@ const COMPANIES = [
   C({ id: 'delta', name: 'Delta Air Lines', aliases: ['delta', 'delta airlines', 'delta air lines'], category: 'airline', direct_phone: '8002211212', notes: 'This is their reservations line', src: 'https://www.delta.com/us/en/need-help/overview' }),
   C({ id: 'walmart', name: 'Walmart', aliases: ['walmart', 'wal mart'], category: 'shopping', direct_phone: '8009256278', src: 'https://corporate.walmart.com/about/contact' }),
   C({ id: 'jetblue', name: 'JetBlue', aliases: ['jetblue', 'jet blue'], category: 'airline', direct_phone: '8005382583', notes: 'Their customer support line', src: 'https://www.jetblue.com/customer-assurance/customer-service-plan' }),
+  // From a search (Gemini, December 2026), not yet read on their own page: callers hear "please double-check".
+  C({ id: 'verizon', name: 'Verizon', aliases: ['verizon', 'verizon fios', 'fios', 'verizon wireless'], category: 'phone and internet', direct_phone: '8009220204', notes: 'This is their wireless line', from_search: true, last_verified: '', src: 'https://www.verizon.com/support/contact-us' }),
+  C({ id: 'ups', name: 'U P S', aliases: ['ups', 'u p s', 'united parcel service', 'united parcel'], category: 'packages', direct_phone: '8007425877', from_search: true, last_verified: '', src: 'https://www.ups.com/us/en/support/contact-us' }),
+  C({ id: 'njaw', name: 'New Jersey American Water', aliases: ['nj american water', 'new jersey american water', 'american water', 'njaw'], category: 'water utility', direct_phone: '8002721325', from_search: true, last_verified: '', src: 'https://amwater.com/njaw/customer-service/contact-us' }),
+  C({ id: 'xfinity', name: 'Xfinity', aliases: ['xfinity', 'comcast', 'comcast xfinity'], category: 'cable and internet', direct_phone: '8889667602', from_search: true, last_verified: '', src: 'https://www.xfinity.com/support/contact-us' }),
+  C({ id: 'ezpassny', name: 'New York E-ZPass', aliases: ['new york ez pass', 'ny ez pass', 'new york e z pass', 'new york e zpass', 'ez pass new york', 'e z pass new york'], category: 'tolls', direct_phone: '8003338655', from_search: true, last_verified: '', src: 'https://www.e-zpassny.com/tbm/ways-to-pay' }),
+  C({ id: 'united', name: 'United Airlines', aliases: ['united airlines', 'united air lines', 'united'], category: 'airline', direct_phone: '8008648331', from_search: true, last_verified: '', src: 'https://www.united.com/en/us/fly/help/contact-reservations.html' }),
+  C({ id: 'ssa', name: 'Social Security', aliases: ['social security', 'social security administration', 's s a'], category: 'government benefits', direct_phone: '8007721213', from_search: true, last_verified: '', src: 'https://www.ssa.gov/agency/contact/phone.html' }),
   C({ id: 'fedex', name: 'FedEx', aliases: ['fed ex', 'federal express', 'fedx'], category: 'packages', direct_phone: '8004633339', src: 'https://www.fedex.com/en-us/customer-support.html' }),
 
   // Ready to fill: no checked route yet (see the note at the top).
   ...[
-    ['njaw', 'New Jersey American Water', ['nj american water', 'new jersey american water', 'american water', 'njaw'], 'water utility'],
-    ['verizon', 'Verizon', ['verizon', 'verizon fios', 'fios', 'verizon wireless'], 'phone and internet'],
-    ['xfinity', 'Xfinity', ['xfinity', 'comcast', 'comcast xfinity'], 'cable and internet'],
     ['amazon', 'Amazon', ['amazon', 'amazon com'], 'shopping'],
-    ['ups', 'U P S', ['ups', 'u p s', 'united parcel service', 'united parcel'], 'packages'],
-    ['ezpassny', 'New York E-ZPass', ['new york ez pass', 'ny ez pass', 'new york e z pass', 'new york e zpass', 'ez pass new york', 'e z pass new york'], 'tolls'],
-    ['united', 'United Airlines', ['united airlines', 'united air lines', 'united'], 'airline'],
-    ['ssa', 'Social Security', ['social security', 'social security administration', 's s a'], 'government benefits'],
   ].map(([id, name, aliases, category]) => C({ id, name, aliases, category, last_verified: '', src: '' })),
 ];
 

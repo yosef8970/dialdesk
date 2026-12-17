@@ -72,7 +72,7 @@ function createSupport({ log = () => {} } = {}) {
     if (!c) return ask(s, ctx);
     const st = (ctx.store && await ctx.store.get(statKey(c.id)).catch(() => null)) || {};
     const warn = (st.bad || 0) >= 3 && (st.bad || 0) > (st.ok || 0) ? ' Callers say this number may be out of date. ' : ' ';
-    return ctx.menu({ ...s, s: 'sro' }, `${pre}${c.name}, ${c.category}.${c.notes ? ' ' + c.notes + '.' : ''} Checked ${sayDate(c.last_verified)} on their own website.${warn}${choices(c, ctx)}`, { timeout: 8 });
+    return ctx.menu({ ...s, s: 'sro' }, `${pre}${c.name}, ${c.category}.${c.notes ? ' ' + c.notes + '.' : ''}${c.from_search ? ' This number is from a search, not checked on their own website. Please double-check it.' : ` Checked ${sayDate(c.last_verified)} on their own website.`}${warn}${choices(c, ctx)}`, { timeout: 8 });
   }
 
   async function heard(s, ctx, speech, k) {
@@ -110,7 +110,7 @@ function createSupport({ log = () => {} } = {}) {
     }
     if (k === '4' && c.callback) return options(s, ctx, `${c.callback}. `);
     if (k === '5') {
-      const parts = [c.direct_phone ? `Phone: ${slow(c.direct_phone)}.` : 'I do not have a checked phone number.', c.phone_menu_steps ? `Then: ${c.phone_menu_steps}.` : '', c.support_email ? `Email: ${spellMail(c.support_email)}.` : '', `Checked ${sayDate(c.last_verified)}.`];
+      const parts = [c.direct_phone ? `Phone: ${slow(c.direct_phone)}.` : 'I do not have a checked phone number.', c.phone_menu_steps ? `Then: ${c.phone_menu_steps}.` : '', c.support_email ? `Email: ${spellMail(c.support_email)}.` : '', c.from_search ? 'From a search, please double-check.' : `Checked ${sayDate(c.last_verified)}.`];
       return options(s, ctx, parts.filter(Boolean).join(' ') + ' ');
     }
     return options(s, ctx, 'That key is not an option. ');
