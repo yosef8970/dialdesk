@@ -13,7 +13,7 @@ const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
 const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
-const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number to open one, 7 newer, 8 older), 2 continue, 3 your folders, 4 find emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward'], ['2', 'Getting around: 1 directions and places nearby, 2 call a car (local taxis, your car services or Uber), 3 flights (cheapest first, then call the airline or email the details)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you), 2 send money (someone you saved, Gelt, or your bank), 3 write a letter and mail, email or fax it'], ['4', 'Ask and call: 1 ask a question out loud, 2 find a phone number and call it, 3 chat with a company on its website, 4 your address book'], ['5', 'Weather'], ['9', 'Hang up'], ['0', 'Help (star always goes back)']];
+const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number to open one, 7 newer, 8 older), 2 continue, 3 your folders, 4 find emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward'], ['2', 'Getting around: 1 directions and places nearby (save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9, or Uber), 3 flights (cheapest first, then call the airline or email the details)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it'], ['4', 'Ask and call: 1 ask a question out loud (up to 4 follow-up questions, then the conversation is erased), 2 find a phone number and call it, 3 chat with a company on its website (only chats that need no log-in), 4 your address book'], ['5', 'Weather'], ['9', 'Hang up'], ['0', 'Help (star always goes back)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -176,7 +176,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         const lim = Number(p.payLimit);
         await store.set('settings', { ...old, payees, payLimit: Number.isFinite(lim) && lim >= 1 ? Math.min(5000, Math.round(lim)) : old.payLimit });
         log('web-settings', { what: 'payees', n: payees.length });
-        return 'Saved. Your next call uses them (key 4, then 1).';
+        return 'Saved. On your next call press 3, then 2, then 1.';
       }
       case 'cars': {
         const old = settingsLib.clean((await store.get('settings')) || {});
@@ -185,7 +185,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit phone number.`;
         await store.set('settings', { ...old, cars: rows.map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'cars' });
-        return 'Saved. Your next call uses them (key 5, then 1).';
+        return 'Saved. On your next call press 2, then 2.';
       }
       case 'taxizip': {
         const zip = String(p.zip || '').trim();
@@ -204,7 +204,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         for (const t of pick) if (!cars.some((c) => c.number === t.number) && cars.length < 7) cars.push({ name: t.name.slice(0, 30), number: t.number });
         await store.set('settings', { ...old, cars: cars.map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'cars-found', n: pick.length });
-        return `Added. You have ${cars.length} car service${cars.length === 1 ? '' : 's'} on the phone (key 5, then 1).`;
+        return `Added. You have ${cars.length} car service${cars.length === 1 ? '' : 's'} on the phone (press 2, then 2).`;
       }
       case 'mailto': {
         const old = settingsLib.clean((await store.get('settings')) || {});
@@ -214,7 +214,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (bad) return `Check ${String(bad.name || '').trim() || 'a row'}: it needs a name, street, city, a 2-letter state like NJ, and a 5-digit ZIP code.`;
         await store.set('settings', { ...old, mailTo: filled.map(postmailLib.cleanMailAddress) });
         log('web-settings', { what: 'mailto', n: filled.length });
-        return 'Saved. Your next call uses them (key 5, then 2).';
+        return 'Saved. On your next call press 3, then 3.';
       }
       case 'bookdel': {
         const book = (await store.get('book').catch(() => null)) || [];
@@ -230,7 +230,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit fax number.`;
         await store.set('settings', { ...old, faxTo: rows.map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'faxto' });
-        return 'Saved. Your next call uses them (key 5, then 2, then 1).';
+        return 'Saved. On your next call press 3, then 3, then 1 to say a letter, and choose fax.';
       }
       case 'faxkey': {
         const key = String(p.faxkey || '').trim();
@@ -255,7 +255,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         } catch { return 'Could not check the key right now. Try again in a minute.'; }
         await putSecret('serpKey', key);
         log('web-connect', { what: 'flights' });
-        return 'Flights are connected. On the phone: key 2, then 3.';
+        return 'Flights are connected. On the phone: press 2, then 3.';
       }
       case 'ghchat': {
         const key = String(p.ghkey || '').trim();
@@ -266,7 +266,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (!r || !r.ok) return r && r.status === 404 ? 'GitHub could not find the chat file in that repository with this key. Check the repository name, and that the key is for that repository.' : r && (r.status === 401 || r.status === 403) ? 'GitHub did not accept that key. Copy it again.' : 'Could not check the key right now. Try again in a minute.';
         const s0 = await getSecrets(); s0.githubToken = key; s0.chatRepo = repo; await store.set('secrets', s0);
         log('web-connect', { what: 'webchat' });
-        return 'Website chat is connected. On the phone: key 8, then 3.';
+        return 'Website chat is connected. On the phone: press 4, then 3.';
       }
       case 'pgkey': {
         const key = String(p.pgkey || '').trim();
@@ -292,7 +292,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (!r || !r.ok) return r && (r.status === 401 || r.status === 403) ? 'Claude did not accept that key. Make a new one and try again.' : 'Could not check the key right now. Try again in a minute.';
         await putSecret('anthropicKey', key);
         log('web-connect', { what: 'ai' });
-        return 'The AI is connected. The shopping assistant and email summaries work on your next call.';
+        return 'The AI is connected. Ask a question, email summaries, letters and the shopping assistant work on your next call.';
       }
       case 'zinc-start': {
         const r = await timed('https://api.zinc.com/device/code', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(/^zn_test_/.test(env.ZINC_API_KEY || '') ? { Authorization: 'Bearer ' + env.ZINC_API_KEY } : {}) }, body: JSON.stringify({ name: 'My Dialdesk' }) }).catch(() => null);
@@ -364,7 +364,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
   }
 
   async function homePage(l, on, go) {
-    const todo = [!on.ai && 'the AI (shopping assistant and email summaries)', !on.orders && 'real orders', !on.mail && 'email'].filter(Boolean);
+    const todo = [!on.ai && 'the AI (Ask a question, email summaries, letters, shopping assistant)', !on.orders && 'real orders', !on.mail && 'email'].filter(Boolean);
     const items = l.items.filter((i) => !i.skip).length;
     const tile = (to, icon, title, sub) => go(to, `<span class="ic">${icon}</span><b>${title}</b><span class="muted">${sub}</span>`, 'tile');
     return `${todo.length ? `<section class="card todo"><h2>To finish setting up</h2><p>Still to turn on: ${todo.join(', ')}.</p><p>${go('connect', 'Go to Connect →', 'btn')}</p></section>` : '<p class="msg">Everything is connected.</p>'}
@@ -376,7 +376,7 @@ ${tile('email', '📧', 'Email folders', 'Banking, bills, orders and more')}
 ${tile('money', '💸', 'Send money', 'People you pay, and a limit')}
 ${tile('services', '🚕', 'More services', 'Taxis and car services')}
 ${tile('settings', '⚙️', 'Settings', 'Voice, speed, bank, limits')}
-${tile('connect', '🔌', 'Connect', `${3 - todo.length} of 3 connected`)}
+${tile('connect', '🔌', 'Connect', `${3 - todo.length} of 3 main parts connected`)}
 </div>
 <section class="card"><h2>Your phone menu</h2><p class="muted">Call your Dialdesk number, enter your PIN, then press:</p>
 <table class="keys">${PHONE_KEYS.map(([key, what]) => `<tr><td class="key">${key}</td><td>${what}</td></tr>`).join('')}</table>
@@ -444,7 +444,7 @@ ${own.map((c, i) => `<div class="grid"><label>Folder name<input name="cn${i}" ma
     const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const showTo = (to) => /@/.test(to) ? to : to.replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
     return `<section class="card"><h2>Zelle to send on your computer</h2>
-<p>On the phone press <b>4</b>, then <b>1</b>, pick the person, type the amount, then press 1. It lands here. Nothing is sent until <b>you</b> send it at ${esc(bank)}'s own website.</p>
+<p>On the phone press <b>3</b>, then <b>2</b>, then <b>1</b>, pick the person, type the amount, then press 1. It shows up here. Dialdesk does not send it. Nothing is sent until <b>you</b> send it at ${esc(bank)}'s own website.</p>
 ${todo.length ? `<ol class="steps"><li>Click <b>Open ${esc(bank)}</b>. It opens in a new tab. Sign in yourself, the same way as always.</li><li>Click <b>Send money with Zelle</b> (in the menu, or under "Pay &amp; Move").</li><li>Pick the person, or type their phone or email shown below. Type the amount. Check it and click <b>Send</b>.</li><li>Come back to this tab and click <b>I sent it</b>.</li></ol>
 <p><a class="btn big" href="${site}" target="_blank" rel="noopener noreferrer">Open ${esc(bank)}</a></p>
 <ul class="zelle">${todo.map((x) => `<li><b>$${esc(x.amount)} to ${esc(x.name)}</b> — Zelle ${esc(showTo(String(x.to || '')))}<span class="muted"> (saved ${when(x.at)})</span>${f('zdone', `<input type="hidden" name="zid" value="${esc(x.id)}"><button>I sent it</button>`, 'inline')}</li>`).join('')}</ul>`
@@ -478,37 +478,37 @@ ${todo.length ? `<ol class="steps"><li>Click <b>Open ${esc(bank)}</b>. It opens 
     const st = settingsLib.clean((await store.get('settings')) || {});
     const zip = (await store.get('taxi-zip').catch(() => null)) || st.homeZip || '';
     const found = zip ? await taxisNear(zip, true) : [];
-    const finder = `<section class="card"><h2>Find car services near a ZIP code</h2><p class="muted">From Google Maps: open, with a website and a phone number, rated 4 or better by at least 15 people.</p>
+    const finder = `<section class="card"><h2>Find car services near a ZIP code</h2><p class="muted">From Google Maps: taxi and car services within about 15 miles that have a phone number. Badly rated ones are left out; the best rated come first. A car service that is not on Google Maps can be added below or by phone.</p>
 ${f('taxizip', `<label class="f">ZIP code<input name="zip" inputmode="numeric" maxlength="5" value="${esc(zip)}" placeholder="08701" class="sm"></label> <button>Find</button>`)}
 ${found === null ? '<p class="muted">This needs Google Maps, on the Connect page.</p>' : found.length ? f('taxiadd', `<input type="hidden" name="zip" value="${esc(zip)}"><ul class="zelle">${found.map((t, i) => `<li><label class="chk"><input type="checkbox" name="t${i}"${st.cars.some((c) => c.number === t.number) ? ' disabled' : ''}> <b>${esc(t.name)}</b></label> — rated ${esc(Number(t.rating).toFixed(1))} by ${esc(t.ratings)} people · ${esc(String(t.number).replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3'))}${t.website ? ` · <a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">website (book online)</a>` : ''}${st.cars.some((c) => c.number === t.number) ? ' <span class="on">✓ added</span>' : ''}</li>`).join('')}</ul><button class="big">Add the checked ones to my car services</button>`) : zip ? `<p class="muted">No well rated car services found near ${esc(zip)}.</p>` : '<p class="muted">Type a ZIP code and click Find.</p>'}</section>`;
     const rows = [0, 1, 2, 3, 4, 5, 6].map((i) => st.cars[i] || { name: '', number: '' });
     const fwd = st.senders.filter((x) => /@/.test(x.q));
     const frows = [0, 1, 2, 3, 4, 5].map((i) => st.faxTo[i] || { name: '', number: '' });
     const mrows = [0, 1, 2, 3, 4, 5].map((i) => st.mailTo[i] || { name: '', line1: '', line2: '', city: '', state: '', zip: '' });
-    return `<section class="card"><h2>More services on the phone (key 5)</h2>
-<p><b>1 — Call a car.</b> Your own car services below come first, then <b>Uber</b> (its call-to-ride line; it knows you by the phone you call from and texts you the ride details, so call Dialdesk from your mobile). Press <b>9</b> for <b>well rated local taxis near home</b>, found with Google Maps near your home ZIP code: open, with a website and phone number, rated 4 or better by at least 15 people. If you saved places (Settings), it asks where to pick you up and tells you what to say.</p>
-<p><b>2 — Write and send a letter.</b> Press <b>1</b> to <b>say a new letter</b> in your own words. The AI writes it up neatly and reads it back. Then choose: <b>1 mail it by USPS</b> (to a mailing address below, about $1–2), <b>2 email it</b> (to someone in your address book, free), or <b>3 fax it</b> (to a fax number below, about 1 cent a page). Nothing is sent until you press 1 to confirm. Or press <b>2</b> to mail a <b>PDF from your email</b>: pick the email, pick a mailing address you saved below, and press 1. PostGrid prints it and mails it by USPS First-Class (about $1–2 a letter, paid on your own PostGrid account; set it up on the Connect page). Your delivery address (Orders page) is the return address. Up to 5 letters a month.</p>
+    return `<section class="card"><h2>Cars, letters and your address book on the phone</h2>
+<p><b>Call a car: press 2, then 2.</b> Your own car services come first (from this page, or added by phone with 8), then <b>Uber</b> (its call-to-ride line; it knows you by the phone you call from and texts you the ride details, so call Dialdesk from your mobile). Press <b>9</b> for <b>more taxis and car services near you</b>, from Google Maps near your home ZIP code (with a phone number, badly rated ones left out). Press <b>8</b> to add one that is not on the list, like a local car service that is not on Google. If you saved places (Settings), it asks where to pick you up and tells you what to say.</p>
+<p><b>Write a letter: press 3, then 3.</b> Press <b>1</b> to <b>say a new letter</b> in your own words. The AI writes it up neatly and reads it back. Then choose: <b>1 mail it by USPS</b> (to a mailing address below, about $1–2), <b>2 email it</b> (to someone in your address book, free), or <b>3 fax it</b> (to a fax number below, about 1 to 2 cents a page). Nothing is sent until you press 1 to confirm. Or press <b>2</b> to mail a <b>PDF from your email</b>: pick the email, pick a mailing address you saved below, and press 1. PostGrid prints it and mails it by USPS First-Class (about $1–2 a letter, paid on your own PostGrid account; set it up on the Connect page). Your delivery address (Orders page) is the return address. Up to 5 mailed letters and 10 faxes a month.</p>
 <p><b>Forwarding emails</b> is in Email (key 1): in any email, press <b>8</b>, pick a person, press 1.</p></section>
 ${finder}
 <section class="card"><h2>My car services</h2>${f('cars', `${rows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="cn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Town Car Service' : ''}"></label><label>Phone number<input name="cp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
-<section class="card"><h2>Mailing addresses (for key 5, then 2)</h2>${f('mailto', `${mrows.map((r, i) => `<div class="grid"><label>Name<input name="mn${i}" maxlength="40" value="${esc(r.name)}" placeholder="${i === 0 ? 'County Clerk' : ''}"></label><label>Street<input name="ma${i}" maxlength="60" value="${esc(r.line1)}"></label><label>Apt / suite<input name="mb${i}" maxlength="60" value="${esc(r.line2)}"></label><label>City<input name="mc${i}" maxlength="40" value="${esc(r.city)}"></label><label>State<input name="ms${i}" maxlength="2" value="${esc(r.state)}" placeholder="${i === 0 ? 'NJ' : ''}" class="sm"></label><label>ZIP<input name="mz${i}" maxlength="10" inputmode="numeric" value="${esc(r.zip)}" class="sm"></label></div>`).join('')}
+<section class="card"><h2>Mailing addresses (for letters: press 3, then 3)</h2>${f('mailto', `${mrows.map((r, i) => `<div class="grid"><label>Name<input name="mn${i}" maxlength="40" value="${esc(r.name)}" placeholder="${i === 0 ? 'County Clerk' : ''}"></label><label>Street<input name="ma${i}" maxlength="60" value="${esc(r.line1)}"></label><label>Apt / suite<input name="mb${i}" maxlength="60" value="${esc(r.line2)}"></label><label>City<input name="mc${i}" maxlength="40" value="${esc(r.city)}"></label><label>State<input name="ms${i}" maxlength="2" value="${esc(r.state)}" placeholder="${i === 0 ? 'NJ' : ''}" class="sm"></label><label>ZIP<input name="mz${i}" maxlength="10" inputmode="numeric" value="${esc(r.zip)}" class="sm"></label></div>`).join('')}
 <p class="muted">To remove one, clear its row, then save.</p><button class="big">Save</button>`)}</section>
 <section class="card"><h2>Fax numbers (for letters you say on the phone)</h2>${f('faxto', `${frows.map((r, i) => `<div class="grid"><label>Name<input name="fn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Doctor office' : ''}"></label><label>Fax number<input name="fp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
 ${await bookSection(f)}
-<section class="card"><h2>People you can forward to</h2>${fwd.length ? `<p>${fwd.map((x) => esc(x.name)).join(' · ')}</p>` : '<p class="muted">No one yet.</p>'}<p class="muted">These come from your address book on the Settings page: add a name and their email address. Forwarding needs the new email script (the Connect page shows a yellow box if yours needs updating).</p></section>`;
+<section class="card"><h2>People you can forward to</h2>${fwd.length ? `<p>${fwd.map((x) => esc(x.name)).join(' · ')}</p>` : '<p class="muted">No one yet.</p>'}<p class="muted">You can forward to anyone with an email address in Favorite email senders (Settings page) or in your phone address book (press 4, then 4). Forwarding needs the new email script (the Connect page shows a yellow box if yours needs updating).</p></section>`;
   }
 
-  // Contacts added on the phone (key 5, then 3). Shown here, removable.
+  // Contacts added on the phone (press 4, then 4). Shown here, removable.
   async function bookSection(f) {
     const book = (await store.get('book').catch(() => null)) || [];
     const list = Array.isArray(book) ? book.filter((x) => x && x.name) : [];
     const line = (x) => [x.line1 ? `${esc(x.line1)}, ${esc(x.city)}, ${esc(x.state)} ${esc(x.zip)}` : '', x.email ? esc(x.email) : '', x.phone ? 'phone ' + esc(x.phone) : '', x.fax ? 'fax ' + esc(x.fax) : ''].filter(Boolean).join(' · ');
     const body = list.length
       ? f('bookdel', `<ul class="zelle">${list.map((x, i) => `<li><label class="chk"><input type="checkbox" name="bd${i}"> <b>${esc(x.name)}</b></label> <span class="muted">${line(x)}</span></li>`).join('')}</ul><button class="ghost">Remove the checked ones</button>`)
-      : '<p class="muted">None yet. On the phone, press 5, then 3, then 1 to add a person or place by voice.</p>';
-    return `<section class="card"><h2>Added by phone (address book, key 5 then 3)</h2><p class="muted">These work for letters, email, fax and calls, the same as the lists above.</p>${body}</section>`;
+      : '<p class="muted">None yet. On the phone, press 4, then 4, then 1 to add a person or place by voice.</p>';
+    return `<section class="card"><h2>Added by phone (address book: press 4, then 4)</h2><p class="muted">These work for letters, email, fax and calls, the same as the lists above.</p>${body}</section>`;
   }
 
   async function settingsSection(f) {
@@ -518,17 +518,17 @@ ${await bookSection(f)}
     const caps = { o: Number(env.DIALDESK_ORDER_LIMIT) > 0 ? Number(env.DIALDESK_ORDER_LIMIT) : 150, m: Number(env.DIALDESK_MONTH_LIMIT) > 0 ? Number(env.DIALDESK_MONTH_LIMIT) : 300, a: Number(env.DIALDESK_AI_LIMIT) > 0 ? Number(env.DIALDESK_AI_LIMIT) : 20 };
     return `<section class="card"><h2>Settings</h2>${f('settings', `
 <h3>Switches</h3>
-${sw('connect', 'Connect my calls', 'to stores, Gelt and my bank (about 1 cent a minute).', st.connect)}
+${sw('connect', 'Let Dialdesk connect my calls', 'taxis and car services, Uber, businesses I look up, airlines, people in my address book, Gelt and my bank (about 1 cent a minute).', st.connect)}
 ${sw('shopSpeech', 'Talking in shopping', 'speak items and talk to the shopping assistant (about 2 cents each time you speak).', st.shopSpeech)}
 ${sw('speech', 'Talking in email and maps', 'say a sender name or an address instead of typing (about 2 cents each time).', st.speech)}
 <h3>Voice</h3>
 <label class="f">Voice ${sel('voice', settingsLib.VOICES, st.voice)}</label>
 <label class="f">Reading speed ${sel('rate', settingsLib.RATES, st.rate)}</label>
 <h3>Money and limits</h3>
-<label class="f">My bank (said first on key 4, then 2) ${sel('bank', Object.fromEntries([['', 'Not set'], ...settingsLib.BANKS.map((b) => [b, b])]), st.bank)}</label>
+<label class="f">My bank (said first when you press 3, then 2, then 3) ${sel('bank', Object.fromEntries([['', 'Not set'], ...settingsLib.BANKS.map((b) => [b, b])]), st.bank)}</label>
 <label class="f">Most for one order, in dollars (up to ${caps.o})<input name="orderLimit" type="number" min="1" max="${caps.o}" value="${Math.min(st.orderLimit, caps.o)}"></label>
 <label class="f">Most per month for orders, in dollars (up to ${caps.m})<input name="monthLimit" type="number" min="1" max="${caps.m}" value="${Math.min(st.monthLimit, caps.m)}"></label>
-<label class="f">Most per month for the AI assistant, in dollars (up to ${caps.a})<input name="aiLimit" type="number" min="0" max="${caps.a}" value="${Math.min(st.aiLimit, caps.a)}"></label>
+<label class="f">Most per month for the shopping assistant, in dollars (Ask a question has its own limit of 100 questions a month) (up to ${caps.a})<input name="aiLimit" type="number" min="0" max="${caps.a}" value="${Math.min(st.aiLimit, caps.a)}"></label>
 <h3>Places and people</h3>
 <label class="f">Home ZIP code, for weather (press 1 then pound in weather)<input name="homeZip" maxlength="5" inputmode="numeric" value="${esc(st.homeZip)}"></label>
 <label class="f">Saved places for maps, one per line: Name, address<textarea name="places" rows="4" placeholder="Doctor, 123 Main St, Brooklyn NY">${esc(st.places.map((x) => `${x.name}, ${x.address}`).join('\n'))}</textarea></label>
@@ -546,7 +546,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
     const ai = aiOn ? '<p class="on">✓ The AI is connected.</p>' : `<ol><li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com/settings/keys</a> and sign in.</li><li>Click <b>Create Key</b>, name it <b>Dialdesk</b>, click <b>Add</b>, then click <b>Copy</b>.</li><li>Click in the box below, paste (Ctrl+V), and click <b>Connect the AI</b>.</li></ol>${f('aikey', '<input name="aikey" type="password" autocomplete="off" placeholder="sk-ant-..." class="md" data-go> <button>Connect the AI</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`;
     const orders = liveOn ? '<p class="on">✓ Real orders are connected. Each order still needs your OK.</p>'
       : pending ? `<ol><li>Open this link: <a href="${esc(dev.link)}" target="_blank" rel="noreferrer"><b>${esc(dev.link)}</b></a></li><li>Sign in (Google is easiest) and click <b>Allow</b>. The code shown should be <b>${esc(dev.code)}</b>.</li><li>Come back here and click:</li></ol>${f('zinc-check', '<button class="big">I clicked Allow</button>')}`
-        : `<p>Right now shopping is in practice mode. To buy for real, connect a free Zinc account (it places the orders at the stores). It comes with $5 credit; you add more money there only when you want.</p>${f('zinc-start', '<button class="big">Connect real orders</button>')}`;
+        : `<p>Right now shopping is in practice mode. To buy for real, connect a free Zinc account (it places the orders at the stores). You add money there only when you want to order.</p>${f('zinc-start', '<button class="big">Connect real orders</button>')}`;
     const code = scriptCode(sec.mailSecret);
     let mailV = 0;
     if (mailOn && secretsLib.valid('mailUrl', sec.mailUrl)) {
@@ -579,17 +579,17 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
     const pg = pgOn ? `<p class="on">✓ Mailing is connected${pgLive ? '' : ' in practice mode (nothing is really mailed)'}.</p>${pgLive ? '' : `<p>When you are ready for real letters, paste your <b>live</b> key (it starts with live_sk_):</p>${pgForm}`}`
       : `<ol><li>Open <a href="https://www.postgrid.com/sign-up/" target="_blank" rel="noreferrer">postgrid.com/sign-up</a> and make a free account (choose <b>Print &amp; Mail</b>).</li><li>Add a payment card there (letters are paid on your PostGrid account).</li><li>Click <b>Settings</b> → <b>API Keys</b>, then copy the <b>live</b> key (live_sk_...). A test key (test_sk_...) is practice: nothing is mailed.</li><li>Paste it below and click <b>Connect mailing</b>.</li></ol>${pgForm}<p class="muted">The key is kept with your phone line and is never shown again.</p>`;
     const st = (x) => (x ? '<span class="on">✓ On</span>' : '<span class="off">Not yet</span>');
-    return `<section class="card"><h2>1. AI ${st(aiOn)}</h2><p class="muted">Makes the shopping assistant and email summaries work. About $1–3 a month.</p>${ai}</section>
+    return `<section class="card"><h2>1. AI ${st(aiOn)}</h2><p class="muted">Needed for: Ask a question, email summaries and attachments, writing letters, the shopping assistant, and finding phone numbers and chat pages on the web. About $1–3 a month.</p>${ai}</section>
 <section class="card"><h2>2. Real orders ${st(liveOn)}</h2>${orders}</section>
 <section class="card"><h2>3. Email ${st(mailOn)}</h2><p class="muted">Hear your Gmail on the phone (key 1).</p>${mail}</section>
-<section class="card"><h2>4. Mail letters by USPS ${st(pgOn)}</h2><p class="muted">Optional. Say a letter on the phone, or mail a PDF from your email, as a real letter (key 5, then 2). PostGrid charges about $1–2 a letter, on your own account; no monthly fee.</p>${pg}</section>
-<section class="card"><h2>5. Fax ${st(faxOn)}</h2><p class="muted">Optional. Fax a letter you say on the phone. Telnyx charges about 1 cent a page plus $1 a month for the fax number, on your own account.</p>${faxOn ? '<p class="on">✓ Faxing is connected.</p>' : `<ol><li>Open <a href="https://telnyx.com/sign-up" target="_blank" rel="noreferrer">telnyx.com/sign-up</a> and make an account. Add a payment method and a little money (Billing).</li>
+<section class="card"><h2>4. Mail letters by USPS ${st(pgOn)}</h2><p class="muted">Optional. Say a letter on the phone, or mail a PDF from your email, as a real letter (press 3, then 3). PostGrid charges about $1–2 a letter, on your own account; no monthly fee.</p>${pg}</section>
+<section class="card"><h2>5. Fax ${st(faxOn)}</h2><p class="muted">Optional. Fax a letter you say on the phone. Telnyx charges about 1 to 2 cents a page plus $1 a month for the fax number, on your own account.</p>${faxOn ? '<p class="on">✓ Faxing is connected.</p>' : `<ol><li>Open <a href="https://telnyx.com/sign-up" target="_blank" rel="noreferrer">telnyx.com/sign-up</a> and make an account. Add a payment method and a little money (Billing).</li>
 <li>Open <a href="https://portal.telnyx.com/#/call-control/fax" target="_blank" rel="noreferrer">portal.telnyx.com/#/call-control/fax</a> (Fax → <b>Fax API applications</b>).</li>
 <li>Click <b>Add new app</b>, name it <b>Dialdesk</b>. For <b>Webhook URL</b> type your website address (for example https://mydialdesk.com/shop). Click <b>Next</b> through the steps and <b>Save</b>.</li>
 <li>Click <b>Numbers</b> → <b>Search &amp; Buy</b>, buy one US number (about $1 a month), and in its settings choose the <b>Dialdesk</b> fax app.</li>
 <li>Open <a href="https://portal.telnyx.com/#/api-keys" target="_blank" rel="noreferrer">portal.telnyx.com/#/api-keys</a>, click <b>Create API Key</b>, and copy it (it starts with KEY).</li>
 <li>Paste it below and click <b>Connect fax</b>. This page checks the app and number for you.</li></ol>${f('faxkey', '<input name="faxkey" type="password" autocomplete="off" placeholder="KEY..." class="md" data-go> <button>Connect fax</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
-<section class="card"><h2>6. Website chat by phone ${st(chatOn)}</h2><p class="muted">Optional. Chat with a company's live agent on its website, by phone (key 8, then 3). A hidden browser runs for free on your own GitHub account. Only chats that need no log-in.</p>${chatOn ? '<p class="on">✓ Website chat is connected.</p>' : `<ol><li>Your private repository with the chat files must be ready (Claude sets it up for you).</li>
+<section class="card"><h2>6. Website chat by phone ${st(chatOn)}</h2><p class="muted">Optional. Chat with a company's live agent on its website, by phone (press 4, then 3). Needs the AI (box 1) too. A hidden browser runs for free on your own GitHub account. Only chats that need no log-in.</p>${chatOn ? '<p class="on">✓ Website chat is connected.</p>' : `<ol><li>Your private repository with the chat files must be ready (Claude sets it up for you).</li>
 <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">github.com/settings/personal-access-tokens/new</a>. Name it <b>Dialdesk chat</b>. Expiration: <b>1 year</b>.</li>
 <li>Under <b>Repository access</b> choose <b>Only select repositories</b>, and pick your chat repository.</li>
 <li>Under <b>Permissions</b> → <b>Repository permissions</b>, set <b>Actions</b> to <b>Read and write</b>.</li>
@@ -603,10 +603,10 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <li>Go back to the Worker (the arrow at the top left) → <b>Settings</b> → <b>Domains &amp; Routes</b> → <b>+ Add</b> → <b>Custom domain</b>. Type your domain (like <b>mydialdesk.com</b>) and click <b>Add domain</b>.</li>
 <li>Wait about 5 minutes, then open your domain. You should see the sign-in page. Bookmark it.</li></ol>
 <textarea readonly rows="6" class="code">${esc(workerCode(base))}</textarea><p class="muted">It is free (up to 100,000 visits a day). It only passes pages back and forth; it keeps nothing.</p></section>
-<section class="card"><h2>8. Flights ${st(flOn)}</h2><p class="muted">Optional. Hear the cheapest flights and deals by phone (key 2, then 3), then be connected to the airline to book, or email yourself the details. Free: SerpApi's free plan gives about 100 searches a month.</p>${flOn ? '<p class="on">✓ Flights are connected.</p>' : `<ol><li>Open <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noreferrer">serpapi.com/users/sign_up</a> and make a free account (choose the <b>Free</b> plan). Confirm your email.</li>
+<section class="card"><h2>8. Flights ${st(flOn)}</h2><p class="muted">Optional. Hear the cheapest flights and deals by phone (press 2, then 3), then be connected to the airline to book, or email yourself the details. Free with SerpApi's free plan. Dialdesk does at most 80 flight searches a month. Ask a question also uses some of these free searches for live facts.</p>${flOn ? '<p class="on">✓ Flights are connected.</p>' : `<ol><li>Open <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noreferrer">serpapi.com/users/sign_up</a> and make a free account (choose the <b>Free</b> plan). Confirm your email.</li>
 <li>Open <a href="https://serpapi.com/manage-api-key" target="_blank" rel="noreferrer">serpapi.com/manage-api-key</a> and copy your <b>API key</b>.</li>
 <li>Paste it below and click <b>Connect flights</b>.</li></ol>${f('serpkey', '<input name="serpkey" type="password" autocomplete="off" placeholder="SerpApi key" class="md" data-go> <button>Connect flights</button>')}<p class="muted">To email a flight to yourself, add your own email in your address book.</p>`}</section>
-<section class="card"><h2>Always on</h2><p>Phone line and PIN ${st(true)} · Maps and directions ${st(!!env.GOOGLE_MAPS_KEY)} · Send money, connecting to Gelt and your bank ${st(env.DIALDESK_CONNECT === 'on')}</p></section>`;
+<section class="card"><h2>Other parts</h2><p>Phone line and PIN ${st(true)} · Maps and directions (Google Maps key, set up by Claude) ${st(!!env.GOOGLE_MAPS_KEY)} · Calling out (taxis, businesses, airlines, Gelt, your bank) ${st(env.DIALDESK_CONNECT === 'on')}</p></section>`;
   }
 
   return { handle, COOKIE, SESSION_MS };

@@ -379,7 +379,7 @@ test('more services: saved car service with a pickup place, local taxis near hom
   let r = await c.press('5');
   assert.match(r.text, /^More services\./);
   r = await c.press('1');
-  assert.match(r.text, /^Call a car\. For well rated local taxis and car services, press 9\. Town Car, 1\. Uber, 2, it needs an Uber account on this phone\./);
+  assert.match(r.text, /^Call a car\. Your car services: Town Car, 1\. Uber, 2, it needs an Uber account on this phone\. More taxis and car services near you, press 9\. To add a car service that is not on the list, press 8\./);
   r = await c.press('1');
   assert.match(r.text, /Where should Town Car pick you up\? Home, 1\./);
   r = await c.press('1');
@@ -388,16 +388,17 @@ test('more services: saved car service with a pickup place, local taxis near hom
   const c2 = await login(srv);
   await c2.press('5'); await c2.press('1');
   r = await c2.press('9');
-  assert.match(r.text, /^Well rated taxis and car services near Lakewood\. 1\. No Site Taxi, rated 4\.9 by 500 people\. 2\. Lakeview Taxi, rated 4\.8 by 320 people\. 3\. Quick Cab, rated 4\.5 by 40 people\. To call one/);
+  assert.match(r.text, /^Taxis and car services near Lakewood, from Google Maps\. 1\. No Site Taxi, rated 4\.9 by 500 people\. 2\. Lakeview Taxi, rated 4\.8 by 320 people\. 3\. Quick Cab, rated 4\.5 by 40 people\. To call one/);
   assert.doesNotMatch(r.text, /Bad Taxi/, 'low rating: left out');
   r = await c2.press('*'); r = await c2.press('9');
   r = await c2.press('2');
   r = await c2.press('9');
   assert.match(r.xml, /<Number>\+17325550101<\/Number>/);
+  const before = srv.calls.taxiSearches;
   const c3 = await login(srv);
   await c3.press('5'); await c3.press('1');
   r = await c3.press('9');
-  assert.equal(srv.calls.taxiSearches, 1, 'the taxi list is kept, not looked up every call');
+  assert.equal(srv.calls.taxiSearches, before, 'the taxi list is kept, not looked up every call');
   const c4 = await login(srv);
   await c4.press('5'); await c4.press('1'); await c4.press('2');
   r = await c4.press('9');
@@ -517,6 +518,21 @@ test('say a letter on the phone, hear it, then mail, email or fax it, each only 
   assert.match(srv.calls.faxMedia[0], /^%PDF-1\.4[\s\S]*Dear Doctor,[\s\S]*%%EOF\n$/);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), POSTGRID_API_KEY: 'live_sk_testtesttest', TELNYX_API_KEY: 'KEYtesttesttesttesttesttest', ANTHROPIC_API_KEY: '', DIALDESK_FAX_TO: JSON.stringify([{ name: 'Doctor', number: '7325550123' }]), DIALDESK_MAIL_TO: JSON.stringify([{ name: 'County Clerk', line1: '33 Washington St', city: 'Toms River', state: 'NJ', zip: '08753' }]) }));
 
+test('car services: add one by phone that is not on Google, it comes first', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2');
+  let r = await c.press('2');
+  assert.match(r.text, /To add a car service that is not on the list, press 8\./);
+  r = await c.press('8');
+  assert.match(r.text, /Say the name of the car service/);
+  r = await c.sayWords('Lakeway');
+  assert.match(r.text, /Lakeway\. Type its 10 digit phone number\./);
+  r = await c.press('7325550188');
+  assert.match(r.text, /Saved Lakeway\. It is now on your list\. Call a car\. Your car services: Lakeway, 1\. Uber, 2/);
+  r = await c.press('1');
+  assert.match(r.xml, /<Number>\+17325550188<\/Number>/);
+}, { DIALDESK_CONNECT: 'on' }));
+
 test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local taxis', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('5');
@@ -526,11 +542,11 @@ test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local
   assert.match(r.text, /Type the 5 digit ZIP code where you want to be picked up/);
   assert.match(r.xml, /numDigits="5"/);
   r = await c.press('08701');
-  assert.match(r.text, /^Well rated taxis and car services near Lakewood\. 1\. No Site Taxi/);
+  assert.match(r.text, /^Taxis and car services near Lakewood, from Google Maps\. 1\. No Site Taxi/);
   const c2 = await login(srv);
   await c2.press('5'); await c2.press('1');
   r = await c2.press('9');
-  assert.match(r.text, /^Well rated taxis and car services near Lakewood/, 'the ZIP code is remembered');
+  assert.match(r.text, /^Taxis and car services near Lakewood/, 'the ZIP code is remembered');
   r = await c2.press('8');
   assert.match(r.text, /Type the 5 digit ZIP code/);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));

@@ -21,24 +21,24 @@ const LLMS = `# Dialdesk
 
 > Your landline, made smart. Call one number from any phone, type your PIN, and press keys to hear your email, get directions, check the weather and more. No smartphone, no app, no browser. A free step-by-step guide shows how to set up your own; Claude does the technical part.
 
-Dialdesk is a private phone assistant you set up for yourself. It runs on your own Twilio phone number. Every menu is short and spoken slowly. Star always goes back, 5 repeats, and you never need to talk.
+Dialdesk is a private phone assistant you set up for yourself. It runs on your own Twilio phone number. Every menu is short and spoken slowly. Star always goes back and 0 is help. Most things work with the keypad; a few, like asking a question, use your voice.
 
 ## Main menu keys
 
 - 1 Email and packages: a numbered list of new emails; open one for a short summary or the full text, reply by voice, or forward it. Packages found in your shipping emails.
 - 2 Getting around: directions by car, bus or walking with live traffic, a saved trip that gives your next step on every call, a local taxi or Uber, and flights: the cheapest flights and deals, then be connected to the airline to book or email yourself the details.
-- 3 Shopping, money and letters: a shopping list and the best price across stores (press 1 to order), send money through Gelt or your bank's own line, and letters by USPS mail, email or fax.
-- 4 Ask and call: ask a question out loud, find any business phone number and be connected, chat with a company's live agent on its website, and an address book.
+- 3 Shopping, money and letters: a shopping list and the best price across stores (press 1 to order), connect your call to Gelt or your bank's own phone line (Dialdesk never sends money itself), and letters by USPS mail, email or fax.
+- 4 Ask and call: ask a question out loud (up to 4 follow-up questions, then the conversation is erased), find any business phone number and be connected, chat with a company's live agent on its website (only chats with no log-in), and an address book.
 - 5 Weather: home or any 5-digit ZIP code.
 - 9 Hang up. 0 Help. Star goes back.
 
 ## Your own private website
 
-Everything you can do by phone you can also see and change on a simple website that only opens with your PIN: Home, Shopping list, Best price, Orders, Email folders, More services, Send money, Settings and Connect.
+A simple website that only opens with your PIN lets you change your lists, address book, settings and connections: Home, Shopping list, Best price, Orders, Email folders, More services, Send money, Settings and Connect.
 
 ## Cost
 
-About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost about one cent a minute. Weather, email and maps are free for normal personal use. You can set a monthly spending cap.
+About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost about one cent a minute. Weather, email and maps are free for normal personal use. Orders, letters, faxes and questions have monthly limits.
 
 ## What you need
 
@@ -47,7 +47,7 @@ A home computer (for the setup, once), any phone (a landline or a basic cell pho
 ## Safety
 
 - An 8-digit PIN protects the line.
-- Email is read-only.
+- Dialdesk reads your email. It sends a reply, a forward or a letter only when you choose it on the phone.
 - Nothing is bought until you hear the exact total and press 1 (limits: $150 an order, $300 a month).
 - Dialdesk never moves money, never signs in to a bank, and never asks for bank passwords, PINs or one-time codes.
 - Keys and your PIN are typed in secure boxes, never in a chat, and never written to logs.

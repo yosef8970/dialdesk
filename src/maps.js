@@ -16,7 +16,8 @@
 //   sum    route summary        step   turn by turn
 
 const { lookupZip, sayDigits } = require('./zips');
-const { badText, badName, badPlace } = require('./decency');
+const decency = require('./decency');
+const { badText, badName, badPlace } = decency;
 
 const MODES = { 1: 'driving', 2: 'walking', 3: 'transit', 4: 'bicycling' };
 const MODE_NAMES = { driving: 'Driving', walking: 'Walking', transit: 'By bus or train', bicycling: 'By bike' };
@@ -37,13 +38,42 @@ const TRIP_KEY = 'trip';
 const TRIP_TTL = 3 * 24 * 3600;
 const STEP_KEYS = 'Next step, 6. Previous, 4. Repeat, 5. To save this trip, 8. Star goes back to the summary.';
 const PICK_OPTS = { numDigits: 11, finishOnKey: '#', timeout: 10 };
-const VOICE_OPTS = { input: 'speech', timeout: 5, speechTimeout: 'auto' };
+// 3 seconds of quiet before it stops listening, so a pause after the
+// street does not cut off the town and state.
+const VOICE_OPTS = { input: 'speech', timeout: 6, speechTimeout: 3 };
 const TZ = 'America/New_York';
 const PAGE = 5;
 const MAX_NEAR = 15;
 const FOOD = /\b(grocer|supermarket|food|bakery|bagel|pizza|restaurant|takeout|take out|butcher|meat|fish|deli|cafe|coffee|ice cream|candy|sushi|grill|dairy|caterer|catering)/i;
 const CLOTHES = /\b(cloth|shoe|dress|suit|hat|wig|sheitel|children|kids|boys|girls|men's|women's|baby|outlet|fashion|tailor)/i;
 // What to search first for a category: kosher for food, Jewish for clothing.
+// Places for an Orthodox Jewish family. Food places that serve meals
+// (restaurants, pizza, cafes, bakeries and the like) are listed only when
+// they come up as kosher: Google does not list hechshers, so a place counts
+// when "kosher" is in its name or type, or Google returns it for a kosher
+// search, and it is not a known non-kosher chain or kind. Small clothing
+// stores are listed only when they are Jewish or modest stores, or a big
+// chain. Grocery stores, pharmacies and the rest are not filtered.
+const MEALS = /\b(restaurant|pizza|pizzeria|cafe|caf\u00e9|coffee|bakery|bagel|deli|delicatessen|grill|steak|sushi|ice cream|frozen yogurt|donut|doughnut|diner|bistro|eatery|takeout|take out|caterer|catering|bar|pub|tavern|brewery|winery|burger|chicken|wings|taco|burrito|bbq|barbecue|seafood|sandwich|food court|meal|fast food|buffet|ramen|noodle|kitchen|shawarma|falafel)\b/i;
+const NOT_KOSHER = /\b(kosher[- ]style|mcdonald|burger king|wendy|taco bell|kfc|kentucky fried|popeyes|chick-fil-a|subway|jersey mike|jimmy john|arby|sonic drive|white castle|five guys|shake shack|chipotle|panera|olive garden|red lobster|applebee|chili's|outback|texas roadhouse|longhorn|cracker barrel|ihop|denny|waffle house|buffalo wild|hooters|domino|pizza hut|papa john|little caesars|sbarro|panda express|p\.?f\.? chang|cheesecake factory|red robin|ruby tuesday|tgi friday|bob evans|golden corral|boston market|steak ?n ?shake|qdoba|moe's|jack in the box|carl's jr|hardee|culver|zaxby|wingstop|raising cane|el pollo|del taco|krystal|bojangles|church's|long john silver|captain d|crab|lobster|oyster|clam|shrimp|pork|bacon|ham|bbq|barbecue|smokehouse|steakhouse|brewery|tavern|pub|saloon|wine bar|sports bar|bar & grill|bar and grill|beer|taproom)\b/i;
+const CLOTHING = /\b(clothing|clothes|boutique|apparel|fashion|shoe|footwear|dress|bridal|suit|tuxedo|menswear|womenswear|children'?s wear|baby store|outlet|tailor|hat shop|accessories store)\b/i;
+const JEWISH_STORE = /\b(kosher|jewish|judaica|sefarim|seforim|yeshiva|heimish|haimish|frum|tznius|tzniut|tzanua|modest|modesty|sheitel|shaitel|wigs?|kallah|chassidish|chasidish|shabbos|shabbat|yom tov|hebrew|israel|mazel|mazal|chai|shalom|simcha|bais|beis|beth|lubavitch|bobov|satmar|vizhnitz|belz|ger|borsalino|kapote|bekishe|talis|tallis|tefillin|mitzvah)\b/i;
+const CHAINS = /\b(walmart|target|kohl'?s|macy'?s|jcpenney|jc penney|marshalls|t\.?j\.? ?maxx|tj maxx|homegoods|ross|burlington|old navy|gap|h&m|h & m|zara|uniqlo|primark|children'?s place|carter'?s|oshkosh|gymboree|janie and jack|nordstrom|dillard'?s|saks|bloomingdale'?s|lord & taylor|century 21|neiman marcus|belk|boscov'?s|bealls|sears|dsw|famous footwear|payless|foot locker|skechers|nike|adidas|new balance|clarks|stride rite|rack room|shoe carnival|men'?s wearhouse|jos\.? a\.? bank|brooks brothers|banana republic|j\.? ?crew|ann taylor|loft|talbots|chico'?s|lands'? end|ll ?bean|l\.l\. bean|express|forever 21|citi trends|rainbow|gabe'?s|five below|costco|bj'?s|sam'?s club|amazon|dick'?s|academy sports|bob'?s stores|sierra|off ?5th|nordstrom rack|columbia|north face|timberland|ugg|crocs|aldo|steve madden|vans|converse|polo|ralph lauren|tommy hilfiger|calvin klein|levi'?s|lacoste|hanes|jockey|torrid|lane bryant|catherines|dress barn|cato|maurices|christopher & banks|justice|abercrombie kids)\b/i;
+
+function isMealPlace(d) { return MEALS.test(`${d.kind || ''} ${d.name || ''}`) && !/\b(grocery|supermarket|market|pharmacy|drug ?store|gas station)\b/i.test(d.kind || ''); }
+function isClothingStore(d) { return CLOTHING.test(`${d.kind || ''} ${d.name || ''}`) && !/\b(department store|discount store|warehouse store|supercenter|superstore)\b/i.test(d.kind || ''); }
+// fromPref: Google returned it for the kosher or Jewish search.
+function communityOk(d, fromPref) {
+  if (!d) return false;
+  const both = `${d.name || ''} ${d.kind || ''}`;
+  if (isMealPlace(d)) {
+    if (NOT_KOSHER.test(both) && !/\bkosher\b(?![- ]style)/i.test(d.name || '')) return false;
+    return /\bkosher\b/i.test(both) || !!fromPref;
+  }
+  if (isClothingStore(d)) return CHAINS.test(d.name || '') || JEWISH_STORE.test(both) || !!fromPref;
+  return true;
+}
+
 function preferred(term) {
   const t = String(term || '');
   if (/\b(kosher|jewish|judaica)\b/i.test(t)) return '';
@@ -84,7 +114,10 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     }
     if (kind === 'p') {
       const d = await provider.details(v);
-      return { label: clean(d.name), q: d.address || d.name, lat: d.lat, lng: d.lng, det: d };
+      // A street address is read with its town and state.
+      const full = String(d.address || '').replace(/,?\s*(USA|United States)$/i, '').replace(/\s+\d{5}(-\d{4})?$/, '');
+      const label = /^\d/.test(String(d.name || '')) && full ? full : d.name;
+      return { label: clean(label), q: d.address || d.name, lat: d.lat, lng: d.lng, det: d };
     }
     return null;
   }
@@ -164,6 +197,14 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     if (c && Number.isFinite(c.lat)) {
       const first = ids[0] ? await provider.details(ids[0]).catch(() => null) : null;
       far = !first || !Number.isFinite(first.lat) || miles(c.lat, c.lng, first.lat, first.lng) > 100;
+      // A far place is fine when the caller said its town or state.
+      if (far && first) {
+        const parts = String(first.address || '').replace(/,?\s*(USA|United States)$/i, '').split(',').map((x) => x.trim().replace(/\s+\d{5}(-\d{4})?$/, ''));
+        const town = (parts[parts.length - 2] || '').toLowerCase();
+        const st = (parts[parts.length - 1] || '').toUpperCase();
+        const said = speech.toLowerCase();
+        if ((town && said.includes(town)) || (STATES[st] && said.includes(STATES[st])) || (STATES[st] && new RegExp(`\\b${st}\\b`, "i").test(speech))) far = false;
+      }
       if (far && provider.autocomplete) {
         const tips = await provider.autocomplete(speech.slice(0, 120), { lat: c.lat, lng: c.lng }).catch(() => []);
         const close = tips.map((t) => t.id).filter(Boolean);
@@ -237,9 +278,14 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const near = { lat: c.lat, lng: c.lng };
     const [first, rest] = await Promise.all([
       pref ? provider.search(pref, { ...near, radius: 15000, max: 10 }).catch(() => []) : [],
-      provider.search(term, { ...near, byDistance: !pref && !s.cs, max: pref || s.cs ? 10 : 5 }),
+      provider.search(pref && MEALS.test(term) ? pref : term, { ...near, byDistance: !pref && !s.cs, max: pref || s.cs ? 10 : 5 }),
     ]);
-    const ids = [...new Set([...first, ...rest])].slice(0, MAX_NEAR);
+    // Only places the family would use (see communityOk above).
+    const prefSet = new Set(first);
+    const cand = [...new Set([...first, ...rest])];
+    const dets = await Promise.all(cand.map((id) => provider.details(id).catch(() => null)));
+    const ids = cand.filter((id, i) => communityOk(dets[i], prefSet.has(id))).slice(0, MAX_NEAR);
+    if (ids.length < cand.length) log('maps-nearby', { left_out: cand.length - ids.length });
     log('maps-nearby', { found: ids.length, pref: first.length });
     if (!ids.length) return catPrompt(s, ctx, `I found no ${clean(term)} near ${c.label}. `);
     const how = first.length ? `${pref.startsWith('kosher') ? 'Kosher' : 'Jewish'} stores first, then the best known ones. ` : (pref || s.cs ? 'Best known first. ' : 'Closest first. ');
@@ -532,20 +578,22 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   // Reliable local taxis near a point: open for business, with a phone
   // number and a website, rated 4 or better by at least 15 people. Best
   // rated (weighted by how many people rated them) first.
-  async function taxis(lat, lng, max = 6) {
-    const [a, b] = await Promise.all([
-      provider.search('taxi', { lat, lng, radius: 12000, max: 10 }).catch(() => []),
-      provider.search('car service', { lat, lng, radius: 12000, max: 10 }).catch(() => []),
-    ]);
-    const ids = [...new Set([...a, ...b])].slice(0, 14);
+  // Four searches at once, so small local car services show up too, not
+  // only the ones Google calls taxis. Badly rated ones (under 3 stars from 10
+  // or more people) are left out; the rest are sorted by rating.
+  async function taxis(lat, lng, max = 18) {
+    const qs = ['taxi', 'car service', 'taxi service', 'transportation service'];
+    const found = await Promise.all(qs.map((q) => provider.search(q, { lat, lng, radius: 15000, max: 20 }).catch(() => [])));
+    const ids = [...new Set(found.flat())].slice(0, 40);
     const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
-    const score = (d) => d.rating * Math.log10(d.ratings + 1) + (d.website ? 1 : 0);
+    const score = (d) => (d.rating || 3.5) * Math.log10((d.ratings || 0) + 2) + (d.website ? 0.3 : 0);
     return all
-      .filter((d) => d && !d.closed && d.phone && d.rating >= 3.8 && d.ratings >= 8 && isRide(d))
+      .filter((d) => d && !d.closed && d.phone && isRide(d) && !(d.rating && d.rating < 3 && d.ratings >= 10))
+      .filter((d) => !Number.isFinite(d.lat) || miles(lat, lng, d.lat, d.lng) <= 15)
       .sort((x, y) => score(y) - score(x))
       .slice(0, max)
-      .map((d) => ({ name: clean(d.name).slice(0, 40), number: String(d.phone).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), rating: d.rating, ratings: d.ratings, website: /^https?:\/\//i.test(d.website) ? String(d.website).slice(0, 200) : '' }))
-      .filter((t) => /^\d{10}$/.test(t.number));
+      .map((d) => ({ name: clean(d.name).slice(0, 40), number: String(d.phone).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), rating: d.rating || 0, ratings: d.ratings || 0, website: /^https?:\/\//i.test(d.website) ? String(d.website).slice(0, 200) : '' }))
+      .filter((t) => /^\d{10}$/.test(t.number) && !decency.badNumber(t.number));
   }
 
   // Phone number finder: a business name (and town) as said by the caller.
@@ -609,7 +657,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
 // A real taxi or car service, not a car repair shop, dealer or car wash.
 const RIDE = /\b(taxi|taxis|cab|cabs|car service|car svc|limo|limousine|livery|chauffeur|shuttle|transportation|transport|rides?|airport)\b/i;
-const NOT_RIDE = /\b(repair|mechanic|automotive|auto parts|auto body|body shop|collision|tire|tires|car wash|dealer|dealership|service center|lube|oil change|towing|rental|insurance|driving school|garage)\b/i;
+const NOT_RIDE = /\b(shipping|moving|movers|freight|bus stop|bus station|train station|parking|repair|mechanic|automotive|auto parts|auto body|body shop|collision|tire|tires|car wash|dealer|dealership|service center|lube|oil change|towing|rental|insurance|driving school|garage)\b/i;
 function isRide(d) {
   const name = String(d.name || '');
   const kind = String(d.kind || '');
@@ -640,6 +688,8 @@ function spokenNumbers(text) {
   // number said in parts ("one twenty five") becomes 125.
   return out.join(' ').replace(/^(\d) (\d{2})\b/, '$1$2').replace(/\b(\d)(?: (\d)){4}\b/g, (m) => m.replace(/ /g, ''));
 }
+
+const STATES = { AL: 'alabama', AK: 'alaska', AZ: 'arizona', AR: 'arkansas', CA: 'california', CO: 'colorado', CT: 'connecticut', DE: 'delaware', FL: 'florida', GA: 'georgia', HI: 'hawaii', ID: 'idaho', IL: 'illinois', IN: 'indiana', IA: 'iowa', KS: 'kansas', KY: 'kentucky', LA: 'louisiana', ME: 'maine', MD: 'maryland', MA: 'massachusetts', MI: 'michigan', MN: 'minnesota', MS: 'mississippi', MO: 'missouri', MT: 'montana', NE: 'nebraska', NV: 'nevada', NH: 'new hampshire', NJ: 'new jersey', NM: 'new mexico', NY: 'new york', NC: 'north carolina', ND: 'north dakota', OH: 'ohio', OK: 'oklahoma', OR: 'oregon', PA: 'pennsylvania', RI: 'rhode island', SC: 'south carolina', SD: 'south dakota', TN: 'tennessee', TX: 'texas', UT: 'utah', VT: 'vermont', VA: 'virginia', WA: 'washington', WV: 'west virginia', WI: 'wisconsin', WY: 'wyoming', DC: 'washington d c' };
 
 // ---------- speaking helpers ----------
 function clean(s) {
@@ -706,4 +756,4 @@ function clock(ms) {
   return new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
 }
 
-module.exports = { spokenNumbers, createMaps, isRide, nextAt, sayPhone, clean, hours, distance, MODES, CATS, SHOP_CATS, DISCLAIMER };
+module.exports = { communityOk, spokenNumbers, createMaps, isRide, nextAt, sayPhone, clean, hours, distance, MODES, CATS, SHOP_CATS, DISCLAIMER };

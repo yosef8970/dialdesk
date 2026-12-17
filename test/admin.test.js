@@ -45,7 +45,7 @@ test('settings page: right password signs in with a secure cookie; dashboard sho
   const d = await req(srv, '/settings', { cookie });
   const html = await d.text();
   assert.match(html, /Connections/);
-  assert.match(html, /Gmail \(read-only\)<\/td><td><span class="on">Connected/);
+  assert.match(html, /Gmail<\/td><td><span class="on">Connected/);
   assert.match(html, /Maps and directions \(Google Maps\)<\/td><td><span class="off">Not connected/);
   assert.match(html, /Favorite senders: <b>Jane<\/b>/);
   assert.match(html, /Keypad guide/);

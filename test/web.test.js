@@ -113,7 +113,7 @@ test('website: email folders and people to pay, kept apart from other settings',
   r = await post({ a: 'folders', k: r.k, ...ten });
   assert.match(r.body, /at most 9 folders/);
   r = await post({ a: 'payees', k: r.k, pn0: 'Mom', pt0: '(212) 555-0199', pv0: 'gelt', pn1: 'Sam', pt1: 'Sam.Lee@gmail.com', pv1: 'bank', payLimit: '200' });
-  assert.match(r.body, /Saved\. Your next call uses them/);
+  assert.match(r.body, /Saved\. On your next call press/);
   r = await post({ a: 'payees', k: r.k, pn0: 'Bad', pt0: '123' });
   assert.match(r.body, /Check Bad/);
   r = await post({ a: 'settings', k: r.k, voice: 'Polly.Matthew-Neural', rate: '1' });
@@ -151,12 +151,12 @@ test('website: More services page saves car services, kept apart from other sett
   r = await post({ a: 'cars', k: r.k, p: 'services', cn0: 'Town Car', cp0: '(732) 555-0199', cn1: 'Bad', cp1: '12' });
   assert.match(r.body, /Check Bad/);
   r = await post({ a: 'cars', k: r.k, p: 'services', cn0: 'Town Car', cp0: '(732) 555-0199' });
-  assert.match(r.body, /Saved\. Your next call uses them \(key 5, then 1\)/);
+  assert.match(r.body, /Saved\. On your next call press 2, then 2\./);
   r = await post({ a: 'settings', k: r.k, voice: 'Polly.Matthew-Neural', rate: '1' });
   const env = applySettings({}, await store.get('settings'));
   assert.deepEqual(JSON.parse(env.DIALDESK_CARS), [{ name: 'Town Car', number: '7325550199' }]);
   r = await post({ k: r.k, p: 'services' });
-  assert.match(r.body, /well rated local taxis near home/i);
+  assert.match(r.body, /more taxis and car services near you/i);
 });
 
 test('website: car services near a ZIP code, with websites, added with one click', async () => {
@@ -184,7 +184,7 @@ test('website: mailing addresses for USPS letters are checked and saved', async 
   r = await post({ a: 'mailto', k: r.k, p: 'services', mn0: 'County Clerk', ma0: '33 Washington St', mc0: 'Toms River', ms0: 'New Jersey', mz0: '08753' });
   assert.match(r.body, /Check County Clerk/);
   r = await post({ a: 'mailto', k: r.k, p: 'services', mn0: 'County Clerk', ma0: '33 Washington St', mc0: 'Toms River', ms0: 'nj', mz0: '08753' });
-  assert.match(r.body, /Saved\. Your next call uses them \(key 5, then 2\)/);
+  assert.match(r.body, /Saved\. On your next call press 3, then 3\./);
   const env = applySettings({}, await store.get('settings'));
   assert.equal(JSON.parse(env.DIALDESK_MAIL_TO)[0].state, 'NJ');
   r = await post({ k: r.k, p: 'connect' });
@@ -207,7 +207,7 @@ test('website: fax numbers are saved, and the Connect page explains fax setup', 
   r = await post({ a: 'faxto', k: r.k, p: 'services', fn0: 'Doctor', fp0: '12' });
   assert.match(r.body, /Check Doctor: it needs a name and a 10-digit fax number/);
   r = await post({ a: 'faxto', k: r.k, p: 'services', fn0: 'Doctor', fp0: '(732) 555-0123' });
-  assert.match(r.body, /Saved\. Your next call uses them/);
+  assert.match(r.body, /Saved\. On your next call press/);
   assert.deepEqual(JSON.parse(applySettings({}, await store.get('settings')).DIALDESK_FAX_TO), [{ name: 'Doctor', number: '7325550123' }]);
   r = await post({ k: r.k, p: 'connect' });
   assert.match(r.body, /5\. Fax/);
@@ -244,7 +244,7 @@ test('website: contacts added by phone are listed on More services and can be re
   await store.set('book', [{ name: 'Aunt Rivky', line1: '12 Main St', city: 'Lakewood', state: 'NJ', zip: '08701', email: 'r@example.com' }, { name: '<b>x</b>', phone: '7325550188' }]);
   let r = await post({ a: 'login', pin: PIN });
   r = await post({ p: 'services' });
-  assert.match(r.body, /Added by phone \(address book, key 5 then 3\)/);
+  assert.match(r.body, /Added by phone \(address book: press 4, then 4\)/);
   assert.match(r.body, /Aunt Rivky<\/b><\/label> <span class="muted">12 Main St, Lakewood, NJ 08701 · r@example\.com/);
   assert.doesNotMatch(r.body, /<b><b>x<\/b>/, 'names are escaped');
   r = await post({ a: 'bookdel', k: r.k, bd1: 'on' });

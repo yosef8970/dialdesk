@@ -99,3 +99,20 @@ test('store: lists and numbers are saved as objects, the way Sync needs', async 
   assert.deepEqual(st.m.get('book'), { _v: [{ name: 'A' }] });
   assert.deepEqual(unwrap(wrap({ a: 1 })), { a: 1 });
 });
+
+test('stores: only kosher food places; small clothing stores only if Jewish or a chain', () => {
+  const { communityOk } = require('../src/maps');
+  const p = (name, kind) => ({ name, kind });
+  assert.ok(communityOk(p('Kosher Experience', 'Restaurant'), false));
+  assert.ok(communityOk(p('Pizza Plus', 'Pizza restaurant'), true), 'Google returned it for a kosher search');
+  assert.ok(!communityOk(p('Pizza Plus', 'Pizza restaurant'), false), 'no sign of kosher');
+  assert.ok(!communityOk(p("McDonald's", 'Fast food restaurant'), true));
+  assert.ok(!communityOk(p('Joe Kosher-Style Deli', 'Deli'), true));
+  assert.ok(!communityOk(p('Smokehouse BBQ', 'Barbecue restaurant'), true));
+  assert.ok(communityOk(p('ShopRite of Lakewood', 'Grocery store'), false), 'grocery stores are not filtered');
+  assert.ok(communityOk(p("Kohl's", 'Department store'), false));
+  assert.ok(communityOk(p('Old Navy', 'Clothing store'), false));
+  assert.ok(communityOk(p('Tznius Boutique', 'Clothing store'), false));
+  assert.ok(!communityOk(p("Maria's Fashion", 'Clothing store'), false));
+  assert.ok(communityOk(p('CVS Pharmacy', 'Pharmacy'), false));
+});

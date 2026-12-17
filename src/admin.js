@@ -73,32 +73,32 @@ function createAdmin(env, { now = () => Date.now(), log = () => {}, statusFile =
     const st = readStatus();
     const rows = [
       ['Phone line (Twilio webhook)', yes(Boolean(base), 'Set up', 'Not set up'), 'Answers your calls. Connects you onward only when you press a key for it.'],
-      ['Gmail (read-only)', yes(Boolean(env.GMAIL_REFRESH_TOKEN)), 'Read-only: mail stays unread; nothing can be sent or deleted.'],
+      ['Gmail', yes(Boolean(env.GMAIL_REFRESH_TOKEN)), 'Reads your mail. Nothing is ever deleted. With the email script, it sends a reply, forward or letter only when you press 1.'],
       ['AI summaries', yes(Boolean(env.ANTHROPIC_API_KEY), 'On', 'Off (first sentences are read instead)'), 'Under 1 cent per summary.'],
       ['Weather', yes(Boolean(env.DIALDESK_WEATHER_LAT && env.DIALDESK_WEATHER_LON), 'On', 'Not set up'), 'Free (US National Weather Service).'],
       ['Packages', yes(Boolean(env.GMAIL_REFRESH_TOKEN), 'On', 'Needs Gmail'), 'Free: read from your order and shipping emails.'],
-      ['Maps and directions (Google Maps)', yes(Boolean(env.GOOGLE_MAPS_KEY), 'On', 'Not connected'), 'Approved Dec 15, 2026. Inside Google\'s free monthly amounts for personal use.'],
+      ['Maps and directions (Google Maps)', yes(Boolean(env.GOOGLE_MAPS_KEY), 'On', 'Not connected'), 'Inside Google\'s free monthly amounts for personal use.'],
       ['Speaking instead of keys', yes(env.DIALDESK_SPEECH === 'on', 'On', 'Off until you approve'), 'Paid Twilio feature: needs your approval.'],
       ['Shopping list, best price and ordering', yes(Boolean(env.ZINC_API_KEY), String(env.ZINC_API_KEY).startsWith('zn_test_') ? 'Practice mode' : 'On', 'Needs Zinc'), 'Orders are placed only after you hear the total and press 1. Up to 150 dollars an order and 300 a month.'],
       ['Shopping assistant (talking)', yes(Boolean(env.ANTHROPIC_API_KEY), 'On', 'Needs a Claude key'), 'Shopping only; anything else gets: I can only help with shopping.'],
       ['Send money (Gelt and your bank)', yes(env.DIALDESK_CONNECT === 'on', 'On', 'Off'), 'Connects your call to Gelt or your bank. Your codes go only to them.'],
       ['Connecting your call to a store', yes(env.DIALDESK_CONNECT === 'on', 'On', 'Off'), 'About 1 cent a minute, 30 minutes at most per connection.'],
-      ['Zelle and payments', '<span class="off">Off</span>', 'Information only. Never asks for banking passwords, PINs or codes.'],
+      ['Zelle and payments', '<span class="off">Off</span>', 'Dialdesk never sends money. It can only save a reminder for you to send at your bank\'s website. Never asks for banking passwords, PINs or codes.'],
     ];
     const tests = st ? `<p>Last run ${esc(st.date)}: <b class="${st.fail ? 'off' : 'on'}">${st.pass} passed, ${st.fail} failed</b> (simulated calls with fake Twilio and a fake mailbox).</p><details><summary>Show tests</summary><ul>${st.tests.map((t) => `<li>${t.ok ? '✅' : '❌'} ${esc(t.name)}</li>`).join('')}</ul></details>` : '<p class="muted">No test results on this server yet.</p>';
     return page(`<h1>Dialdesk settings</h1>
 <form method="post" action="/settings/logout"><button>Sign out</button></form>
 <h2>Connections</h2><table><tr><th>Feature</th><th>Status</th><th>Notes</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${esc(r[2])}</td></tr>`).join('')}</table>
 <h2>Costs (estimates)</h2><table><tr><th>Item</th><th>Cost</th></tr>
-<tr><td>Twilio phone number</td><td>Already paid with your existing number</td></tr>
+<tr><td>Twilio phone number</td><td>About $1.15 a month</td></tr>
 <tr><td>Incoming call minutes and voice</td><td>About 1 to 2 cents per minute (Twilio)</td></tr>
 <tr><td>AI email summary</td><td>Under 1 cent each</td></tr>
-<tr><td>Weather, packages, the time, this website</td><td>Free</td></tr>
+<tr><td>Weather, packages, this website</td><td>Free</td></tr>
 <tr><td>Google Maps</td><td>Free monthly amounts cover personal use</td></tr><tr><td>Speaking a place (key 8 in Maps)</td><td>About 2 cents each time, only when you press 8</td></tr></table>
 <h2>Test status</h2>${tests}
 <h2>Keypad guide</h2>
 <p>Call your Twilio number, type your PIN, then <b>#</b>. On every menu: <b>0</b> help, <b>*</b> back.</p>
-<table><tr><th>Main menu key</th><th>What it does</th></tr><tr><td>1</td><td>Email</td></tr><tr><td>2</td><td>Maps and directions</td></tr><tr><td>3</td><td>Shopping</td></tr><tr><td>4</td><td>Payments and Zelle (information)</td></tr><tr><td>5</td><td>The time</td></tr><tr><td>6</td><td>Weather</td></tr><tr><td>7</td><td>Packages</td></tr><tr><td>9</td><td>Hang up</td></tr></table>
+<table><tr><th>Main menu key</th><th>What it does</th></tr><tr><td>1</td><td>Email and packages</td></tr><tr><td>2</td><td>Getting around: directions, call a car, flights</td></tr><tr><td>3</td><td>Shopping, money and letters</td></tr><tr><td>4</td><td>Ask, call or chat, and your address book</td></tr><tr><td>5</td><td>Weather</td></tr><tr><td>9</td><td>Hang up</td></tr><tr><td>0</td><td>Help</td></tr></table>
 <h2>Your settings</h2>
 <p>Voice speed now: <b>${['slow', 'a little slow', 'normal', 'fast'][rate] || 'normal'}</b>. Favorite senders: <b>${favs.length ? favs.map((f) => esc(f.name)).join(', ') : 'none'}</b>. Saved places: <b>${places.length ? places.map((p) => esc(p.name)).join(', ') : 'none'}</b>.</p>
 <p>To change them, fill this in and press <b>Make settings</b>. Then copy each line into your Twilio service's Environment Variables and deploy. Nothing is saved on this page.</p>

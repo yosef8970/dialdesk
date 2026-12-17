@@ -143,6 +143,8 @@ function createIvr(deps) {
       case 'carat': return carAtKey(s, digits, from);
       case 'taxi': return taxiKey(s, digits, from);
       case 'tzip': return taxiZipKey(s, digits);
+      case 'caradd': return carAddName(s, speech, digits);
+      case 'carnum': return carAddNum(s, digits);
       case 'ask': return askMenuKey(s, digits);
       case 'wc': return chatHeard(s, speech, digits);
       case 'wcok': return chatOkKey(s, digits);
@@ -424,7 +426,16 @@ function createIvr(deps) {
   // rider by the phone number they call from, so Dialdesk passes the
   // caller's own number through. It needs a phone that gets texts.
   const UBER = { name: 'Uber', number: '8338738237', uber: true };
-  const CARS = [...(Array.isArray(cfg.cars) ? cfg.cars : []).filter((c) => c && c.name && /^\d{10}$/.test(String(c.number))).slice(0, 7), UBER];
+  const WEB_CARS = (Array.isArray(cfg.cars) ? cfg.cars : []).filter((c) => c && c.name && /^\d{10}$/.test(String(c.number))).slice(0, 7);
+  // Your own car services: the ones on the website plus the ones added by
+  // phone (for services that are not on Google Maps), then Uber. Keys 1 to 7.
+  async function getCars() {
+    let mine = [];
+    if (deps.store) { try { mine = (await deps.store.get('mycars')) || []; } catch { mine = []; } }
+    const all = [...WEB_CARS];
+    for (const c of Array.isArray(mine) ? mine : []) if (c && c.name && /^\d{10}$/.test(String(c.number)) && !all.some((x) => x.number === c.number)) all.push(c);
+    return [...all.slice(0, 6), UBER];
+  }
   const PLACES = (Array.isArray(cfg.places) ? cfg.places : []).filter((p) => p && p.name && p.address).slice(0, 7);
   const SVC_PROMPT = 'To call a car, press 1. To write a letter, 2. Your address book, 3. Star goes back.';
   function servicesMenu(s, pre = '') { return menu({ ...s, s: 'svc' }, pre + SVC_PROMPT); }
@@ -447,15 +458,41 @@ function createIvr(deps) {
       return p ? { lat: p.lat, lng: p.lon, name: p.city } : null;
     } catch { return null; }
   }
-  function carMenu(s, pre = '') {
+  async function carMenu(s, pre = '') {
     if (!cfg.connect) return goMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
-    const local = CAN_TAXI ? 'For well rated local taxis and car services, press 9. ' : '';
-    const list = CARS.map((c, i) => c.uber ? `Uber, ${i + 1}, it needs an Uber account on this phone.` : `${c.name}, ${i + 1}.`).join(' ');
-    return menu({ ...s, s: 'car', tx: undefined }, pre + 'Call a car. ' + local + list + ' Star goes back.');
+    const cars = await getCars();
+    const mine = cars.filter((c) => !c.uber);
+    const list = (mine.length ? 'Your car services: ' : '') + cars.map((c, i) => c.uber ? `Uber, ${i + 1}, it needs an Uber account on this phone.` : `${c.name}, ${i + 1}.`).join(' ');
+    const local = CAN_TAXI ? ' More taxis and car services near you, press 9.' : '';
+    return menu({ ...s, s: 'car', tx: undefined }, pre + 'Call a car. ' + list + local + ' To add a car service that is not on the list, press 8. Star goes back.');
+  }
+  // Add a car service by phone: say its name, type its number.
+  function carAddAsk(s, pre = '') {
+    return menu({ ...s, s: 'caradd', cn: undefined }, pre + 'Say the name of the car service, like Lakeway.', { input: 'speech', timeout: 6, speechTimeout: 'auto' });
+  }
+  async function carAddName(s, speech, k) {
+    if (k === '*') return carMenu(s);
+    const name = String(speech || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    if (!name) return carAddAsk(s, 'I did not catch the name. ');
+    if (decency.badName(name)) return carMenu(s, 'I am sorry, I cannot add that. ');
+    return menu({ ...s, s: 'carnum', cn: name }, `${name}. Type its 10 digit phone number.`, { numDigits: 10, timeout: 12 });
+  }
+  async function carAddNum(s, k) {
+    if (k === '*') return carMenu({ ...s, cn: undefined });
+    const n = String(k || '').replace(/\D/g, '');
+    if (!/^\d{10}$/.test(n) || decency.badNumber(n)) return menu(s, 'That is not a phone number I can call. Type the 10 digit number again, or press star.', { numDigits: 10, timeout: 12 });
+    if (!deps.store) return carMenu(s, 'Saving is not set up on this line. ');
+    let mine = [];
+    try { mine = (await deps.store.get('mycars')) || []; } catch { mine = []; }
+    mine = (Array.isArray(mine) ? mine : []).filter((c) => c.number !== n);
+    mine.push({ name: s.cn, number: n });
+    await deps.store.set('mycars', mine.slice(-6));
+    log('car', { step: 'added' });
+    return carMenu({ ...s, cn: undefined }, `Saved ${s.cn}. It is now on your list. `);
   }
   // Kept for a week so the list does not change from call to call.
   async function localTaxis(area) {
-    const key = `taxis2:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
+    const key = `taxis3:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
     if (deps.store) { try { const c = await deps.store.get(key); if (Array.isArray(c) && c.length) return c; } catch { /* look it up */ } }
     const list = await deps.directions.taxis(area.lat, area.lng);
     if (deps.store && list.length) deps.store.set(key, list, 7 * 24 * 3600).catch(() => {});
@@ -479,19 +516,25 @@ function createIvr(deps) {
     try { list = await localTaxis(area); } catch (e) { log('taxis', { kind: e.kind || 'internal' }); }
     if (!list.length) return taxiZipAsk(s, `I could not find well rated taxis near ${area.name} right now. To try another ZIP code, type it now. `);
     log('taxis', { found: list.length });
-    const lines = list.map((t, i) => `${i + 1}. ${t.name}, rated ${t.rating.toFixed(1)} by ${t.ratings} people.`).join(' ');
-    return menu({ ...s, s: 'taxi', tx: list.map((t) => ({ name: t.name, number: t.number })) }, `${pre}Well rated taxis and car services near ${area.name}. ${lines} To call one, press its number. For a different ZIP code, 8. Star goes back.`);
+    const page = Math.max(0, s.tp || 0);
+    const show = list.slice(page * 6, page * 6 + 6);
+    const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : ''}.`).join(' ');
+    const more = list.length > (page + 1) * 6 ? ' For more, press 7.' : page ? ' To start the list again, press 7.' : '';
+    return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => ({ name: t.name, number: t.number })) }, `${pre}${page ? '' : `Taxis and car services near ${area.name}, from Google Maps. `}${lines} To call one, press its number.${more} For a different ZIP code, 8. Star goes back.`);
   }
   function taxiKey(s, k, from) {
-    if (k === '*') return carMenu(s);
-    if (k === '8') return taxiZipAsk({ ...s, tx: undefined });
+    if (k === '*') return carMenu({ ...s, tp: undefined });
+    if (k === '8') return taxiZipAsk({ ...s, tx: undefined, tp: undefined });
+    if (k === '7') return taxiMenu({ ...s, tp: (s.tx || []).length === 6 ? (s.tp || 0) + 1 : 0 });
     const t = (s.tx || [])[Number(k) - 1];
     if (!t) return taxiMenu(s, 'That key is not an option. ');
     return carKey({ ...s, tx: undefined }, k, from, t);
   }
-  function carKey(s, k, from, picked) {
+  async function carKey(s, k, from, picked) {
     if (k === '*') return goMenu(s);
     if (k === '9' && CAN_TAXI && !picked) return taxiMenu(s);
+    if (k === '8' && !picked) return carAddAsk(s);
+    const CARS = await getCars();
     if (picked) {
       if (!PLACES.length) return carCall(s, picked, null, from);
       return menu({ ...s, s: 'carat', cr: undefined, ct: picked }, `Where should ${picked.name} pick you up? ` + PLACES.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Somewhere else, 9. Star goes back.');
@@ -501,8 +544,9 @@ function createIvr(deps) {
     if (!PLACES.length) return carCall(s, c, null, from);
     return menu({ ...s, s: 'carat', cr: Number(k) - 1 }, `Where should ${c.name} pick you up? ` + PLACES.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Somewhere else, 9. Star goes back.');
   }
-  function carAtKey(s, k, from) {
+  async function carAtKey(s, k, from) {
     if (k === '*') return carMenu(s);
+    const CARS = await getCars();
     const c = s.ct || CARS[s.cr];
     if (!c) return carMenu(s);
     const p = k === '9' ? null : PLACES[Number(k) - 1];
@@ -1484,7 +1528,7 @@ function createIvr(deps) {
       case 'pkg':
         return opt.help ? menu(s, 'Help. ' + PKG_PROMPT + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.') : packageSay(s);
       case 'pay':
-        return payMenu(s, opt.help ? 'Help. Press 1 to pay someone you saved on your website. Gelt sends money to anyone by phone, including Zelle, for 2 dollars a payment. ' : '');
+        return payMenu(s, opt.help ? 'Help. Press 1 to pay someone you saved on your website. Press 2 to be connected to Gelt\'s own phone line, or 3 for your bank\'s phone line. Dialdesk never sends money itself. ' : '');
       case 'bank':
         return bankMenu(s, opt.help ? 'Help. Choose your bank to be connected to its own phone line. ' : '');
       case 'payto':
@@ -1514,11 +1558,15 @@ function createIvr(deps) {
       case 'mlok':
         return mailToKey(s, String((s.mt || 0) + 1));
       case 'car':
-        return carMenu(s, opt.help ? 'Help. Add your own car services on your website, on the More services page. ' : '');
+        return carMenu(s, opt.help ? 'Help. Your own car services come first. Add one here with 8, or on your website. Press 9 for more taxis and car services near you, from Google Maps. ' : '');
+      case 'caradd':
+        return carAddAsk(s);
+      case 'carnum':
+        return carAddName(s, s.cn, '');
       case 'carat':
         return s.ct ? carKey(s, '1', '', s.ct) : carKey(s, String((s.cr || 0) + 1));
       case 'taxi':
-        return taxiMenu(s, opt.help ? 'Help. These come from Google Maps: open, with a phone number, and well rated by real customers. ' : '');
+        return taxiMenu(s, opt.help ? 'Help. These come from Google Maps: open, with a phone number, and not badly rated. A car service that is not on Google Maps can be added on the car menu with 8. ' : '');
       case 'tzip':
         return taxiZipAsk(s);
       case 'ask':

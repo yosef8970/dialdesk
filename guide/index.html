@@ -133,17 +133,17 @@ footer p{margin:0}
 
 <section id="menu" class="band"><div class="wrap">
 <h2>Five keys, short menus</h2>
-<p>The main menu has only five choices. Each one opens a short menu of its own. Star always goes back, 0 is help, and you never need to talk.</p>
+<p>The main menu has only five choices. Each one opens a short menu of its own. Star always goes back and 0 is help. Most things work with the keypad; a few use your voice, like asking a question.</p>
 <div class="keys" id="keys"></div>
 <p style="margin-top:16px">You also get a <b>private website</b> that opens only with your PIN, where you can see and change everything: your shopping list, address book, email folders and settings.</p>
 </div></section>
 
 <section id="cost" class="cost band"><div class="wrap grid">
 <div>
-<h2>About $2 a month</h2>
+<h2>About $2 to $3 a month</h2>
 <p class="big">≈ $2</p>
-<p>The phone number is the only fixed cost. Calls cost about one cent a minute. Email, maps, weather and flight search are free. Extras that cost money always ask you first.</p>
-<p class="small">Prices are approximate and set by each company. You choose a monthly limit so it never goes over.</p>
+<p>The phone number is the only fixed cost. Calls cost about one cent a minute. Email, maps, weather and flight search are free. Orders, letters and faxes always ask you first.</p>
+<p class="small">Prices are approximate and set by each company. Orders, the shopping assistant, letters, faxes, questions and flight searches have monthly limits.</p>
 </div>
 <div class="rows" id="rows"></div>
 </div></section>
@@ -174,7 +174,7 @@ footer p{margin:0}
 </ul>
 <button type="button" class="done">It answered my call ✓</button></div></li>
 </ol>
-<div class="finish" id="finish" hidden><h3>You're set up! 🎉</h3><p>Add extras whenever you like: open your Dialdesk website, sign in with your PIN, and go to <b>Connect</b>. Each extra has short numbered steps there (email, maps, the AI, shopping, letters, fax, flights, website chat).</p>
+<div class="finish" id="finish" hidden><h3>You're set up! 🎉</h3><p>Add extras whenever you like: open your Dialdesk website, sign in with your PIN, and go to <b>Connect</b>. Each extra has short numbered steps there (email, the AI, shopping, letters, fax, flights, website chat). Claude sets up Google Maps for you.</p>
 <p class="small2"><button type="button" class="linkbtn" id="restart">Start over</button> · Your progress is saved in this browser.</p></div>
 <details><summary>See the prompt Claude gets</summary>
 <p>It tells Claude what to build and which safety rules to keep. The button in step 2 copies it for you.</p>
@@ -188,7 +188,7 @@ Go fast: first get my phone line answering with only my Twilio account (about 10
 3. Make a random 8-digit PIN. Save only its hash in Twilio. Put the PIN in a private file for me to open, and never print it in the chat or logs.
 4. Keep every menu short. Main menu: 1 Email and packages, 2 Getting around (directions, call a car, flights), 3 Shopping, money and letters, 4 Ask and call (ask a question, find a phone number, website chat, address book), 5 Weather, 9 hang up, 0 help, star goes back.
 5. Make a private website that opens with my PIN, where I paste my own keys on a Connect page (never in the chat) and change my settings, lists and address book.
-6. Add each extra only when I say yes: Google Maps (free key), email (a small Google Apps Script in my own Gmail), the AI (my own Anthropic key), shopping through Zinc in practice mode first, letters by PostGrid, fax by Telnyx, flights by a free SerpApi key, and website chat on my own GitHub.
+6. Add each extra only when I say yes: Google Maps (a key that stays inside Google's free monthly amount), email (a small Google Apps Script in my own Gmail), the AI (my own Anthropic key), shopping through Zinc in practice mode first, letters by PostGrid, fax by Telnyx, flights by a free SerpApi key, and website chat on my own GitHub.
 7. Before you change my Twilio number, save its current settings so we can undo it. Then point the number's voice webhook at Dialdesk.
 8. Set a monthly spending limit with me before turning on anything that costs money.
 
@@ -236,8 +236,8 @@ Safety rules: it only reads codes to me on my own phone. It never types codes or
 const keys=[
  ['1','Email and packages','Hear a numbered list of your new emails. Open one for a short summary or the whole email, reply by voice, or forward it. Press 5 in Email for your packages.','Gmail'],
  ['2','Getting around','Directions by car, bus or walking, with live traffic. Save a trip to hear your next step each time you call. Call a local taxi or Uber. Flights: hear the cheapest flights and deals, then be connected to the airline to book.','Google Maps, SerpApi'],
- ['3','Shopping, money and letters','Your shopping list and the best price across stores; press 1 to order. Send money with Gelt or your bank. Say a letter and mail, email or fax it.','Zinc, PostGrid, Telnyx'],
- ['4','Ask and call','Ask a question out loud and hear a short answer. Find any business phone number and be connected. Chat with a company\'s live agent on its website. Your address book.','Claude AI'],
+ ['3','Shopping, money and letters','Your shopping list and the best price across stores; press 1 to order. Send money: Dialdesk only connects your call to Gelt or your bank\'s own phone line; it never sends money itself. Say a letter and mail, email or fax it.','Zinc, PostGrid, Telnyx'],
+ ['4','Ask and call','Ask a question out loud and hear a short answer; ask up to 4 follow-up questions, then the conversation is erased. Find any business phone number and be connected. Chat with a company\'s live agent on its website (only chats that need no log-in). Your address book.','Claude AI'],
  ['5','Weather','Your home forecast, or any 5-digit ZIP code.',''],
  ['9','Hang up',''],
  ['0','Help','Explains the keys again. Star goes back.','']
@@ -249,14 +249,14 @@ const pad=[['1','Email'],['2','Travel'],['3','Shop'],['4','Ask'],['5','Weather']
 document.getElementById('pad').innerHTML=pad.map((p,i)=>{const x=62+(i%3)*96,y=124+Math.floor(i/3)*68;return `<g><rect x="${x}" y="${y+4}" width="84" height="56" rx="12" fill="#000" opacity=".35"/><rect x="${x}" y="${y}" width="84" height="56" rx="12" fill="url(#btn)"/><rect x="${x+4}" y="${y+3}" width="76" height="3" rx="1.5" fill="#fff"/><text x="${x+42}" y="${y+27}" font-size="24" font-weight="800" fill="#18181b">${p[0]}</text><text x="${x+42}" y="${y+47}" font-size="13" font-weight="600" fill="#b3121c">${p[1]}</text></g>`}).join('');
 
 
-const rows=[['Phone number',1.15,'≈ $1.15 a month'],['Calls (an hour a month)',0.51,'≈ $0.51'],['Email, maps, weather, flight search',0,'free'],['Ask anything',0.3,'about 1¢ a question'],['Orders, letters, fax',0.4,'only when you press 1'],['Claude plan (for setup)',0,'your existing plan']];
+const rows=[['Phone number',1.15,'≈ $1.15 a month'],['Calls (an hour a month)',0.51,'≈ $0.51'],['Email, maps, weather, flight search',0,'free'],['Ask anything',0.9,'about 3¢ a question'],['Orders, letters, fax',0.4,'only when you press 1'],['Claude plan (for setup)',0,'your existing plan']];
 document.getElementById('rows').innerHTML=rows.map(r=>`<div class="row"><span>${r[0]}</span><div class="bar"><i style="width:${Math.max(r[1]/1.2*100,r[1]?6:0)}%"></i></div><span>${r[2]}</span></div>`).join('');
 
 
-const safe=[['8-digit PIN','Only someone with your PIN gets in. Wrong guesses end the call.'],['You press 1 for everything','Nothing is bought, mailed, faxed or sent until you hear it and press 1. Spending limits you choose.'],['No bank passwords or cards','Dialdesk never moves money and never asks for bank passwords, PINs, codes or card numbers. Flights are booked with the airline.'],['Secrets stay secret','Keys are typed in secure boxes, never in a chat, and never written to logs.']];
+const safe=[['8-digit PIN','Only someone with your PIN gets in. Wrong guesses end the call.'],['You press 1 for everything','Nothing is bought, mailed or faxed until you hear it and press 1. Monthly limits keep costs small.'],['No bank passwords or cards','Dialdesk never moves money and never asks for bank passwords, PINs, codes or card numbers. Flights are booked with the airline.'],['Secrets stay secret','Keys are typed in secure boxes, never in a chat, and never written to logs.']];
 document.getElementById('safe').innerHTML=safe.map(s=>`<div><h3>${s[0]}</h3><p>${s[1]}</p></div>`).join('');
 
-const faqs=[['Do I need a smartphone?','No. You call from any phone, including a landline or a kosher phone. The setup is done once on a computer.'],['Do I have to speak to it?','No. Everything works with the keypad. You can talk when you want to, like saying a store or a city.'],['How do I book a flight?','Press 2, then 3. Say where you fly from and to, type the date, and hear the cheapest flights first, with a note when the price is a good deal. Press 1 to be connected to the airline to book and pay them yourself, or 2 to email the details to yourself.'],['How do I turn on fax, flights or website chat?','On your Dialdesk website, open Connect. Each one has short numbered steps and one box to paste a key.'],['What if I forget my PIN?','Ask Claude Code to make a new PIN. The old one stops working.'],['How do I turn it off?','Ask Claude Code to put your Twilio number back to its saved settings.']];
+const faqs=[['Do I need a smartphone?','No. You call from any phone, including a landline or a kosher phone. The setup is done once on a computer.'],['Do I have to speak to it?','Mostly no. Most things work with the keypad. A few need your voice: asking a question, finding a phone number, saying a letter, saying a city for flights, and website chat.'],['How do I book a flight?','Press 2, then 3. Say where you fly from and to, type the date, and hear the cheapest flights first, with a note when the price is a good deal. Press 1 to be connected to the airline to book and pay them yourself, or 2 to email the details to yourself.'],['How do I turn on fax, flights or website chat?','On your Dialdesk website, open Connect. Each one has short numbered steps. Fax and flights need one key. Website chat also needs a GitHub repository that Claude sets up for you.'],['What if I forget my PIN?','Ask Claude Code to make a new PIN. The old one stops working.'],['How do I turn it off?','Ask Claude Code to put your Twilio number back to its saved settings.']];
 document.getElementById('faqs').innerHTML=faqs.map(f=>`<details><summary>${f[0]}</summary><p>${f[1]}</p></details>`).join('');
 
 const qs=[...document.querySelectorAll('#qs>li')];
