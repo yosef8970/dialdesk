@@ -184,6 +184,45 @@ function shrink(f) {
 
 function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}, now = () => Date.now(), limit = 80, timeoutMs = 9000 } = {}) {
   if (!apiKey) return null;
+  // Google Flights can take 10 to 30 seconds for a long trip, longer than
+  // one phone step. So the search is sent in the background (SerpApi's
+  // async mode), and the phone checks back every few seconds.
+  function parse(j) {
+    const list = [...(j.best_flights || []), ...(j.other_flights || [])].map(shrink).filter(Boolean).sort((a, b) => (a.x ? 1 : 0) - (b.x ? 1 : 0) || a.p - b.p || a.m - b.m).slice(0, 15);
+    const pi = j.price_insights || {};
+    return { list, level: String(pi.price_level || ''), range: Array.isArray(pi.typical_price_range) ? pi.typical_price_range.map(Number).filter(Number.isFinite) : [], url: String((j.search_metadata || {}).google_flights_url || '') };
+  }
+  function check(r, j) {
+    if (r.status === 401 || /api key/i.test(String(j.error || ''))) { const e = new Error('bad key'); e.kind = 'key'; throw e; }
+    if (r.status === 429 || /run out|out of searches|upgrade|plan/i.test(String(j.error || ''))) { const e = new Error('no searches left'); e.kind = 'quota'; throw e; }
+  }
+  async function getJson(url, ms) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+    try { const r = await fetchImpl(url, { signal: ctl.signal }); return { r, j: await r.json().catch(() => ({})) }; } catch { const err = new Error('flight search failed'); err.kind = 'api'; throw err; } finally { clearTimeout(t); }
+  }
+  // Returns { done: true, result } or { done: false, id }.
+  async function submit({ from, to, out, back, adults, nonstop }) {
+    const q = new URLSearchParams({ engine: 'google_flights', departure_id: from, arrival_id: to, outbound_date: out, type: back ? '1' : '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', async: 'true', api_key: apiKey });
+    if (nonstop) q.set('stops', '1');
+    if (back) q.set('return_date', back);
+    const { r, j } = await getJson(`${SERP}?${q}`, 6000);
+    check(r, j);
+    return answer(r, j);
+  }
+  function answer(r, j) {
+    const st = String((j.search_metadata || {}).status || '');
+    if (/process|queue/i.test(st) && !j.best_flights && !j.other_flights) return { done: false, id: String(j.search_metadata.id || '') };
+    if (j.best_flights || j.other_flights) return { done: true, result: parse(j) };
+    if (/no results|hasn't returned any results/i.test(String(j.error || ''))) return { done: true, result: { list: [] } };
+    if (st === 'Success') return { done: true, result: parse(j) };
+    const e = new Error('flight search failed'); e.kind = 'api'; e.status = r.status; throw e;
+  }
+  async function result(id) {
+    if (!/^[a-f0-9]{10,40}$/i.test(String(id))) { const e = new Error('bad id'); e.kind = 'api'; throw e; }
+    const { r, j } = await getJson(`https://serpapi.com/searches/${encodeURIComponent(id)}.json?api_key=${encodeURIComponent(apiKey)}`, 4000);
+    check(r, j);
+    return answer(r, j);
+  }
   async function search({ from, to, out, back, adults, nonstop }) {
     const q = new URLSearchParams({ engine: 'google_flights', departure_id: from, arrival_id: to, outbound_date: out, type: back ? '1' : '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', api_key: apiKey });
     if (nonstop) q.set('stops', '1');
@@ -202,7 +241,7 @@ function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}
   const monthKey = () => 'flights:' + new Date(now()).toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);
   async function used() { if (!store) return 0; try { return Number(await store.get(monthKey())) || 0; } catch { return 0; } }
   async function count() { if (store) await store.set(monthKey(), (await used()) + 1, 40 * 24 * 3600).catch(() => {}); }
-  return { search, used, count, limit };
+  return { search, submit, result, used, count, limit };
 }
 
 // ---------- the phone part ----------
@@ -294,7 +333,9 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
         return askStops({ ...s, fp: Number(k) }, ctx);
       }
       case 'flstop': {
-        if (k === '*') return askPax(s, ctx);
+        if (k === '*') return askPax({ ...s, fz: undefined }, ctx);
+        if (s.fz && k === '1') return askDate({ ...s, fz: undefined, fn: undefined }, ctx);
+        s = { ...s, fz: undefined };
         if (k !== '1' && k !== '2') return askStops(s, ctx, 'That key is not an option. ');
         if ((await flights.used()) >= flights.limit) return ctx.menu({ ...s, s: 'info' }, `You already searched ${flights.limit} times this month, your limit. Press star for the main menu.`);
         return ctx.goOn({ ...s, s: 'flrun', fn: k === '1' ? 1 : undefined, go: 1 }, k === '1' ? 'One moment, I am looking for nonstop flights.' : 'One moment, I am looking for flights.');
@@ -309,9 +350,27 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
 
   async function run(s, ctx) {
     let r;
+    const t0 = Date.now();
     try {
-      r = await flights.search({ from: s.fa, to: s.fb, out: s.fo, back: s.fr, adults: s.fp, nonstop: !!s.fn });
+      if (!flights.submit) r = await flights.search({ from: s.fa, to: s.fb, out: s.fo, back: s.fr, adults: s.fp, nonstop: !!s.fn });
+      else {
+        let a = s.fw ? { done: false, id: s.fw } : await flights.submit({ from: s.fa, to: s.fb, out: s.fo, back: s.fr, adults: s.fp, nonstop: !!s.fn });
+        // Check every 1.5 seconds for up to about 6 seconds in this step,
+        // then say "still searching" and check again, for up to a minute.
+        while (!a.done && Date.now() - t0 < 5500) {
+          await new Promise((res) => setTimeout(res, s.fw || Date.now() - t0 > 1500 ? 1500 : 800));
+          a = await flights.result(a.id);
+        }
+        if (!a.done) {
+          const n = (s.fwn || 0) + 1;
+          if (n > 8) { const e = new Error('slow'); e.kind = 'slow'; throw e; }
+          return ctx.goOn({ ...s, s: 'flrun', fw: a.id, fwn: n, go: 1 }, n === 1 ? 'Still searching. Long trips can take half a minute.' : 'Still searching.');
+        }
+        r = a.result;
+        s = { ...s, fw: undefined, fwn: undefined };
+      }
     } catch (e) {
+      s = { ...s, fw: undefined, fwn: undefined };
       ctx.log('flights', { step: 'search', kind: e.kind || 'internal' });
       if (e.kind === 'key') return ctx.menu({ ...s, s: 'info' }, 'Serp A P I did not accept your key. Check it on your website, on the Connect page. Press star for the main menu.');
       if (e.kind === 'quota') return ctx.menu({ ...s, s: 'info' }, 'Your free flight searches at Serp A P I are used up for this month. They come back next month. More searches need a paid plan, which can only be set up online, at serpapi.com, on a computer. Dialdesk never takes card numbers by phone. Press star for the main menu.');
@@ -320,7 +379,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     await flights.count();
     ctx.log('flights', { step: 'search', found: r.list.length });
     if (ctx.store) await ctx.store.set(HOME, { code: s.fa, name: s.fan || s.fa }, 365 * 24 * 3600).catch(() => {});
-    if (!r.list.length && s.fn) return askStops(s, ctx, 'There are no nonstop flights that day. To hear flights with stops, press 2. ');
+    if (!r.list.length && s.fn) return ctx.menu({ ...s, s: 'flstop', fz: 1 }, 'There are no nonstop flights that day. To hear flights with stops, press 2. To pick another day, 1. Star goes back.');
     if (!r.list.length) return askDate(s, ctx, 'I found no flights for that day. Try another day. ');
     if (ctx.store) await ctx.store.set(KEY(s), r, TTL).catch(() => {});
     let deal = '';

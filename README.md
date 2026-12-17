@@ -4,47 +4,25 @@ A private landline assistant. Call your Twilio number from any touch-tone phone,
 
 ## Keypad guide
 
-Every menu: **0** = help, **\*** = back, **#** = finish typing a number.
-
-**When you call:** type your PIN, then **#**. You get 3 tries per call. Nothing is said about you before the PIN is accepted.
+Every menu: **0** = help, **\*** = back. Type your PIN when you call (3 tries).
 
 **Main menu**
 
 | Key | What it does |
 |---|---|
-| 1 | Email |
-| 2 | Directions (off until approved) |
-| 3 | Shopping: 1 best price (then 1 to order), 2 your list, 3 talk to the assistant, 4 orders, 5 stores near you |
-| 4 | Send money and Zelle: 1 someone you saved on the website (type the amount, hear it back, press 1 to be connected to Gelt or your bank with the details said again), 2 Gelt, 3 call your bank. Dialdesk never sends money itself and never hears a bank password, PIN or code. |
-| 5 | More services: 1 call a car (your car services, Uber, or 9 for well rated local taxis near home); 2 write and send a letter: say it, hear it, then mail it (USPS), email it or fax it, each only after pressing 1 |
-| 6 | Weather (free, National Weather Service) |
-| 7 | Packages (from your order and shipping emails) |
+| 1 | **Email and packages**: 1 new emails, 2 continue, 3 folders, 4 emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward |
+| 2 | **Getting around**: 1 directions and places nearby (save a trip), 2 call a car (your car services, Uber, or 9 for local taxis from Google Maps and the web), 3 flights (nonstop or all, cheapest first; connect to the airline or an agent to book) |
+| 3 | **Shopping, money and letters**: 1 shopping, 2 send money (only connects you to Gelt or your bank; Dialdesk never sends money), 3 letters by mail, email or fax, 4 an agent like Shopasgo |
+| 4 | **Ask, call or chat**: 1 ask a question out loud, 2 find a phone number and call it (or type any number), 3 chat with a company's website chat (no log-in chats only; if it fails, 1 calls their customer service), 4 address book, 5 speed dial |
+| 5 | **Today**: the date and Hebrew date, then 1 weather, 2 news headlines (press a number for more), 3 stock market and dollar rates |
+| 6 | **Minyan and zmanim**: near home, a ZIP code or any place you say; 1 next minyan, 2 Shacharis, 3 Mincha, 4 Maariv, 5 zmanim, 6 every shul nearby |
+| 8 | **Just say what you want**: "Mincha near home", "call Mom", "where is my package", "the news", or any question |
+| # | **Shortcut**: pound, the keys you would press, pound. # 5 2 # is the news |
 | 9 | Hang up |
 
-**Email: choose a section** (each one says how many messages it has)
+**Packages** (1, then 5): found in your shipping emails, with the tracking number (also from the carrier's tracking link) and where the email says it was last. On a package: **2** where it is right now (from the carrier, with a free Ship24 key), **6** call the carrier's own line (the tracking number is read to you first), **7** the full tracking number, **1** the email. In the list, **7** checks any tracking number you type.
 
-| 1 Unread | 2 Urgent or starred | 3 Personal | 4 Bills | 5 Orders and deliveries | 6 Promotions | 7 All mail | 8 Search by sender |
-|---|---|---|---|---|---|---|---|
-
-**For each message** you hear the number, sender, date, subject and attachments, then:
-
-| 1 Short summary | 2 Full text | 3 Next message | 4 Previous | 5 Repeat | \* Back |
-|---|---|---|---|---|---|
-
-**While a message is being read** (it plays in short parts and moves on by itself):
-
-| 1 Pause | 4 Back a part | 5 Repeat the part | 6 Skip ahead | 7 Slower | 9 Faster | 3 Next message | \* Stop |
-|---|---|---|---|---|---|---|---|
-
-Messages stay unread: Dialdesk only has read-only Gmail access.
-
-**Maps** (main menu **2**): **1** directions, **2** find nearby, **3** look up a business by phone number. Choose a place by typing a **5-digit ZIP code** or a business's **10-digit phone number**, then **#**. Saved places are **1 to 7**, then **#**. **8** then **#** lets you say a place instead, at about 2 cents each time and only when pressed. Find nearby: **1** gas, **2** pharmacy, **3** grocery, **4** restaurant, **5** urgent care, **6** bank, **7** coffee, **9** hospital, **8** say it. A place's card reads its distance, whether it's open, today's hours and rating. Then **1** phone number, **2** hours, **3** directions there, **6** next, **4** previous, **5** repeat. Directions: **1** driving (with live traffic), **2** walking, **3** bus or train, **4** bike. You hear a one-line summary: time, distance, main road, traffic and arrival time. Then **1** turn by turn, **2** another way to travel, **3** return trip, **5** repeat. Steps: **6** next, **4** previous, **5** repeat, **\*** back to the summary. These are planned directions; a landline can't track where you are.
-
-**Weather** (main menu **6**): type any **5-digit ZIP code** (or **1** then **#** for your saved home). **1** more days, **4** earlier, **5** repeat, **7** another ZIP.
-
-**Weather:** you hear two forecasts at a time (today, tonight, ...). **1** more days, **4** earlier, **5** repeat, **\*** back.
-
-**Packages:** each package once (newest update), not-delivered first: who sent it, status, expected or delivered date, carrier and the last 4 characters of the tracking number. **3** next, **4** previous, **5** repeat, **1** hear the email, **\*** back.
+**Flights**: long searches run in the background, so you hear "Still searching" instead of a time-out.
 
 ## Security
 
@@ -54,7 +32,7 @@ Messages stay unread: Dialdesk only has read-only Gmail access.
 - Email content is untrusted. It is escaped before speaking, it can't trigger actions, and the AI summary has no tools.
 - Logs hold event names and counts only: no PINs, phone numbers, addresses or message text.
 
-## Setup (needs Yosef)
+## Setup
 
 1. `node scripts/hash-pin.js` gives `DIALDESK_PIN_HASH`.
 2. Gmail read-only: create an OAuth client with scope `https://www.googleapis.com/auth/gmail.readonly` and get a refresh token. This gives `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`.

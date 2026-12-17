@@ -116,7 +116,9 @@ test('by phone: a page with no chat box is explained', async () => {
     const { id, k } = srv.calls.github[0].body.inputs;
     await runnerRequest({ p: 'chatsync', id, k, st: 'failed', why: 'robot' }, { store: srv.store });
     const r = await c.silence();
-    assert.match(r.text, /That website wants to check that I am not a robot, so I cannot use it\. Ask and call\./);
+    assert.match(r.text, /That website wants to check that I am not a robot, so I cannot use it\. .*To call their customer service instead, press 1\. To try another company, 2\./);
+    const r2 = await c.press('1');
+    assert.match(r2.text, /One moment, I am finding their customer service number\./);
   } finally { await srv.close(); }
 });
 

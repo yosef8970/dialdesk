@@ -690,7 +690,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
 // A real taxi or car service, not a car repair shop, dealer or car wash.
 const RIDE = /\b(taxi|taxis|cab|cabs|car service|car svc|limo|limousine|livery|chauffeur|shuttle|transportation|transport|rides?|airport)\b/i;
-const NOT_RIDE = /\b(shipping|moving|movers|freight|bus stop|bus station|train station|parking|repair|mechanic|automotive|auto parts|auto body|body shop|collision|tire|tires|car wash|dealer|dealership|service center|lube|oil change|towing|rental|insurance|driving school|garage)\b/i;
+const NOT_RIDE = /\b(shipping|moving|movers|freight|bus stop|bus station|train station|parking|repair|mechanic|automotive|auto parts|auto body|body shop|collision|tire|tires|car wash|dealer|dealership|service center|lube|oil change|towing|rental|insurance|driving school|garage|medical|ambulance|ambulette|non-emergency|nemt|paratransit|wheelchair|dialysis|department|dep|county|township|municipal|school bus|transit authority)\b/i;
 function isRide(d) {
   const name = String(d.name || '');
   const kind = String(d.kind || '');

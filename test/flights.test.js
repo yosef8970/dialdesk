@@ -160,3 +160,23 @@ test('flights: an agent books it with you; the flight is read first, your card g
   assert.match(r.text, /Connecting you to Shopasgo/);
   assert.match(r.xml, /\+17325550188/);
 }, { ...ENV, DIALDESK_AGENTS: JSON.stringify([{ name: 'Shopasgo', number: '7325550188' }]) }));
+
+test('flights: a slow search runs in the background and the phone checks back', async () => {
+  const { createFlights } = require('../src/flights');
+  let polls = 0;
+  const leg = { airline: 'El Al', flight_number: 'LY 2', duration: 600, departure_airport: { id: 'JFK', time: '2027-03-15 23:00' }, arrival_airport: { id: 'TLV', time: '2027-03-16 16:00' } };
+  const fetchImpl = async (u) => {
+    const url = String(u);
+    const body = url.includes('/search.json') ? { search_metadata: { id: 'abc123def4567890', status: 'Processing' } }
+      : ++polls < 2 ? { search_metadata: { id: 'abc123def4567890', status: 'Processing' } }
+        : { search_metadata: { id: 'abc123def4567890', status: 'Success' }, best_flights: [{ flights: [leg], total_duration: 600, price: 900 }] };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const fl = createFlights({ apiKey: 'a'.repeat(64), fetchImpl });
+  const a = await fl.submit({ from: 'JFK', to: 'TLV', out: '2027-03-15', adults: 1 });
+  assert.deepEqual(a, { done: false, id: 'abc123def4567890' });
+  assert.equal((await fl.result(a.id)).done, false);
+  const b = await fl.result(a.id);
+  assert.equal(b.done, true);
+  assert.equal(b.result.list[0].p, 900);
+});

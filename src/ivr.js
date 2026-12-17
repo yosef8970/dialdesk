@@ -174,6 +174,7 @@ function createIvr(deps) {
       case 'wcsay': return chatSaid(s, speech, digits);
       case 'wcf': return chatFormSaid(s, speech, digits);
       case 'wcw': return chatWait(s);
+      case 'wcfail': return chatFailKey(s, digits);
       case 'asksay': return askHeard(s, speech, digits);
       case 'askans': return askAnswerKey(s, digits);
       case 'pfsay': return phoneHeard(s, speech, digits);
@@ -544,7 +545,7 @@ function createIvr(deps) {
   // Google Maps first; then car services found on the web that are not on
   // Google Maps (many small local ones), when the SerpApi key is there.
   async function localTaxis(area) {
-    const key = `taxis4:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
+    const key = `taxis5:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
     if (deps.store) { try { const c = await deps.store.get(key); if (Array.isArray(c) && c.length) return c; } catch { /* look it up */ } }
     const left = Math.max(2500, 8300 - (Date.now() - started));
     const [maps, web] = await Promise.all([
@@ -553,7 +554,7 @@ function createIvr(deps) {
     ]);
     const list = [...maps];
     for (const w of web || []) {
-      if (!w || !/^\d{10}$/.test(String(w.number)) || decency.badNumber(w.number) || decency.badName(w.name)) continue;
+      if (!w || !/^\d{10}$/.test(String(w.number)) || decency.badNumber(w.number) || decency.badName(w.name) || !require('./maps').isRide({ name: w.name, kind: 'taxi' })) continue;
       if (list.some((t) => t.number === w.number)) continue;
       list.push({ name: w.name, number: w.number, rating: 0, ratings: 0, website: w.website || '', web: 1 });
     }
@@ -578,16 +579,16 @@ function createIvr(deps) {
     try { list = await localTaxis(area); } catch (e) { log('taxis', { kind: e.kind || 'internal' }); }
     if (!list.length) return taxiZipAsk(s, `I could not find well rated taxis near ${area.name} right now. To try another ZIP code, type it now. `);
     log('taxis', { found: list.length });
-    const page = Math.max(0, s.tp || 0);
+    const page = Math.max(0, s.tp || 0) * 6 < list.length ? Math.max(0, s.tp || 0) : 0;
     const show = list.slice(page * 6, page * 6 + 6);
     const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : t.web ? ', found on the web' : ''}.`).join(' ');
-    const more = list.length > (page + 1) * 6 ? ' For more, press 7.' : page ? ' To start the list again, press 7.' : '';
+    const more = list.length > (page + 1) * 6 ? ' For more, press 9.' : page ? ' To start the list again, press 9.' : '';
     return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => (t.website ? { name: t.name, number: t.number, website: t.website } : { name: t.name, number: t.number })) }, `${pre}${page ? '' : `Taxis and car services near ${area.name}, from Google Maps${list.some((t) => t.web) ? ' and the web' : ''}. `}${lines} To call one, press its number.${more} For a different ZIP code, 8. Star goes back.`);
   }
   function taxiKey(s, k, from) {
     if (k === '*') return carMenu({ ...s, tp: undefined });
     if (k === '8') return taxiZipAsk({ ...s, tx: undefined, tp: undefined });
-    if (k === '7') return taxiMenu({ ...s, tp: (s.tx || []).length === 6 ? (s.tp || 0) + 1 : 0 });
+    if (k === '7' || k === '9') return taxiMenu({ ...s, tp: (s.tx || []).length === 6 ? (s.tp || 0) + 1 : 0 });
     const t = (s.tx || [])[Number(k) - 1];
     if (!t) return taxiMenu(s, 'That key is not an option. ');
     return carKey({ ...s, tx: undefined }, k, from, t);
@@ -1411,6 +1412,10 @@ function createIvr(deps) {
     try { area = await taxiArea(); } catch { /* search without it */ }
     const found = (await deps.directions.lookup(speech, area || {})).filter((f) => /^\d{10}$/.test(f.number)).slice(0, 5);
     log('phone-find', { found: found.length });
+    // A big company said without a town (like Google or Verizon) gives
+    // offices far away; its customer service number is on the web.
+    const far = found.length && found.every((f) => f.miles === null || f.miles === undefined || f.miles > 40);
+    if (far && !/\b(in|on|at|near)\b/i.test(speech) && deps.ask && deps.store) found.length = 0;
     if (!found.length) {
       if (deps.ask && deps.store) {
         await deps.store.set(PF_KEY(s), { q: speech.slice(0, 200) }, 600).catch(() => {});
@@ -1513,6 +1518,14 @@ function createIvr(deps) {
   async function chatOut(s) {
     return (await deps.store.get('chatout:' + s.wi).catch(() => null)) || { st: 'opening', out: [] };
   }
+  async function chatFailKey(s, k) {
+    if (k === '2') return chatAsk(s);
+    if (k !== '1') return askMenu(s);
+    const q = ((await deps.store.get(WCQ(s)).catch(() => null)) || {}).q;
+    if (!q) return phoneSay(s);
+    await deps.store.set(PF_KEY(s), { q }, 600).catch(() => {});
+    return goOn({ ...s, s: 'pfweb', go: 1 }, 'One moment, I am finding their customer service number.');
+  }
   const WHY = { card: 'That website wants a card number, and I never type card numbers.', noform: 'I could not find a booking form on that website that works without logging in.', nochat: 'I could not find a chat box on that page.', login: 'That chat needs you to log in first.', robot: 'That website wants to check that I am not a robot, so I cannot use it.', error: 'The chat page did not work.', time: 'The chat page took too long to open.' };
   // Waiting for the chat to open or for the agent; reads new messages.
   async function chatWait(s) {
@@ -1520,6 +1533,10 @@ function createIvr(deps) {
     const o = await chatOut(s);
     const t = now();
     if ((s.wq || 0) % 5 === 0) deps.store.set('chatping:' + s.wi, t, WC.TTL).catch(() => {});
+    if (o.st === 'failed' && !s.wb && deps.ask) {
+      log('webchat', { step: 'failed', why: o.why || 'error' });
+      return menu({ ...s, s: 'wcfail', wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined }, `${WHY[o.why] || WHY.error} Many big companies, like Amazon, only chat after you log in. To call their customer service instead, press 1. To try another company, 2. Star goes back.`);
+    }
     if (o.st === 'failed') return chatEnd(s, (WHY[o.why] || WHY.error) + ' ');
     if (t - (s.wt || t) > WC_MAX_MS) return chatEnd(s, 'The chat has gone on for 45 minutes, so I ended it. ');
     const out = Array.isArray(o.out) ? o.out : [];
@@ -2084,6 +2101,7 @@ function createIvr(deps) {
         return askAnswerKey(s, '5');
       case 'pfsay':
         return phoneSay(s);
+      case 'wcfail': return menu(s, (opt.help ? 'Help. ' : '') + 'To call their customer service instead, press 1. To try another company, 2. Star goes back.');
       case 'pfweb':
         return phoneWeb(s);
       case 'ab': case 'abname': case 'abkind': case 'abaddr': case 'abmail': case 'abnum': case 'abok': case 'abdel':
