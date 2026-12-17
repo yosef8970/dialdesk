@@ -1,8 +1,8 @@
 'use strict';
 // Family Activities & Outings, by phone (Maps, find nearby, 4). Works
 // anywhere on Earth:
-//  1. Frum-tested outings from our own list (src/outings-data.js), with the
-//     notes the guide gave and the guide's name. Empty until filled.
+//  1. Checked outings from our own list (src/outings-data.js), with the
+//     notes from the page it was checked on, and that page's name.
 //  2. Google Maps: parks, playgrounds, zoos, farms, museums, science
 //     centers, indoor play, trampoline parks, arcades, mini golf, escape
 //     rooms, boating, boardwalks and trails near the place.
@@ -57,7 +57,7 @@ function guidesFor(lat, lng) {
   const world = DIRECTORIES.filter((d) => d.areas.includes('world') && !local.includes(d)).slice(0, 2);
   return [...local.slice(0, 5), ...world];
 }
-// Frum-tested places from our own list near the point, nearest first.
+// Checked places from our own list near the point, nearest first.
 function curatedNear(lat, lng, f, max = 4) {
   return PLACES.map((p) => ({ ...p, mi: hav(lat, lng, p.lat, p.lng) }))
     .filter((p) => p.mi <= 60)
@@ -84,10 +84,13 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   async function find(s) {
     const f = FILTERS[s.of];
     const lat = Number(s.ola); const lng = Number(s.olo);
-    // 1. Our own frum-tested list, found on Google Maps for the live details.
+    // 1. Our own checked list, found on Google Maps for the live details.
     const cur = await Promise.all(curatedNear(lat, lng, f).map(async (p) => {
       const ids = await provider.search(p.q || p.name, { lat: p.lat, lng: p.lng, radius: 20000, max: 1 }).catch(() => []);
-      const d = ids[0] ? await provider.details(ids[0]).catch(() => null) : null;
+      const g = ids[0] ? await provider.details(ids[0]).catch(() => null) : null;
+      // Use Google's details only when it found the same place (a shared word in the name).
+      const words = (x) => String(x || '').toLowerCase().match(/[a-z]{4,}/g) || [];
+      const d = g && words(g.name).some((w) => words(p.name + ' ' + p.q).includes(w)) ? g : null;
       return { name: p.name, kind: (d && d.kind) || '', type: p.type || (d ? typeOf(d) : ''), cost: p.cost || '', notes: p.notes || [], src: p.src || '', id: d ? d.id : '', address: d ? d.address : '', short: d ? d.short : '', phone: d ? d.phone : '', lat: d ? d.lat : p.lat, lng: d ? d.lng : p.lng };
     }));
     // 2. Google Maps near the place: a few of each kind, the best known.
@@ -114,7 +117,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
     log('outings', { step: 'found', n: list.items.length });
     if (!list.items.length) return ctx.menu({ ...s, d: 'outf' }, `I did not find ${FILTERS[s.of].name} near ${s.oln} on Google Maps. For the frum trip guides for this area, press 8. Or choose another kind. ${FILTER_PROMPT}`);
     const tested = list.items.filter((x) => x.src).length;
-    const head = `I found ${list.items.length} near ${s.oln}. ${tested ? `The first ${tested === 1 ? 'one is' : tested + ' are'} frum-tested, from a family trip guide. ` : ''}${FILTERS[s.of].free ? 'Many of these are free, but call to check. ' : ''}`;
+    const head = `I found ${list.items.length} near ${s.oln}. ${tested ? `The first ${tested === 1 ? 'one is' : tested + ' are'} from our checked list, with what the trip guide or the place's own website says. ` : ''}${FILTERS[s.of].free ? 'Many of these are free, but call to check. ' : ''}`;
     return card({ ...s, d: 'outr', oi: 0 }, ctx, list, head);
   }
   async function getList(s, ctx) { return ctx.store ? ctx.store.get(cacheKey(s)).catch(() => null) : null; }
@@ -123,10 +126,10 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
     const it = list.items[s.oi];
     if (!it) return ctx.menu({ ...s, d: 'outf' }, `That was the last one. ${FILTER_PROMPT}`);
     const kind = it.kind ? `, ${it.kind}` : '';
-    const type = it.type === 'indoor' ? ', indoors' : it.type === 'outdoor' ? ', outdoors' : '';
+    const type = it.type === 'indoor' ? ', indoors' : it.type === 'outdoor' ? ', outdoors' : it.type === 'both' ? ', indoors and outdoors' : '';
     const far = Number.isFinite(it.mi) ? ` ${aboutMi(it.mi).replace(/^./, (x) => x.toUpperCase())} from ${s.oln}, in a straight line.` : '';
     const cost = it.cost === 'free' ? ' Free, says ' + it.src + '.' : it.cost === 'paid' ? ' There is a charge, says ' + it.src + '.' : '';
-    const notes = it.notes && it.notes.length ? ` ${it.src} notes: ${it.notes.slice(0, 3).join('; ')}.` : '';
+    const notes = it.notes && it.notes.length ? ` From ${it.src}: ${it.notes.slice(0, 3).join('; ')}.` : '';
     const where = it.short ? ` At ${it.short}.` : '';
     const ph = it.phone ? ` Phone: ${slowPhone(it.phone)}.` : ' I do not have a phone number for it.';
     return ctx.menu(s, `${pre}${s.oi + 1} of ${list.items.length}. ${it.name}${kind}${type}.${far}${where}${cost}${notes}${ph} ${CARD_KEYS}`, { timeout: 8 });

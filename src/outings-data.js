@@ -9,8 +9,8 @@
 // (kosher food on site, a sukkah on Chol HaMoed, separate swimming...).
 // Each entry must carry the page it came from. Its address, phone number
 // and distance are never stored here: they come live from Google Maps.
-// Leave a field empty ('') when the guide does not say it. Empty for now:
-// add entries only from a page you have read.
+// Leave a field empty ('') when the page does not say it. Add entries only
+// from a page you have read.
 //   { name, q: 'Google Maps search', lat, lng, type: 'indoor'|'outdoor'|'',
 //     cost: 'free'|'paid'|'', ages: 'little'|'teens'|'all'|'',
 //     notes: ['kosher food on site'], src: 'Mekomos', url: 'https://...' }
@@ -42,6 +42,48 @@ const DIRECTORIES = [
   { name: 'Gil Travel', url: 'https://www.giltravel.com', areas: ['world'], covers: 'Jewish heritage family trips' },
 ];
 
-const PLACES = [];
+// Checked December 17, 2026: each name, cost and note below was read on the
+// page in url. Gemini's suggested list was a starting point only; places
+// whose page could not be opened, or whose details did not match, were left
+// out (Holland Ridge Farms, Palisades Center, AMNH, Everglades Safari Park,
+// the Natural History and Science Museums, London Zoo, Kew, Tower of David).
+const BTDT = 'Been There Done That Trips';
+const P = (name, q, lat, lng, type, cost, notes, src, url, ages = '') => ({ name, q, lat, lng, type, cost, ages, notes, src, url });
+const PLACES = [
+  // Lakewood and the Jersey Shore
+  P('Sky Zone Lakewood', 'Sky Zone Trampoline Park Lakewood NJ', 40.0589, -74.1945, 'indoor', 'paid', [], 'the Sky Zone website', 'https://www.skyzone.com/lakewood/'),
+  P('Ocean County Park', 'Ocean County Park Lakewood NJ', 40.0931, -74.1835, 'outdoor', 'free', [], BTDT, 'https://beentheredonethattrips.com/ocean-county-park-lakewood-nj/'),
+  P('Bernard J. Cooke Memorial Park', 'Bernard J. Cooke Memorial Park Brick NJ', 40.0964, -74.1464, 'outdoor', 'free', [], BTDT, 'https://beentheredonethattrips.com/bernard-j-cooke-memorial-park-brick-township-nj/'),
+  P('Deep Cut Gardens', 'Deep Cut Gardens Middletown NJ', 40.3906, -74.1286, 'outdoor', '', [], 'Monmouth County Parks', 'https://www.monmouthcountyparks.com/page.aspx?ID=2518'),
+  // Catskills
+  P('The Kartrite Indoor Waterpark', 'Kartrite Resort Indoor Waterpark Monticello NY', 41.6747, -74.6485, 'indoor', 'paid', ['no outside food in the waterpark', 'since December 1, 2026, a 10 dollar parking fee on each ticket'], 'the Kartrite website', 'https://www.thekartrite.com/tickets-passes/splash-pass/'),
+  P('Family Fun Farm', 'Family Fun Farm Monticello NY', 41.7034, -74.7067, 'outdoor', 'paid', ['open June to August, and it reopens on Chol HaMoed Sukkos'], 'the Family Fun Farm website', 'https://familyfunfarm.com/seasons-rates/'),
+  P('De Hoyos Memorial Park', 'De Hoyos Memorial Park Monticello NY', 41.6551, -74.7028, 'outdoor', 'free', [], BTDT, 'https://beentheredonethattrips.com/riverfront-park-springfield-ma-2/'),
+  P('Morningside Park', 'Morningside Park Hurleyville NY', 41.7494, -74.6523, 'outdoor', 'free', [], BTDT, 'https://beentheredonethattrips.com/morningside-park-hurleyville-ny/'),
+  P("Dutchman's Landing Park", "Dutchman's Landing Park Catskill NY", 42.2119, -73.8561, 'outdoor', 'free', [], BTDT, 'https://beentheredonethattrips.com/dutchmans-landing-park-catskill-ny-2/'),
+  // Monsey and Rockland
+  P('Manny Weldler Park, also called Viola Park', 'Manny Weldler Park Monsey NY', 41.1293, -74.078, 'outdoor', 'free', ['no food on site, so bring your own', 'no cooking fires or grills', 'no Mincha minyan there'], 'Mekomos', 'https://mekomos.com/places/manny-weldler-park-viola-park-monsey'),
+  P('Eugene Levy Memorial Park', 'Eugene Levy Memorial Park Pomona NY', 41.1658, -74.0335, 'outdoor', 'free', ['no food on site, so bring your own', 'no Mincha minyan there'], 'Mekomos', 'https://mekomos.com/places/eugene-levy-memorial-park-pomona'),
+  P('Kakiat Park', 'Kakiat Park Montebello NY', 41.1457, -74.1124, 'outdoor', 'free', [], BTDT, 'https://beentheredonethattrips.com/kakiat-park-montebello-ny/'),
+  P('Bear Mountain State Park', 'Bear Mountain State Park NY', 41.293, -74.0001, 'outdoor', '', ['the small zoo there has no charge'], BTDT, 'https://beentheredonethattrips.com/bear-mountain-state-park-bear-mountain-ny/'),
+  // New York City
+  P('Intrepid Museum', 'Intrepid Museum New York', 40.7649, -74.0008, 'both', 'paid', [], 'the Intrepid Museum website', 'https://intrepidmuseum.org/plan-your-visit/visitor-information/tickets'),
+  P('Brooklyn Bridge Park, Pier 6', 'Brooklyn Bridge Park Pier 6', 40.6927, -74.0016, 'outdoor', 'free', [], 'the Brooklyn Bridge Park website', 'https://brooklynbridgepark.org/places-to-see/pier-6/'),
+  P('Bronx Zoo', 'Bronx Zoo', 40.8501, -73.8767, 'both', 'paid', [], 'the Bronx Zoo website', 'https://bronxzoo.com/plan-your-visit/hours-and-rates'),
+  P('Beat The Bomb Brooklyn', 'Beat The Bomb Brooklyn', 40.7031, -73.9839, 'indoor', 'paid', ['ages 6 and up; the paint and foam games are 8 and up'], 'the Beat The Bomb website', 'https://www.beatthebomb.com/locations/brooklyn'),
+  // Miami
+  P('Zoo Miami', 'Zoo Miami', 25.6095, -80.3964, 'outdoor', 'paid', [], 'the Zoo Miami website', 'https://shop.zoomiami.org/mainstore?vid=0'),
+  P('Frost Museum of Science', 'Frost Museum of Science Miami', 25.7853, -80.1879, 'indoor', 'paid', [], 'the Frost Science website', 'https://www.frostscience.org/plan-your-day/'),
+  P('Flamingo Gardens', 'Flamingo Gardens Davie FL', 26.0742, -80.3133, 'outdoor', 'paid', [], 'the Flamingo Gardens website', 'https://flamingogardens.org/visit/'),
+  P('Oleta River State Park', 'Oleta River State Park', 25.9134, -80.1299, 'outdoor', '', [], 'the North Miami Beach city website', 'https://www.citynmb.com/facilities/facility/details/Oleta-River-State-Park-15'),
+  // London
+  P('Jewish Museum London', 'Jewish Museum London JW3', 51.551, -0.1848, 'indoor', '', ['on the top floor of JW3, on Finchley Road'], 'the Jewish Museum London website', 'https://jewishmuseum.org.uk/about-us/where-to-find-us/'),
+  P("Coram's Fields", "Coram's Fields London", 51.5243, -0.1204, 'outdoor', '', [], "the Coram's Fields website", 'https://coramsfields.org/contact/'),
+  // Jerusalem
+  P('Jerusalem Biblical Zoo', 'Jerusalem Biblical Zoo', 31.746, 35.1774, 'outdoor', 'paid', [], 'Kids Fun Places', 'https://kidsfunplaces.com/listing/jerusalem-biblical-zoo'),
+  P('City of David', 'Ir David Jerusalem City of David', 31.7748, 35.2355, 'both', 'paid', [], 'iTravelJerusalem', 'https://www.itraveljerusalem.com/attraction/city-of-david-jerusalem'),
+  P('The Israel Museum', 'Israel Museum Jerusalem', 31.7721, 35.2041, 'both', 'paid', [], 'the Israel Museum website', 'https://www.imj.org.il/en/node/1249261'),
+  P('Gazelle Valley Park', 'Gazelle Valley Park Jerusalem', 31.7589, 35.1989, 'outdoor', 'free', [], 'Nature Israel', 'https://natureisrael.org/gazelle-valley/'),
+];
 
 module.exports = { AREAS, DIRECTORIES, PLACES };

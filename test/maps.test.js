@@ -24,6 +24,13 @@ async function login(srv) {
 
 const bodies = (srv, host) => srv.calls.filter((x) => x.url.includes(host)).map((x) => (x.body ? JSON.parse(x.body) : {}));
 
+
+// Run a test with Google Maps results only (our checked list set aside).
+const noCurated = (fn) => async () => {
+  const list = require('../src/outings-data').PLACES; const saved = list.splice(0);
+  try { await fn(); } finally { list.push(...saved); }
+};
+
 test('maps menu, then directions between two ZIP codes with a short summary', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('2');
@@ -332,7 +339,7 @@ test('saved trip: next direction on every call, press 1 saves your place, choose
   assert.match(r.text, /You have no saved trip/);
 }));
 
-test('flow 5 and 6: "what are you looking for" first, then family outings near Lakewood: Google Maps places, no bars, nearest kosher food and shul, guides', () => withServer(async (srv) => {
+test('flow 5 and 6: "what are you looking for" first, then family outings near Lakewood: Google Maps places, no bars, nearest kosher food and shul, guides', noCurated(() => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('2');
   await c.press('2');
@@ -369,9 +376,9 @@ test('flow 5 and 6: "what are you looking for" first, then family outings near L
   assert.equal(bodies(srv, 'places:searchText').length, n);
   const all = srv.logs.join('\n');
   for (const bad of ['555', 'Zoo', 'Lakewood', '08701']) assert.ok(!all.includes(bad), `log leaked ${bad}`);
-}));
+})));
 
-test('flow 6: family outings in London, said out loud: the zoo with its London number read slowly, Europe guides, no US-only call', () => withServer(async (srv) => {
+test('flow 6: family outings in London, said out loud: the zoo with its London number read slowly, Europe guides, no US-only call', noCurated(() => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('2');
   await c.press('2');
@@ -387,7 +394,7 @@ test('flow 6: family outings in London, said out loud: the zoo with its London n
   r = await c.press('8');
   assert.match(r.text, /Frum family trip guides for London: YeahThatsKosher, goKosher Europe, Kosher Culinary Travel/);
   assert.doesNotMatch(r.text, /Mekomos|Fun In Jerusalem/);
-}));
+})));
 
 test('outings: guides for Jerusalem and Miami; curated places need a source', () => {
   const { guidesFor, curatedNear } = require('../src/outings');
@@ -396,5 +403,25 @@ test('outings: guides for Jerusalem and Miami; curated places need a source', ()
   const mia = guidesFor(25.79, -80.13).map((g) => g.name);
   assert.ok(mia.includes('Kvation') && mia.includes('YeahThatsKosher') && !mia.includes('Mekomos'));
   for (const p of require('../src/outings-data').PLACES) assert.ok(p.src && /^https:\/\//.test(p.url), `${p.name} needs its source page`);
-  assert.deepEqual(curatedNear(40.08, -74.2, {}), []);
+  for (const p of require('../src/outings-data').PLACES) {
+    assert.ok(['indoor', 'outdoor', 'both', ''].includes(p.type) && ['free', 'paid', ''].includes(p.cost), p.name);
+    assert.ok(Number.isFinite(p.lat) && Number.isFinite(p.lng) && p.q, p.name);
+  }
+  const lkwd = curatedNear(40.08, -74.2, {}).map((p) => p.name);
+  assert.equal(lkwd[0], 'Ocean County Park');
+  assert.deepEqual(curatedNear(40.08, -74.2, { type: 'indoor' }).map((p) => p.name)[0], 'Sky Zone Lakewood');
+  assert.ok(!curatedNear(40.08, -74.2, { free: 1 }).some((p) => p.cost === 'paid'));
+  assert.ok(curatedNear(31.77, 35.21, {}).some((p) => p.name === 'Gazelle Valley Park'));
+  assert.ok(curatedNear(51.5, -0.12, {}).some((p) => p.name === "Coram's Fields"));
+  assert.deepEqual(curatedNear(41.88, -87.63, {}), []);
 });
+
+test('outings: the checked list comes first, with its source, never Google guesses', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2'); await c.press('2'); await c.press('08701');
+  await c.press('1'); await c.press('4');
+  const r = await c.press('1');
+  assert.match(r.text, /from our checked list/);
+  assert.match(r.text, /1 of \d+\. Ocean County Park, outdoors\..*Free, says Been There Done That Trips\./);
+  assert.doesNotMatch(r.text, /kosher food on site/i);
+}));
