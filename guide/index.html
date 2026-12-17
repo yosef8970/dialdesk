@@ -93,6 +93,28 @@ footer{background:var(--red);color:#fff}
 .qs>li:not(.now) ul,.qs>li:not(.now) p,.qs>li:not(.now) .done{display:none}
 a.go,button.go{display:inline-block;background:var(--red);color:#fff;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none;border:0;font:700 17px Archivo,system-ui,sans-serif;cursor:pointer;margin:2px 0}
 .big2{font-size:19px;padding:14px 20px}
+ol.sub{list-style:decimal;padding-left:1.3em;margin:.4em 0 0}
+ol.sub>li{margin-bottom:.9em}
+.qs>li:not(.now) ol.sub{display:none}
+details.show{margin:.4em 0}
+details.show>summary{display:inline-block;cursor:pointer;font-weight:700;color:var(--red);border:2px solid var(--red);border-radius:8px;padding:4px 12px;list-style:none}
+details.show>summary::-webkit-details-marker{display:none}
+details.show>summary::before{content:"▶ "}
+details.show[open]>summary::before{content:"▼ "}
+.shot{margin-top:8px;max-width:560px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:light-dark(#fff,#1d1d22);box-shadow:0 2px 10px #0002}
+.sbar{display:flex;gap:6px;align-items:center;background:light-dark(#e9e9ee,#2b2b31);padding:8px 10px;font-size:14px}
+.sbar i{width:10px;height:10px;border-radius:50%;background:#bbb}
+.sbar span{margin-left:8px;background:light-dark(#fff,#1d1d22);border-radius:6px;padding:2px 10px;flex:1}
+.sbar .hl{outline:3px solid #d00;border-radius:4px;padding:0 4px}
+.sbody{padding:14px;display:grid;gap:8px;justify-items:start}
+.sf{border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-width:220px;color:var(--muted,#777);font-size:15px}
+.sf.wide{min-width:90%}
+.stop,.srow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.ta{display:inline-flex;gap:10px;align-items:center}
+.tgt{display:inline-block;background:var(--red);color:#fff;border-radius:6px;padding:6px 14px;outline:4px solid #f5c400;outline-offset:3px}
+.arw{color:#d00;font-weight:800;font-size:18px;animation:nud 1s ease-in-out infinite}
+@keyframes nud{50%{transform:translateX(-6px)}}
+@media (prefers-reduced-motion:reduce){.arw{animation:none}}
 .done{margin-top:12px;min-height:48px;padding:0 20px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);font:700 17px Archivo,system-ui,sans-serif;cursor:pointer}
 .finish{background:light-dark(#e7f5ea,#16301d);border-radius:14px;padding:18px;margin-top:18px}
 .linkbtn{background:none;border:0;color:var(--blue);text-decoration:underline;font:inherit;cursor:pointer;padding:0}
@@ -150,30 +172,36 @@ footer p{margin:0}
 
 <section id="steps" class="band" style="background:var(--panel)"><div class="wrap">
 <h2>Setup: 3 steps, about 15 minutes</h2>
-<p>You need a computer (only for the setup), any phone, a payment card for Twilio and a <b>paid Claude plan (Pro or higher)</b>. Claude does all the technical work.</p>
-<p class="small"><b>Important:</b> paste the prompt in <b>Claude Code</b> (claude.ai/code), not in a normal Claude chat. A normal chat, or a free Claude plan, cannot reach Twilio and has no secure pop-up for your Twilio key, so it can only walk you through the setup by hand.</p>
+<p>You need: a computer (only for the setup), any phone, a payment card for Twilio, and a <b>paid Claude plan (Pro or higher)</b>. Claude does all the technical work.</p>
+<p class="small"><b>Important:</b> paste the prompt in <b>Claude Code</b> (claude.ai/code), not in a normal Claude chat. A free plan or a normal chat cannot reach Twilio. Each step below has a <b>Show me</b> button with a picture and a red arrow.</p>
 <div class="prog" aria-live="polite"><div class="pbar"><i id="pfill"></i></div><span id="ptxt">Step 1 of 3</span></div>
 <ol class="steps qs" id="qs">
-<li data-step="1"><div><h3>Get a phone number <span class="mins">about 5 minutes</span></h3>
-<ul>
-<li><a class="go" href="https://www.twilio.com/try-twilio" target="_blank" rel="noopener">Open Twilio sign-up</a> and sign up with your email.</li>
-<li>Add about $20 of credit (<span class="click">Admin</span> → <span class="click">Billing</span>). It lasts most people many months.</li>
-<li><a class="go" href="https://console.twilio.com/us1/develop/phone-numbers/manage/search" target="_blank" rel="noopener">Open "Buy a number"</a>, pick a local number with <b>Voice</b> and click <span class="click">Buy</span>.</li>
-</ul>
+<li data-step="1"><div><h3>Get a phone number from Twilio <span class="mins">about 5 minutes</span></h3>
+<ol class="sub">
+<li><b>Make a Twilio account.</b> <a class="go" href="https://www.twilio.com/try-twilio" target="_blank" rel="noopener">Open Twilio sign-up</a><br>Type your name, email and a password, then click <span class="click">Start your free trial</span>. Open the email from Twilio and click <span class="click">Verify</span>. Type your cell number; Twilio texts you a code; type it in.
+<details class="show"><summary>Show me</summary><div class="shot"><div class="sbar"><i></i><i></i><i></i><span>twilio.com/try-twilio</span></div><div class="sbody"><div class="sf">First name</div><div class="sf">Last name</div><div class="sf">Email</div><div class="sf">Password</div><span class="ta"><b class="tgt">Start your free trial</b><span class="arw">◀ click here</span></span></div></div><p class="small">A simple picture. The real page may look a little different.</p></details></li>
+<li><b>Add $20 of credit.</b> <a class="go" href="https://console.twilio.com/" target="_blank" rel="noopener">Open the Twilio Console</a><br>At the top of the page, click <span class="click">Upgrade account</span>. Type your card, choose <b>$20</b>, and click <span class="click">Upgrade</span>. It lasts most people many months.
+<details class="show"><summary>Show me</summary><div class="shot"><div class="sbar"><i></i><i></i><i></i><span>console.twilio.com</span></div><div class="sbody"><div class="stop"><span>Trial account</span><span class="ta"><b class="tgt">Upgrade account</b><span class="arw">◀ click here</span></span></div><div class="sf wide">Your account dashboard</div></div></div><p class="small">A simple picture. The real page may look a little different.</p></details></li>
+<li><b>Buy a phone number.</b> <a class="go" href="https://console.twilio.com/us1/develop/phone-numbers/manage/search" target="_blank" rel="noopener">Open "Buy a number"</a><br>Leave the country on <b>United States</b>, tick <b>Voice</b>, click <span class="click">Search</span>. Next to any number, click <span class="click">Buy</span>, then <span class="click">Buy</span> again to confirm (about $1.15 a month).
+<details class="show"><summary>Show me</summary><div class="shot"><div class="sbar"><i></i><i></i><i></i><span>console.twilio.com › Phone Numbers › Buy a number</span></div><div class="sbody"><div class="sf">Country: United States</div><div class="sf">☑ Voice</div><div class="srow"><span>+1 (732) 555-0100 · Voice</span><span class="ta"><b class="tgt">Buy</b><span class="arw">◀ click here</span></span></div></div></div><p class="small">A simple picture. The real page may look a little different.</p></details></li>
+</ol>
 <button type="button" class="done">I have my number ✓</button></div></li>
-<li data-step="2"><div><h3>Copy the prompt and open Claude <span class="mins">1 minute</span></h3>
-<ul>
-<li><button type="button" class="go big2" id="copyopen">Copy the prompt and open Claude Code</button></li>
-<li>Check the address bar says <b>claude.ai/code</b> (not claude.ai/chat). Pick or connect your GitHub account if it asks.</li>
-<li>In Claude Code, click in the message box, press <span class="click">Ctrl</span> + <span class="click">V</span>, then <span class="click">Enter</span>.</li>
-</ul>
+<li data-step="2"><div><h3>Copy the prompt into Claude Code <span class="mins">1 minute</span></h3>
+<ol class="sub">
+<li><b>Check your Claude plan.</b> Open <a href="https://claude.ai/" target="_blank" rel="noopener">claude.ai</a>. If the bottom left says <b>Free</b>, click your name, then <span class="click">Upgrade plan</span>, and pick <b>Pro</b>.
+<details class="show"><summary>Show me</summary><div class="shot"><div class="sbar"><i></i><i></i><i></i><span>claude.ai</span></div><div class="sbody"><div class="sf wide">Your chats</div><div class="stop"><span>Your name · Free</span><span class="ta"><b class="tgt">Upgrade plan</b><span class="arw">◀ click here</span></span></div></div></div><p class="small">A simple picture. The real page may look a little different.</p></details></li>
+<li><b>Copy and open.</b> <button type="button" class="go big2" id="copyopen">Copy the prompt and open Claude Code</button><br>Check the address bar says <b>claude.ai/code</b> (not claude.ai/chat). If it asks to connect GitHub, click <span class="click">Connect</span>.</li>
+<li><b>Paste it.</b> Click in the message box, press <span class="click">Ctrl</span> + <span class="click">V</span>, then <span class="click">Enter</span>.
+<details class="show"><summary>Show me</summary><div class="shot"><div class="sbar"><i></i><i></i><i></i><span><b class="hl">claude.ai/code</b></span></div><div class="sbody"><div class="sf wide">Claude Code</div><span class="ta"><b class="tgt">Message box: Ctrl + V, then Enter</b><span class="arw">◀ click here</span></span></div></div><p class="small">A simple picture. The real page may look a little different.</p></details></li>
+</ol>
 <button type="button" class="done">I pasted it ✓</button></div></li>
 <li data-step="3"><div><h3>Answer the pop-ups, then call <span class="mins">about 10 minutes</span></h3>
-<ul>
-<li>When Claude needs your Twilio sign-in, a secure pop-up opens. Type it there, never in the chat.</li>
-<li>Claude makes your 8-digit PIN and shows it in a private file. Write it on paper.</li>
-<li>Call your new number, type your PIN and press 5, then 1, for the weather. You're done.</li>
-</ul>
+<ol class="sub">
+<li><b>Type your Twilio key in the pop-up.</b> When Claude needs it, a secure box opens. Claude tells you where to copy the key in Twilio. Paste it in the box and click <span class="click">Save</span>. Never paste it in the chat.
+<details class="show"><summary>Show me</summary><div class="shot"><div class="sbar"><i></i><i></i><i></i><span>claude.ai/code</span></div><div class="sbody"><div class="sf wide">Add a secret for api.twilio.com</div><div class="sf">Key: ••••••••••</div><span class="ta"><b class="tgt">Save</b><span class="arw">◀ click here</span></span></div></div><p class="small">A simple picture. The real page may look a little different.</p></details></li>
+<li><b>Write down your PIN.</b> Claude makes an 8-digit PIN and shows it in a private file. Write it on paper.</li>
+<li><b>Call your new number.</b> Type your PIN, then press 5, then 1, for the weather. You're done.</li>
+</ol>
 <button type="button" class="done">It answered my call ✓</button></div></li>
 </ol>
 <div class="finish" id="finish" hidden><h3>You're set up! 🎉</h3><p>Add extras whenever you like: open your Dialdesk website, sign in with your PIN, and go to <b>Connect</b>. Each extra has short numbered steps there (email, the AI, shopping, letters, fax, flights, website chat). Claude sets up Google Maps for you.</p>
