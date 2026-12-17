@@ -254,7 +254,7 @@ Run this in Claude Code on the web (claude.ai/code) with a paid plan. If you can
 I'm not technical. Do every step you can yourself, and when you need me, give me one short step at a time with the exact link and button to click.
 Go fast: first get my phone line answering with only my Twilio account (about 10 minutes). Then offer each extra (Google Maps, email, AI, live package tracking, shopping, letters, fax, flights, website chat) one at a time, and let me skip any of them.
 
-1. Get the Dialdesk code from its GitHub repository and run its tests.
+1. Get the Dialdesk code from its GitHub repository and run its tests. Read LESSONS.md in it first: every problem we already hit, and its fix. Follow it all the way through.
 2. Deploy it as a Twilio Function (service name "dialdesk"). Ask me for my Twilio API key with a secure credential pop-up, never in the chat.
 3. Make a random 8-digit PIN. Save only its hash in Twilio. Put the PIN in a private file for me to open, and never print it in the chat or logs. Make the PIN only once Twilio works, so it matches the line that is really deployed.
 4. Keep every menu short. Main menu: 1 Email and packages, 2 Getting around (directions, call a car, flights), 3 Shopping, money and letters, 4 Ask and call (ask a question, find a phone number, website chat, address book, speed dial), 5 Today (weather, markets, any stock by name, an optional invest-by-phone line to connect to), 6 Minyan and zmanim, 8 just say what you want, 9 hang up, 0 help, star goes back. Nothing appears in two places.
@@ -280,7 +280,13 @@ Lessons from earlier builds, so nothing breaks:
 - For a bare company name ("Google"), look up its customer service number on the web, not far-away office addresses.
 - Ship24: only the per-shipment Tracking API plan gives an API key. Its free plan is 10 shipments a month; cap Dialdesk at 10 so it never costs money.
 - No news headlines on the phone. Today is only the date, the weather and the markets.
-- Test every menu with fake services (no calls, no cost) before each deploy, including a random walk through all the keys.
+- Test every menu with fake services (no calls, no cost) before each deploy, including a random walk through all the keys, and a fresh line with nothing connected.
+- If something is not connected yet (email, maps, the AI), say so and say where to connect it. Never say "slow to answer" for something that is not set up.
+- When something needs a person or an email address that is not saved yet, let me add it right there by voice, read it back, and go straight back to what I was doing.
+- Never make up facts: zmanim, addresses, phone numbers, hours, prices, kosher claims. AI-written lists are not sources: check each item on its own page. A company number found only by a search is said with "please double-check".
+- If a website blocks automated reading, don't try to get around it. Use another source.
+- My own web address (Cloudflare Worker): every new public page or file needs the new Worker code deployed, then check every page on my domain. Test that every script on a page parses before each deploy: one stray apostrophe once broke the whole homepage.
+- If a key, PIN or code ever shows in the chat or a log, replace it: make the new one, check it works, then turn off the old one. Scan changes for keys and personal data before anything is made public.
 
 Safety rules: Dialdesk never moves money, never signs in to a bank, never takes card numbers, and never asks for bank passwords, PINs or one-time codes. To book a flight it connects me to the airline or emails me the details. No purchase, letter or fax without hearing it back and pressing 1.</pre></div>
 <p class="small" style="margin-top:10px">The code is free: <a href="https://github.com/yosef8970/dialdesk">github.com/yosef8970/dialdesk</a></p>

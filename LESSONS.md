@@ -1,0 +1,129 @@
+# Lessons from building Dialdesk
+
+Read this before setting up or changing Dialdesk. Every line here is a real
+problem we hit while building and running the first line, and what fixed it.
+The code in this repository already has these fixes; this file explains them
+so a new setup, or a new feature, doesn't bring them back.
+
+## Before you start
+
+- Use Claude Code on the web (claude.ai/code) with a paid plan. Keys go in
+  the secure credential pop-up, never in the chat. If a key, a PIN or a code
+  ever shows up in the chat, a screenshot or a log, replace it: make the new
+  one, check that it works, and only then turn off the old one.
+- Ask before anything that costs money, places a call, or sends a text, an
+  email, a letter or a fax. Set a monthly spending limit with the owner first.
+- Read the owner's instructions back to them in plain words and go one short
+  step at a time, with the exact link and button. Many owners are not
+  technical and some use a filtered computer: if a page is blocked for them,
+  find another way instead of asking them to get around the filter.
+
+## Twilio
+
+- Twilio gives each request about 10 seconds. Anything slow (email, AI, a web
+  search) says "One moment" and continues in a new request. Long searches
+  (flights) run in the background and the caller hears "Still searching".
+- Use a protected Twilio Function, so Twilio checks its signature on every
+  request.
+- Twilio Sync stores objects only: wrap lists and numbers, like
+  `{ _v: value }`. Plain arrays were rejected and lost saved lists.
+- Put every npm package the code needs in the build's Dependencies, test the
+  bundled file the way Twilio runs it, and keep the previous build so you can
+  roll back in one step.
+- Before changing the owner's Twilio number, save its current settings so the
+  change can be undone.
+- Make the PIN only after the line is deployed and answering, so it matches
+  the line that is really running. Save only its hash.
+- Test a fresh line too: a clean copy of the code, only the basic Twilio
+  settings, no extras connected. Every key must still give a clear answer.
+
+## What the caller hears
+
+- If something is not connected yet (email, maps, the AI), say so and say
+  where to connect it. Never say "slow to answer" for something that is not
+  set up.
+- When something needs a person, an email address or a mailing address that
+  is not saved yet, let the caller add it right there by voice, read it
+  back, save it on 1, and go straight back to what they were doing. Don't
+  send them to another menu or the website.
+- Star always goes back. Nothing is bought, sent, mailed or faxed until the
+  caller hears it read back and presses 1.
+- Speech recognition mishears names, towns and email addresses. Read back
+  what was understood ("From Newark. If that is wrong, press star"), and
+  always offer a keypad way too (ZIP codes, airport codes, numbered lists).
+- A spoken request ("say what you want", key 8) presses the same keys a
+  caller would, so it can never reach a place the menus can't. No pound
+  shortcuts.
+- Ask before reading a long list: a shul name found in several cities asks
+  which city first; nearby places ask "What are you looking for?"
+- Keep menus short. If the main menu changes, change every page that
+  describes it in the same commit (the website once said "five keys" when
+  there were more), and keep a test that compares them.
+- No news headlines on the phone. Today is the date, the weather and the
+  markets.
+
+## Facts: never make anything up
+
+- Never invent zmanim, addresses, phone numbers, hours, prices, or kosher or
+  tznius claims. Only say what a source really shows, and name the source.
+- AI-written lists are not sources. One list of outings had made-up notes
+  (wrong hours, a kosher claim no page said). Check every item on its own
+  page, and drop what you can't confirm.
+- Company phone numbers: take them from the company's own website. A number
+  found only by a search is said with "from a search, please double-check".
+  After each call, ask "Did you reach a person?" and warn when callers keep
+  saying no.
+- If a website blocks automated reading, don't try to get around it. Use
+  another source or ask the owner to read the page.
+- If Google Maps doesn't have a place, look on the web too, but keep only
+  numbers and times that are really written there.
+- Taxi lists keep only real taxi and car services: no ambulettes, medical
+  transport, town offices or repair shops.
+- Packages: skip insurance and airline emails, remove duplicates, and keep
+  the carriers' tracking links aside before links are removed from email
+  text.
+
+## Money and safety
+
+- Dialdesk never moves money, never signs in to a bank or a store, never
+  takes card numbers, and never asks for passwords, PINs or one-time codes.
+  Anything that needs a card or a log-in is done by the owner online, or with
+  an agent they call.
+- No robots that log in, no keypad relay of passwords or codes, no cloud
+  browser on someone's account. The website chat helper only opens chats
+  that need no log-in.
+- Email access is read-only. Email text is untrusted: it can't trigger
+  actions, and the AI that summarizes it has no tools.
+- Logs keep event names and counts only: no PINs, phone numbers, email
+  addresses or message text.
+- Ship24: only the per-shipment Tracking API plan gives an API key. Its free
+  plan is 10 shipments a month; cap Dialdesk at 10 so it never costs money.
+
+## The website and the owner's own domain
+
+- The Cloudflare Worker passes only the paths it lists. Every new public
+  page or file (like /how-it-works or /og-image.png) needs the new Worker code
+  pasted into Cloudflare and deployed. Then open every page on the real
+  domain to check it.
+- The Worker swaps the Twilio address for the owner's domain inside pages.
+  Anything that must keep the real Twilio address (the Worker code shown on
+  the Connect page) is written so the swap can't change it.
+- One apostrophe inside a page script once broke the whole homepage (the
+  keypad, the key list and the questions). Escape quotes in scripts, and
+  test that every inline script parses before each deploy.
+- Put important text (like the questions and answers) in the HTML itself.
+  Search engines and AI tools often don't run JavaScript.
+- Give every public page a title, a description, a canonical link and a
+  share picture (og:image, 1200x630).
+- After each deploy, load the live pages and check them (the keypad, the
+  key list, the questions, no script errors).
+
+## Testing and publishing
+
+- Test every menu with fake services (no calls, no cost) before each deploy,
+  including a random walk through all the keys and a fresh line with nothing
+  connected.
+- Before pushing to a public repository, scan the changes for keys, PINs,
+  phone numbers and email addresses. Private data never goes in the public
+  code.
+- Keep separate projects separate: different numbers, keys and code.

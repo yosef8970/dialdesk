@@ -342,6 +342,14 @@ test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word fo
   assert.match(require('../src/worker-code').workerCode('https://example.twil.io'), /url\.pathname === '\/og-image\.png'/);
 });
 
+test('the setup prompt sends every new builder to LESSONS.md, and the lessons file is there', () => {
+  const fs = require('fs'); const path = require('path');
+  const guide = fs.readFileSync(path.join(__dirname, '..', 'guide', 'index.html'), 'utf8');
+  assert.match(guide, /Read LESSONS\.md in it first/);
+  const lessons = fs.readFileSync(path.join(__dirname, '..', 'LESSONS.md'), 'utf8');
+  for (const t of [/10 seconds/, /Sync stores objects only/, /not connected yet/, /never invent|Never invent/, /Worker passes only the paths/, /apostrophe/, /fresh line/]) assert.match(lessons, t);
+});
+
 test('guide page: every inline script parses (a stray apostrophe once broke the keypad and key list)', () => {
   const vm = require('vm');
   const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'guide', 'index.html'), 'utf8');

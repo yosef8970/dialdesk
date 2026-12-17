@@ -33,6 +33,9 @@ Every menu: **0** = help, **\*** = back. Type your PIN when you call (3 tries).
 
 ## Setup
 
+Read [LESSONS.md](LESSONS.md) first: every problem we hit while building the first line, and how it was fixed.
+
+
 1. `node scripts/hash-pin.js` gives `DIALDESK_PIN_HASH`.
 2. Gmail read-only: create an OAuth client with scope `https://www.googleapis.com/auth/gmail.readonly` and get a refresh token. This gives `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`.
 3. `node scripts/build-twilio.js`, then deploy `functions/voice.protected.js` as `/voice` (Protected) and `assets/dialdesk.private.js` as a Private asset to a Twilio Functions service.
