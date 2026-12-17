@@ -17,7 +17,7 @@ export default {
       return new Response(await r.text(), { status: r.status, headers: { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     }
     // Short public pages that answer common questions.
-    const PAGES = { '/gmail-on-a-kosher-phone': 'gmail', '/landline': 'landline' };
+    const PAGES = { '/gmail-on-a-kosher-phone': 'gmail', '/landline': 'landline', '/how-it-works': 'how' };
     // The home page and /guide show the public guide; /shop is my private site.
     const guide = url.pathname === '/' || url.pathname === '/guide';
     const pg = PAGES[url.pathname];

@@ -298,7 +298,22 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(home, /href="\/gmail-on-a-kosher-phone">Gmail on a kosher phone</);
   assert.match(home, /href="\/landline">Email on a landline</);
   const { workerCode } = require('../src/worker-code');
-  assert.match(workerCode('https://example.twil.io'), /'\/gmail-on-a-kosher-phone': 'gmail', '\/landline': 'landline'/);
+  assert.match(workerCode('https://example.twil.io'), /'\/gmail-on-a-kosher-phone': 'gmail', '\/landline': 'landline', '\/how-it-works': 'how'/);
+  // How it works: its own title, description and canonical; keys and limits match the code.
+  const hw = await web.handle({ params: { p: 'how' }, cookie: '' });
+  assert.equal(hw.status, 200);
+  assert.match(hw.body, /<title>How Dialdesk works: a landline assistant built on Twilio and Claude<\/title>/);
+  assert.match(hw.body, /<meta name="description" content="How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private\.">/);
+  assert.match(hw.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/how-it-works">/);
+  assert.match(hw.body, /<a href="\/">Dialdesk home<\/a> · <a href="\/gmail-on-a-kosher-phone">/);
+  assert.match(MAIN_PROMPT, /Ask, call or chat, 4\..*press 8\. Hang up, 9\. Help, 0\./);
+  const ivrSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
+  assert.match(ivrSrc, /const MAX_PIN_TRIES = 3;/);
+  const sess = require('../src/session');
+  assert.equal(sess.IDLE_MS, 10 * 60 * 1000); assert.equal(sess.ABSOLUTE_MS, 60 * 60 * 1000);
+  assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/how-it-works<\/loc>/);
+  assert.match((await web.handle({ params: { p: 'llms' }, cookie: '' })).body, /How it works: https:\/\/mydialdesk\.com\/how-it-works/);
+  assert.match(home, /href="\/how-it-works">How it works</);
 });
 
 test('guide page: every inline script parses (a stray apostrophe once broke the keypad and key list)', () => {

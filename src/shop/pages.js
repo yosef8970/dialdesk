@@ -1,7 +1,8 @@
 'use strict';
-// Two short public pages that answer common searches, in the guide's look
+// Short public pages that answer common searches, in the guide's look
 // (same style block). The Cloudflare Worker serves them at
-// /gmail-on-a-kosher-phone and /landline from /shop?p=gmail and p=landline.
+// /gmail-on-a-kosher-phone, /landline and /how-it-works from /shop?p=gmail,
+// p=landline and p=how.
 // Facts only from the guide and the phone menus.
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -23,6 +24,7 @@ const PAGES = {
 <p>You need a home computer once, for about 15 minutes. The free guide on the home page walks you through it, and Claude does the technical part.</p>
 <p><a class="cta" href="/">Start the free setup</a></p>`,
     button: 'Start the free setup',
+    link: 'Gmail on a kosher phone',
   },
   landline: {
     path: '/landline',
@@ -43,6 +45,41 @@ const PAGES = {
 <p>A family member can do the setup once on a computer, in about 15 minutes. After that, your parent only needs their phone. It costs about $2 a month.</p>
 <p><a class="cta" href="/">See the free guide</a></p>`,
     button: 'See the free guide',
+    link: 'Email on a landline',
+  },
+  how: {
+    path: '/how-it-works',
+    title: 'How Dialdesk works: a landline assistant built on Twilio and Claude',
+    desc: 'How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private.',
+    body: `<h1>How Dialdesk works</h1>
+<p class="lead">Dialdesk turns any touch-tone phone into a smart assistant. There's no app to install and nothing to add to the phone. All the work happens on a phone number that you own.</p>
+<h2>One number, your own account</h2>
+<p>Dialdesk runs on a Twilio phone number in your own Twilio account. When you call it, Twilio runs Dialdesk's code (a small Twilio Functions service), and Dialdesk answers with spoken menus. You press keys, or say a few words, and it reads back what you asked for. Because the number and the account are yours, the bills go straight to Twilio. Dialdesk itself is free, and the code is <a href="https://github.com/yosef8970/dialdesk">public on GitHub</a>.</p>
+<h2>What happens on a call</h2>
+<ol>
+<li>You call your Dialdesk number from any phone: a landline, a flip phone or a kosher phone.</li>
+<li>You type your PIN. After 3 wrong tries, the call ends.</li>
+<li>The main menu opens. Press 1 for email and packages, 2 for getting around (directions, a car or flights), 3 for shopping, money and letters, 4 to ask, call or chat, 5 for today's weather and markets, and 6 for minyan and zmanim. Press 8 to just say what you want, 9 to hang up, and 0 for help. Star goes back.</li>
+<li>Dialdesk speaks the answer: your newest emails, directions with live traffic, the weather, where a package is, or a short answer to a question you asked out loud.</li>
+</ol>
+<h2>Private by design</h2>
+<ul>
+<li><b>A PIN on every call.</b> Caller ID alone is never enough. The PIN is stored only as a scrypt hash, and 3 wrong tries end the call.</li>
+<li><b>Only real calls get in.</b> Twilio checks its signature on every request, so nobody else can fake a call to your service.</li>
+<li><b>Short sessions.</b> Each session is tied to one call. It ends after 10 minutes without a key press, or after 60 minutes in all.</li>
+<li><b>Read-only email.</b> Dialdesk connects to Gmail with read-only access. Email content is treated as untrusted: it can't trigger actions, and the AI that summarizes it has no tools.</li>
+<li><b>You approve every order.</b> Orders, letters and faxes only go out after Dialdesk reads you the details and you press 1. Orders are limited to $150 each and $300 a month, and AI spending stops at $20 a month. You can change these limits.</li>
+<li><b>Small logs.</b> Logs keep event names and counts only: no PINs, phone numbers, email addresses or message text.</li>
+</ul>
+<h2>What it costs</h2>
+<p>About $2 a month for the phone line: $1.15 a month for the Twilio number, plus less than 1 cent a minute for calls. Weather, zmanim, minyan times, email and markets are free. Optional features, like asking questions, orders, letters and faxes, cost a little only when you use them. See the <a href="/#cost">full cost chart</a>.</p>
+<h2>Setting it up</h2>
+<p>Setup takes about 15 minutes. Claude does the technical part for you: it creates the service, connects read-only Gmail, and sets your PIN. Before it changes your Twilio number, it saves the number's old settings, so you can undo it at any time.</p>
+<h2>Who it's for</h2>
+<p>People who use a landline, a basic flip phone or a kosher phone. Older relatives who find smartphones hard to use. Anyone who'd rather keep a smartphone out of their day, but still needs email, directions and the weather.</p>
+<p><a class="cta" href="/">Start the free setup</a></p>`,
+    button: 'Start the free setup',
+    link: 'How it works',
   },
 };
 
@@ -77,7 +114,7 @@ ${p.body.split('</p>')[0]}</p>
 ${p.body.split('</p>').slice(1).join('</p>')}
 </div></section>
 <footer class="band"><div class="wrap">
-<p><a href="/">Dialdesk home</a> · <a href="${key === 'gmail' ? '/landline">Email on a landline' : '/gmail-on-a-kosher-phone">Gmail on a kosher phone'}</a></p>
+<p><a href="/">Dialdesk home</a>${Object.entries(PAGES).filter(([k]) => k !== key).map(([, o]) => ` · <a href="${o.path}">${o.link}</a>`).join('')}</p>
 </div></footer>
 </body>
 </html>

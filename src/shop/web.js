@@ -80,7 +80,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
       return { status: 200, body: { robots: seo.ROBOTS, sitemap: seo.SITEMAP, llms: seo.LLMS }[params.p] };
     }
     if (String(params.p || '') === 'guide' && !a) return guidePage();
-    if (!a && ['gmail', 'landline'].includes(String(params.p || ''))) return { status: 200, body: require('./pages').render(String(params.p)) };
+    if (!a && ['gmail', 'landline', 'how'].includes(String(params.p || ''))) return { status: 200, body: require('./pages').render(String(params.p)) };
     // The bare web address always shows the public guide, even to a signed-in
     // owner; the owner's own page is behind the link at its top.
     if (!a && !params.p) return guidePage(base);

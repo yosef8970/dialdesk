@@ -15,6 +15,7 @@ const SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>
   <url><loc>https://mydialdesk.com/</loc></url>
   <url><loc>https://mydialdesk.com/gmail-on-a-kosher-phone</loc></url>
   <url><loc>https://mydialdesk.com/landline</loc></url>
+  <url><loc>https://mydialdesk.com/how-it-works</loc></url>
   <url><loc>https://mydialdesk.com/llms.txt</loc></url>
 </urlset>
 `;
@@ -60,6 +61,9 @@ A home computer (for the setup, once), any phone (a landline or a basic cell pho
 ## Links
 
 - Guide: https://mydialdesk.com/
+- How it works: https://mydialdesk.com/how-it-works
+- Gmail on a kosher phone: https://mydialdesk.com/gmail-on-a-kosher-phone
+- Email on a landline: https://mydialdesk.com/landline
 - Code: https://github.com/yosef8970/dialdesk
 `;
 
