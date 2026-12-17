@@ -18,6 +18,9 @@
 // check: they are never called on their own.
 
 const { COMPANIES } = require('./support-data');
+// A longer checked list, kept out of the public code: used when it is here.
+let EXTRA = [];
+try { EXTRA = require('./support-extra').EXTRA || []; } catch (e) { EXTRA = []; }
 
 const norm = (t) => ` ${String(t || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\b(the|company|customer|service|services|support|please|i|want|to|call|reach|contact|chat|with|my)\b/g, ' ').replace(/\s+/g, ' ').trim()} `;
 
@@ -25,14 +28,18 @@ const norm = (t) => ` ${String(t || '').toLowerCase().replace(/&/g, ' and ').rep
 function findCompany(said) {
   const t = norm(said);
   if (t.trim().length < 2) return null;
-  let best = null; let len = 0;
-  for (const c of COMPANIES) {
-    for (const n of [c.name, ...(c.aliases || [])]) {
-      const k = norm(n);
-      if (k.trim() && t.includes(k) && k.length > len) { best = c; len = k.length; }
+  // Our own list first; the longer list only when it does not know the name.
+  for (const list of [COMPANIES, EXTRA]) {
+    let best = null; let len = 0;
+    for (const c of list) {
+      for (const n of [c.name, ...(c.aliases || [])]) {
+        const k = norm(n);
+        if (k.trim().length > 2 && t.includes(k) && k.length > len) { best = c; len = k.length; }
+      }
     }
+    if (best) return best;
   }
-  return best;
+  return null;
 }
 
 // "8009220204" -> "8 0 0, 9 2 2, 0 2 0 4"
@@ -47,7 +54,7 @@ const SAY = { input: 'speech', timeout: 8, speechTimeout: 'auto' };
 const MSG = { input: 'speech', timeout: 10, speechTimeout: 'auto' };
 
 function createSupport({ log = () => {} } = {}) {
-  const byId = (id) => COMPANIES.find((c) => c.id === id) || null;
+  const byId = (id) => COMPANIES.find((c) => c.id === id) || EXTRA.find((c) => c.id === id) || null;
   const statKey = (id) => 'srstat:' + id;
   const msgKey = (s) => 'srmsg:' + s.c;
 
@@ -199,4 +206,4 @@ function createSupport({ log = () => {} } = {}) {
   return { ask, key, render };
 }
 
-module.exports = { createSupport, findCompany, BLOCKED };
+module.exports = { createSupport, findCompany, BLOCKED, EXTRA };

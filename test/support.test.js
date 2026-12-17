@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { startServer, Call, PIN } = require('./sim');
-const { findCompany, createSupport, BLOCKED } = require('../src/support');
+const { findCompany, createSupport, BLOCKED, EXTRA } = require('../src/support');
 const { COMPANIES } = require('../src/support-data');
 
 const ENV = { DIALDESK_CONNECT: 'on' };
@@ -23,6 +23,17 @@ test('the checked company list: every entry has its source page, a date and only
     assert.ok(!c.support_email || /@/.test(c.support_email), c.id);
   }
   assert.equal(new Set(COMPANIES.map((c) => c.id)).size, COMPANIES.length);
+});
+
+test('the longer checked list, when it is here: real numbers, own pages, dates; our list wins', () => {
+  for (const c of EXTRA) {
+    assert.ok(/^[2-9]\d{9}$/.test(c.direct_phone) && /^https:\/\//.test(c.src) && /^\d{4}-\d\d-\d\d$/.test(c.last_verified) && c.name && c.category && !c.from_search, c.id);
+    assert.ok(!/business|agent|emergenc|outage|fraud|tty/i.test(c.category), c.id);
+  }
+  assert.equal(new Set(EXTRA.map((c) => c.id)).size, EXTRA.length);
+  assert.equal(findCompany('delta').id, 'delta');
+  assert.equal(findCompany('p s e and g').id, 'pseg');
+  if (EXTRA.length) assert.equal(findCompany(EXTRA[0].aliases[0]).id, EXTRA[0].id);
 });
 
 test('company names as people say them', () => {
