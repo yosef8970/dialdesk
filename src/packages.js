@@ -5,7 +5,10 @@
 // email states one, and the carrier with the last 4 characters of the
 // tracking number (the full number is never read aloud or logged).
 
-const QUERY = 'newer_than:30d (shipped OR "out for delivery" OR delivered OR "on its way" OR "on the way" OR "tracking number" OR "arriving")';
+// Only the subject line is searched, and ads and social mail are skipped,
+// so an insurance payment or an airline email that says "on its way"
+// somewhere in the text is not taken for a package.
+const QUERY = 'newer_than:30d -category:promotions -category:social subject:(shipped OR delivered OR "out for delivery" OR "on its way" OR "on the way" OR arriving OR shipment OR tracking OR package OR delivery OR "order confirmation")';
 const MAX_SCAN = 15;
 
 const CARRIERS = [
@@ -29,6 +32,10 @@ const DAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
 const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.? \\d{1,2}';
 const WHEN = new RegExp(`\\b(?:arriv(?:es|ing)|out for delivery|expected(?: delivery)?|estimated delivery|delivery (?:by|date)|get it|delivered)(?: on| by|:)?\\s+((?:today|tomorrow|${DAY}(?:,? ${MONTH})?|${MONTH}))`, 'i');
 
+// Emails that talk about payments, insurance, bills, flights or hotels are
+// not packages unless they carry a real tracking number.
+const NOT_PACKAGE = /\b(payment|paid|insurance|policy|premium|bill|billing|statement|invoice due|autopay|flight|boarding|check[- ]?in|itinerary|reservation|hotel|trip|bank|credit card|loan|claim|subscription|renewal|password|verify|verification|code)\b/i;
+
 function detect(m) {
   const hay = `${m.subject}\n${m.text}`;
   let carrier = null;
@@ -38,8 +45,11 @@ function detect(m) {
     const t = hay.match(c.re);
     if (t) { carrier = c.name; tracking = t[0]; break; }
   }
-  const subjFirst = STATUSES.find((s) => s.re.test(m.subject)) || STATUSES.find((s) => s.re.test(m.text));
+  // The status comes from the subject. The text of the email counts only
+  // when it also has a tracking number.
+  const subjFirst = STATUSES.find((s) => s.re.test(m.subject)) || (tracking ? STATUSES.find((s) => s.re.test(m.text)) : null);
   if (!subjFirst && !tracking) return null; // not a package email
+  if (!tracking && NOT_PACKAGE.test(`${m.from} ${m.subject}`)) return null;
   const w = hay.match(WHEN);
   return {
     id: m.id,
@@ -57,13 +67,14 @@ function detect(m) {
 // Newest email per tracking number; packages not delivered come first.
 // Emails are read a few at a time in parallel, so a full scan fits in one
 // phone step. An email that cannot be read is skipped.
-async function findPackages(gmail, { max = MAX_SCAN, parallel = 6 } = {}) {
+// It stops reading at the deadline, so the phone never waits too long.
+async function findPackages(gmail, { max = MAX_SCAN, parallel = 8, deadline = Infinity } = {}) {
   const { ids } = await gmail.list(QUERY);
   const todo = ids.slice(0, max);
   const found = new Array(todo.length).fill(null);
   let next = 0;
   async function worker() {
-    while (next < todo.length) {
+    while (next < todo.length && Date.now() < deadline) {
       const i = next++;
       try { found[i] = detect(await gmail.get(todo[i])); } catch { found[i] = null; }
     }
@@ -75,7 +86,15 @@ async function findPackages(gmail, { max = MAX_SCAN, parallel = 6 } = {}) {
     const prev = seen.get(p.key);
     if (!prev || p.date > prev.date || (p.date === prev.date && p.rank > prev.rank)) seen.set(p.key, p);
   }
-  return [...seen.values()].sort((a, b) => (a.rank === 5) - (b.rank === 5) || b.date - a.date);
+  // Two emails from the same store with the same news and no tracking
+  // number are one package as far as the caller can tell.
+  const same = new Map();
+  for (const p of seen.values()) {
+    const k = p.carrier ? p.key : `${p.from}|${p.status}|${p.when}`;
+    const prev = same.get(k);
+    if (!prev || p.date > prev.date) same.set(k, p);
+  }
+  return [...same.values()].sort((a, b) => (a.rank === 5) - (b.rank === 5) || b.date - a.date);
 }
 
 // One short line for the list: "From Amazon, out for delivery, expected today."

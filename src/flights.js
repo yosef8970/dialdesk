@@ -14,7 +14,7 @@ const TZ = 'America/New_York';
 const PAGE = 3;
 const TTL = 3600;
 const SAY = { input: 'dtmf speech', timeout: 7, speechTimeout: 'auto' };
-const DATE = { numDigits: 4, timeout: 8 };
+const DATE = { numDigits: 4, timeout: 5 };
 
 // Common airports, by what people say. The code is what Google Flights uses.
 const AIRPORTS = [
@@ -47,9 +47,8 @@ const NO_AIRPORT = { UMN: 'KBP' };
 const AIRLINE_PHONES = {
   'united': '8008648331', 'american': '8004337300', 'delta': '8002211212', 'jetblue': '8005382583', 'southwest': '8004359792',
   'spirit': '8014012222', 'frontier': '8014019000', 'alaska': '8002527522', 'hawaiian': '8003675320', 'allegiant': '7025058888',
-  'sun country': '6519052737', 'breeze': '5013734493', 'avelo': '3464282273', 'el al': '8002236700', 'air canada': '8882472262',
-  'british airways': '8002479297', 'lufthansa': '8006453880', 'air france': '8002371747', 'klm': '8006181868', 'turkish': '8008742678',
-  'aer lingus': '5167479313', 'iberia': '8007724642', 'swiss': '8772597947', 'emirates': '8007773999', 'aeromexico': '8002379637', 'arkia': '8885442757',
+  'el al': '8002236700', 'air canada': '8882472262', 'british airways': '8002479297', 'lufthansa': '8006453880',
+  'air france': '8002372747', 'turkish': '8008748875',
 };
 function airlinePhone(name) {
   const n = String(name || '').toLowerCase();
@@ -65,7 +64,13 @@ function findAirport(said) {
     const a = AIRPORTS.find((x) => x.code === c);
     return a ? { code: NO_AIRPORT[a.code] || a.code, name: a.name } : { code: c, name: c.split('').join(' ') };
   }
-  const a = AIRPORTS.find((x) => x.re.test(t));
+  // The airport named first wins ("Buffalo, New York" is Buffalo), and
+  // the longer name when two start at the same place.
+  let a = null; let at = Infinity; let len = 0;
+  for (const x of AIRPORTS) {
+    const m = x.re.exec(t);
+    if (m && (m.index < at || (m.index === at && m[0].length > len))) { a = x; at = m.index; len = m[0].length; }
+  }
   return a ? { code: NO_AIRPORT[a.code] || a.code, name: a.name } : null;
 }
 
@@ -76,12 +81,13 @@ function parseDay(d, nowMs, after) {
   const mo = Number(m[1]); const day = Number(m[2]);
   if (mo < 1 || mo > 12 || day < 1 || day > 31) return null;
   const today = new Date(new Date(nowMs).toLocaleString('en-US', { timeZone: TZ }));
-  const base = after ? new Date(after + 'T12:00:00') : new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const [ay, am, ad] = after ? String(after).split('-').map(Number) : [];
+  const base = after ? new Date(ay, am - 1, ad) : new Date(today.getFullYear(), today.getMonth(), today.getDate());
   let y = base.getFullYear();
-  let t = new Date(y, mo - 1, day);
+  if (new Date(y, mo - 1, day) < base) y += 1;
+  const t = new Date(y, mo - 1, day);
   if (t.getMonth() !== mo - 1) return null;
-  if (t < base) { y += 1; t = new Date(y, mo - 1, day); }
-  if (t - base > 330 * 864e5) return null;
+  if (t - base > 331 * 864e5) return null;
   return `${y}-${String(mo).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -245,10 +251,10 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     return ctx.menu(s, `${pre}${total} ${items.map((f, i) => short(f, from + i).replace(/^\d+/, String(i + 1))).join(' ')} Press a number to hear more and book.${more ? ' For more flights, 8.' : ''}${s.pg ? ' Back a page, 7.' : ''} To search again, 9. Star goes back.`);
   }
   async function listKey(s, k, ctx) {
-    const r = await load(s, ctx);
-    if (!r) return start(s, ctx, 'That search expired. ');
     if (k === '*') return ctx.back(s);
     if (k === '9') return start(s, ctx);
+    const r = await load(s, ctx);
+    if (!r) return start(s, ctx, 'That search expired. ');
     if (k === '8' && (s.pg + 1) * PAGE < r.list.length) return page({ ...s, pg: s.pg + 1 }, ctx, r);
     if (k === '7' && s.pg) return page({ ...s, pg: s.pg - 1 }, ctx, r);
     const j = s.pg * PAGE + Number(k) - 1;
@@ -262,7 +268,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   }
   function one(s, ctx, r, pre = '') {
     const f = r.list[s.j];
-    const phone = airlinePhone(f.a);
+    const phone = airlinePhone(f.a.split(' and ')[0]);
     const keys = `${phone && ctx.connect ? ` To call ${f.a.split(' and ')[0]} and book it, press 1.` : ''}${ctx.emailTo().length ? ' To email the details and a booking link, press 2.' : ''} To hear it again, 5. Star goes back to the list.`;
     return ctx.menu(s, `${pre}${details(f, s)}${keys}`);
   }
@@ -273,7 +279,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     if (k === '*') return page({ ...s, s: 'fll', j: undefined }, ctx, r);
     if (k === '5') return one(s, ctx, r);
     if (k === '1') {
-      const phone = airlinePhone(f.a);
+      const phone = airlinePhone(f.a.split(' and ')[0]);
       const tell = `Tell them you want ${f.a.split(' and ')[0]} ${f.fn ? 'flight ' + f.fn.split(',')[0] : 'the flight'}, from ${f.fa.split('').join(' ')} to ${f.ta.split('').join(' ')}, on ${sayDate(f.d.slice(0, 10))}${s.fr ? `, coming back ${sayDate(s.fr)}` : ''}. You pay the airline yourself. `;
       ctx.log('flights', { step: 'call-airline' });
       const c = phone && ctx.connect ? ctx.connect({ ...s }, phone, f.a.split(' and ')[0], tell) : null;
@@ -301,7 +307,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       s.fr ? `Return date: ${s.fr}` : 'One way',
       `Price: $${f.p}${s.fr ? ' round trip' : ''}${s.fp > 1 ? ' for ' + s.fp + ' people' : ''} (when searched; prices change)`, '',
       r.url ? `Book it on Google Flights: ${r.url}` : '',
-      airlinePhone(f.a) ? `Or call ${f.a.split(' and ')[0]}: ${airlinePhone(f.a).replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3')}` : '',
+      airlinePhone(f.a.split(' and ')[0]) ? `Or call ${f.a.split(' and ')[0]}: ${airlinePhone(f.a.split(' and ')[0]).replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3')}` : '',
     ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
     try {
       await ctx.sendEmail(to.email, `Flight: ${f.fa} to ${f.ta}, ${f.d.slice(0, 10)}, $${f.p}`, text);
@@ -323,7 +329,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       case 'flpax': return askPax(s, ctx, help);
       case 'fll': case 'flone': case 'flmail': {
         const r = await load(s, ctx);
-        if (!r) return start(s, ctx, help);
+        if (!r || (s.s !== 'fll' && !r.list[s.j])) return start(s, ctx, help);
         return s.s === 'fll' ? page(s, ctx, r, help) : one({ ...s, s: 'flone' }, ctx, r, help);
       }
       default: return start(s, ctx, help);

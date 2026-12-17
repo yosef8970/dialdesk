@@ -4,7 +4,7 @@
 // and returns one message. Every request carries a long random secret.
 
 const { bodyToSpeech } = require('./clean');
-const { speakableFrom, GmailError } = require('./gmail');
+const { speakableFrom, GmailError, hideIndecent } = require('./gmail');
 
 function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
   async function call(params, post = false) {
@@ -29,7 +29,7 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
     async get(id) {
       if (!/^[0-9a-zA-Z]{6,40}$/.test(id)) throw new GmailError('bad-id', 400);
       const m = await call({ op: 'get', id });
-      return {
+      return hideIndecent({
         id: m.id || id,
         from: speakableFrom(m.from || ''),
         subject: String(m.subject || '').trim() || 'no subject',
@@ -37,7 +37,7 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
         attachments: Array.isArray(m.attachments) ? m.attachments.map(String) : [],
         text: m.plain ? bodyToSpeech(String(m.plain), false) : bodyToSpeech(String(m.html || ''), true),
         unread: !!m.unread,
-      };
+      });
     },
     async attachment(id, n) {
       if (!/^[0-9a-zA-Z]{6,40}$/.test(id)) throw new GmailError('bad-id', 400);

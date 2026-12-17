@@ -62,7 +62,7 @@ function fakeGoogle(mailbox, calls) {
         let list = mailbox;
         const from = q.match(/from:\(([^)]+)\)/);
         if (from) list = mailbox.filter((m) => JSON.stringify(m.payload.headers).toLowerCase().includes(from[1].toLowerCase()));
-        if (q.includes('category:promotions')) list = [];
+        if (/(^|\s)category:promotions/.test(q)) list = [];
         if (q.includes('bill')) list = mailbox.filter((m) => m.id === 'm0000002');
         return json({ messages: list.map((m) => ({ id: m.id })) });
       }
@@ -118,9 +118,10 @@ function fakeGoogle(mailbox, calls) {
     if (u.host === 'api.upcitemdb.com') { const c = u.searchParams.get('upc'); return c === '037000862246' ? json({ items: [{ title: 'Bounty Select-A-Size Paper Towels, 6 Double Rolls', brand: 'Bounty' }] }) : json({ items: [] }); }
     if (u.host === 'api.anthropic.com') {
       const b = init && init.body ? JSON.parse(init.body) : {};
+      if (String(b.system || '').includes('live chat web page')) { (calls.chatFinds = calls.chatFinds || []).push(b); return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} }); }
       if (String(b.system || '').includes('information line')) {
         (calls.asks = calls.asks || []).push(b);
-        if (JSON.stringify(b.messages || '').includes('start a live chat')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} });
+        if (JSON.stringify(b.messages || '').includes('start a live chat') || String(b.system || '').includes('live chat web page')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} });
         return calls.aiFail ? json({}, 500) : json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tomorrow in **Monsey** it will be sunny, with a high of 41 degrees, says the National Weather Service.' }], usage: { server_tool_use: { web_search_requests: 1 } } });
       }
       return calls.aiFail ? json({}, 500) : json({ content: [{ type: 'text', text: 'Jane asks whether dinner on Friday at 7 is still on.' }] });

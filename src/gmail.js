@@ -1,4 +1,5 @@
 'use strict';
+const { badText } = require('./decency');
 // Read-only Gmail access (scope: gmail.readonly). Reading a message through
 // the API never changes its unread status, and this scope cannot modify,
 // send or delete anything.
@@ -93,10 +94,17 @@ function speakableFrom(from) {
   return String(from).replace(/[<>]/g, '').replace('@', ' at ').trim() || 'an unknown sender';
 }
 
+// Emails that look indecent (spam) are never read out: the caller hears
+// that one is hidden, and can see it on the computer.
+function hideIndecent(m) {
+  if (!badText(`${m.subject} ${m.from} ${String(m.text || '').slice(0, 3000)}`)) return m;
+  return { ...m, subject: 'a message that may not be appropriate', text: 'This email was hidden because it may not be appropriate. You can see it on your computer.', attachments: [], hidden: true };
+}
+
 function parseMessage(msg) {
   const parts = walk(msg.payload, { plain: '', html: '', attachments: [] });
   const text = parts.plain ? bodyToSpeech(parts.plain, false) : bodyToSpeech(parts.html || msg.snippet || '', Boolean(parts.html));
-  return {
+  return hideIndecent({
     id: msg.id,
     from: speakableFrom(header(msg, 'From')),
     subject: header(msg, 'Subject').trim() || 'no subject',
@@ -104,7 +112,7 @@ function parseMessage(msg) {
     attachments: parts.attachments,
     text,
     unread: (msg.labelIds || []).includes('UNREAD'),
-  };
+  });
 }
 
-module.exports = { makeGmail, parseMessage, speakableFrom, SECTIONS, NEW_MAIL, MAX_LIST, GmailError };
+module.exports = { makeGmail, parseMessage, hideIndecent, speakableFrom, SECTIONS, NEW_MAIL, MAX_LIST, GmailError };

@@ -128,7 +128,17 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
     };
   }
 
-  return { geocode, search, details, route };
+  // Address suggestions, forgiving of small mistakes ("Reno Lane" finds
+  // "Rena Lane"). Returns the suggested addresses as text.
+  async function autocomplete(text, { lat, lng, radius = 50000 } = {}) {
+    const body = { input: String(text).slice(0, 200), includedRegionCodes: [region], languageCode: 'en' };
+    if (Number.isFinite(lat) && Number.isFinite(lng)) body.locationBias = { circle: { center: { latitude: lat, longitude: lng }, radius } };
+    const j = await call('https://places.googleapis.com/v1/places:autocomplete', { method: 'POST', body });
+    return (j.suggestions || []).map((x) => x.placePrediction || {}).filter((x) => x.text && x.text.text)
+      .map((x) => ({ text: x.text.text, id: /^[A-Za-z0-9_-]{10,300}$/.test(x.placeId || '') ? x.placeId : '' })).slice(0, 3);
+  }
+
+  return { geocode, search, details, route, autocomplete };
 }
 
 function seconds(d) {
@@ -162,7 +172,7 @@ function cached(provider, ttlMs = 30 * 60 * 1000, max = 200, now = () => Date.no
     };
   }
   const out = {};
-  for (const name of ['geocode', 'search', 'details', 'route']) if (provider[name]) out[name] = wrap(name);
+  for (const name of ['geocode', 'search', 'details', 'route', 'autocomplete']) if (provider[name]) out[name] = wrap(name);
   return out;
 }
 

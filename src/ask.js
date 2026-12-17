@@ -24,11 +24,14 @@ What you do not discuss (say one polite sentence that you cannot help with that 
 - Anything sexual, immodest or crude, gossip about people, violence, weapons, gambling, or anything illegal or harmful.
 - Never pretend to be a person. Never ask for or repeat passwords, PINs, card or account numbers.
 
+This is a short conversation of at most 4 questions. A later question may follow up on an earlier one ("and tomorrow?", "what is their phone number?"); answer it in that light. Do not end with a question back to the caller unless you truly cannot answer.
+
 The question below came from speech recognition, so it may have small mistakes; answer what the caller most likely meant. If it is not clear at all, ask them to say it again in different words.`;
 
 const MODEL = 'claude-haiku-5-5';
 // Questions that need today's information: the model is told plainly to search.
 const LIVE = /\b(today|tonight|tomorrow|now|current|currently|latest|open|hours|schedule|times?|when is|what time|minyan|mincha|maariv|shacharis|davening|zmanim|shkia|sunset|candle|weather|flight|score|price|stock|news|meeting|event)\b/i;
+const { badText } = require('./decency');
 const BLOCKED = /\b(trump|biden|harris|obama|democrat|republican|election|vote for|abortion|gun control|israel.{0,20}(war|gaza|palestin)|gaza|palestin|jesus christ|missionar|porn|sex|nude|naked|casino|betting)\b/i;
 const REFUSE = 'I am sorry, I cannot help with that on this line. You can ask me something else, like the weather, a phone number, a recipe or a flight.';
 
@@ -43,11 +46,43 @@ function spoken(text) {
     .slice(0, 900);
 }
 
-// history: [{ q, a }] from this call, oldest first (at most 3 kept).
-async function ask(question, { apiKey, fetchImpl = fetch, history = [], place = '', now = Date.now(), timeoutMs = 8000, search = true } = {}) {
+// Live facts: with a SerpApi key (the same free key flights use), Google
+// results are fetched first (about 1 second) and handed to the model, which
+// is faster and more reliable than letting the model search by itself.
+async function serpSearch(q, { serpKey, place, fetchImpl, timeoutMs = 3000 }) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const u = new URL('https://serpapi.com/search.json');
+    u.searchParams.set('engine', 'google');
+    // Local questions get the home town added, unless a town was said.
+    const local = place && /\b(minyan|mincha|maariv|shacharis|zmanim|candle|shkia|sunset|weather|open|hours|near|store|shul)\b/i.test(q) && !/\b(in|near|at) [A-Z]/.test(q);
+    u.searchParams.set('q', local ? `${q} ${place}` : q);
+    u.searchParams.set('hl', 'en');
+    u.searchParams.set('gl', 'us');
+    u.searchParams.set('api_key', serpKey);
+    const r = await fetchImpl(u.toString(), { signal: ctrl.signal });
+    if (!r.ok) return '';
+    const j = await r.json();
+    const out = [];
+    const ab = j.answer_box || {};
+    for (const k of ['answer', 'snippet', 'result', 'title']) if (ab[k]) out.push(`Answer box: ${String(ab[k]).slice(0, 400)}`);
+    if (ab.temperature) out.push(`Weather: ${ab.temperature} ${ab.unit || ''}, ${ab.weather || ''}, ${ab.location || ''}`);
+    const kg = j.knowledge_graph || {};
+    if (kg.title) out.push(`Fact panel: ${kg.title}. ${String(kg.description || '').slice(0, 300)} ${kg.phone ? 'Phone ' + kg.phone : ''} ${kg.hours ? 'Hours ' + JSON.stringify(kg.hours).slice(0, 300) : ''}`);
+    for (const l of (j.local_results && j.local_results.places) || []) out.push(`Place: ${l.title}, ${l.address || ''} ${l.phone || ''} ${l.hours || ''}`.slice(0, 250));
+    for (const o of (j.organic_results || []).slice(0, 5)) out.push(`${o.title} (${o.source || o.displayed_link || ''}): ${String(o.snippet || '').slice(0, 300)}`);
+    return out.slice(0, 10).join('\n');
+  } catch { return ''; } finally { clearTimeout(timer); }
+}
+
+// history: [{ q, a }] from this conversation, oldest first (at most 3 kept,
+// so a conversation is 4 questions at most).
+async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history = [], place = '', now = Date.now(), timeoutMs = 8000, search = true } = {}) {
+  const t0 = Date.now();
   const q = String(question || '').trim().slice(0, 500);
   if (!q) return { text: 'I did not catch that. Please say your question again.', ok: false };
-  if (BLOCKED.test(q)) return { text: REFUSE, ok: true, blocked: true };
+  if (BLOCKED.test(q) || badText(q)) return { text: REFUSE, ok: true, blocked: true };
   if (!apiKey) return { text: 'Ask anything needs the A I key. Add it on your website, on the Connect page.', ok: false };
   const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(now));
   const messages = [];
@@ -55,25 +90,42 @@ async function ask(question, { apiKey, fetchImpl = fetch, history = [], place = 
     messages.push({ role: 'user', content: `<question>${h.q}</question>` });
     messages.push({ role: 'assistant', content: h.a });
   }
-  const live = search && LIVE.test(q) ? '\nThis question needs current information: search the web before you answer.' : '';
-  messages.push({ role: 'user', content: `It is now ${when}, New York time.${place ? ` The caller lives near ${place}.` : ''}${live}\n<question>${q}</question>` });
-  const body = { model: MODEL, max_tokens: 1200, system: SYSTEM, messages, output_config: { effort: 'low' } };
-  if (search) body.tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 1, user_location: { type: 'approximate', country: 'US', timezone: 'America/New_York' } }];
+  const isLive = search && LIVE.test(q);
+  // A follow up ("and tomorrow?") is searched with the earlier question.
+  const searchFor = history.length && q.split(/\s+/).length < 6 ? `${history[history.length - 1].q} ${q}` : q;
+  let found = '';
+  if (isLive && serpKey) found = await serpSearch(searchFor, { serpKey, place, fetchImpl });
+  const live = found
+    ? `\nWeb search results, from Google just now:\n<results>\n${found}\n</results>\nAnswer from these results and say where the fact came from in a few words.`
+    : isLive ? '\nThis question needs current information: search the web before you answer.' : '';
+  const turn = history.length + 1;
+  messages.push({ role: 'user', content: `It is now ${when}, New York time.${place ? ` The caller lives near ${place}.` : ''} This is question ${turn} of at most 4 in this conversation.${live}\n<question>${q}</question>` });
+  // No extended thinking and a short answer keep it fast enough for a phone.
+  const body = { model: MODEL, max_tokens: 600, system: SYSTEM, messages, thinking: { type: 'disabled' }, output_config: { effort: 'low' } };
+  const useTool = search && !found;
+  if (useTool) body.tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 1, user_location: { type: 'approximate', country: 'US', timezone: 'America/New_York' } }];
+  if (useTool && isLive) body.tool_choice = { type: 'any' };
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const timer = setTimeout(() => ctrl.abort(), Math.max(1500, timeoutMs - (Date.now() - t0)));
   try {
-    const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
+    const post = (b) => fetchImpl('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(b),
       signal: ctrl.signal,
     });
+    let res = await post(body);
+    if (res.status === 400) { // a setting this model does not take: ask again plainly
+      const { thinking, tool_choice, ...plain } = body;
+      res = await post(plain);
+    }
     if (!res.ok) return { text: 'Sorry, the answer service is not working right now. Please try again later.', ok: false, status: res.status };
     const j = await res.json();
     if (j.stop_reason === 'refusal') return { text: REFUSE, ok: true, blocked: true };
     const raw = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').slice(0, 2000);
     const text = spoken(raw);
-    const searches = (j.usage && j.usage.server_tool_use && j.usage.server_tool_use.web_search_requests) || 0;
+    const searches = ((j.usage && j.usage.server_tool_use && j.usage.server_tool_use.web_search_requests) || 0) + (found ? 1 : 0);
+    if (badText(raw)) return { text: REFUSE, ok: true, blocked: true, searches };
     if (!text && !raw) return { text: 'Sorry, I could not find an answer to that. Try asking in a different way.', ok: false, searches };
     return { text, raw, ok: true, searches };
   } catch (e) {
@@ -84,4 +136,50 @@ async function ask(question, { apiKey, fetchImpl = fetch, history = [], place = 
   }
 }
 
-module.exports = { ask, spoken, BLOCKED, REFUSE, SYSTEM };
+// Website chat: the official page where a customer can chat with an agent
+// without logging in. Google results through SerpApi when the key is there;
+// otherwise one model call with web search. Returns an https address or ''.
+const CHAT_SYSTEM = 'You find the official customer service live chat web page of a company, one that works without logging in. Use web search. Reply with only the full https address of the best page (a chat, contact or help page on the company\'s own site) and nothing else. If there is none, reply NONE.';
+const CHATTY = /chat|contact|support|help|customer/i;
+async function findChatPage(name, { apiKey, serpKey = '', fetchImpl = fetch, timeoutMs = 8000 } = {}) {
+  const q = String(name || '').slice(0, 80);
+  if (!q) return '';
+  const t0 = Date.now();
+  if (serpKey) {
+    try {
+      const u = new URL('https://serpapi.com/search.json');
+      u.searchParams.set('engine', 'google'); u.searchParams.set('q', `${q} live chat customer service`); u.searchParams.set('hl', 'en'); u.searchParams.set('gl', 'us'); u.searchParams.set('api_key', serpKey);
+      const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 3500);
+      const r = await fetchImpl(u.toString(), { signal: ctrl.signal }).finally(() => clearTimeout(tm));
+      if (r.ok) {
+        const links = ((await r.json()).organic_results || []).map((o) => o.link).filter((l) => /^https:\/\//.test(l || ''));
+        const best = links.find((l) => /chat/i.test(l)) || links.find((l) => CHATTY.test(l));
+        if (best) return best;
+      }
+    } catch { /* try the model */ }
+  }
+  if (!apiKey) return '';
+  const body = { model: MODEL, max_tokens: 300, system: CHAT_SYSTEM, thinking: { type: 'disabled' }, output_config: { effort: 'low' },
+    messages: [{ role: 'user', content: `<company>${q}</company>` }],
+    tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 1, user_location: { type: 'approximate', country: 'US', timezone: 'America/New_York' } }],
+    tool_choice: { type: 'any' } };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), Math.max(1500, timeoutMs - (Date.now() - t0)));
+  try {
+    const post = (b) => fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal,
+      headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(b) });
+    let res = await post(body);
+    if (res.status === 400) { const { thinking, tool_choice, ...plain } = body; res = await post(plain); }
+    if (!res.ok) return '';
+    const j = await res.json();
+    const text = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ');
+    const said = (text.match(/https:\/\/[^\s"'<>)]+/) || [])[0];
+    if (said) return said.replace(/[.,;]+$/, '');
+    // The model gave no address: take the best search result itself.
+    const hits = [];
+    for (const b of j.content || []) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const h of b.content) if (/^https:\/\//.test(h.url || '')) hits.push(h.url);
+    return hits.find((l) => /chat/i.test(l)) || hits.find((l) => CHATTY.test(l)) || '';
+  } catch { return ''; } finally { clearTimeout(timer); }
+}
+
+module.exports = { ask, spoken, serpSearch, findChatPage, BLOCKED, REFUSE, SYSTEM };

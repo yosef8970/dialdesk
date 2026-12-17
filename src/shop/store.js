@@ -8,6 +8,12 @@
 
 const MAP = 'dialdesk-shop';
 
+// A Sync Map item must hold a JSON object. Lists, numbers and text are
+// wrapped as { _v: value } on the way in and unwrapped on the way out, so
+// callers can store any JSON value.
+const wrap = (v) => (v !== null && typeof v === 'object' && !Array.isArray(v) && !('_v' in v) ? v : { _v: v });
+const unwrap = (d) => (d && typeof d === 'object' && !Array.isArray(d) && '_v' in d && Object.keys(d).length === 1 ? d._v : d);
+
 function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl = fetch, timeoutMs = 4000 }) {
   if (!accountSid || !authToken) return null;
   const base = `https://sync.twilio.com/v1/Services/${encodeURIComponent(service)}`;
@@ -44,11 +50,11 @@ function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl
     const r = await call('GET', item(key));
     if (r.status === 404) return null;
     if (r.status >= 300) throw fail(r);
-    return r.body && r.body.data !== undefined ? r.body.data : null;
+    return r.body && r.body.data !== undefined ? unwrap(r.body.data) : null;
   }
 
   async function set(key, data, ttl) {
-    const form = { Data: JSON.stringify(data) };
+    const form = { Data: JSON.stringify(wrap(data)) };
     if (ttl) form.Ttl = String(ttl);
     let r = await call('POST', item(key), form);
     if (r.status === 404) {
@@ -73,7 +79,7 @@ function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl
       const r = await call('GET', path);
       if (r.status === 404) return out;
       if (r.status >= 300) throw fail(r);
-      for (const it of r.body.items || []) if (it.key.startsWith(prefix)) out[it.key] = it.data;
+      for (const it of r.body.items || []) if (it.key.startsWith(prefix)) out[it.key] = unwrap(it.data);
       const next = r.body.meta && r.body.meta.next_page_url;
       path = next ? next.slice(next.indexOf('/Maps/')) : null;
     }
@@ -86,13 +92,19 @@ function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl
 function createMemoryStore(initial = {}) {
   const m = new Map(Object.entries(initial).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
   const copy = (v) => (v === undefined || v === null ? null : JSON.parse(JSON.stringify(v)));
+  // Like Sync: only objects are stored (others are wrapped), so a test sees
+  // exactly what the live line would.
   return {
     m,
-    async get(k) { return copy(m.get(k)); },
-    async set(k, v) { m.set(k, copy(v)); },
+    async get(k) { return unwrap(copy(m.get(k))); },
+    async set(k, v) {
+      const w = wrap(copy(v));
+      if (w === null || typeof w !== 'object' || Array.isArray(w)) throw Object.assign(new Error('store error'), { kind: 'store', status: 400 });
+      m.set(k, w);
+    },
     async del(k) { m.delete(k); },
-    async all(prefix = '') { const o = {}; for (const [k, v] of m) if (k.startsWith(prefix)) o[k] = copy(v); return o; },
+    async all(prefix = '') { const o = {}; for (const [k, v] of m) if (k.startsWith(prefix)) o[k] = unwrap(copy(v)); return o; },
   };
 }
 
-module.exports = { createSyncStore, createMemoryStore, MAP };
+module.exports = { createSyncStore, createMemoryStore, MAP, wrap, unwrap };

@@ -16,6 +16,7 @@
 //   sum    route summary        step   turn by turn
 
 const { lookupZip, sayDigits } = require('./zips');
+const { badText, badName, badPlace } = require('./decency');
 
 const MODES = { 1: 'driving', 2: 'walking', 3: 'transit', 4: 'bicycling' };
 const MODE_NAMES = { driving: 'Driving', walking: 'Walking', transit: 'By bus or train', bicycling: 'By bike' };
@@ -51,7 +52,21 @@ function preferred(term) {
   return '';
 }
 
-function createMaps({ provider, places = [], log = () => {}, now = () => Date.now() }) {
+function createMaps({ provider: rawProvider, places = [], log = () => {}, now = () => Date.now() }) {
+  // Every place search passes the decency filter (src/decency.js): an
+  // indecent search finds nothing, and indecent places are dropped. The
+  // details are cached, so checking them costs nothing extra later.
+  const provider = { ...rawProvider };
+  if (rawProvider.search && rawProvider.details) {
+    provider.search = async (text, opt) => {
+      if (badText(text) || badName(text)) { log('decency', { what: 'search' }); return []; }
+      const ids = await rawProvider.search(text, opt);
+      const ok = await Promise.all(ids.map((id) => rawProvider.details(id).then((d) => !badPlace(d), () => true)));
+      const out = ids.filter((_, i) => ok[i]);
+      if (out.length < ids.length) log('decency', { what: 'place', dropped: ids.length - out.length });
+      return out;
+    };
+  }
   const saved = places.filter((p) => p && p.name && p.address).slice(0, 7);
 
   // ---------- places ----------
@@ -141,10 +156,23 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
     if (k === '*') return pickPrompt(s, ctx);
     if (!speech) return pickPrompt(s, ctx, 'I did not catch that. ');
     const c = s.ctr ? await center(s.ctr) : null;
-    const ids = await provider.search(speech.slice(0, 120), { lat: c?.lat, lng: c?.lng, max: 3 });
+    let ids = await provider.search(speech.slice(0, 120), { lat: c?.lat, lng: c?.lng, max: 3 });
+    // A place over 100 miles from the start is often a mishearing ("63
+    // Horton Drive" in another state): look for a close match too, and let
+    // the caller hear the towns and choose.
+    let far = false;
+    if (c && Number.isFinite(c.lat)) {
+      const first = ids[0] ? await provider.details(ids[0]).catch(() => null) : null;
+      far = !first || !Number.isFinite(first.lat) || miles(c.lat, c.lng, first.lat, first.lng) > 100;
+      if (far && provider.autocomplete) {
+        const tips = await provider.autocomplete(speech.slice(0, 120), { lat: c.lat, lng: c.lng }).catch(() => []);
+        const close = tips.map((t) => t.id).filter(Boolean);
+        if (close.length) ids = [...new Set([...close.slice(0, 2), ...ids])].slice(0, 3);
+      }
+    }
     log('maps-voice', { found: ids.length });
     if (!ids.length) return pickPrompt(s, ctx, 'I could not find that place. ');
-    if (ids.length === 1) return gotPlace(s, 'p' + ids[0], ctx);
+    if (ids.length === 1 && !far) return gotPlace(s, 'p' + ids[0], ctx);
     return vpickSay({ ...s, d: 'vpick', ids }, ctx);
   }
 
@@ -552,12 +580,28 @@ function createMaps({ provider, places = [], log = () => {}, now = () => Date.no
 
   // A mailing address said on the phone, checked with Google: street, town,
   // state and ZIP. Null when Google cannot find a full street address.
-  async function parseAddress(text) {
-    const g = (await provider.geocode(String(text).slice(0, 200)))[0];
-    if (!g || !g.label) return null;
-    const m = String(g.label).replace(/,?\s*(USA|United States)$/i, '').match(/^(.+?),\s*([^,]+),\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?$/);
-    if (!m || !/\d/.test(m[1])) return null;
+  // Speech is often a little off ("Reno Lane" for "Rena Lane"), so when the
+  // exact lookup finds no street address, a forgiving place search near home
+  // finds the closest real one, and the caller hears it to confirm.
+  const splitAddr = (label) => {
+    const m = String(label || '').replace(/,?\s*(USA|United States)$/i, '').match(/^(.+?),\s*([^,]+),\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?$/);
+    if (!m || !/^\d/.test(m[1].trim())) return null;
     return { line1: m[1].trim().slice(0, 60), city: m[2].trim().slice(0, 40), state: m[3], zip: m[4] };
+  };
+  async function parseAddress(text, near = {}) {
+    const said = spokenNumbers(String(text).slice(0, 200));
+    const g = (await provider.geocode(said))[0];
+    const exact = g && splitAddr(g.label);
+    if (exact) return exact;
+    if (!provider.autocomplete || !/\d/.test(said)) return null;
+    const bias = Number.isFinite(near.lat) && Number.isFinite(near.lng) ? { lat: near.lat, lng: near.lng } : {};
+    const tips = await provider.autocomplete(said, bias).catch(() => []);
+    for (const t of tips.slice(0, 2)) {
+      const h = (await provider.geocode(t.text).catch(() => []))[0];
+      const a = h && splitAddr(h.label);
+      if (a) return a;
+    }
+    return null;
   }
 
   return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress };
@@ -571,6 +615,30 @@ function isRide(d) {
   const kind = String(d.kind || '');
   if (NOT_RIDE.test(kind) || NOT_RIDE.test(name)) return false;
   return RIDE.test(kind) || RIDE.test(name);
+}
+
+// "thirty one Rena Lane ... zero eight seven zero one" -> "31 Rena Lane ... 08701".
+const ONES = { zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+const TEENS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+function spokenNumbers(text) {
+  const words = String(text).replace(/\./g, ' ').split(/\s+/).filter(Boolean);
+  const out = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i].toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (w in TENS) {
+      const n = words[i + 1] && words[i + 1].toLowerCase();
+      if (n in ONES && ONES[n] > 0) { out.push(String(TENS[w] + ONES[n])); i++; } else out.push(String(TENS[w]));
+    } else if (w in TEENS) out.push(String(TEENS[w]));
+    else if (w in ONES) {
+      let run = String(ONES[w]);
+      while (words[i + 1] && words[i + 1].toLowerCase() in ONES) run += String(ONES[words[++i].toLowerCase()]);
+      out.push(run);
+    } else out.push(words[i]);
+  }
+  // Digits said one by one ("0 8 7 0 1") become one number, and a house
+  // number said in parts ("one twenty five") becomes 125.
+  return out.join(' ').replace(/^(\d) (\d{2})\b/, '$1$2').replace(/\b(\d)(?: (\d)){4}\b/g, (m) => m.replace(/ /g, ''));
 }
 
 // ---------- speaking helpers ----------
@@ -638,4 +706,4 @@ function clock(ms) {
   return new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
 }
 
-module.exports = { createMaps, isRide, nextAt, sayPhone, clean, hours, distance, MODES, CATS, SHOP_CATS, DISCLAIMER };
+module.exports = { spokenNumbers, createMaps, isRide, nextAt, sayPhone, clean, hours, distance, MODES, CATS, SHOP_CATS, DISCLAIMER };
