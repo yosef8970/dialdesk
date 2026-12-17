@@ -32,6 +32,8 @@ const COMPANIES = [
   C({ id: 'jcpl', name: 'J C P and L', aliases: ['jcpl', 'jcp and l', 'j c p and l', 'j c p l', 'jersey central', 'jersey central power and light', 'jersey central power'], category: 'electric utility', direct_phone: '8006623115', notes: 'This is their Customer Care Center. To report a power outage, call 8 8 8, 5 4 4, 4 8 7 7', src: 'https://www.firstenergycorp.com/help/billingpayments/assistance_serviceprogram/jersey_central_powerlight.html' }),
   C({ id: 'ezpassnj', name: 'New Jersey E-ZPass', aliases: ['ez pass', 'e z pass', 'ezpass', 'e zpass', 'easy pass', 'nj ez pass', 'new jersey ez pass', 'new jersey e z pass'], category: 'tolls', direct_phone: '8882886865', notes: 'Their phone system is automated first, and it can connect you to a person', src: 'https://www.ezpassnj.com/en/home/index.shtml' }),
   C({ id: 'delta', name: 'Delta Air Lines', aliases: ['delta', 'delta airlines', 'delta air lines'], category: 'airline', direct_phone: '8002211212', notes: 'This is their reservations line', src: 'https://www.delta.com/us/en/need-help/overview' }),
+  C({ id: 'walmart', name: 'Walmart', aliases: ['walmart', 'wal mart'], category: 'shopping', direct_phone: '8009256278', src: 'https://corporate.walmart.com/about/contact' }),
+  C({ id: 'jetblue', name: 'JetBlue', aliases: ['jetblue', 'jet blue'], category: 'airline', direct_phone: '8005382583', notes: 'Their customer support line', src: 'https://www.jetblue.com/customer-assurance/customer-service-plan' }),
   C({ id: 'fedex', name: 'FedEx', aliases: ['fed ex', 'federal express', 'fedx'], category: 'packages', direct_phone: '8004633339', src: 'https://www.fedex.com/en-us/customer-support.html' }),
 
   // Ready to fill: no checked route yet (see the note at the top).
@@ -41,10 +43,8 @@ const COMPANIES = [
     ['xfinity', 'Xfinity', ['xfinity', 'comcast', 'comcast xfinity'], 'cable and internet'],
     ['amazon', 'Amazon', ['amazon', 'amazon com'], 'shopping'],
     ['ups', 'U P S', ['ups', 'u p s', 'united parcel service', 'united parcel'], 'packages'],
-    ['walmart', 'Walmart', ['walmart', 'wal mart'], 'shopping'],
     ['ezpassny', 'New York E-ZPass', ['new york ez pass', 'ny ez pass', 'new york e z pass', 'new york e zpass', 'ez pass new york', 'e z pass new york'], 'tolls'],
     ['united', 'United Airlines', ['united airlines', 'united air lines', 'united'], 'airline'],
-    ['jetblue', 'JetBlue', ['jetblue', 'jet blue'], 'airline'],
     ['ssa', 'Social Security', ['social security', 'social security administration', 's s a'], 'government benefits'],
   ].map(([id, name, aliases, category]) => C({ id, name, aliases, category, last_verified: '', src: '' })),
 ];
