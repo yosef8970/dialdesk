@@ -163,17 +163,17 @@ test('website: car services near a ZIP code, with websites, added with one click
   const { post, store } = setup();
   const { lookupZip } = require('../src/zips');
   const z = lookupZip('08701');
-  await store.set(`taxis:${Number(z.lat).toFixed(3)},${Number(z.lon).toFixed(3)}`, [
+  await store.set(`taxis2:${Number(z.lat).toFixed(3)},${Number(z.lon).toFixed(3)}`, [
     { name: 'Lakeview Taxi', number: '7325550101', rating: 4.8, ratings: 320, website: 'https://lakeview.example' },
     { name: 'Quick Cab', number: '7325550102', rating: 4.5, ratings: 40, website: 'https://quick.example' },
   ]);
   let r = await post({ a: 'login', pin: PIN });
   r = await post({ a: 'taxizip', k: r.k, p: 'services', zip: '08701' });
-  assert.match(r.body, /Found 2 well rated car services near 08701/);
+  assert.match(r.body, /Found 2 car services near 08701/);
   assert.match(r.body, /href="https:\/\/lakeview\.example"/);
   r = await post({ a: 'taxiadd', k: r.k, p: 'services', zip: '08701', t1: 'on' });
   assert.match(r.body, /Added\. You have 1 car service on the phone/);
-  assert.deepEqual((await store.get('settings')).cars, [{ name: 'Quick Cab', number: '7325550102' }]);
+  assert.deepEqual((await store.get('settings')).cars, [{ name: 'Quick Cab', number: '7325550102', website: 'https://quick.example' }]);
   assert.match(r.body, /Quick Cab<\/b><\/label>.*✓ added/);
 });
 

@@ -5,6 +5,7 @@
 // Every form posts a hidden "a" (action) and a CSRF token tied to the
 // sign-in cookie. Pages are plain HTML, no scripts.
 
+const decency = require('../decency');
 const crypto = require('crypto');
 const session = require('../session');
 const { money, storeName, STORES, cleanDomain } = require('./plan');
@@ -12,8 +13,8 @@ const { validAddress, label } = require('./shop');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
-const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number to open one, 7 newer, 8 older), 2 continue, 3 your folders, 4 find emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward'], ['2', 'Getting around: 1 directions and places nearby (save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9, or Uber), 3 flights (cheapest first, then call the airline or email the details)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it'], ['4', 'Ask and call: 1 ask a question out loud (up to 4 follow-up questions, then the conversation is erased), 2 find a phone number and call it, 3 chat with a company on its website (only chats that need no log-in), 4 your address book'], ['5', 'Weather'], ['9', 'Hang up'], ['0', 'Help (star always goes back)']];
+const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number to open one, 7 newer, 8 older), 2 continue, 3 your folders, 4 find emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward'], ['2', 'Getting around: 1 directions and places nearby (save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (cheapest first, then call the airline or email the details)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it, 4 get help from an agent like Shopasgo or ProClick (Dialdesk only connects the call; you type your card or codes to them)'], ['4', 'Ask and call: 1 ask a question out loud (up to 4 follow-up questions, then the conversation is erased), 2 find a phone number and call it, 3 chat with a company on its website (only chats that need no log-in), 4 your address book'], ['5', 'Weather'], ['9', 'Hang up'], ['0', 'Help (star always goes back)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -151,7 +152,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
       }
       case 'settings': {
         const old = settingsLib.clean((await store.get('settings')) || {});
-        await store.set('settings', { ...settingsLib.fromForm(p), payees: old.payees, payLimit: old.payLimit, folders: old.folders, cars: old.cars, mailTo: old.mailTo, faxTo: old.faxTo });
+        await store.set('settings', { ...settingsLib.fromForm(p), payees: old.payees, payLimit: old.payLimit, folders: old.folders, cars: old.cars, agents: old.agents, mailTo: old.mailTo, faxTo: old.faxTo });
         log('web-settings', {});
         return 'Settings saved. Your next call uses them.';
       }
@@ -183,9 +184,19 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         const rows = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ name: String(p['cn' + i] || '').trim(), number: String(p['cp' + i] || '').trim() }));
         const bad = rows.find((r) => (r.name || r.number) && !settingsLib.cleanCar(r));
         if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit phone number.`;
-        await store.set('settings', { ...old, cars: rows.map(settingsLib.cleanCar).filter(Boolean) });
+        const keepSite = (r) => { const o = old.cars.find((c) => c.number === String(r.number).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')); return o && o.website ? { ...r, website: o.website } : r; };
+        await store.set('settings', { ...old, cars: rows.map(keepSite).map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'cars' });
         return 'Saved. On your next call press 2, then 2.';
+      }
+      case 'agents': {
+        const old = settingsLib.clean((await store.get('settings')) || {});
+        const rows = [0, 1, 2, 3, 4, 5].map((i) => ({ name: String(p['gn' + i] || '').trim(), number: String(p['gp' + i] || '').trim() }));
+        const bad = rows.find((r) => (r.name || r.number) && !settingsLib.cleanCar(r));
+        if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit phone number.`;
+        await store.set('settings', { ...old, agents: rows.map(settingsLib.cleanCar).filter(Boolean) });
+        log('web-settings', { what: 'agents' });
+        return 'Saved. On your next call press 3, then 4.';
       }
       case 'taxizip': {
         const zip = String(p.zip || '').trim();
@@ -193,7 +204,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (!z) return 'Please type a 5-digit ZIP code.';
         await store.set('taxi-zip', zip);
         const list = await taxisNear(zip, true);
-        return list === null ? 'Finding car services needs Google Maps (Connect page).' : list.length ? `Found ${list.length} well rated car services near ${zip}.` : `I found no well rated car services near ${zip}.`;
+        return list === null ? 'Finding car services needs Google Maps (Connect page).' : list.length ? `Found ${list.length} car services near ${zip}.` : `I found no well rated car services near ${zip}.`;
       }
       case 'taxiadd': {
         const list = (await taxisNear(String(p.zip || ''), false)) || [];
@@ -201,7 +212,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (!pick.length) return 'Check at least one car service to add.';
         const old = settingsLib.clean((await store.get('settings')) || {});
         const cars = [...old.cars];
-        for (const t of pick) if (!cars.some((c) => c.number === t.number) && cars.length < 7) cars.push({ name: t.name.slice(0, 30), number: t.number });
+        for (const t of pick) if (!cars.some((c) => c.number === t.number) && cars.length < 7) cars.push({ name: t.name.slice(0, 30), number: t.number, website: t.website || '' });
         await store.set('settings', { ...old, cars: cars.map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'cars-found', n: pick.length });
         return `Added. You have ${cars.length} car service${cars.length === 1 ? '' : 's'} on the phone (press 2, then 2).`;
@@ -461,7 +472,7 @@ ${todo.length ? `<ol class="steps"><li>Click <b>Open ${esc(bank)}</b>. It opens 
   async function taxisNear(zip, lookUp) {
     const z = /^\d{5}$/.test(zip) && lookupZip(zip);
     if (!z) return [];
-    const key = `taxis:${Number(z.lat).toFixed(3)},${Number(z.lon).toFixed(3)}`;
+    const key = `taxis2:${Number(z.lat).toFixed(3)},${Number(z.lon).toFixed(3)}`;
     const have = await store.get(key).catch(() => null);
     if (Array.isArray(have)) return have;
     if (!lookUp) return [];
@@ -469,7 +480,15 @@ ${todo.length ? `<ol class="steps"><li>Click <b>Open ${esc(bank)}</b>. It opens 
     const { createMaps } = require('../maps');
     const { createGoogleMaps } = require('../providers/google-maps');
     const maps = createMaps({ provider: createGoogleMaps({ apiKey: String(env.GOOGLE_MAPS_KEY).trim(), fetchImpl }), places: [], log, now });
-    const list = await maps.taxis(Number(z.lat), Number(z.lon), 7).catch(() => []);
+    const sec = await getSecrets().catch(() => ({}));
+    const serpKey = env.SERPAPI_API_KEY || (secretsLib.valid('serpKey', sec.serpKey) ? sec.serpKey : '');
+    const aiKey = env.ANTHROPIC_API_KEY || (secretsLib.valid('anthropicKey', sec.anthropicKey) ? sec.anthropicKey : '');
+    // Google Maps, plus car services found on the web that are not on Maps.
+    const [list, web] = await Promise.all([
+      maps.taxis(Number(z.lat), Number(z.lon), 7).catch(() => []),
+      serpKey ? require('../ask').webTaxis(`${z.city} ${z.state}`, { apiKey: aiKey, serpKey, fetchImpl, timeoutMs: 8000 }).catch(() => []) : [],
+    ]);
+    for (const w of web) if (!list.some((t) => t.number === w.number) && !decency.badNumber(w.number)) list.push({ ...w, rating: 0, ratings: 0, web: 1 });
     if (list.length) await store.set(key, list, 7 * 24 * 3600).catch(() => {});
     return list;
   }
@@ -478,19 +497,22 @@ ${todo.length ? `<ol class="steps"><li>Click <b>Open ${esc(bank)}</b>. It opens 
     const st = settingsLib.clean((await store.get('settings')) || {});
     const zip = (await store.get('taxi-zip').catch(() => null)) || st.homeZip || '';
     const found = zip ? await taxisNear(zip, true) : [];
-    const finder = `<section class="card"><h2>Find car services near a ZIP code</h2><p class="muted">From Google Maps: taxi and car services within about 15 miles that have a phone number. Badly rated ones are left out; the best rated come first. A car service that is not on Google Maps can be added below or by phone.</p>
+    const finder = `<section class="card"><h2>Find car services near a ZIP code</h2><p class="muted">From Google Maps: taxi and car services within about 15 miles that have a phone number. Badly rated ones are left out; the best rated come first. With the flights key (Connect page, box 8), car services that are only on the web are added at the end. One that is still missing can be added below or by phone.</p>
 ${f('taxizip', `<label class="f">ZIP code<input name="zip" inputmode="numeric" maxlength="5" value="${esc(zip)}" placeholder="08701" class="sm"></label> <button>Find</button>`)}
-${found === null ? '<p class="muted">This needs Google Maps, on the Connect page.</p>' : found.length ? f('taxiadd', `<input type="hidden" name="zip" value="${esc(zip)}"><ul class="zelle">${found.map((t, i) => `<li><label class="chk"><input type="checkbox" name="t${i}"${st.cars.some((c) => c.number === t.number) ? ' disabled' : ''}> <b>${esc(t.name)}</b></label> — rated ${esc(Number(t.rating).toFixed(1))} by ${esc(t.ratings)} people · ${esc(String(t.number).replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3'))}${t.website ? ` · <a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">website (book online)</a>` : ''}${st.cars.some((c) => c.number === t.number) ? ' <span class="on">✓ added</span>' : ''}</li>`).join('')}</ul><button class="big">Add the checked ones to my car services</button>`) : zip ? `<p class="muted">No well rated car services found near ${esc(zip)}.</p>` : '<p class="muted">Type a ZIP code and click Find.</p>'}</section>`;
+${found === null ? '<p class="muted">This needs Google Maps, on the Connect page.</p>' : found.length ? f('taxiadd', `<input type="hidden" name="zip" value="${esc(zip)}"><ul class="zelle">${found.map((t, i) => `<li><label class="chk"><input type="checkbox" name="t${i}"${st.cars.some((c) => c.number === t.number) ? ' disabled' : ''}> <b>${esc(t.name)}</b></label> — ${t.web ? 'found on the web' : `rated ${esc(Number(t.rating).toFixed(1))} by ${esc(t.ratings)} people`} · ${esc(String(t.number).replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3'))}${t.website ? ` · <a href="${esc(t.website)}" target="_blank" rel="noopener noreferrer">website (book online)</a>` : ''}${st.cars.some((c) => c.number === t.number) ? ' <span class="on">✓ added</span>' : ''}</li>`).join('')}</ul><button class="big">Add the checked ones to my car services</button>`) : zip ? `<p class="muted">No well rated car services found near ${esc(zip)}.</p>` : '<p class="muted">Type a ZIP code and click Find.</p>'}</section>`;
     const rows = [0, 1, 2, 3, 4, 5, 6].map((i) => st.cars[i] || { name: '', number: '' });
+    const grows = [0, 1, 2, 3, 4, 5].map((i) => st.agents[i] || { name: '', number: '' });
     const fwd = st.senders.filter((x) => /@/.test(x.q));
     const frows = [0, 1, 2, 3, 4, 5].map((i) => st.faxTo[i] || { name: '', number: '' });
     const mrows = [0, 1, 2, 3, 4, 5].map((i) => st.mailTo[i] || { name: '', line1: '', line2: '', city: '', state: '', zip: '' });
     return `<section class="card"><h2>Cars, letters and your address book on the phone</h2>
-<p><b>Call a car: press 2, then 2.</b> Your own car services come first (from this page, or added by phone with 8), then <b>Uber</b> (its call-to-ride line; it knows you by the phone you call from and texts you the ride details, so call Dialdesk from your mobile). Press <b>9</b> for <b>more taxis and car services near you</b>, from Google Maps near your home ZIP code (with a phone number, badly rated ones left out). Press <b>8</b> to add one that is not on the list, like a local car service that is not on Google. If you saved places (Settings), it asks where to pick you up and tells you what to say.</p>
+<p><b>Call a car: press 2, then 2.</b> Your own car services come first (from this page, or added by phone with 8), then <b>Uber</b> (its call-to-ride line; it knows you by the phone you call from and texts you the ride details, so call Dialdesk from your mobile). Press <b>9</b> for <b>more taxis and car services near you</b>, from Google Maps near your home ZIP code (with a phone number, badly rated ones left out), plus ones that are only on the web. If a car service has a booking page on its website, you can press <b>2</b> to <b>book on the website</b>: Dialdesk fills in your name and phone number, asks you for the pickup, drop off, day and time, always picks paying the driver, reads it back, and books only after you press 1. It never types a card number or logs in; if the website wants one, it stops and offers to call them or connect you to one of your agents. Press <b>8</b> to add one that is not on the list, like a local car service that is not on Google. If you saved places (Settings), it asks where to pick you up and tells you what to say.</p>
 <p><b>Write a letter: press 3, then 3.</b> Press <b>1</b> to <b>say a new letter</b> in your own words. The AI writes it up neatly and reads it back. Then choose: <b>1 mail it by USPS</b> (to a mailing address below, about $1–2), <b>2 email it</b> (to someone in your address book, free), or <b>3 fax it</b> (to a fax number below, about 1 to 2 cents a page). Nothing is sent until you press 1 to confirm. Or press <b>2</b> to mail a <b>PDF from your email</b>: pick the email, pick a mailing address you saved below, and press 1. PostGrid prints it and mails it by USPS First-Class (about $1–2 a letter, paid on your own PostGrid account; set it up on the Connect page). Your delivery address (Orders page) is the return address. Up to 5 mailed letters and 10 faxes a month.</p>
 <p><b>Forwarding emails</b> is in Email (key 1): in any email, press <b>8</b>, pick a person, press 1.</p></section>
 ${finder}
 <section class="card"><h2>My car services</h2>${f('cars', `${rows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="cn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Town Car Service' : ''}"></label><label>Phone number<input name="cp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
+<p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
+<section class="card"><h2>My agents (get help from a person: press 3, then 4)</h2><p class="muted">Services with a real person who helps you over the phone, like Shopasgo or ProClick, or your bank's phone line. When something needs a card number or a log-in, Dialdesk connects your call to them and you type it to them, on their line. Dialdesk only connects the call: it does not record it, hear what you type or keep it. You can also add one by phone (press 3, 4, then 8).</p>${f('agents', `${grows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="gn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Shopasgo' : ''}"></label><label>Phone number<input name="gp${i}" maxlength="20" value="${esc(r.number)}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
 <section class="card"><h2>Mailing addresses (for letters: press 3, then 3)</h2>${f('mailto', `${mrows.map((r, i) => `<div class="grid"><label>Name<input name="mn${i}" maxlength="40" value="${esc(r.name)}" placeholder="${i === 0 ? 'County Clerk' : ''}"></label><label>Street<input name="ma${i}" maxlength="60" value="${esc(r.line1)}"></label><label>Apt / suite<input name="mb${i}" maxlength="60" value="${esc(r.line2)}"></label><label>City<input name="mc${i}" maxlength="40" value="${esc(r.city)}"></label><label>State<input name="ms${i}" maxlength="2" value="${esc(r.state)}" placeholder="${i === 0 ? 'NJ' : ''}" class="sm"></label><label>ZIP<input name="mz${i}" maxlength="10" inputmode="numeric" value="${esc(r.zip)}" class="sm"></label></div>`).join('')}
 <p class="muted">To remove one, clear its row, then save.</p><button class="big">Save</button>`)}</section>

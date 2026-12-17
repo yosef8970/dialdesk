@@ -26,8 +26,8 @@ Dialdesk is a private phone assistant you set up for yourself. It runs on your o
 ## Main menu keys
 
 - 1 Email and packages: a numbered list of new emails; open one for a short summary or the full text, reply by voice, or forward it. Packages found in your shipping emails.
-- 2 Getting around: directions by car, bus or walking with live traffic, a saved trip that gives your next step on every call, a local taxi or Uber, and flights: the cheapest flights and deals, then be connected to the airline to book or email yourself the details.
-- 3 Shopping, money and letters: a shopping list and the best price across stores (press 1 to order), connect your call to Gelt or your bank's own phone line (Dialdesk never sends money itself), and letters by USPS mail, email or fax.
+- 2 Getting around: directions by car, bus or walking with live traffic, a saved trip that gives your next step on every call, a local taxi or Uber (found on Google Maps and the web, or booked on the car service's own website, paying the driver), and flights: the cheapest flights and deals, then be connected to the airline to book or email yourself the details.
+- 3 Shopping, money and letters: a shopping list and the best price across stores (press 1 to order), connect your call to Gelt or your bank's own phone line (Dialdesk never sends money itself), letters by USPS mail, email or fax, and a shortcut that connects your call to a person who helps you, like Shopasgo or ProClick (you type card numbers to them, never to Dialdesk).
 - 4 Ask and call: ask a question out loud (up to 4 follow-up questions, then the conversation is erased), find any business phone number and be connected, chat with a company's live agent on its website (only chats with no log-in), and an address book.
 - 5 Weather: home or any 5-digit ZIP code.
 - 9 Hang up. 0 Help. Star goes back.

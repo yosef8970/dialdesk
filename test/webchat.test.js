@@ -29,7 +29,7 @@ test('the hidden browser needs the chat secret', async () => {
   await store.set('chat:abcdef123456', { k: 'right', url: 'https://acme.com/chat', co: 'Acme', at: 1 });
   assert.strictEqual((await runnerRequest({ p: 'chatjob', id: 'abcdef123456', k: 'wrong' }, { store })).status, 404);
   const job = await runnerRequest({ p: 'chatjob', id: 'abcdef123456', k: 'right' }, { store });
-  assert.deepStrictEqual(JSON.parse(job.body), { url: 'https://acme.com/chat', co: 'Acme' });
+  assert.deepStrictEqual(JSON.parse(job.body), { url: 'https://acme.com/chat', co: 'Acme', mode: 'chat' });
   await store.set('chatin:abcdef123456', ['hello']);
   const r = JSON.parse((await runnerRequest({ p: 'chatsync', id: 'abcdef123456', k: 'right', st: 'ready', out: '["Hi <b>there</b>"]' }, { store })).body);
   assert.deepStrictEqual(r.in, ['hello']);
@@ -106,5 +106,106 @@ test('by phone: a page with no chat box is explained', async () => {
     await runnerRequest({ p: 'chatsync', id, k, st: 'failed', why: 'robot' }, { store: srv.store });
     const r = await c.silence();
     assert.match(r.text, /That website wants to check that I am not a robot, so I cannot use it\. Ask and call\./);
+  } finally { await srv.close(); }
+});
+
+const BOOK_ENV = { ...ENV, GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on', SERPAPI_API_KEY: 'a'.repeat(64), DIALDESK_WEATHER_LAT: '40.09', DIALDESK_WEATHER_LON: '-74.21', DIALDESK_WEATHER_PLACE: 'Lakewood, NJ' };
+
+test('taxis near you: car services that are not on Google Maps are found on the web', async () => {
+  const srv = await startServer(BOOK_ENV);
+  try {
+    const c = new Call(srv);
+    c.classic = false;
+    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2');
+    const r = await c.press('9');
+    assert.match(r.text, /from Google Maps and the web\./);
+    assert.match(r.text, /4\. Lakeway Car Service, found on the web\./);
+    assert.doesNotMatch(r.text, /Made Up Cars/, 'a number that is not in the search results is never used');
+    assert.doesNotMatch(r.text, /Yelp|BEST 10/);
+    assert.ok(srv.calls.webTaxi.some((q) => /Lakewood, NJ/.test(q)));
+  } finally { await srv.close(); }
+});
+
+test('book a ride on a car service website: fills the form, pays the driver, books only after 1', async () => {
+  const srv = await startServer(BOOK_ENV);
+  try {
+    const c = new Call(srv);
+    c.classic = false;
+    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2'); await c.press('9');
+    let r = await c.press('2'); // Lakeview Taxi has a website
+    assert.match(r.text, /Lakeview Taxi\. To call them, press 1\. To book on their website, press 2\./);
+    r = await c.press('2');
+    assert.match(r.text, /Opening the Lakeview Taxi website/);
+    const { id, k } = srv.calls.github[0].body.inputs;
+    const job = JSON.parse((await runnerRequest({ p: 'chatjob', id, k }, { store: srv.store })).body);
+    assert.strictEqual(job.mode, 'book');
+    assert.strictEqual(job.url, 'https://lakeview.example');
+    const form = [{ l: 'Pickup address', t: 'text' }, { l: 'Date', t: 'date' }, { l: 'Time', t: 'time' }, { l: 'Passengers', t: 'select', o: ['1', '2', '3'] }];
+    await runnerRequest({ p: 'chatsync', id, k, st: 'form', fs: '1', form: JSON.stringify(form) }, { store: srv.store });
+    r = await c.silence();
+    assert.match(r.text, /The booking form asks for: Pickup address\./);
+    r = await c.sayWords('my card number is 4111 1111 1111 1111');
+    assert.match(r.text, /For your safety, I do not type/);
+    r = await c.sayWords('5 Oak Street Lakewood');
+    assert.match(r.text, /asks for the day/);
+    r = await c.sayWords('tomorrow');
+    assert.match(r.text, /asks for the time/);
+    r = await c.sayWords('3 30 pm');
+    assert.match(r.text, /Passengers\. 1, 1\. 2, 2\. 3, 3\./);
+    r = await c.press('2');
+    assert.match(r.text, /Filling it in\./);
+    const fv = await srv.store.get('chatform:' + id);
+    assert.strictEqual(fv.Time, '15:30');
+    assert.match(fv.Date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.strictEqual(fv.Passengers, '2');
+    assert.strictEqual(fv._done, 1);
+    assert.ok(!fv._go, 'nothing is booked yet');
+    await runnerRequest({ p: 'chatsync', id, k, st: 'review', out: '["Pickup: 5 Oak St. Time: 3:30 PM"]' }, { store: srv.store });
+    r = await c.silence();
+    assert.match(r.text, /Here is the booking, as filled in on the website: Pickup: 5 Oak St\. Time: 3:30 PM Payment: you pay the driver\. To book it, press 1\./);
+    r = await c.press('1');
+    assert.match(r.text, /Booking it now/);
+    assert.strictEqual((await srv.store.get('chatform:' + id))._go, 1);
+    await runnerRequest({ p: 'chatsync', id, k, st: 'closed', out: '["Thank you, your ride is booked. Confirmation 4471."]' }, { store: srv.store });
+    r = await c.silence();
+    assert.match(r.text, /The website says: Thank you, your ride is booked\. Confirmation 4471\./);
+  } finally { await srv.close(); }
+});
+
+test('booking stops when the website wants a card, and offers the call or an agent', async () => {
+  const srv = await startServer(BOOK_ENV);
+  try {
+    const c = new Call(srv);
+    c.classic = false;
+    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2'); await c.press('9');
+    await c.press('2'); await c.press('2');
+    const { id, k } = srv.calls.github[0].body.inputs;
+    await runnerRequest({ p: 'chatsync', id, k, st: 'failed', why: 'card' }, { store: srv.store });
+    let r = await c.silence();
+    assert.match(r.text, /That website wants a card number, and I never type card numbers\. To call Lakeview Taxi, press 1\. To get help from one of your agents, 3\./);
+    r = await c.press('3');
+    assert.match(r.text, /Get help from an agent\. No agents are saved yet\. To add an agent, press 8\./);
+  } finally { await srv.close(); }
+});
+
+test('agents: add one by phone, then be connected (no recording, nothing kept)', async () => {
+  const srv = await startServer({ ...ENV, DIALDESK_CONNECT: 'on', DIALDESK_AGENTS: JSON.stringify([{ name: 'Shopasgo', number: '8485550111' }]) });
+  try {
+    const c = new Call(srv);
+    c.classic = false;
+    await c.dial(); await c.press(PIN);
+    let r = await c.press('3');
+    assert.match(r.text, /Get help from an agent, like Shopasgo, 4\./);
+    r = await c.press('4');
+    assert.match(r.text, /Get help from an agent\. Shopasgo, 1\. To add an agent, press 8\./);
+    r = await c.press('8');
+    r = await c.sayWords('ProClick');
+    assert.match(r.text, /ProClick\. Type its 10 digit phone number\./);
+    r = await c.press('7325550122');
+    assert.match(r.text, /Saved ProClick\. Get help from an agent\. Shopasgo, 1\. ProClick, 2\./);
+    r = await c.press('2');
+    assert.match(r.text, /Dialdesk does not record this call or keep anything you type\. Connecting you to ProClick\./);
+    assert.match(r.xml, /<Number>\+17325550122<\/Number>/);
+    assert.doesNotMatch(r.xml.replace(/<Say[\s\S]*?<\/Say>/g, ""), /record/i, "the call is never recorded");
   } finally { await srv.close(); }
 });

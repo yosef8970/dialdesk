@@ -144,6 +144,11 @@ function createIvr(deps) {
       case 'taxi': return taxiKey(s, digits, from);
       case 'tzip': return taxiZipKey(s, digits);
       case 'caradd': return carAddName(s, speech, digits);
+      case 'carhow': return carHowKey(s, digits, from);
+      case 'bkok': return bookOkKey(s, digits);
+      case 'agt': return agentKey(s, digits);
+      case 'agtadd': return agentAddName(s, speech, digits);
+      case 'agtnum': return agentAddNum(s, digits);
       case 'carnum': return carAddNum(s, digits);
       case 'ask': return askMenuKey(s, digits);
       case 'wc': return chatHeard(s, speech, digits);
@@ -337,7 +342,7 @@ function createIvr(deps) {
   // quietly (weather, packages, ask), for people who learned them.
   const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Weather, 5. Hang up, 9. Help, 0.';
   const GO_PROMPT = 'Getting around. Directions, 1. Call a car, 2. Flights, 3. Star goes back.';
-  const ERR_PROMPT = 'Shopping, money and letters. Shopping, 1. Send money, 2. Write a letter, to mail, email or fax, 3. Star goes back.';
+  const ERR_PROMPT = 'Shopping, money and letters. Shopping, 1. Send money, 2. Write a letter, to mail, email or fax, 3. Get help from an agent, like Shopasgo, 4. Star goes back.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
   function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
   async function goKey(s, k) {
@@ -355,6 +360,7 @@ function createIvr(deps) {
     if (k === '1') return shopMenu(s);
     if (k === '2') return payMenu(s);
     if (k === '3') return mailMenu(s);
+    if (k === '4') return agentMenu(s);
     return errMenu(s, 'That key is not an option. ');
   }
   const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
@@ -450,12 +456,12 @@ function createIvr(deps) {
   // the website's Settings, or one typed on the phone and remembered.
   const CAN_TAXI = !!(deps.directions && deps.directions.taxis);
   async function taxiArea() {
-    if (Number.isFinite(cfg.homeLat) && Number.isFinite(cfg.homeLng)) return { lat: cfg.homeLat, lng: cfg.homeLng, name: cfg.homeName || 'home' };
+    if (Number.isFinite(cfg.homeLat) && Number.isFinite(cfg.homeLng)) return { lat: cfg.homeLat, lng: cfg.homeLng, name: cfg.homeName || 'home', place: cfg.homeName || '' };
     if (!deps.store) return null;
     try {
       const z = await deps.store.get('taxi-zip');
       const p = z && lookupZip(String(z));
-      return p ? { lat: p.lat, lng: p.lon, name: p.city } : null;
+      return p ? { lat: p.lat, lng: p.lon, name: p.city, place: `${p.city} ${p.state}` } : null;
     } catch { return null; }
   }
   async function carMenu(s, pre = '') {
@@ -464,7 +470,7 @@ function createIvr(deps) {
     const mine = cars.filter((c) => !c.uber);
     const list = (mine.length ? 'Your car services: ' : '') + cars.map((c, i) => c.uber ? `Uber, ${i + 1}, it needs an Uber account on this phone.` : `${c.name}, ${i + 1}.`).join(' ');
     const local = CAN_TAXI ? ' More taxis and car services near you, press 9.' : '';
-    return menu({ ...s, s: 'car', tx: undefined }, pre + 'Call a car. ' + list + local + ' To add a car service that is not on the list, press 8. Star goes back.');
+    return menu({ ...s, s: 'car', tx: undefined, bh: undefined, ct: undefined, wb: undefined }, pre + 'Call a car. ' + list + local + ' To add a car service that is not on the list, press 8. Star goes back.');
   }
   // Add a car service by phone: say its name, type its number.
   function carAddAsk(s, pre = '') {
@@ -491,12 +497,24 @@ function createIvr(deps) {
     return carMenu({ ...s, cn: undefined }, `Saved ${s.cn}. It is now on your list. `);
   }
   // Kept for a week so the list does not change from call to call.
+  // Google Maps first; then car services found on the web that are not on
+  // Google Maps (many small local ones), when the SerpApi key is there.
   async function localTaxis(area) {
-    const key = `taxis3:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
+    const key = `taxis4:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
     if (deps.store) { try { const c = await deps.store.get(key); if (Array.isArray(c) && c.length) return c; } catch { /* look it up */ } }
-    const list = await deps.directions.taxis(area.lat, area.lng);
+    const left = Math.max(2500, 8300 - (Date.now() - started));
+    const [maps, web] = await Promise.all([
+      deps.directions.taxis(area.lat, area.lng),
+      deps.webTaxis ? deps.webTaxis(area.place || area.name, { timeoutMs: left }).catch(() => []) : [],
+    ]);
+    const list = [...maps];
+    for (const w of web || []) {
+      if (!w || !/^\d{10}$/.test(String(w.number)) || decency.badNumber(w.number) || decency.badName(w.name)) continue;
+      if (list.some((t) => t.number === w.number)) continue;
+      list.push({ name: w.name, number: w.number, rating: 0, ratings: 0, website: w.website || '', web: 1 });
+    }
     if (deps.store && list.length) deps.store.set(key, list, 7 * 24 * 3600).catch(() => {});
-    return list;
+    return list.slice(0, 30);
   }
   const ZIP5 = { numDigits: 5, timeout: 10 };
   function taxiZipAsk(s, pre = '') {
@@ -507,7 +525,7 @@ function createIvr(deps) {
     if (!/^\d{5}$/.test(k) || !lookupZip(k)) return taxiZipAsk(s, 'I could not find that ZIP code. ');
     if (deps.store) { try { await deps.store.set('taxi-zip', k); } catch { /* still try */ } }
     const p = lookupZip(k);
-    return taxiMenu(s, '', { lat: p.lat, lng: p.lon, name: p.city });
+    return goOn({ ...s, s: 'taxiload', go: 1 }, `One moment, I am finding taxis and car services near ${p.city}.`);
   }
   async function taxiMenu(s, pre = '', area) {
     area = area || await taxiArea();
@@ -518,9 +536,9 @@ function createIvr(deps) {
     log('taxis', { found: list.length });
     const page = Math.max(0, s.tp || 0);
     const show = list.slice(page * 6, page * 6 + 6);
-    const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : ''}.`).join(' ');
+    const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : t.web ? ', found on the web' : ''}.`).join(' ');
     const more = list.length > (page + 1) * 6 ? ' For more, press 7.' : page ? ' To start the list again, press 7.' : '';
-    return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => ({ name: t.name, number: t.number })) }, `${pre}${page ? '' : `Taxis and car services near ${area.name}, from Google Maps. `}${lines} To call one, press its number.${more} For a different ZIP code, 8. Star goes back.`);
+    return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => (t.website ? { name: t.name, number: t.number, website: t.website } : { name: t.name, number: t.number })) }, `${pre}${page ? '' : `Taxis and car services near ${area.name}, from Google Maps${list.some((t) => t.web) ? ' and the web' : ''}. `}${lines} To call one, press its number.${more} For a different ZIP code, 8. Star goes back.`);
   }
   function taxiKey(s, k, from) {
     if (k === '*') return carMenu({ ...s, tp: undefined });
@@ -532,9 +550,13 @@ function createIvr(deps) {
   }
   async function carKey(s, k, from, picked) {
     if (k === '*') return goMenu(s);
-    if (k === '9' && CAN_TAXI && !picked) return taxiMenu(s);
+    if (k === '9' && CAN_TAXI && !picked) return goOn({ ...s, s: 'taxiload', go: 1 }, 'One moment, I am finding taxis and car services near you.');
     if (k === '8' && !picked) return carAddAsk(s);
     const CARS = await getCars();
+    const chosen = picked || CARS[Number(k) - 1];
+    if (chosen && chosen.website && canBook() && !s.bh) {
+      return menu({ ...s, s: 'carhow', ct: chosen, cr: undefined }, `${chosen.name}. To call them, press 1. To book on their website, press 2. Star goes back.`);
+    }
     if (picked) {
       if (!PLACES.length) return carCall(s, picked, null, from);
       return menu({ ...s, s: 'carat', cr: undefined, ct: picked }, `Where should ${picked.name} pick you up? ` + PLACES.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Somewhere else, 9. Star goes back.');
@@ -553,6 +575,95 @@ function createIvr(deps) {
     if (k !== '9' && !p) return s.ct ? carKey(s, '1', from, s.ct) : carKey(s, String(s.cr + 1), from);
     return carCall({ ...s, ct: undefined }, c, p, from);
   }
+  // ---------- book a ride on a car service's own website ----------
+  // The hidden browser (the same one as website chat) opens the booking
+  // page, fills in the caller's name and phone number, and asks the caller
+  // for the rest (pickup, drop off, day, time). It always picks paying the
+  // driver. It never types a card number or logs in: if the website asks
+  // for one, it stops and offers the phone call or an agent. Nothing is
+  // booked until the caller hears the details and presses 1.
+  const canBook = () => !!(deps.webchat && deps.store && cfg.baseUrl);
+  async function carHowKey(s, k, from) {
+    const c = s.ct;
+    if (k === '*' || !c) return carMenu({ ...s, ct: undefined });
+    if (k === '1') return carKey({ ...s, s: 'car', bh: 1 }, '1', from, c);
+    if (k === '3') return agentMenu({ ...s, ct: undefined });
+    if (k !== '2') return menu(s, `To call ${c.name}, press 1. To book on their website, press 2. Star goes back.`);
+    let me = {};
+    try { me = ((await deps.store.get('list')) || {}).address || {}; } catch { me = {}; }
+    const pre = {
+      name: `${me.first || ''} ${me.last || ''}`.trim().slice(0, 60),
+      phone: String(from || '').replace(/\D/g, '').slice(-10),
+      home: me.line1 ? `${me.line1}${me.line2 ? ' ' + me.line2 : ''}, ${me.city || ''}, ${me.state || ''} ${me.zip || ''}`.replace(/\s+/g, ' ').trim() : '',
+    };
+    const chat = { ...WC.newChat(c.website, c.name, now()), mode: 'book', pre };
+    await deps.store.set('chat:' + chat.id, chat, WC.TTL);
+    await deps.store.set('chatping:' + chat.id, now(), WC.TTL);
+    const r = await WC.startRunner({ ...deps.webchat, chat, base: cfg.baseUrl });
+    log('webbook', { step: 'start', ok: r.ok, status: r.status });
+    if (!r.ok) return carMenu({ ...s, ct: undefined }, 'Booking on websites could not start right now. You can call them instead. ');
+    return chatPause({ ...s, s: 'wcw', wb: 1, wi: chat.id, wo: 0, wt: now(), wq: 0, wf: 0, ct: c }, `Opening the ${c.name} website. Please hold, this takes about a minute.`);
+  }
+  // The filled-in booking, read back: book it only with 1.
+  async function bookOkKey(s, k) {
+    if (k === '1') {
+      const fv = (await deps.store.get('chatform:' + s.wi).catch(() => null)) || {};
+      await deps.store.set('chatform:' + s.wi, { ...fv, _go: (fv._go || 0) + 1 }, WC.TTL);
+      log('webbook', { step: 'confirm' });
+      return chatPause({ ...s, s: 'wcw', wq: 0 }, 'Booking it now. Please hold.');
+    }
+    if (k === '5') return chatWait({ ...s, s: 'wcw', wo: s.wl || 0 });
+    if (k === '9' || k === '*') return chatEnd(s, 'Canceled. Nothing was booked. ');
+    return menu(s, 'To book it, press 1. To hear it again, 5. To cancel, 9.');
+  }
+
+  // ---------- agents: a person who helps by phone (key 3, then 4) ----------
+  // Like Shopasgo or ProClick, or a bank's own line. Dialdesk only connects
+  // the call. The caller types card numbers or codes to the agent, on the
+  // agent's own line: Dialdesk does not record the call or keep anything.
+  const WEB_AGENTS = (Array.isArray(cfg.agents) ? cfg.agents : []).filter((c) => c && c.name && /^\d{10}$/.test(String(c.number))).slice(0, 6);
+  async function getAgents() {
+    let mine = [];
+    if (deps.store) { try { mine = (await deps.store.get('myagents')) || []; } catch { mine = []; } }
+    const all = [...WEB_AGENTS];
+    for (const c of Array.isArray(mine) ? mine : []) if (c && c.name && /^\d{10}$/.test(String(c.number)) && !all.some((x) => x.number === c.number)) all.push(c);
+    return all.slice(0, 7);
+  }
+  async function agentMenu(s, pre = '') {
+    if (!cfg.connect) return errMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
+    const list = await getAgents();
+    const say = list.length ? 'Get help from an agent. ' + list.map((c, i) => `${c.name}, ${i + 1}.`).join(' ') : 'Get help from an agent. No agents are saved yet.';
+    return menu({ ...s, s: 'agt' }, pre + say + ' To add an agent, press 8. Star goes back.');
+  }
+  async function agentKey(s, k) {
+    if (k === '*') return errMenu(s);
+    if (k === '8') return menu({ ...s, s: 'agtadd', cn: undefined }, 'Say the name of the agent service, like Shopasgo.', { input: 'speech', timeout: 6, speechTimeout: 'auto' });
+    const a = (await getAgents())[Number(k) - 1];
+    if (!a) return agentMenu(s, 'That key is not an option. ');
+    log('agent', { step: 'connect' });
+    return connect({ ...s, s: 'agt' }, a.number, a.name, 'Type your card number or codes only to them, on their line. Dialdesk does not record this call or keep anything you type. ') || agentMenu(s, 'I cannot call that number from here. ');
+  }
+  async function agentAddName(s, speech, k) {
+    if (k === '*') return agentMenu(s);
+    const name = String(speech || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    if (!name) return menu({ ...s, s: 'agtadd' }, 'I did not catch the name. Say the name of the agent service.', { input: 'speech', timeout: 6, speechTimeout: 'auto' });
+    if (decency.badName(name)) return agentMenu(s, 'I am sorry, I cannot add that. ');
+    return menu({ ...s, s: 'agtnum', cn: name }, `${name}. Type its 10 digit phone number.`, { numDigits: 10, timeout: 12 });
+  }
+  async function agentAddNum(s, k) {
+    if (k === '*') return agentMenu({ ...s, cn: undefined });
+    const n = String(k || '').replace(/\D/g, '');
+    if (!/^\d{10}$/.test(n) || decency.badNumber(n)) return menu(s, 'That is not a phone number I can call. Type the 10 digit number again, or press star.', { numDigits: 10, timeout: 12 });
+    if (!deps.store) return agentMenu(s, 'Saving is not set up on this line. ');
+    let mine = [];
+    try { mine = (await deps.store.get('myagents')) || []; } catch { mine = []; }
+    mine = (Array.isArray(mine) ? mine : []).filter((c) => c.number !== n);
+    mine.push({ name: s.cn, number: n });
+    await deps.store.set('myagents', mine.slice(-6));
+    log('agent', { step: 'added' });
+    return agentMenu({ ...s, cn: undefined }, `Saved ${s.cn}. `);
+  }
+
   function carCall(s, c, place, from) {
     log('car', { uber: !!c.uber, place: !!place });
     const tell = place ? `When ${c.name} answers, tell them: pick me up at ${place.address}. ` : '';
@@ -1338,12 +1449,18 @@ function createIvr(deps) {
   async function chatEnd(s, text) {
     if (s.wi) await deps.store.set('chatend:' + s.wi, 1, WC.TTL).catch(() => {});
     log('webchat', { step: 'end' });
+    if (s.wb) {
+      const c = s.ct || {};
+      const clean = { ...s, wb: undefined, wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined, fi: undefined };
+      if (!c.name) return carMenu(clean, text);
+      return menu({ ...clean, s: 'carhow', bh: 1 }, `${text}To call ${c.name}, press 1. To get help from one of your agents, 3. Star goes back.`);
+    }
     return askMenu({ ...s, wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined }, text);
   }
   async function chatOut(s) {
     return (await deps.store.get('chatout:' + s.wi).catch(() => null)) || { st: 'opening', out: [] };
   }
-  const WHY = { nochat: 'I could not find a chat box on that page.', login: 'That chat needs you to log in first.', robot: 'That website wants to check that I am not a robot, so I cannot use it.', error: 'The chat page did not work.', time: 'The chat page took too long to open.' };
+  const WHY = { card: 'That website wants a card number, and I never type card numbers.', noform: 'I could not find a booking form on that website that works without logging in.', nochat: 'I could not find a chat box on that page.', login: 'That chat needs you to log in first.', robot: 'That website wants to check that I am not a robot, so I cannot use it.', error: 'The chat page did not work.', time: 'The chat page took too long to open.' };
   // Waiting for the chat to open or for the agent; reads new messages.
   async function chatWait(s) {
     if (!s.wi) return askMenu(s);
@@ -1354,11 +1471,24 @@ function createIvr(deps) {
     if (t - (s.wt || t) > WC_MAX_MS) return chatEnd(s, 'The chat has gone on for 45 minutes, so I ended it. ');
     const out = Array.isArray(o.out) ? o.out : [];
     const fresh = out.slice(s.wo || 0);
+    if (s.wb) {
+      if (o.st === 'review' && fresh.length) {
+        return menu({ ...s, s: 'bkok', wo: out.length, wl: out.length - fresh.length, wq: 0 }, `Here is the booking, as filled in on the website: ${fresh.join(' ').slice(0, 900)} Payment: you pay the driver. To book it, press 1. To hear it again, 5. To cancel, 9.`);
+      }
+      if (o.st === 'closed') {
+        const said = fresh.join(' ').slice(0, 900);
+        log('webbook', { step: 'done' });
+        return chatEnd({ ...s, wo: out.length }, said ? `The website says: ${said} ` : 'The booking was sent. ');
+      }
+      if (o.st === 'form' && Array.isArray(o.form) && o.form.length && s.wf !== (o.fs || 1)) return chatFormAsk({ ...s, wf: o.fs || 1, fi: 0, wo: out.length });
+      if (t - (s.wt || t) > 8 * 60000) return chatEnd(s, 'The website took too long. Nothing was booked. ');
+      return chatPause({ ...s, s: 'wcw', wq: (s.wq || 0) + 1, wo: o.st === 'review' ? s.wo : out.length }, (s.wq || 0) % 4 === 3 ? 'Still working on the website.' : '');
+    }
     if (fresh.length) {
       const said = fresh.join(' ').slice(0, 1200);
       return menu({ ...s, s: 'wcs', wo: out.length, wl: out.length - fresh.length, wq: 0 }, `The chat says: ${said} ${WC_KEYS}`, { timeout: 8 });
     }
-    if (o.st === 'form' && Array.isArray(o.form) && o.form.length && !s.wf) return chatFormAsk({ ...s, wf: 1, fi: 0 });
+    if (o.st === 'form' && Array.isArray(o.form) && o.form.length && s.wf !== (o.fs || 1)) return chatFormAsk({ ...s, wf: o.fs || 1, fi: 0 });
     if (o.st === 'closed') return chatEnd(s, 'The chat has ended. ');
     if (o.st === 'opening') {
       if (t - (s.wt || t) > 4 * 60000) return chatEnd(s, WHY.time + ' ');
@@ -1391,28 +1521,62 @@ function createIvr(deps) {
     return menu({ ...s, s: 'wcs', wq: 0 }, 'Sent. Waiting for the answer.', { timeout: 5 });
   }
   // The chat's start form: name, email, phone or question.
+  const fLabel = (f) => (typeof f === 'string' ? f : (f && f.l) || '');
+  const isPickup = (f) => /pick ?-?up|^from\b|origin|start(ing)? (address|location)|your address/i.test(fLabel(f));
   async function chatFormAsk(s, pre = '') {
     const o = await chatOut(s);
     const f = (o.form || [])[s.fi || 0];
     if (!f) {
-      return chatPause({ ...s, s: 'wcw' }, pre + 'Thank you. Starting the chat.');
+      return chatPause({ ...s, s: 'wcw' }, pre + (s.wb ? 'Thank you. Filling it in.' : 'Thank you. Starting the chat.'));
     }
-    return menu({ ...s, s: 'wcf' }, `${pre}The chat asks for: ${f}. Say it after the tone. To skip it, press 2. To end the chat, 9.`, ASK_SAY);
+    const l = fLabel(f);
+    if (!s.wb) return menu({ ...s, s: 'wcf' }, `${pre}The chat asks for: ${l}. Say it after the tone. To skip it, press 2. To end the chat, 9.`, ASK_SAY);
+    const t = (f && f.t) || 'text';
+    const opts = Array.isArray(f && f.o) ? f.o.slice(0, 9) : [];
+    if (t === 'select' && opts.length) return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks: ${l}. ` + opts.map((x, i) => `${x}, ${i + 1}.`).join(' ') + ' To cancel the booking, press star.', { numDigits: 1, timeout: 10 });
+    if (t === 'date') return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks for the day: ${l}. Say the day, like today, tomorrow, Sunday, or December 20. To cancel, press star.`, ASK_SAY);
+    if (t === 'time') return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks for the time: ${l}. Say the time, like 3 30 P M. To cancel, press star.`, ASK_SAY);
+    let home = '';
+    if (isPickup(f)) { const chat = await deps.store.get('chat:' + s.wi).catch(() => null); home = (chat && chat.pre && chat.pre.home) || ''; }
+    return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks for: ${l}. ${home ? 'For your home address, press 1, or say' : 'Say'} it after the tone. To skip it, press 2. To cancel, star.`, ASK_SAY);
   }
   async function chatFormSaid(s, speech, k) {
-    if (k === '9' || k === '*') return chatEnd(s, 'The chat is ended. ');
+    if (k === '*' || (k === '9' && !s.wb)) return chatEnd(s, s.wb ? 'Canceled. Nothing was booked. ' : 'The chat is ended. ');
     const o = await chatOut(s);
-    const f = (o.form || [])[s.fi || 0];
-    if (!f) return chatWait({ ...s, s: 'wcw' });
-    if (!speech && k !== '2') return chatFormAsk(s, 'I did not hear it. ');
-    let v = k === '2' ? '' : speech.slice(0, 200);
+    const raw = (o.form || [])[s.fi || 0];
+    if (!raw) return chatWait({ ...s, s: 'wcw' });
+    const f = fLabel(raw);
+    const t = (raw && raw.t) || 'text';
+    let v;
+    if (s.wb && t === 'select') {
+      const opt = (Array.isArray(raw.o) ? raw.o : [])[Number(k) - 1];
+      if (!opt) return chatFormAsk(s, 'That key is not an option. ');
+      v = opt;
+    } else if (s.wb && k === '1' && isPickup(raw)) {
+      const chat = await deps.store.get('chat:' + s.wi).catch(() => null);
+      v = (chat && chat.pre && chat.pre.home) || '';
+      if (!v) return chatFormAsk(s, 'I do not have your home address. ');
+    } else if (s.wb && (t === 'date' || t === 'time')) {
+      if (!speech) return chatFormAsk(s, 'I did not hear it. ');
+      v = t === 'date' ? WC.spokenDate(speech, now()) : WC.spokenTime(speech);
+      if (!v) return chatFormAsk(s, 'I did not understand that. ');
+    } else {
+      if (!speech && k !== '2') return chatFormAsk(s, 'I did not hear it. ');
+      v = k === '2' ? '' : speech.slice(0, 200);
+      // An address said on the phone, checked with Google first.
+      if (v && s.wb && /address|pick ?-?up|drop|destination|^to\b|^from\b|where/i.test(f) && deps.directions && deps.directions.parseAddress) {
+        const area = await taxiArea().catch(() => null);
+        const a = await deps.directions.parseAddress(v, area || {}).catch(() => null);
+        if (a) v = `${a.line1}, ${a.city}, ${a.state} ${a.zip}`;
+      }
+    }
     if (v && /mail/i.test(f)) v = spokenEmail(v) || v;
     if (v && /phone|mobile/i.test(f)) v = v.replace(/\D/g, '').slice(-10) || v;
     if (v && WC.blocked(v + ' ' + f)) return chatFormAsk(s, 'For your safety, I do not type passwords, PINs, codes, or card or account numbers. ');
     const fv = (await deps.store.get('chatform:' + s.wi).catch(() => null)) || {};
     fv[f] = v;
     const next = (s.fi || 0) + 1;
-    if (next >= (o.form || []).length) fv._done = 1;
+    if (next >= (o.form || []).length) fv._done = o.fs || 1;
     await deps.store.set('chatform:' + s.wi, fv, WC.TTL);
     return chatFormAsk({ ...s, fi: next });
   }
@@ -1497,7 +1661,7 @@ function createIvr(deps) {
       case 'main':
         return menu(s, opt.help ? 'Help. ' + MAIN_PROMPT + ' On every menu, 0 is help and star goes back.' : (opt.reprompt ? '' : 'Main menu. ') + MAIN_PROMPT);
       case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, a taxi or car service, or the cheapest flights. ' : '');
-      case 'g3': return errMenu(s, opt.help ? 'Help. Your shopping list and orders, sending money with Gelt or your bank, and letters by mail, email or fax. ' : '');
+      case 'g3': return errMenu(s, opt.help ? 'Help. Your shopping list and orders, sending money with Gelt or your bank, letters by mail, email or fax, and 4 connects you to an agent like Shopasgo, who can help with things that need a card or a log-in. ' : '');
       case 'emenu':
         return emailHome(s, opt.help ? 'Help. Press 1 to hear new emails, 3 for folders like Bills or Sent, 4 to find emails from someone. While a message plays, 6 replies by voice and 7 opens an attachment. ' : pre + 'Email. ');
       case 'efold':
@@ -1558,7 +1722,7 @@ function createIvr(deps) {
       case 'mlok':
         return mailToKey(s, String((s.mt || 0) + 1));
       case 'car':
-        return carMenu(s, opt.help ? 'Help. Your own car services come first. Add one here with 8, or on your website. Press 9 for more taxis and car services near you, from Google Maps. ' : '');
+        return carMenu(s, opt.help ? 'Help. Your own car services come first. Add one here with 8, or on your website. Press 9 for more taxis and car services near you, from Google Maps and the web. For a car service with a booking page, you can book on its website: you always pay the driver. ' : '');
       case 'caradd':
         return carAddAsk(s);
       case 'carnum':
@@ -1577,8 +1741,12 @@ function createIvr(deps) {
         return askRun(s);
       case 'wc': return chatAsk(s, opt.help ? 'Help. Dialdesk opens the company chat on its website for you, types what you say, and reads you the answers. ' : '');
       case 'wcfind': return chatFind(s);
+      case 'taxiload': return taxiMenu(s);
+      case 'agt': return agentMenu(s, opt.help ? 'Help. These are services with a real person, like Shopasgo or ProClick, or your bank. When something needs a card number or a log-in, I connect you and you type it to them. I only connect the call; I do not record it or keep what you type. ' : '');
+      case 'carhow': return carMenu(s);
+      case 'bkok': return chatWait({ ...s, s: 'wcw' });
       case 'wcok': return menu(s, 'To start the chat, press 1. To try another name, 2. Star goes back.');
-      case 'wcw': case 'wcs': return opt.help ? menu({ ...s, s: 'wcs', wq: 0 }, 'Help. ' + WC_KEYS, { timeout: 8 }) : chatWait(s);
+      case 'wcw': case 'wcs': return opt.help && s.wb ? chatPause({ ...s, s: 'wcw' }, 'Help. I am filling in the booking form on the website. Please hold. To cancel, press 9.') : opt.help ? menu({ ...s, s: 'wcs', wq: 0 }, 'Help. ' + WC_KEYS, { timeout: 8 }) : chatWait(s);
       case 'wcsay': return menu(s, 'Say your message after the tone.', ASK_SAY);
       case 'wcf': return chatFormAsk(s, opt.help ? 'Help. ' : '');
       case 'askans':

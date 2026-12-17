@@ -4,7 +4,8 @@
 // chat. It opens the company's chat page, finds the chat box, types what the
 // caller says, and sends back what the chat answers. It never logs what is
 // said, and it stops when the caller ends the chat, hangs up, or after 45
-// minutes. It does not log in anywhere.
+// minutes. It does not log in anywhere. It can also book a ride on a car
+// service's website (mode 'book'), never typing a card number.
 //
 //   node chat-runner.js <site> <id> <k>
 //   site: the Dialdesk address (https://.../shop is added), id and k: the chat.
@@ -145,6 +146,233 @@ async function type(input, text) {
   }
 }
 
+// ---------- booking a ride on a car service's website ----------
+// Fills in the booking form: the caller's name and phone number from
+// Dialdesk, everything else asked on the phone. Always picks paying the
+// driver (cash). Never types a card number, never logs in: if the site asks
+// for either, it stops. Nothing is booked until the caller presses 1.
+const BOOK_LINK = /\b(book (a |your )?(ride|car|taxi|trip|now|online)|book now|reserve( now| a ride)?|reservations?|schedule a (ride|pickup)|request a (ride|car)|order a (ride|car|taxi)|online booking|book)\b/i;
+const NOT_BOOK = /\b(facebook|twitter|instagram|log ?in|sign ?in|sign up|register|account|app store|google play|privacy|terms|cookie|career|job|driver sign|become a driver)\b/i;
+const RIDE_FIELD = /pick ?-?up|drop ?-?off|destination|from|where|address|date|time|passenger|when/i;
+const SKIP_FIELD = /search|newsletter|subscribe|coupon|promo|gift|captcha|comment|message|note|special|instruction/i;
+const CARD = /card ?number|credit|debit|cc-?(num|number|csc|exp)|cvv|cvc|csc|security code|expir|exp(iry)? ?date|billing|routing|account number|bank/i;
+const PAY = /pay|payment|method/i;
+const CASH = /cash|pay (the )?driver|driver|in (the )?car|on arrival|pay later|in person/i;
+const NEXT = /^(next|continue|proceed|get (a )?quote|see (prices|price|rates)|check (price|availability)|search)\b/i;
+const FINAL = /book|reserve|confirm|submit|request|send|place|schedule|order|finish|done/i;
+const NAME = /^(full |your |passenger |contact )?name\b|^name$/i;
+const FIRST = /first ?name|given/i; const LAST = /last ?name|surname|family/i;
+const PHONE_F = /phone|mobile|cell|tel\b/i;
+
+async function fieldLabel(el) {
+  return el.evaluate((e) => {
+    const byFor = e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`);
+    let t = (byFor && byFor.innerText) || e.getAttribute('aria-label') || e.getAttribute('placeholder') || (e.closest('label') && e.closest('label').innerText) || '';
+    if (!t) { const fs = e.closest('fieldset'); const lg = fs && fs.querySelector('legend'); t = (lg && lg.innerText) || ''; }
+    if (!t) { const prev = e.previousElementSibling; if (prev && prev.innerText && prev.innerText.length < 60) t = prev.innerText; }
+    if (!t) t = e.getAttribute('name') || e.id || '';
+    return t.replace(/\s+/g, ' ').replace(/\*/g, '').replace(/[_-]+/g, ' ').trim().slice(0, 60);
+  }).catch(() => '');
+}
+
+// Everything visible to fill in, in one frame.
+async function bookFields(frame) {
+  const out = [];
+  const cands = frame.locator('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="image"]):not([type="reset"]):not([type="file"]), select, textarea');
+  const n = Math.min(await cands.count().catch(() => 0), 40);
+  const radios = new Map();
+  for (let i = 0; i < n; i++) {
+    const el = cands.nth(i);
+    const info = await el.evaluate((e) => ({ tag: e.tagName, type: (e.getAttribute('type') || '').toLowerCase(), name: e.getAttribute('name') || '', ac: e.getAttribute('autocomplete') || '', value: e.value || '', checked: !!e.checked, opts: e.tagName === 'SELECT' ? [...e.options].map((o) => o.text.trim()) : [] })).catch(() => null);
+    if (!info) continue;
+    if (info.type === 'radio') {
+      if (!(await visible(el))) continue;
+      const lab = await el.evaluate((e) => { const l = (e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`)) || e.closest('label'); return ((l && l.innerText) || e.value || '').replace(/\s+/g, ' ').trim().slice(0, 40); }).catch(() => '');
+      const g = radios.get(info.name) || { kind: 'radio', name: info.name, els: [], o: [] };
+      g.els.push(el); g.o.push(lab);
+      radios.set(info.name, g);
+      continue;
+    }
+    if (info.type === 'checkbox') continue;
+    if (!(await visible(el))) continue;
+    const label = await fieldLabel(el);
+    if (info.type === 'password') return { danger: 'login' };
+    if (CARD.test(label + ' ' + info.name + ' ' + info.ac) && !PAY.test(label) || /^cc-/.test(info.ac)) return { danger: 'card' };
+    if (!label || SKIP_FIELD.test(label)) continue;
+    const t = info.tag === 'SELECT' ? 'select' : info.type === 'date' ? 'date' : info.type === 'time' ? 'time' : info.type === 'datetime-local' ? 'datetime' : 'text';
+    out.push({ el, kind: t, l: label, o: info.opts.filter((x) => x && !/^(select|choose|--|please)/i.test(x)), value: info.value });
+  }
+  for (const g of radios.values()) {
+    const label = (await g.els[0].evaluate((e) => { const fs = e.closest('fieldset'); const lg = fs && fs.querySelector('legend'); return (lg && lg.innerText) || e.getAttribute('name') || ''; }).catch(() => g.name)).replace(/\s+/g, ' ').trim().slice(0, 60);
+    out.push({ kind: 'radio', l: label || g.name, o: g.o, els: g.els });
+  }
+  return { fields: out };
+}
+
+async function findBooking(page) {
+  for (let round = 0; round < 3; round++) {
+    let best = null;
+    for (const f of frames(page)) {
+      const r = await bookFields(f);
+      if (r.danger) return { danger: r.danger };
+      const score = r.fields.filter((x) => RIDE_FIELD.test(x.l)).length;
+      if (r.fields.length >= 2 && score >= 2 && (!best || score > best.score)) best = { frame: f, fields: r.fields, score };
+    }
+    if (best) return best;
+    // Not on this page: click a "Book a ride" link or button.
+    let clicked = false;
+    for (const f of frames(page)) {
+      const cands = f.locator('a, button, [role="button"]');
+      const n = Math.min(await cands.count().catch(() => 0), 300);
+      for (let i = 0; i < n && !clicked; i++) {
+        const el = cands.nth(i);
+        const label = await el.evaluate((e) => [e.innerText || '', e.getAttribute('aria-label') || '', e.getAttribute('title') || ''].join(' ').replace(/\s+/g, ' ').trim().slice(0, 80)).catch(() => '');
+        if (!label || !BOOK_LINK.test(label) || NOT_BOOK.test(label) || label.length > 60) continue;
+        if (!(await visible(el))) continue;
+        await el.click({ timeout: 4000 }).catch(() => {});
+        clicked = true;
+      }
+      if (clicked) break;
+    }
+    if (!clicked) return null;
+    await sleep(5000);
+    if (await robotWall(page)) return { danger: 'robot' };
+  }
+  return null;
+}
+
+async function setValue(fd, v) {
+  if (fd.kind === 'radio') {
+    const i = fd.o.findIndex((x) => x === v);
+    if (i >= 0) await fd.els[i].check({ timeout: 3000 }).catch(() => fd.els[i].click({ timeout: 3000 }).catch(() => {}));
+    return;
+  }
+  if (fd.kind === 'select') { await fd.el.selectOption({ label: v }).catch(() => {}); return; }
+  await fd.el.fill(v).catch(async () => { await fd.el.click().catch(() => {}); await fd.el.page().keyboard.type(v, { delay: 20 }); });
+  if (/address|pick|drop|from|to\b|destination|where/i.test(fd.l)) {
+    // Address boxes often show suggestions: take the first one.
+    await sleep(1500);
+    const sug = fd.el.page().locator('.pac-item, [role="option"], [role="listbox"] li');
+    if (await sug.count().catch(() => 0) && await visible(sug.first())) await sug.first().click({ timeout: 2000 }).catch(() => {});
+  }
+}
+
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function sayable(v) {
+  let m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return `${MONTH[Number(m[2]) - 1]} ${Number(m[3])}`;
+  m = String(v).match(/^(\d{2}):(\d{2})$/);
+  if (m) { const h = Number(m[1]); return `${h % 12 || 12}${m[2] === '00' ? '' : ':' + m[2]} ${h < 12 ? 'AM' : 'PM'}`; }
+  return v;
+}
+
+async function book(page, browser, job) {
+  const pre = job.pre || {};
+  const fail = async (why) => { log('failed', { why }); await talk({ p: 'chatsync', st: 'failed', why }); await browser.close(); };
+  const seen = new Set((await page.locator('body').innerText().catch(() => '')).split('\n').map((x) => x.trim()).filter(Boolean));
+  let at = await findBooking(page);
+  if (!at) {
+    const body = (await page.locator('body').innerText().catch(() => '')).slice(0, 5000);
+    return fail(/sign in|log ?in|create an account/i.test(body) && /book/i.test(body) ? 'login' : 'noform');
+  }
+  if (at.danger) return fail(at.danger);
+  log('found-form', { n: at.fields.length });
+  let reviews = 0;
+  const done = new Set();
+  const summary = [];
+  for (let step = 1; step <= 4; step++) {
+    const ask = [];
+    for (const fd of at.fields) {
+      const key = fd.l.toLowerCase();
+      if (done.has(key)) continue;
+      // Payment: always pay the driver. A site that only takes cards: stop.
+      if ((fd.kind === 'select' || fd.kind === 'radio') && (PAY.test(fd.l) || fd.o.some((o) => CASH.test(o)) && fd.o.some((o) => /card|credit|paypal/i.test(o)))) {
+        const cash = fd.o.find((o) => CASH.test(o));
+        if (!cash) return fail('card');
+        await setValue(fd, cash); done.add(key); continue;
+      }
+      if (FIRST.test(fd.l) && pre.name) { await setValue(fd, pre.name.split(' ')[0]); done.add(key); summary.push(`${fd.l}: ${pre.name.split(' ')[0]}`); continue; }
+      if (LAST.test(fd.l) && pre.name && pre.name.includes(' ')) { await setValue(fd, pre.name.split(' ').slice(1).join(' ')); done.add(key); summary.push(`${fd.l}: ${pre.name.split(' ').slice(1).join(' ')}`); continue; }
+      if (NAME.test(fd.l) && pre.name) { await setValue(fd, pre.name); done.add(key); summary.push(`${fd.l}: ${pre.name}`); continue; }
+      if (PHONE_F.test(fd.l) && /^\d{10}$/.test(pre.phone || '')) { await setValue(fd, pre.phone); done.add(key); summary.push(`${fd.l}: ${pre.phone.split('').join(' ')}`); continue; }
+      if (fd.kind === 'text' && fd.value && !RIDE_FIELD.test(fd.l)) { done.add(key); continue; }
+      if ((fd.kind === 'select' || fd.kind === 'radio') && !fd.o.length) { done.add(key); continue; }
+      if (fd.kind === 'datetime') { ask.push({ fd, q: { l: fd.l + ', the day', t: 'date' }, part: 'd' }, { fd, q: { l: fd.l + ', the time', t: 'time' }, part: 't' }); continue; }
+      ask.push({ fd, q: { l: fd.l, t: fd.kind === 'radio' ? 'select' : fd.kind, o: fd.o.slice(0, 9) } });
+    }
+    if (ask.length) {
+      await talk({ p: 'chatsync', st: 'form', fs: String(step), form: JSON.stringify(ask.slice(0, 12).map((a) => a.q)) });
+      const t0 = Date.now();
+      let answers = null;
+      while (Date.now() - t0 < 8 * 60000) {
+        const r = await talk({ p: 'chatsync' });
+        if (r.end) { await browser.close(); return; }
+        if (r.form && Number(r.form._done) >= step) { answers = r.form; break; }
+        await sleep(2500);
+      }
+      if (!answers) return fail('time');
+      const dt = {};
+      for (const a of ask.slice(0, 12)) {
+        const v = String(answers[a.q.l] || '');
+        if (!v) continue;
+        if (a.part) { dt[a.fd.l] = dt[a.fd.l] || { fd: a.fd }; dt[a.fd.l][a.part] = v; continue; }
+        await setValue(a.fd, v); done.add(a.fd.l.toLowerCase());
+        summary.push(`${a.fd.l}: ${sayable(v)}`);
+      }
+      for (const x of Object.values(dt)) if (x.d) { const v = `${x.d}T${x.t || '12:00'}`; await setValue(x.fd, v); done.add(x.fd.l.toLowerCase()); summary.push(`${x.fd.l}: ${sayable(x.d)} at ${sayable(x.t || '12:00')}`); }
+    }
+    // The button that goes on.
+    const btns = at.frame.locator('button, input[type="submit"], [role="button"], a.button, a.btn');
+    const n = Math.min(await btns.count().catch(() => 0), 60);
+    let next = null; let fin = null;
+    for (let i = 0; i < n; i++) {
+      const b = btns.nth(i);
+      if (!(await visible(b))) continue;
+      const label = (await b.evaluate((e) => (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()).catch(() => '')).slice(0, 40);
+      if (!label || NOT_BOOK.test(label)) continue;
+      if (NEXT.test(label) && !next) next = b;
+      else if (FINAL.test(label) && !fin) fin = b;
+    }
+    if (next && !fin) {
+      await next.click({ timeout: 4000 }).catch(() => {});
+      await sleep(5000);
+    } else if (fin) {
+      // Read it back to the caller; book only after they press 1.
+      reviews += 1;
+      await talk({ p: 'chatsync', st: 'review', out: JSON.stringify([summary.join('. ').slice(0, 900) || 'The form is filled in.']) });
+      const t0 = Date.now();
+      let go = false;
+      while (Date.now() - t0 < 5 * 60000) {
+        const r = await talk({ p: 'chatsync' });
+        if (r.end) { await browser.close(); return; }
+        if (r.form && Number(r.form._go) >= reviews) { go = true; break; }
+        await sleep(2000);
+      }
+      if (!go) return fail('time');
+      await fin.click({ timeout: 4000 }).catch(() => {});
+      log('submitted');
+      await sleep(8000);
+    } else return fail('notdone');
+    if (await robotWall(page)) return fail('robot');
+    // What came next: card or log-in (stop), more questions, or the answer.
+    const nx = await findBooking(page).catch(() => null);
+    if (nx && nx.danger) return fail(nx.danger);
+    const stillBad = await at.frame.locator(':invalid:visible').count().catch(() => 0);
+    if (fin && stillBad) return fail('notdone');
+    if (nx && nx.fields && nx.fields.some((x) => !done.has(x.l.toLowerCase()) && !x.value)) { at = nx; continue; }
+    if (fin) {
+      const now = (await page.locator('body').innerText().catch(() => '')).split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter((x) => x && !seen.has(x));
+      const best = now.filter((x) => /confirm|thank|booked|reserv|received|success|scheduled|driver|reference|number/i.test(x));
+      await talk({ p: 'chatsync', st: 'closed', out: JSON.stringify([(best.length ? best : now).slice(0, 4).join(' ').slice(0, 900) || 'The booking was sent.']) });
+      log('done');
+      await browser.close();
+      return;
+    }
+    if (nx && nx.fields) at = nx;
+  }
+  return fail('notdone');
+}
+
 async function main() {
   if (!SITE || !/^[0-9a-f]{12}$/.test(ID || '') || !K) { log('bad-args'); process.exit(1); }
   const job = await talk({ p: 'chatjob' });
@@ -162,6 +390,7 @@ async function main() {
     const ok = f.locator('button:has-text("Accept"), button:has-text("I agree"), button:has-text("Got it"), button:has-text("OK")');
     if (await ok.count().catch(() => 0) && await visible(ok.first())) await ok.first().click({ timeout: 1500 }).catch(() => {});
   }
+  if (job.mode === 'book') return book(page, browser, job);
 
   // Find the chat box, clicking up to 4 likely chat buttons.
   let input = await findInput(page);
@@ -193,7 +422,7 @@ async function main() {
     while (Date.now() - t0 < 5 * 60000) {
       const r = await talk({ p: 'chatsync' });
       if (r.end) { await browser.close(); return; }
-      if (r.form && r.form._done) { answers = r.form; break; }
+      if (r.form && Number(r.form._done) >= 1) { answers = r.form; break; }
       await sleep(2500);
     }
     if (!answers) return fail('time');

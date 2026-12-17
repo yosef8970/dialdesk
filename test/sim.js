@@ -76,6 +76,14 @@ function fakeGoogle(mailbox, calls) {
       return json({}, 404);
     }
     if (u.host === 'api.zinc.com') return fakeZinc(u, init, calls);
+    if (u.host === 'serpapi.com' && u.searchParams.get('engine') === 'google' && /car service|taxi/.test(u.searchParams.get('q') || '')) {
+      (calls.webTaxi = calls.webTaxi || []).push(u.searchParams.get('q'));
+      return json({ organic_results: [
+        { title: 'Lakeway Car Service - Lakewood NJ', snippet: 'Local car service in Lakewood. Call (732) 555-0177 any time.', link: 'https://lakeway.example/' },
+        { title: 'THE BEST 10 Taxis in Lakewood, NJ - Yelp', snippet: 'Top taxis near you (732) 555-0199', link: 'https://www.yelp.com/x' },
+        { title: 'Lakeview Taxi', snippet: 'Taxi (732) 555-0101', link: 'https://lakeview.example' },
+      ] });
+    }
     if (u.host === 'serpapi.com') return fakeFlights(u);
     if (u.host === 'api.telnyx.com') {
       if (!/^Bearer KEY/.test((init.headers || {}).Authorization || '')) return json({ errors: [{}] }, 401);
@@ -118,6 +126,7 @@ function fakeGoogle(mailbox, calls) {
     if (u.host === 'api.upcitemdb.com') { const c = u.searchParams.get('upc'); return c === '037000862246' ? json({ items: [{ title: 'Bounty Select-A-Size Paper Towels, 6 Double Rolls', brand: 'Bounty' }] }) : json({ items: [] }); }
     if (u.host === 'api.anthropic.com') {
       const b = init && init.body ? JSON.parse(init.body) : {};
+      if (String(b.system || '').includes('local taxi and car services')) { (calls.taxiAi = calls.taxiAi || []).push(b); return json({ content: [{ type: 'text', text: '[{"name":"Lakeway Car Service","phone":"7325550177","website":"https://lakeway.example/"},{"name":"Made Up Cars","phone":"7325550000","website":""}]' }] }); }
       if (String(b.system || '').includes('live chat web page')) { (calls.chatFinds = calls.chatFinds || []).push(b); return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} }); }
       if (String(b.system || '').includes('information line')) {
         (calls.asks = calls.asks || []).push(b);

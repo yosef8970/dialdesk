@@ -182,4 +182,65 @@ async function findChatPage(name, { apiKey, serpKey = '', fetchImpl = fetch, tim
   } catch { return ''; } finally { clearTimeout(timer); }
 }
 
-module.exports = { ask, spoken, serpSearch, findChatPage, BLOCKED, REFUSE, SYSTEM };
+
+// Car services that are not on Google Maps (small local ones often are
+// not): Google web results through SerpApi, then the model picks out the
+// real taxi and car services and their phone numbers. A number is kept
+// only if it is really in the search results, so nothing is made up.
+const DIRECTORY = /\b(yelp|yellow ?pages|tripadvisor|mapquest|bbb\.org|manta|best \d+|top \d+|the best|near me)\b/i;
+const PHONE = /\(?\b([2-9]\d{2})\)?[\s.-]*([2-9]\d{2})[\s.-]*(\d{4})\b/g;
+const RIDE_WORD = /\b(taxi|cab|car service|car svc|limo|livery|ride|rides|transportation|airport|shuttle|chauffeur)\b/i;
+async function webTaxis(place, { apiKey = '', serpKey = '', fetchImpl = fetch, timeoutMs = 7000 } = {}) {
+  const where = String(place || '').slice(0, 60);
+  if (!serpKey || !where) return [];
+  const t0 = Date.now();
+  const one = async (q) => {
+    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 3500);
+    try {
+      const u = new URL('https://serpapi.com/search.json');
+      u.searchParams.set('engine', 'google'); u.searchParams.set('q', q); u.searchParams.set('hl', 'en'); u.searchParams.set('gl', 'us'); u.searchParams.set('num', '20'); u.searchParams.set('api_key', serpKey);
+      const r = await fetchImpl(u.toString(), { signal: ctrl.signal });
+      return r.ok ? await r.json() : {};
+    } catch { return {}; } finally { clearTimeout(tm); }
+  };
+  const pages = await Promise.all([one(`car service ${where}`), one(`taxi ${where} phone number`)]);
+  const rows = [];
+  for (const j of pages) {
+    for (const l of (j.local_results && j.local_results.places) || []) rows.push({ title: l.title || '', text: `${l.title || ''} ${l.phone || ''} ${l.type || ''}`, link: l.website || '' });
+    for (const o of j.organic_results || []) rows.push({ title: o.title || '', text: `${o.title || ''}. ${o.snippet || ''} ${JSON.stringify(o.rich_snippet || '')}`.slice(0, 600), link: o.link || '' });
+  }
+  const digits = (t) => { const out = []; for (const m of String(t).matchAll(PHONE)) out.push(m[1] + m[2] + m[3]); return out; };
+  const inResults = new Set(rows.flatMap((r) => digits(r.text)));
+  const site = (l) => (/^https:\/\//.test(l) && !DIRECTORY.test(l) && !/facebook|instagram|yelp|google\./i.test(l) ? l.slice(0, 200) : '');
+  // Without the AI: a result titled like a car service with one phone number.
+  let found = rows.filter((r) => RIDE_WORD.test(r.text) && !DIRECTORY.test(r.title)).map((r) => {
+    const ph = digits(r.text);
+    return ph.length === 1 ? { name: r.title.split(/\s+[-|–:·]\s+/)[0].replace(/[^\p{L}\p{N} .&'-]/gu, '').trim().slice(0, 40), number: ph[0], website: site(r.link) } : null;
+  }).filter((x) => x && x.name);
+  if (apiKey && rows.length) {
+    const text = rows.slice(0, 40).map((r, i) => `${i + 1}. ${r.text} ${r.link ? '(' + r.link + ')' : ''}`).join('\n').slice(0, 12000);
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), Math.max(1500, timeoutMs - (Date.now() - t0)));
+    try {
+      const body = { model: MODEL, max_tokens: 800, thinking: { type: 'disabled' }, output_config: { effort: 'low' },
+        system: 'From web search results, list the local taxi and car services (businesses that drive people) in or near the town given, with their phone numbers. Skip directories, review sites, car repair, rentals, moving and delivery companies. Use only phone numbers that appear in the results. Reply with only JSON: [{"name":"...","phone":"10 digits","website":"https address or empty"}].',
+        messages: [{ role: 'user', content: `<town>${where}</town>\n<results>\n${text}\n</results>` }] };
+      const post = (b) => fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal,
+        headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(b) });
+      let res = await post(body);
+      if (res.status === 400) { const { thinking, output_config, ...plain } = body; res = await post(plain); }
+      if (res.ok) {
+        const j = await res.json();
+        const t = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+        const arr = JSON.parse((t.match(/\[[\s\S]*\]/) || ['[]'])[0]);
+        const ai = (Array.isArray(arr) ? arr : []).map((x) => ({ name: String((x && x.name) || '').replace(/[^\p{L}\p{N} .&'-]/gu, '').trim().slice(0, 40), number: String((x && x.phone) || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), website: site(String((x && x.website) || '')) }))
+          .filter((x) => x.name && /^[2-9]\d{9}$/.test(x.number) && inResults.has(x.number));
+        if (ai.length) found = ai;
+      }
+    } catch { /* keep the plain list */ } finally { clearTimeout(tm); }
+  }
+  const seen = new Set();
+  return found.filter((x) => !seen.has(x.number) && seen.add(x.number) && !badText(x.name)).slice(0, 12);
+}
+
+module.exports = { ask, spoken, serpSearch, findChatPage, webTaxis, BLOCKED, REFUSE, SYSTEM };

@@ -53,7 +53,7 @@ function folderList(folders) {
   return all.length ? all : null;
 }
 
-const DEFAULTS = { connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], mailTo: [], faxTo: [], folders: null };
+const DEFAULTS = { connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], agents: [], mailTo: [], faxTo: [], folders: null };
 
 const clip = (v, n = 80) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d; };
@@ -91,6 +91,7 @@ function clean(s = {}) {
   out.payLimit = num(s.payLimit, 1, 5000, DEFAULTS.payLimit);
   out.payees = Array.isArray(s.payees) ? s.payees.map(cleanPayee).filter(Boolean).slice(0, 8) : [];
   out.cars = Array.isArray(s.cars) ? s.cars.map(cleanCar).filter(Boolean).slice(0, 7) : [];
+  out.agents = Array.isArray(s.agents) ? s.agents.map(cleanCar).filter(Boolean).slice(0, 6) : [];
   out.faxTo = Array.isArray(s.faxTo) ? s.faxTo.map(cleanCar).filter(Boolean).slice(0, 6) : [];
   out.mailTo = Array.isArray(s.mailTo) ? s.mailTo.map(require('./postmail').cleanMailAddress).filter(Boolean).slice(0, 6) : [];
   if (s.folders && Array.isArray(s.folders.on)) {
@@ -113,7 +114,8 @@ function cleanCar(x) {
   const name = clip(x.name, 30);
   const number = String(x.number || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
   if (!name || !/^[2-9]\d{9}$/.test(number)) return null;
-  return { name, number };
+  const website = /^https:\/\/[^\s<>"']+$/.test(String(x.website || '')) ? String(x.website).slice(0, 200) : '';
+  return website ? { name, number, website } : { name, number };
 }
 
 function cleanPayee(x) {
@@ -148,6 +150,7 @@ function applySettings(env, saved) {
   out.DIALDESK_PAY_LIMIT = String(s.payLimit);
   if (s.payees.length) out.DIALDESK_PAYEES = JSON.stringify(s.payees);
   out.DIALDESK_CARS = JSON.stringify(s.cars);
+  out.DIALDESK_AGENTS = JSON.stringify(s.agents || []);
   out.DIALDESK_MAIL_TO = JSON.stringify(s.mailTo);
   out.DIALDESK_FAX_TO = JSON.stringify(s.faxTo);
   const fl = folderList(s.folders);
