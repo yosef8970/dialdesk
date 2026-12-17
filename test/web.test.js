@@ -197,7 +197,13 @@ test('website: Connect page gives the Cloudflare Worker code for an own web addr
   let r = await post({ a: 'login', pin: PIN });
   r = await post({ k: r.k, p: 'connect' });
   assert.match(r.body, /Your own web address/);
-  assert.match(r.body, /const SITE = &#39;https:\/\/dd\.example&#39;|const SITE = &#x27;https:\/\/dd\.example&#x27;|const SITE = 'https:\/\/dd\.example'/);
+  // The copied code keeps the real Twilio address even after the Worker on
+  // the owner's own domain swaps that address for its own in the page.
+  const viaWorker = r.body.split('https://dd.example').join('https://mydialdesk.com');
+  const box = [...viaWorker.matchAll(/<textarea readonly rows="6" class="code">([\s\S]*?)<\/textarea>/g)].map((m) => m[1]).find((x) => x.includes('const SITE'))
+    .replace(/&#46;/g, '.').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  assert.match(box, /const SITE = 'https:\/\/dd\.example';/);
+  assert.doesNotMatch(box, /mydialdesk\.com/);
 });
 
 test('website: fax numbers are saved, and the Connect page explains fax setup', async () => {
