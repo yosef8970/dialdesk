@@ -150,7 +150,8 @@ footer p{margin:0}
 
 <section id="steps" class="band" style="background:var(--panel)"><div class="wrap">
 <h2>Setup: 3 steps, about 15 minutes</h2>
-<p>You need a computer (only for the setup), any phone, a payment card for Twilio and a Claude plan. Claude does all the technical work.</p>
+<p>You need a computer (only for the setup), any phone, a payment card for Twilio and a <b>paid Claude plan (Pro or higher)</b>. Claude does all the technical work.</p>
+<p class="small"><b>Important:</b> paste the prompt in <b>Claude Code</b> (claude.ai/code), not in a normal Claude chat. A normal chat, or a free Claude plan, cannot reach Twilio and has no secure pop-up for your Twilio key, so it can only walk you through the setup by hand.</p>
 <div class="prog" aria-live="polite"><div class="pbar"><i id="pfill"></i></div><span id="ptxt">Step 1 of 3</span></div>
 <ol class="steps qs" id="qs">
 <li data-step="1"><div><h3>Get a phone number <span class="mins">about 5 minutes</span></h3>
@@ -163,6 +164,7 @@ footer p{margin:0}
 <li data-step="2"><div><h3>Copy the prompt and open Claude <span class="mins">1 minute</span></h3>
 <ul>
 <li><button type="button" class="go big2" id="copyopen">Copy the prompt and open Claude Code</button></li>
+<li>Check the address bar says <b>claude.ai/code</b> (not claude.ai/chat). Pick or connect your GitHub account if it asks.</li>
 <li>In Claude Code, click in the message box, press <span class="click">Ctrl</span> + <span class="click">V</span>, then <span class="click">Enter</span>.</li>
 </ul>
 <button type="button" class="done">I pasted it ✓</button></div></li>
@@ -180,12 +182,14 @@ footer p{margin:0}
 <p>It tells Claude what to build and which safety rules to keep. The button in step 2 copies it for you.</p>
 <div class="promptbox"><button type="button" id="copy">Copy</button><pre id="ptext">Please set up Dialdesk for me: a private phone assistant I call from my landline.
 
+Run this in Claude Code on the web (claude.ai/code) with a paid plan. If you cannot reach api.twilio.com, or you have no secure credential pop-up, say so right away and tell me the fix (open claude.ai/code; saving my Twilio key in the secure pop-up also lets you reach Twilio). If I still cannot use Claude Code, walk me through it by hand in the Twilio Console, one click at a time.
+
 I'm not technical. Do every step you can yourself, and when you need me, give me one short step at a time with the exact link and button to click.
 Go fast: first get my phone line answering with only my Twilio account (about 10 minutes). Then offer each extra (Google Maps, email, AI, live package tracking, shopping, letters, fax, flights, website chat) one at a time, and let me skip any of them.
 
 1. Get the Dialdesk code from its GitHub repository and run its tests.
 2. Deploy it as a Twilio Function (service name "dialdesk"). Ask me for my Twilio API key with a secure credential pop-up, never in the chat.
-3. Make a random 8-digit PIN. Save only its hash in Twilio. Put the PIN in a private file for me to open, and never print it in the chat or logs.
+3. Make a random 8-digit PIN. Save only its hash in Twilio. Put the PIN in a private file for me to open, and never print it in the chat or logs. Make the PIN only once Twilio works, so it matches the line that is really deployed.
 4. Keep every menu short. Main menu: 1 Email and packages, 2 Getting around (directions, call a car, flights), 3 Shopping, money and letters, 4 Ask and call (ask a question, find a phone number, website chat, address book, speed dial), 5 Today (weather, markets), 6 Minyan and zmanim, 8 just say what you want, # shortcut (pound, the keys, pound), 9 hang up, 0 help, star goes back. Nothing appears in two places.
 5. Make a private website that opens with my PIN, where I paste my own keys on a Connect page (never in the chat) and change my settings, lists and address book.
 6. Add each extra only when I say yes: Google Maps (a key that stays inside Google's free monthly amount), email (a small Google Apps Script in my own Gmail), the AI (my own Anthropic key), shopping through Zinc in practice mode first, letters by PostGrid, fax by Telnyx, flights by a free SerpApi key, live package tracking by a free Ship24 key (no card: the FREE 10-shipments plan of "Tracking API &amp; Webhook (Per-shipment)", at dashboard.ship24.com/general/subscriptions?subscriptionModal=true&amp;subStep=1&amp;subProductId=s24-prod-track-api-shipment; the "All-in-One" free plan has no API key, so never pick that one), and website chat on my own GitHub account (a private copy that only I own).
