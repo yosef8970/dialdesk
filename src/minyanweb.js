@@ -103,6 +103,14 @@ async function getPage(url, fetchImpl, ms) {
   } catch { return ''; } finally { clearTimeout(tm); }
 }
 
+// The nusach, only when the page says it in words ("Nusach Sefard").
+function nusachIn(text) {
+  const m = String(text).match(/\bnus+[ae]?ch\s*(?:hari\b|ha-?ari\b|ari\b|sfard\b|sefard\b|sephard\b|ashkenaz\b|edot\s*ha-?mizrach\b|eidot\s*ha-?mizrach\b|sephardi\b)/i);
+  if (!m) return '';
+  const w = m[0].toLowerCase();
+  return /ari/.test(w) && !/sf|se|ash|mizr/.test(w.replace(/^nus+[ae]?ch/, '')) ? 'Nusach Ari' : /ash/.test(w) ? 'Nusach Ashkenaz' : /mizr/.test(w) ? 'Edot HaMizrach' : 'Nusach Sefard';
+}
+
 // Reads each page (and its times page, if it links to one), all at once.
 // { [url]: { times, phones } }
 async function scanPages(urls, { fetchImpl = fetch, ms = 6000 } = {}) {
@@ -122,7 +130,7 @@ async function scanPages(urls, { fetchImpl = fetch, ms = 6000 } = {}) {
         if (h2) { const t2 = pageText(h2); text += '\n' + t2; times = times.concat(timesIn(t2, hostOf(u))).slice(0, 12); }
       }
     }
-    out[u] = { times, phones: [...new Set(digitsIn(text))].slice(0, 3) };
+    out[u] = { times, phones: [...new Set(digitsIn(text))].slice(0, 3), nusach: nusachIn(text) };
   }));
   return out;
 }
@@ -191,4 +199,4 @@ async function searchArea(place, { serpKey = '', apiKey = '', fetchImpl = fetch,
   return { places: places.filter((p) => p.name).slice(0, 40), pages: [...new Set(pages)].slice(0, 6), times: snippetTimes.slice(0, 20) };
 }
 
-module.exports = { searchArea, scanPages, timesIn, pageText, timesLink, daysNear, okUrl, hostOf };
+module.exports = { nusachIn, searchArea, scanPages, timesIn, pageText, timesLink, daysNear, okUrl, hostOf };

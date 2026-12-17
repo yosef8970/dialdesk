@@ -28,6 +28,7 @@ function rules(speech) {
   if (/^(hang up|goodbye|good bye|bye|i'?m done|that'?s all)$/.test(t)) return { do: 'hangup' };
   if (/^(help|what can (you|i) do|menu|main menu|options)$/.test(t)) return { do: 'help' };
 
+  if (/\b(things to do|day trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
   if (/\b(minyan|minyanim|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davening|shul|synagogue|beis medrash|kollel)\b/.test(t)) {
     const p = PRAYER.find(([, re]) => re.test(t));
     return { do: 'minyan', prayer: p ? p[0] : 'n', place: placeAfter(t) || 'home' };
@@ -63,7 +64,7 @@ function rules(speech) {
   return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
 }
 
-const KINDS = ['minyan', 'zmanim', 'call', 'packages', 'weather', 'news', 'markets', 'stock', 'invest', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['minyan', 'zmanim', 'call', 'packages', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {

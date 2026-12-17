@@ -234,6 +234,13 @@ const PLACES = {
   PLACE_rite_0002: { name: 'Rite Aid <Dial>+15550001</Dial>', kind: 'Pharmacy', short: '1200 Kings Hwy, Brooklyn', addr: '1200 Kings Hwy, Brooklyn, NY 11229, USA', lat: 40.6080, lng: -73.9580, phone: '(718) 555-2222', rating: 3.6, open: false },
   PLACE_wal_00003: { name: 'Walgreens', kind: 'Pharmacy', short: '900 Coney Island Ave, Brooklyn', addr: '900 Coney Island Ave, Brooklyn, NY 11230, USA', lat: 40.6300, lng: -73.9660, phone: '', rating: null, open: null },
   PLACE_kpz_00004: { name: 'Kings Plaza', kind: 'Shopping mall', short: '5100 Kings Plaza, Brooklyn', addr: '5100 Kings Plaza, Brooklyn, NY 11234, USA', lat: 40.6090, lng: -73.9200, phone: '(718) 555-3333', rating: 4.3, open: true },
+  PLACE_zoo_00001: { name: 'Pine Zoo', kind: 'Zoo', short: '1 Zoo Rd, Lakewood', addr: '1 Zoo Rd, Lakewood, NJ 08701, USA', lat: 40.10, lng: -74.20, phone: '(732) 555-0301', rating: 4.6, ratings: 800, web: '', open: true },
+  PLACE_jump_0001: { name: 'Jump Zone', kind: 'Trampoline park', short: '9 Rt 9, Lakewood', addr: '9 Rt 9, Lakewood, NJ 08701, USA', lat: 40.07, lng: -74.21, phone: '(732) 555-0302', rating: 4.4, ratings: 300, web: '', open: true },
+  PLACE_pub_00001: { name: 'Brew Pub Fun', kind: 'Bar', short: '3 Rt 9, Lakewood', addr: '3 Rt 9, Lakewood, NJ 08701, USA', lat: 40.08, lng: -74.21, phone: '(732) 555-0303', rating: 4.0, ratings: 90, web: '', open: true },
+  PLACE_kgr_00001: { name: 'Kosher Grill', kind: 'Restaurant', short: '5 Clifton Ave, Lakewood', addr: '5 Clifton Ave, Lakewood, NJ 08701, USA', lat: 40.095, lng: -74.205, phone: '(732) 555-0304', rating: 4.5, ratings: 200, web: '', open: true },
+  PLACE_shl_00001: { name: 'Bais Medrash Test', kind: 'Synagogue', short: '7 Forest Ave, Lakewood', addr: '7 Forest Ave, Lakewood, NJ 08701, USA', lat: 40.098, lng: -74.202, phone: '(732) 555-0305', rating: 4.9, ratings: 50, web: '', open: true },
+  PLACE_lon_city1: { name: 'London', kind: 'City', short: 'London, UK', addr: 'London, UK', lat: 51.507, lng: -0.1278, phone: '', rating: null, web: '', open: null },
+  PLACE_lon_zoo01: { name: 'Regents Test Zoo', kind: 'Zoo', short: 'Outer Circle, London', addr: 'Outer Circle, London NW1 4RY, UK', lat: 51.535, lng: -0.1534, phone: '020 7946 0000', rating: 4.5, ratings: 9000, web: '', open: true },
   PLACE_shoe_0005: { name: 'Shoe Town', kind: 'Shoe store', short: '2 Ave M, Brooklyn', addr: '2 Ave M, Brooklyn, NY 11230, USA', lat: 40.6180, lng: -73.9600, phone: '(718) 555-4444', rating: 4.0, open: true },
 };
 
@@ -258,6 +265,12 @@ function fakeMaps(u, init, calls) {
     else if (q === 'kosher grocery store') ids = ['PLACE_kos_00010', 'PLACE_kos_00011'];
     else if (q === 'grocery store') ids = ['PLACE_big_00012', 'PLACE_kos_00010', ...Array.from({ length: 8 }, (_, i) => `PLACE_gro_0002${i}`)];
     else if (q.includes('evergreen')) ids = ['PLACE_kos_00010'];
+    else if (q === 'london') ids = ['PLACE_lon_city1'];
+    else if (/zoo/.test(q)) ids = (b.locationBias && b.locationBias.circle.center.latitude > 45) ? ['PLACE_lon_zoo01'] : ['PLACE_zoo_00001'];
+    else if (q === 'trampoline park' || q === 'indoor playground') ids = (b.locationBias && b.locationBias.circle.center.latitude > 45) ? [] : ['PLACE_jump_0001'];
+    else if (q === 'family fun center') ids = ['PLACE_pub_00001'];
+    else if (q === 'kosher restaurant') ids = ['PLACE_kgr_00001'];
+    else if (q === 'synagogue') ids = ['PLACE_shl_00001'];
     else if (q.includes('car service')) ids = [];
     else if (q.includes('taxi')) { calls.taxiSearches = (calls.taxiSearches || 0) + 1; ids = ['PLACE_taxi_0003', 'PLACE_taxi_0002', 'PLACE_taxi_0004', 'PLACE_taxi_0001']; }
     return json({ places: ids.slice(0, b.maxResultCount).map((id) => ({ id })) });

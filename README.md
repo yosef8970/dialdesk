@@ -11,13 +11,12 @@ Every menu: **0** = help, **\*** = back. Type your PIN when you call (3 tries).
 | Key | What it does |
 |---|---|
 | 1 | **Email and packages**: 1 new emails, 2 continue, 3 folders, 4 emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward |
-| 2 | **Getting around**: 1 directions and places nearby (save a trip), 2 call a car (your car services, Uber, or 9 for local taxis from Google Maps and the web), 3 flights (nonstop or all, cheapest first; connect to the airline or an agent to book) |
+| 2 | **Getting around**: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries, shuls, family activities and outings, parks, urgent care, gas, hotels) (save a trip), 2 call a car (your car services, Uber, or 9 for local taxis from Google Maps and the web), 3 flights (nonstop or all, cheapest first; connect to the airline or an agent to book) |
 | 3 | **Shopping, money and letters**: 1 shopping, 2 send money (only connects you to Gelt or your bank; Dialdesk never sends money), 3 letters by mail, email or fax, 4 an agent like Shopasgo |
 | 4 | **Ask, call or chat**: 1 ask a question out loud, 2 find a phone number and call it (or type any number), 3 chat with a company's website chat (no log-in chats only; if it fails, 1 calls their customer service), 4 address book, 5 speed dial |
 | 5 | **Today**: the date and Hebrew date, then 1 weather, 2 stock market and dollar rates (then 1: say any company to hear its stock; 2: connect to your invest-by-phone line, set in Settings) |
-| 6 | **Minyan and zmanim**: near home, a ZIP code or any place you say; 1 next minyan, 2 Shacharis, 3 Mincha, 4 Maariv, 5 zmanim, 6 every shul nearby |
+| 6 | **Minyan and zmanim**: say a shul's name (one match: its times, address, phone and nusach at once; several cities: it asks which city, 1 lists them) or a city (it asks which shul, 1 lists them; 2 for the next Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call |
 | 8 | **Just say what you want**: "Mincha near home", "call Mom", "where is my package", "where is Meta holding", "the weather", or any question |
-| # | **Shortcut**: pound, the keys you would press, pound. # 5 1 # is the weather |
 | 9 | Hang up |
 
 **Packages** (1, then 5): found in your shipping emails, with the tracking number (also from the carrier's tracking link) and where the email says it was last. On a package: **2** where it is right now (from the carrier, with a free Ship24 key), **6** call the carrier's own line (the tracking number is read to you first), **7** the full tracking number, **1** the email. In the list, **7** checks any tracking number you type.

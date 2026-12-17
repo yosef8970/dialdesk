@@ -30,7 +30,7 @@ function createIvr(deps) {
   // A prompt the caller can interrupt with one key. Silence comes back to
   // us too (actionOnEmptyResult) so it can be counted.
   function menu(state, text, extra = {}) {
-    // A shortcut or a spoken request plays its keys one by one: each menu
+    // A spoken request plays its keys one by one: each menu
     // on the way is skipped silently. A wrong key stops it, so the caller
     // hears where it stopped.
     if (state.kq && state.kq.length) {
@@ -201,7 +201,7 @@ function createIvr(deps) {
       case 'fwd': return forwardToKey(s, digits);
       case 'fwdok': return forwardOkKey(s, digits);
       case 'main': return mainKey(s, digits);
-      case 'code': return codeKeys(s, digits);
+      case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayHeard(s, speech, digits);
       case 'td': return todayKey(s, digits);
       case 'tdn': return todayMenu(s);
@@ -380,7 +380,7 @@ function createIvr(deps) {
   // Five groups, so the main menu is short. Old keys 6, 7 and 8 still work
   // quietly (weather, packages, ask), for people who learned them.
   const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Today: weather and markets, 5. Minyan and zmanim, 6. Or, to just say what you want, press 8. Hang up, 9. Help, 0.';
-  const MAIN_HELP = 'Shortcut: press pound, then the keys you would press, then pound. For example, pound 5 1 pound is the weather, and pound 4 5 pound is your speed dial. On every menu, 0 is help and star goes back.';
+  const MAIN_HELP = 'On every menu, 0 is help and star goes back. To say what you want instead of pressing keys, press 8.';
   const GO_PROMPT = 'Getting around. Directions, 1. Call a car, 2. Flights, 3. Star goes back.';
   const ERR_PROMPT = 'Shopping, money and letters. Shopping, 1. Send money, 2. Write a letter, to mail, email or fax, 3. Get help from an agent, like Shopasgo, 4. Star goes back.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
@@ -413,6 +413,12 @@ function createIvr(deps) {
   // ---------- minyan finder (src/minyan.js) ----------
   const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, searchArea: deps.searchArea || null, scanPages: deps.scanPages || null, now });
   const mctx = { ...fctx, back: (s) => render({ ...s, s: 'main' }) };
+  // Maps hands off to the minyan finder (shuls near a place) and back.
+  ctx.goOn = goOn;
+  ctx.minyanAt = (s, p) => minyanPhone.atPlace({ ...s, d: undefined, ctr: undefined }, mctx, p);
+  ctx.emailTo = fctx.emailTo;
+  ctx.sendEmail = fctx.sendEmail;
+  mctx.directionsTo = deps.directions && deps.directions.directionsTo ? (s, id, name) => deps.directions.directionsTo(s, ctx, id, name) : null;
 
   async function mainKey(s, k) {
     switch (k) {
@@ -426,7 +432,6 @@ function createIvr(deps) {
       // Packages read several emails: they load in a fresh request too.
       case '7': return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case '8': return sayWhat(s);
-      case '#': return menu({ ...s, s: 'code' }, 'Shortcut. Type the keys you would press, then pound. For example, 5 1, then pound, for the weather.', { numDigits: 12, finishOnKey: '#', timeout: 8 });
       case '9': log('hangup', { reason: 'caller' }); return goodbye(s);
       case '*': return render(s);
       default: return menu(s, 'That key is not an option. ' + MAIN_PROMPT);
@@ -1826,8 +1831,8 @@ function createIvr(deps) {
     }
   }
 
-  // ---------- shortcuts (# at the main menu) and "just say what you want" (8) ----------
-  // Both play keys for the caller, menu by menu, without reading the menus
+  // ---------- "just say what you want" (8) ----------
+  // It plays keys for the caller, menu by menu, without reading the menus
   // on the way. A place said for the minyan finder waits in Sync (5 minutes)
   // for its turn, never in the call's URL.
   const SAY_KEY = (s) => 'say:' + s.c;
@@ -1836,13 +1841,7 @@ function createIvr(deps) {
     const st = { ...mainOf(s), kq: keys };
     return said ? T.response(speak(st, said), T.redirect(url(st))) : T.response(T.redirect(url(st)));
   }
-  function codeKeys(s, d) {
-    const keys = String(d || '').replace(/[^0-9*]/g, '').split('');
-    if (!keys.length || keys[0] === '*') return render(mainOf(s));
-    log('shortcut', { n: keys.length });
-    return play(s, keys);
-  }
-  const SAY_HINTS = 'Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, Meta stock, Amazon stock, invest, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
+  const SAY_HINTS = 'things to do, family outing, Chol HaMoed trip, Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, Meta stock, Amazon stock, invest, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
   function sayWhat(s, pre = '') {
     return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The weather. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: SAY_HINTS });
   }
@@ -1855,10 +1854,10 @@ function createIvr(deps) {
     try { it = deps.understand ? await deps.understand(speech) : intent.rules(speech); } catch { it = intent.rules(speech); }
     log('say', { do: it.do });
     const placeKeys = async (place, last) => {
-      if (place === 'home' && Number.isFinite(cfg.homeLat)) return ['6', '1', last];
+      if (place === 'home' && Number.isFinite(cfg.homeLat)) return ['6', '1', '2', last];
       if (place && place !== 'home' && deps.store && deps.directions) {
         await deps.store.set(SAY_KEY(s), { t: place.slice(0, 80) }, 300).catch(() => {});
-        return ['6', '2', '~', last];
+        return ['6', '2', '~', '2', last];
       }
       return ['6'];
     };
@@ -1889,6 +1888,14 @@ function createIvr(deps) {
         const p = PRAY[it.prayer] || PRAY.n;
         const keys = await placeKeys(it.place, p[0]);
         return play(m, keys, keys.length > 1 ? `${p[1]}, ${it.place === 'home' ? 'near home' : 'near ' + it.place}.` : 'Find a minyan.');
+      }
+      case 'outings': {
+        if (!deps.directions || !deps.directions.outingsAt) return play(m, ['2'], 'Getting around.');
+        let c = null;
+        if (it.place === 'home' && Number.isFinite(cfg.homeLat)) c = { lat: cfg.homeLat, lng: cfg.homeLng, label: cfg.homeName || 'home' };
+        else if (it.place && it.place !== 'home') c = await deps.directions.findPlace(it.place, Number.isFinite(cfg.homeLat) ? { lat: cfg.homeLat, lng: cfg.homeLng } : {}).catch(() => null);
+        if (!c) return play(m, ['2', '1', '2'], 'Family activities. First, near which place?');
+        return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, c);
       }
       case 'zmanim': {
         const keys = await placeKeys(it.place, '5');
@@ -2033,7 +2040,7 @@ function createIvr(deps) {
       case 'pklive': return pkgLive(s);
       case 'pktype': return pkgTypeAsk(s, opt.help ? 'Help. ' : '');
       case 'pktl': return pkgTypedSay(s);
-      case 'code': return render({ ...s, s: 'main' }, { help: true });
+      case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayWhat(s, opt.help ? 'Help. ' : '');
       case 'td': return todayMenu(s, opt.help ? 'Help. Today has the weather, and stock prices and dollar rates. ' : '');
       case 'tdn': case 'tdload': return todayMenu(s);

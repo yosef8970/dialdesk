@@ -22,8 +22,20 @@ const { badText, badName, badPlace } = decency;
 const MODES = { 1: 'driving', 2: 'walking', 3: 'transit', 4: 'bicycling' };
 const MODE_NAMES = { driving: 'Driving', walking: 'Walking', transit: 'By bus or train', bicycling: 'By bike' };
 const MODE_PROMPT = 'For driving, press 1. Walking, 2. Bus or train, 3. Bike, 4.';
-const CATS = { 1: 'gas station', 2: 'pharmacy', 3: 'grocery store', 4: 'restaurant', 5: 'urgent care', 6: 'bank', 7: 'coffee shop', 9: 'hospital' };
-const CAT_PROMPT = 'Find what? Gas, press 1. Pharmacy, 2. Grocery, 3. Restaurant, 4. Urgent care, 5. Bank, 6. Coffee, 7. Hospital, 9. To say what you are looking for, press 8, about 2 cents. Star goes back.';
+// Find nearby: after the place, "What are you looking for?" first. Press 1
+// for this list. Each is one or more Google Maps searches.
+const CATS = {
+  1: { name: 'kosher food and restaurants', term: 'restaurant' },
+  2: { name: 'kosher groceries and bakeries', qs: ['kosher grocery store', 'kosher bakery'], kosher: true },
+  3: { name: 'shuls and minyanim', minyan: true },
+  4: { name: 'family activities and outings', outings: true },
+  5: { name: 'parks, playgrounds and zoos', qs: ['park', 'playground', 'zoo'] },
+  6: { name: 'urgent care, pharmacies and essentials', qs: ['urgent care', 'pharmacy', 'grocery store'], close: true },
+  7: { name: 'gas stations, parking and rest stops', qs: ['gas station', 'parking', 'rest area'], close: true },
+  8: { name: 'hotels and places to stay', qs: ['hotel'] },
+};
+const CAT_PROMPT = 'Kosher food and restaurants, 1. Kosher groceries and bakeries, 2. Shuls and minyanim, 3. Family activities and outings, 4. Parks, playgrounds and zoos, 5. Urgent care, pharmacies and essentials, 6. Gas, parking and rest stops, 7. Hotels, 8. To say what you are looking for, 9. Star goes back.';
+const WHAT_OPTS = { input: 'dtmf speech', numDigits: 1, timeout: 7, speechTimeout: 'auto', hints: 'kosher restaurant, kosher pizza, grocery, bakery, shul, minyan, things to do, park, zoo, museum, pharmacy, urgent care, gas station, parking, hotel' };
 const SHOP_CATS = { 1: 'grocery store', 2: 'pharmacy', 3: 'Walmart', 4: 'Target', 5: 'dollar store', 6: 'hardware store', 7: 'clothing store' };
 const SHOP_PROMPT = 'Which store? Grocery, press 1. Pharmacy, 2. Walmart, 3. Target, 4. Dollar store, 5. Hardware, 6. Clothing, 7. To say a store name, press 8, about 2 cents. Star goes back.';
 const MENU_PROMPT = 'Maps. For directions, press 1. To find places nearby, like gas, a pharmacy or food, press 2. To look up a business by its phone number, press 3. For your saved trip, press 4. Star goes back.';
@@ -98,6 +110,9 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     };
   }
   const saved = places.filter((p) => p && p.name && p.address).slice(0, 7);
+  const outings = require('./outings').createOutings({ provider, log, communityOk });
+  const outHooks = (ctx) => ({ directionsTo, emailTo: ctx.emailTo, sendEmail: ctx.sendEmail });
+  const outBack = (ctx) => (s) => (s.ctr ? whatPrompt({ ...s, d: 'what' }, ctx) : start(fresh(s, {}), ctx));
 
   // ---------- places ----------
   async function resolve(ref) {
@@ -111,6 +126,10 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     if (kind === 's') {
       const p = saved[Number(v) - 1];
       return p && { label: clean(p.name), q: p.address };
+    }
+    if (kind === 'h') {
+      const [lat, lng] = v.split(',').map(Number);
+      return Number.isFinite(lat) ? { label: 'home', q: { lat, lng }, lat, lng } : null;
     }
     if (kind === 'p') {
       const d = await provider.details(v);
@@ -237,7 +256,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   async function gotPlace(s, ref, ctx) {
     const st = { ...s, ids: undefined, i: undefined };
     switch (s.pp) {
-      case 'near': return catPrompt({ ...st, ctr: ref }, ctx);
+      case 'near': return st.cs ? catPrompt({ ...st, ctr: ref }, ctx) : whatPrompt({ ...st, ctr: ref }, ctx);
       case 'biz': return bizSay({ ...st, d: 'biz', ids: [ref.slice(1)], i: 0, pp: undefined }, ctx, '', ref[0] === 'p');
       case 'from': {
         const p = await resolve(ref);
@@ -261,11 +280,87 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   }
 
   async function catKey(s, k, ctx) {
-    const cats = s.cs ? SHOP_CATS : CATS;
+    if (s.cs) {
+      if (k === '*') return start(s, ctx);
+      if (k === '8') return voicePrompt(s, ctx, 'catv');
+      if (!SHOP_CATS[k]) return catPrompt(s, ctx, 'That key is not an option. ');
+      return findNearby(s, SHOP_CATS[k], ctx);
+    }
+    if (k === '*') return whatPrompt(s, ctx);
+    if (k === '9') return voicePrompt(s, ctx, 'catv');
+    if (!CATS[k]) return catPrompt(s, ctx, 'That key is not an option. ');
+    return category(s, CATS[k], ctx);
+  }
+
+  // "What are you looking for near Lakewood?" Said, or 1 for the list.
+  async function whatPrompt(s, ctx, pre = '') {
+    const c = await center(s.ctr);
+    if (!c || !Number.isFinite(c.lat)) return start(s, ctx);
+    return ctx.menu({ ...s, s: 'dir', d: 'what', pp: undefined, ids: undefined, i: undefined }, `${pre}What are you looking for near ${c.label}? Say what you need, or press 1 to hear a list of options. Star goes back.`, WHAT_OPTS);
+  }
+  async function whatKey(s, speech, k, ctx) {
     if (k === '*') return start(s, ctx);
-    if (k === '8') return voicePrompt(s, ctx, 'catv');
-    if (!cats[k]) return catPrompt(s, ctx, 'That key is not an option. ');
-    return findNearby(s, cats[k], ctx);
+    if (k === '1') return catPrompt(s, ctx);
+    if (!speech) return whatPrompt(s, ctx, k ? 'That key is not an option. ' : 'I did not catch that. ');
+    const t = speech.slice(0, 80);
+    log('speech-used', {});
+    if (/\b(shul|shuls|synagogue|minyan|minyanim|daven|davening|mincha|maariv|shacharis)\b/i.test(t)) return category(s, CATS[3], ctx);
+    if (/\b(things to do|outings?|trips?|day trip|activit|attraction|family fun|chol hamoed|bein hazmanim|for the kids|kids|children|museum|amusement|trampoline|bowling|aquarium)\b/i.test(t)) return category(s, CATS[4], ctx);
+    if (/^\s*(kosher )?(food|restaurants?|something to eat|eat)\s*$/i.test(t)) return category(s, CATS[1], ctx);
+    if (/\b(hotel|motel|place to stay|lodging|somewhere to sleep)\b/i.test(t)) return category(s, CATS[8], ctx);
+    return findNearby(s, t, ctx);
+  }
+  async function category(s, cat, ctx) {
+    const c = await center(s.ctr);
+    if (!c || !Number.isFinite(c.lat)) return start(s, ctx);
+    if (cat.minyan) {
+      if (!ctx.minyanAt) return catPrompt(s, ctx, 'The minyan finder is not available right now. ');
+      return ctx.minyanAt(s, { lat: c.lat, lng: c.lng, label: c.label });
+    }
+    if (cat.outings) return outings.start(s, ctx, { lat: c.lat, lng: c.lng, label: c.label });
+    if (cat.term) return findNearby(s, cat.term, ctx);
+    return findMulti(s, cat, c, ctx);
+  }
+  // Several searches at once; the list of place ids is kept 7 days per
+  // place and category (Google allows keeping place ids), so a second call
+  // only reads the details.
+  async function findMulti(s, cat, c, ctx) {
+    const ck = `near:${c.lat.toFixed(2)},${c.lng.toFixed(2)}:${cat.qs.join('|')}`;
+    let cand = ctx.store ? await ctx.store.get(ck).catch(() => null) : null;
+    cand = cand && Array.isArray(cand.ids) ? cand.ids : null;
+    if (!cand) {
+      const found = await Promise.all(cat.qs.map((q) => provider.search(q, { lat: c.lat, lng: c.lng, radius: 15000, byDistance: !!cat.close, max: cat.qs.length > 1 ? 5 : 8 }).catch(() => [])));
+      cand = [...new Set(found.flat())].slice(0, 16);
+      if (ctx.store && cand.length) await ctx.store.set(ck, { ids: cand }, 7 * 24 * 3600).catch(() => {});
+    }
+    const dets = await Promise.all(cand.map((id) => provider.details(id).catch(() => null)));
+    const ok = cand.map((id, i) => ({ id, d: dets[i] })).filter((x) => x.d && !x.d.closed && communityOk(x.d, !!cat.kosher));
+    if (Number.isFinite(c.lat)) ok.sort((a, b) => (Number.isFinite(a.d.lat) ? miles(c.lat, c.lng, a.d.lat, a.d.lng) : 99) - (Number.isFinite(b.d.lat) ? miles(c.lat, c.lng, b.d.lat, b.d.lng) : 99));
+    const ids = ok.map((x) => x.id).slice(0, MAX_NEAR);
+    log('maps-nearby', { found: ids.length, cat: cat.qs[0] });
+    if (!ids.length) return catPrompt(s, ctx, `I found no ${cat.name} near ${c.label}. `);
+    return bizSay({ ...s, d: 'biz', ids, i: 0 }, ctx, `I found ${ids.length} ${cat.name} near ${c.label}. Closest first. `);
+  }
+
+  // Directions to a place found elsewhere (a shul, an outing): from home
+  // when the home address is set, otherwise the caller says where from.
+  function directionsTo(s, ctx, id, name) {
+    const c = ctx.cfg || {};
+    if (Number.isFinite(c.homeLat) && Number.isFinite(c.homeLng)) return modePrompt(fresh(s, { to: 'p' + id, f: `h${c.homeLat},${c.homeLng}` }), ctx, `Directions from home to ${clean(name)}. `);
+    return pickPrompt(fresh(s, { to: 'p' + id, pp: 'from' }), ctx, `Directions to ${clean(name)}. `);
+  }
+
+  // Shuls with a name, anywhere: [{ id, name, address, short, phone, website, lat, lng, kind }].
+  async function shulsNamed(text, near = {}) {
+    const q = `${String(text || '').slice(0, 80)} synagogue`;
+    const hasNear = Number.isFinite(near.lat) && Number.isFinite(near.lng);
+    const [a, b] = await Promise.all([
+      provider.search(q, { max: 10 }).catch(() => []),
+      hasNear ? provider.search(q, { lat: near.lat, lng: near.lng, radius: near.radius || 50000, max: 6 }).catch(() => []) : [],
+    ]);
+    const ids = [...new Set([...b, ...a])].slice(0, 12);
+    const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
+    return all.filter((d) => d && !d.closed && Number.isFinite(d.lat)).map((d) => ({ id: d.id, name: clean(d.name).slice(0, 70), address: d.address || '', short: d.short || '', phone: d.phone || '', website: d.website || '', lat: d.lat, lng: d.lng, kind: d.kind || '' }));
   }
 
   // Food and clothing: kosher and Jewish stores first, then the best known
@@ -543,6 +638,8 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case 'voice': return voiceKey(s, speech, k, ctx);
       case 'vpick': return vpickKey(s, k, ctx);
       case 'cat': return catKey(s, k, ctx);
+      case 'what': return whatKey(s, speech, k, ctx);
+      case 'outf': case 'outr': case 'outg': return outings.key(s, k, ctx, outBack(ctx), outHooks(ctx));
       case 'catv':
         if (k === '*' || !speech) return catPrompt(s, ctx, speech ? '' : 'I did not catch that. ');
         return findNearby(s, speech.slice(0, 80), ctx);
@@ -565,6 +662,8 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case 'voice': case 'catv': return pickPrompt({ ...s, pp: s.d === 'catv' ? 'near' : s.pp }, ctx, 'I did not catch that. ');
       case 'vpick': return vpickSay(s, ctx);
       case 'cat': return catPrompt(s, ctx, help);
+      case 'what': return whatPrompt(s, ctx, help);
+      case 'outf': case 'outr': case 'outg': case 'outload': return outings.render(s, opt, ctx, outBack(ctx));
       case 'biz': return opt.help ? ctx.menu(s, 'Help. ' + bizKeys(s, ctx)) : bizSay(s, ctx);
       case 'mode': return modePrompt(s, ctx, help);
       case 'sum': return opt.help ? ctx.menu(s, 'Help. ' + SUM_KEYS) : summary(s, ctx);
@@ -685,7 +784,9 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     return r && r.duration ? { time: r.duration, distance: r.distance, seconds: r.seconds } : null;
   }
 
-  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive };
+  // Family outings near a point, straight from "say what you want".
+  function outingsAt(s, ctx, c) { return outings.start(fresh(s, {}), ctx, c); }
+  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive, shulsNamed, directionsTo, outingsAt };
 }
 
 // A real taxi or car service, not a car repair shop, dealer or car wash.

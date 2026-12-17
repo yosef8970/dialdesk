@@ -1,5 +1,5 @@
 'use strict';
-// Today (5): news and markets; # shortcuts; 8 "say what you want"; speed
+// Today (5): markets; no # shortcuts; 8 "say what you want"; speed
 // dial; package tracking with carrier links, live status and carrier lines.
 // All with fakes: no network, no cost.
 const test = require('node:test');
@@ -51,17 +51,14 @@ test('Today menu: the date, the weather and the markets; no news', () => withSer
   assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 0, 'no news is read');
 }, { DIALDESK_STOCKS: '["AAPL"]' }, { now: () => NOW }));
 
-test('shortcut: pound, the keys, pound plays them without reading the menus on the way', () => withServer(async (srv) => {
+test('no shortcuts: pound at the main menu is not an option, and no menu mentions shortcuts', () => withServer(async (srv) => {
   const c = await login(srv);
-  let r = await c.press('#');
-  assert.match(r.text, /^Shortcut\. Type the keys you would press, then pound\./);
-  r = await c.press('52');
-  assert.match(r.text, /One moment, getting the markets\. The S and P 500/);
-  assert.doesNotMatch(r.text, /Weather, 1\./, 'the Today menu was not read');
-  r = await c.press('*'); r = await c.press('*');
-  r = await c.press('#');
-  r = await c.press('29');
-  assert.match(r.text, /That key is not an option\. Getting around/, 'a wrong key stops it where it is');
+  const r = await c.press('#');
+  assert.match(r.text, /That key is not an option|Main menu/);
+  assert.doesNotMatch(r.text, /Shortcut/i);
+  const h = await c.press('0');
+  assert.doesNotMatch(h.text, /shortcut|pound/i);
+  for (const x of c.history) assert.doesNotMatch(x.text, /shortcut/i);
 }, {}, { now: () => NOW }));
 
 test('say what you want: words go straight to the right place', () => {
