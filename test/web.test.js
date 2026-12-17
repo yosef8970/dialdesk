@@ -323,6 +323,9 @@ test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word fo
   const qs = [...home.matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/g)].map((m) => [m[1], m[2]]);
   assert.equal(qs.length, 7);
   assert.ok(!/const faqs=/.test(home));
+  // The main menu has keys 1 to 6, plus 8 and 9: never "five".
+  assert.ok(!/Five keys|only five choices|press 1-5/.test(home));
+  assert.match(home, /The main menu has six choices, from 1 to 6\./);
   const lds = [...home.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
   assert.ok(lds.some((j) => j['@type'] === 'SoftwareApplication'));
   const faq = lds.find((j) => j['@type'] === 'FAQPage');
