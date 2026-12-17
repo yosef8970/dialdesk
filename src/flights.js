@@ -421,7 +421,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   function one(s, ctx, r, pre = '') {
     const f = r.list[s.j];
     const phone = airlinePhone(f.a.split(' and ')[0]);
-    const keys = `${phone && ctx.connect ? ` To call ${f.a.split(' and ')[0]} and book it, press 1.` : ''}${ctx.emailTo().length ? ' To email the details and a booking link, press 2.' : ''}${ctx.connect && ctx.agents ? ' To have one of your agents book it for you, 3.' : ''} To hear it again, 5. Star goes back to the list.`;
+    const keys = `${phone && ctx.connect ? ` To call ${f.a.split(' and ')[0]} and book it, press 1.` : ''}${ctx.emailTo().length || ctx.addEmail ? ' To email the details and a booking link, press 2.' : ''}${ctx.connect && ctx.agents ? ' To have one of your agents book it for you, 3.' : ''} To hear it again, 5. Star goes back to the list.`;
     return ctx.menu(s, `${pre}${details(f, s)}${keys}`);
   }
   async function oneKey(s, k, ctx) {
@@ -445,7 +445,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     }
     if (k === '2') {
       const to = ctx.emailTo();
-      if (!to.length) return one(s, ctx, r, 'No one with an email address is in your address book yet. ');
+      if (!to.length) return ctx.addEmail ? ctx.addEmail(s, 'No one with an email address is in your address book yet. ') : one(s, ctx, r, 'No one with an email address is in your address book yet. ');
       return ctx.menu({ ...s, s: 'flmail' }, 'Email it to: ' + to.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
     }
     return one(s, ctx, r, 'That key is not an option. ');

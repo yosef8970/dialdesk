@@ -409,6 +409,8 @@ function createIvr(deps) {
     ...ctx, goOn, ask: deps.ask || null, back: (s) => goMenu(s), agents: () => getAgents(),
     emailTo: () => (canEmailIt() ? FWD_TO : []),
     sendEmail: (to, subject, text) => deps.gmail.send(to, subject, text),
+    // No one to email yet: add a person's email right here, then come back.
+    addEmail: deps.store && deps.gmail && deps.gmail.send ? (s, why = '', me = false) => addHere(s, me ? 'me' : '2', why, 'back') : null,
   };
 
   // ---------- minyan finder (src/minyan.js) ----------
@@ -418,6 +420,7 @@ function createIvr(deps) {
   ctx.goOn = goOn;
   ctx.minyanAt = (s, p) => minyanPhone.atPlace({ ...s, d: undefined, ctr: undefined }, mctx, p);
   ctx.emailTo = fctx.emailTo;
+  ctx.addEmail = fctx.addEmail;
   ctx.sendEmail = fctx.sendEmail;
   mctx.directionsTo = deps.directions && deps.directions.directionsTo ? (s, id, name) => deps.directions.directionsTo(s, ctx, id, name) : null;
 
@@ -455,6 +458,7 @@ function createIvr(deps) {
   // ---------- forward an email (and its attachments) by phone ----------
   // Only to people saved on the website, and only after the caller presses 1.
   function forwardMenu(s, pre = '') {
+    if (!FWD_TO.length && deps.store) return addHere(s, '2', pre + 'No one with an email address is in your address book yet. ', 'fwd');
     if (!FWD_TO.length) return menu({ ...s, s: 'msg' }, pre + 'No one with an email address is in your address book yet. Add them on your website, under Settings. ' + msgPrompt());
     return menu({ ...s, s: 'fwd' }, pre + 'Forward this email to: ' + FWD_TO.map((f, i) => `${f.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
   }
@@ -761,6 +765,7 @@ function createIvr(deps) {
   const canFaxIt = () => !!(deps.fax && FAX_TO.length);
   async function mailMenu(s, pre = '') {
     if (!deps.store) return errMenu(s, 'Letters are not set up yet. ');
+    if (!canMailIt() && !canEmailIt() && !canFaxIt() && (deps.postMail || (deps.gmail && deps.gmail.send) || deps.fax)) return addHere(s, '', 'Sending a letter needs someone to send to. ', 'mail');
     if (!canMailIt() && !canEmailIt() && !canFaxIt()) return errMenu(s, 'Sending letters needs someone to send to. To add a mailing address, an email address or a fax number by phone, go to the main menu and press 4, then 4, for your address book. ');
     const pdfOk = canMailIt() && deps.gmail && deps.gmail.attachment;
     return menu({ ...s, s: 'mlm', lm: undefined, mq: undefined, mp: undefined, mt: undefined }, pre + `Write and send a letter. To say a new letter, press 1.${pdfOk ? ' To mail a P D F from your email, press 2.' : ''} Star goes back.`);
@@ -953,6 +958,30 @@ function createIvr(deps) {
     FAX_TO = [...BASE_FAX, ...b.filter((x) => /^\d{10}$/.test(String(x.fax || ''))).map((x) => ({ name: x.name, number: x.fax }))].slice(0, 9);
   }
   const AB_NEW = (s) => 'abnew:' + s.c;
+  // Add someone right where they are needed (forwarding, a letter, emailing
+  // a flight or a shul), then go straight back there. kind '2' asks only
+  // for an email address.
+  const AB_RET = (s) => 'abret:' + s.c;
+  async function addHere(s, kind, why, how) {
+    await deps.store.set(AB_RET(s), { s, how }, 900);
+    const base = { c: s.c, st: s.st, auth: s.auth, n: s.n, r: s.r };
+    if (kind === 'me') {
+      // It is sent to you: save your own email address under Me.
+      await deps.store.set(AB_NEW(base), { name: 'Me' }, 900);
+      return menu({ ...base, s: 'abmail', abr: 1, abk: '2' }, why + 'Let us add your own email address now. Say it, like john dot smith at gmail dot com. Star goes back.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    }
+    const ask = kind === '2' ? 'Let us add one now. Say the name of the person, like Mom, or say Me for yourself. Star goes back.' : 'Let us add someone now. Say the name of the person or place, like Mom. Star goes back.';
+    return menu({ ...base, s: 'abname', abr: 1, abk: kind || undefined }, why + ask, ASK_SAY);
+  }
+  async function backHere(s, pre = '') {
+    const x = await deps.store.get(AB_RET(s)).catch(() => null);
+    await loadBook().catch(() => {});
+    if (!x || !x.s) return bookMenu({ ...s, abr: undefined, abk: undefined }, pre);
+    if (x.how === 'fwd') return FWD_TO.length ? forwardMenu(x.s, pre) : menu({ ...x.s, s: 'msg' }, pre + msgPrompt());
+    if (x.how === 'mail') return canMailIt() || canEmailIt() || canFaxIt() ? mailMenu(x.s, pre) : errMenu(x.s, pre);
+    // Anywhere else: say it, then pick up that menu again.
+    return goOn(x.s, (pre || 'OK.').trim());
+  }
   const AB_PROMPT = 'Address book. To add a person or place, press 1. To hear your contacts and call or remove one, press 2. Star goes back.';
   function bookMenu(s, pre = '') {
     if (!deps.store) return askMenu(s, 'The address book is not set up on this line. ');
@@ -968,18 +997,20 @@ function createIvr(deps) {
     return bookMenu(s, 'That key is not an option. ');
   }
   async function bookName(s, speech, k) {
-    if (k === '*') return bookMenu(s);
+    if (k === '*') return s.abr ? backHere(s, 'Nothing was saved. ') : bookMenu(s);
     const name = String(speech || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return menu(s, 'I did not catch the name. Say it again.', ASK_SAY);
     const book = await getBook();
     const old = book.find((x) => x.name.toLowerCase() === name.toLowerCase());
     await deps.store.set(AB_NEW(s), old ? { ...old } : { name }, 900);
+    if (s.abk === '2') return menu({ ...s, s: 'abmail' }, `${name}. Say the email address, like john dot smith at gmail dot com.`, { input: 'speech', timeout: 8, speechTimeout: 3 });
     return bookKind({ ...s, s: 'abkind' }, `${name}. `);
   }
   function bookKind(s, pre = '') {
     return menu({ ...s, s: 'abkind' }, pre + 'What do you want to save? A mailing address, press 1. An email address, 2. A fax number, 3. A phone number, 4. Star cancels.');
   }
   async function bookKindKey(s, k) {
+    if (k === '*' && s.abr) return backHere(s, s.sv ? '' : 'Nothing was saved. ');
     if (k === '*') return bookMenu({ ...s, sv: undefined }, s.sv ? 'Done. ' : 'Nothing was saved. ');
     if (k === '1') return menu({ ...s, s: 'abaddr' }, 'Say the full mailing address: the house number and street, the town, the state and the ZIP code.', { input: 'speech', timeout: 8, speechTimeout: 3 });
     if (k === '2') return menu({ ...s, s: 'abmail' }, 'Say the email address, like john dot smith at gmail dot com.', { input: 'speech', timeout: 8, speechTimeout: 3 });
@@ -998,7 +1029,7 @@ function createIvr(deps) {
     return menu({ ...s, s: 'abok' }, `I found ${a.line1}, ${a.city}, ${a.state}, ${sayDigits(a.zip)}. To save it, press 1. To say it again, 2. Star cancels.`);
   }
   async function bookMail(s, speech, k) {
-    if (k === '*') return bookKind(s);
+    if (k === '*') return s.abk === '2' ? backHere(s, 'Nothing was saved. ') : bookKind(s);
     const e = spokenEmail(speech);
     if (!e) return menu(s, 'That did not sound like an email address. Say it again, like john dot smith at gmail dot com.', { input: 'speech', timeout: 8, speechTimeout: 3 });
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
@@ -1021,7 +1052,7 @@ function createIvr(deps) {
       if (p.email) return bookKindKey({ ...s, s: 'abkind' }, '2');
       return bookKindKey({ ...s, s: 'abkind' }, p.fax ? '3' : '4');
     }
-    if (k !== '1' || !d.name || !d.pend) return bookMenu(s, 'Nothing was saved. ');
+    if (k !== '1' || !d.name || !d.pend) return s.abr ? backHere(s, 'Nothing was saved. ') : bookMenu(s, 'Nothing was saved. ');
     const book = await getBook();
     const i = book.findIndex((x) => x.name.toLowerCase() === d.name.toLowerCase());
     const entry = { ...(i >= 0 ? book[i] : { name: d.name }), ...d.pend };
@@ -1029,6 +1060,7 @@ function createIvr(deps) {
     await deps.store.set('book', book.slice(0, BOOK_MAX));
     await deps.store.set(AB_NEW(s), { name: d.name }, 900);
     log('book', { step: 'saved', kind: Object.keys(d.pend)[0] === 'line1' ? 'address' : Object.keys(d.pend)[0] });
+    if (s.abr) return backHere(s, `Saved for ${d.name}. `);
     return bookKind({ ...s, s: 'abkind', sv: 1 }, `Saved for ${d.name}. To save something else for ${d.name}, choose it now. `);
   }
   async function bookList(s, pre = '') {

@@ -191,6 +191,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
     if (k === '2') return ctx.menu(s, `${g.map((x) => `${x.name}: ${x.covers}.`).join(' ')} To have the links emailed, press 1. Star goes back.`, { timeout: 8 });
     if (k === '1') {
       const to = (hooks.emailTo && hooks.emailTo()) || [];
+      if (!to.length && hooks.addEmail) return hooks.addEmail(s, 'No one with an email address is in your address book yet. ', true);
       if (!to.length || !hooks.sendEmail) return guides(s, ctx, 'No one with an email address is in your address book yet. Add yourself on your website, under Settings. ');
       try {
         await hooks.sendEmail(to[0].email, `Family trip guides near ${s.oln}`, g.map((x) => `${x.name}: ${x.url}\n  ${x.covers}`).join('\n\n'));

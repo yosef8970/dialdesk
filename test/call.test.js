@@ -422,6 +422,35 @@ test('forward an email with its documents to someone in the address book, only a
   assert.deepEqual(srv.calls.forwards, [{ id: 'm0000001', to: 'jane@example.com' }]);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32) }));
 
+test('forwarding with no one to send to: add their email right there, then back to forwarding', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('1'); await c.press('1'); await c.press('1');
+  let r = await c.press('8');
+  assert.match(r.text, /^No one with an email address is in your address book yet\. Let us add one now\. Say the name of the person, like Mom/);
+  assert.doesNotMatch(r.text, /website|Settings|main menu/);
+  r = await c.sayWords('Mom');
+  assert.match(r.text, /^Mom\. Say the email address/);
+  r = await c.sayWords('mom at example dot com');
+  assert.match(r.text, /I heard m o m, at e x a m p l e dot com\. To save it, press 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Saved for Mom\. Forward this email to: Mom, 1\. Star goes back\.$/);
+  r = await c.press('1');
+  assert.match(r.text, /to Mom, at m o m, at e x a m p l e dot com\? To send it, press 1\./);
+  r = await c.press('1');
+  assert.deepEqual(srv.calls.forwards, [{ id: 'm0000001', to: 'mom@example.com' }]);
+}, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), DIALDESK_FAVORITE_SENDERS: '[]' }));
+
+test('adding someone right there: star goes back with nothing saved', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('1'); await c.press('1'); await c.press('1');
+  let r = await c.press('8');
+  assert.match(r.text, /Let us add one now/);
+  r = await c.press('*');
+  assert.match(r.text, /^Nothing was saved\. /);
+  assert.doesNotMatch(r.text, /Let us add/);
+  assert.match(r.text, /Forward, 8\./);
+}, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), DIALDESK_FAVORITE_SENDERS: '[]' }));
+
 test('mail a PDF from an email by USPS: saved address, cost read back, sent only after pressing 1, monthly limit', () => withServer(async (srv) => {
   await srv.store.set('list', { address: { first: 'Sam', last: 'Lee', line1: '1 Elm St', city: 'Lakewood', state: 'NJ', zip: '08701', phone: '7325550100' } });
   const c = await login(srv);

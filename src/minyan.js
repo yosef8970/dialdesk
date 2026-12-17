@@ -317,6 +317,7 @@ function createMinyanPhone(deps = {}) {
   }
   async function emailShul(s, ctx, it, keys) {
     const to = (ctx.emailTo && ctx.emailTo()) || [];
+    if (!to.length && ctx.addEmail) return ctx.addEmail(s, 'No one with an email address is in your address book yet. ', true);
     if (!to.length || !ctx.sendEmail) return ctx.menu(s, `No one with an email address is in your address book yet. ${keys}`);
     const lines = [it.name, it.address, it.phone ? `Phone: ${it.phone}` : '', it.website ? `Website: ${it.website}` : '', it.nusach || '', it.note, allTimes(it), `Near: ${s.mln}`].filter(Boolean);
     try { await ctx.sendEmail(to[0].email, `Minyan: ${it.name}`, lines.join('\n')); return ctx.menu(s, `Sent to ${to[0].name}. ${keys}`); } catch { return ctx.menu(s, `Sorry, the email did not go through. ${keys}`); }

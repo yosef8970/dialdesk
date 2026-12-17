@@ -111,7 +111,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   }
   const saved = places.filter((p) => p && p.name && p.address).slice(0, 7);
   const outings = require('./outings').createOutings({ provider, log, communityOk });
-  const outHooks = (ctx) => ({ directionsTo, emailTo: ctx.emailTo, sendEmail: ctx.sendEmail });
+  const outHooks = (ctx) => ({ directionsTo, emailTo: ctx.emailTo, sendEmail: ctx.sendEmail, addEmail: ctx.addEmail });
   const outBack = (ctx) => (s) => (s.ctr ? whatPrompt({ ...s, d: 'what' }, ctx) : start(fresh(s, {}), ctx));
 
   // ---------- places ----------
