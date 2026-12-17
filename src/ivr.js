@@ -383,7 +383,7 @@ function createIvr(deps) {
   };
 
   // ---------- minyan finder (src/minyan.js) ----------
-  const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, minyanWeb: deps.minyanWeb || null, now });
+  const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, searchArea: deps.searchArea || null, scanPages: deps.scanPages || null, now });
   const mctx = { ...fctx, back: (s) => render({ ...s, s: 'main' }) };
 
   async function mainKey(s, k) {
@@ -1363,11 +1363,19 @@ function createIvr(deps) {
   // store). What the caller said stays in Sync for this call only.
   const PF_KEY = (s) => 'pfq:' + s.c;
   function phoneSay(s, pre = '') {
-    if (!deps.directions || !deps.directions.lookup) return askMenu(s, 'Finding phone numbers needs Google Maps. ');
-    return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name.', ASK_SAY);
+    if (!deps.directions || !deps.directions.lookup) return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Finding a phone number by name needs Google Maps, on your website, on the Connect page. To call a number you know, type it now, 10 digits. Star goes back.', { numDigits: 10, timeout: 10 });
+    return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name. Or, to call a number you know, type it now, 10 digits.', { ...ASK_SAY, input: 'dtmf speech', numDigits: 10 });
   }
   async function phoneHeard(s, speech, k) {
     if (k === '*') return askMenu(s);
+    if (/^\d{10,11}$/.test(k)) {
+      const d = k.replace(/^1(?=\d{10}$)/, '');
+      if (!/^[2-9]\d{9}$/.test(d)) return phoneSay(s, 'That is not a full phone number. ');
+      if (!cfg.connect) return askMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
+      log('phone-find', { step: 'typed' });
+      return connect({ ...s, s: 'ask' }, d, 'that number') || phoneSay(s, 'I cannot call that number from here. ');
+    }
+    if (!deps.directions || !deps.directions.lookup) return askMenu(s);
     if (!speech) return phoneSay(s, 'I did not hear a name. ');
     if (decency.badText(speech) || decency.badName(speech)) { log('decency', { what: 'phone-find' }); return askMenu(s, 'I am sorry, I cannot help with that on this line. '); }
     log('phone-find', { step: 'heard' });
@@ -1517,7 +1525,7 @@ function createIvr(deps) {
   }
   async function chatKey(s, k) {
     if (k === '9' || k === '*') return chatEnd(s, 'The chat is ended. ');
-    if (k === '1') return menu({ ...s, s: 'wcsay' }, 'Say your message after the tone.', ASK_SAY);
+    if (k === '1') return menu({ ...s, s: 'wcsay' }, WC_SAY_TEXT, WC_SAY);
     if (k === '5') {
       const o = await chatOut(s);
       const last = (o.out || []).slice(s.wl || 0, s.wo || 0).join(' ').slice(0, 1200);
@@ -1525,7 +1533,12 @@ function createIvr(deps) {
     }
     return menu({ ...s, s: 'wcs', wq: 0 }, WC_KEYS, { timeout: 8 });
   }
+  // Quick answers on the keypad, for when speaking is hard.
+  const QUICK = { 1: 'Yes.', 2: 'No.', 3: 'Thank you.', 4: 'Can I please speak with a person?' };
+  const WC_SAY_TEXT = 'Say your message after the tone. Or press 1 for yes, 2 for no, 3 for thank you, 4 to ask for a person.';
+  const WC_SAY = { ...ASK_SAY, input: 'dtmf speech', numDigits: 1 };
   async function chatSaid(s, speech, k) {
+    if (!speech && QUICK[k]) speech = QUICK[k];
     if (k === '*' || (!speech && k)) return chatWait({ ...s, s: 'wcs' });
     if (!speech) return menu({ ...s, s: 'wcs', wq: 0 }, `I did not hear anything. ${WC_KEYS}`, { timeout: 8 });
     if (WC.blocked(speech)) {
@@ -1551,8 +1564,9 @@ function createIvr(deps) {
     const t = (f && f.t) || 'text';
     const opts = Array.isArray(f && f.o) ? f.o.slice(0, 9) : [];
     if (t === 'select' && opts.length) return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks: ${l}. ` + opts.map((x, i) => `${x}, ${i + 1}.`).join(' ') + ' To cancel the booking, press star.', { numDigits: 1, timeout: 10 });
-    if (t === 'date') return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks for the day: ${l}. Say the day, like today, tomorrow, Sunday, or December 20. To cancel, press star.`, ASK_SAY);
-    if (t === 'time') return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks for the time: ${l}. Say the time, like 3 30 P M. To cancel, press star.`, ASK_SAY);
+    const KEYS4 = { ...ASK_SAY, input: 'dtmf speech', numDigits: 4 };
+    if (t === 'date') return menu({ ...s, s: 'wcf', tk: undefined }, `${pre}The booking form asks for the day: ${l}. Say the day, like today, tomorrow, Sunday, or December 20. Or type the month and day, 4 digits: for December 20, 1 2 2 0. To cancel, press star.`, KEYS4);
+    if (t === 'time') return menu({ ...s, s: 'wcf', tk: undefined }, `${pre}The booking form asks for the time: ${l}. Say the time, like 3 30 P M. Or type it, 4 digits: for 3 30, 0 3 3 0. To cancel, press star.`, KEYS4);
     let home = '';
     if (isPickup(f)) { const chat = await deps.store.get('chat:' + s.wi).catch(() => null); home = (chat && chat.pre && chat.pre.home) || ''; }
     return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks for: ${l}. ${home ? 'For your home address, press 1, or say' : 'Say'} it after the tone. To skip it, press 2. To cancel, star.`, ASK_SAY);
@@ -1573,6 +1587,17 @@ function createIvr(deps) {
       const chat = await deps.store.get('chat:' + s.wi).catch(() => null);
       v = (chat && chat.pre && chat.pre.home) || '';
       if (!v) return chatFormAsk(s, 'I do not have your home address. ');
+    } else if (s.wb && t === 'time' && s.tk && /^[12]$/.test(k)) {
+      let h = Number(s.tk.slice(0, 2)) % 12; if (k === '2') h += 12;
+      v = `${String(h).padStart(2, '0')}:${s.tk.slice(2)}`;
+      s = { ...s, tk: undefined };
+    } else if (s.wb && t === 'time' && /^\d{4}$/.test(k)) {
+      const h = Number(k.slice(0, 2)); const mi = Number(k.slice(2));
+      if (h < 1 || h > 12 || mi > 59) return chatFormAsk(s, 'That is not a time. ');
+      return menu({ ...s, s: 'wcf', tk: k }, `${h} ${k.slice(2) === '00' ? 'o clock' : k.slice(2)}. A M, press 1. P M, 2.`, { numDigits: 1, timeout: 8 });
+    } else if (s.wb && t === 'date' && /^\d{4}$/.test(k)) {
+      v = require('./flights').parseDay(k, now());
+      if (!v) return chatFormAsk(s, 'That is not a date I can use. ');
     } else if (s.wb && (t === 'date' || t === 'time')) {
       if (!speech) return chatFormAsk(s, 'I did not hear it. ');
       v = t === 'date' ? WC.spokenDate(speech, now()) : WC.spokenTime(speech);
@@ -1764,7 +1789,7 @@ function createIvr(deps) {
       case 'bkok': return chatWait({ ...s, s: 'wcw' });
       case 'wcok': return menu(s, 'To start the chat, press 1. To try another name, 2. Star goes back.');
       case 'wcw': case 'wcs': return opt.help && s.wb ? chatPause({ ...s, s: 'wcw' }, 'Help. I am filling in the booking form on the website. Please hold. To cancel, press 9.') : opt.help ? menu({ ...s, s: 'wcs', wq: 0 }, 'Help. ' + WC_KEYS, { timeout: 8 }) : chatWait(s);
-      case 'wcsay': return menu(s, 'Say your message after the tone.', ASK_SAY);
+      case 'wcsay': return menu(s, WC_SAY_TEXT, WC_SAY);
       case 'wcf': return chatFormAsk(s, opt.help ? 'Help. ' : '');
       case 'askans':
         return askAnswerKey(s, '5');

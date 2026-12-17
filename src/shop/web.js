@@ -13,8 +13,8 @@ const { validAddress, label } = require('./shop');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', mnadd: 'services', mndel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
-const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number to open one, 7 newer, 8 older), 2 continue, 3 your folders, 4 find emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward'], ['2', 'Getting around: 1 directions and places nearby (save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then call the airline or email the details)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it, 4 get help from an agent like Shopasgo or ProClick (Dialdesk only connects the call; you type your card or codes to them)'], ['4', 'Ask and call: 1 ask a question out loud (up to 4 follow-up questions, then the conversation is erased), 2 find a phone number and call it, 3 chat with a company on its website (only chats that need no log-in), 4 your address book'], ['5', 'Weather'], ['6', 'Find a minyan: near home, a ZIP code, or any place you say. Then 1 next minyan, 2 Shacharis, 3 Mincha, 4 Maariv, 5 zmanim, 6 shuls to call. On a minyan: 1 drive time, 2 slow repeat, 3 call, 4 zman or web times, 5 next, 6 I went, 7 email it, 9 report. 8 adds a minyan'], ['9', 'Hang up'], ['0', 'Help (star always goes back)']];
+const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number to open one, 7 newer, 8 older), 2 continue, 3 your folders, 4 find emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward'], ['2', 'Getting around: 1 directions and places nearby (save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then call the airline or email the details)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it, 4 get help from an agent like Shopasgo or ProClick (Dialdesk only connects the call; you type your card or codes to them)'], ['4', 'Ask and call: 1 ask a question out loud (up to 4 follow-up questions, then the conversation is erased), 2 find a phone number and call it (or type any number to call it), 3 chat with a company on its website (only chats that need no log-in; press 1 to 4 for quick answers like yes, no or thank you), 4 your address book'], ['5', 'Weather'], ['6', 'Find a minyan: near home, a ZIP code, or any place you say. Then 1 next minyan, 2 Shacharis, 3 Mincha, 4 Maariv, 5 zmanim, 6 every shul nearby. It searches Google Maps, the web and each shul website. On a minyan: 1 drive time, 2 address and phone slowly, 3 call, 4 all its times, 5 next, 6 the zman, 7 email it'], ['9', 'Hang up'], ['0', 'Help (star always goes back)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -226,34 +226,6 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         await store.set('settings', { ...old, mailTo: filled.map(postmailLib.cleanMailAddress) });
         log('web-settings', { what: 'mailto', n: filled.length });
         return 'Saved. On your next call press 3, then 3.';
-      }
-      case 'mnadd': {
-        const z = lookupZip(String(p.mzip || '').trim());
-        if (!z) return 'Type the 5 digit ZIP code where the minyan is.';
-        const name = String(p.mname || '').trim();
-        if (!name) return 'Type the name of the shul or minyan.';
-        if (decency.badName(name)) return 'That name cannot be used.';
-        const when = String(p.mwhen || 'clock');
-        const min = Math.abs(Math.round(Number(p.mmin)));
-        const time = String(p.mtime || '').trim();
-        if (when === 'clock' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return 'Pick the time of the minyan.';
-        if (when !== 'clock' && !(min >= 0 && min <= 180)) return 'Type the minutes, from 0 to 180.';
-        const rel = when === 'before' ? { z: 'shkia', min: -min } : when === 'after' ? { z: 'shkia', min } : when === 'sunrise' ? { z: 'neitz', min } : undefined;
-        const phone = String(p.mphone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-        if (phone && (!/^[2-9]\d{9}$/.test(phone) || decency.badNumber(phone))) return 'The phone number needs 10 digits.';
-        const e = require('../minyan').cleanEntry({ name, kind: p.mkind, prayer: p.mpr, days: p.mdays, time: when === 'clock' ? time : undefined, rel, lat: z.lat, lng: z.lon, place: z.city, where: String(p.mwhere || '').trim(), phone, nusach: String(p.mnus || '').trim(), chat: p.mkind === 'chat' ? 'group' : '', chatNote: String(p.mchat || '').trim(), added: now(), verified: now(), src: 'you' });
-        if (!e) return 'Something is missing. Check the form.';
-        const list = (await store.get('minyanim').catch(() => null)) || [];
-        await store.set('minyanim', [...(Array.isArray(list) ? list : []), e].slice(-200));
-        log('web-settings', { what: 'minyan-add' });
-        return `Saved ${e.name}.`;
-      }
-      case 'mndel': {
-        const list = (await store.get('minyanim').catch(() => null)) || [];
-        const keep = (Array.isArray(list) ? list : []).filter((x, i) => !p['md' + i]);
-        await store.set('minyanim', keep);
-        log('web-settings', { what: 'minyan-remove', n: list.length - keep.length });
-        return list.length === keep.length ? 'Nothing was removed.' : 'Removed.';
       }
       case 'bookdel': {
         const book = (await store.get('book').catch(() => null)) || [];
@@ -551,16 +523,8 @@ ${await minyanSection(f)}
 <section class="card"><h2>People you can forward to</h2>${fwd.length ? `<p>${fwd.map((x) => esc(x.name)).join(' · ')}</p>` : '<p class="muted">No one yet.</p>'}<p class="muted">You can forward to anyone with an email address in Favorite email senders (Settings page) or in your phone address book (press 4, then 4). Forwarding needs the new email script (the Connect page shows a yellow box if yours needs updating).</p></section>`;
   }
 
-  // Minyanim for the minyan finder (press 6). Added here or by phone (6, then 8).
+  // The minyan finder (press 6): what it does, and today's zmanim.
   async function minyanSection(f) {
-    const raw = (await store.get('minyanim').catch(() => null)) || [];
-    const list = Array.isArray(raw) ? raw : [];
-    const PR = { s: 'Shacharis', m: 'Mincha', a: 'Maariv' };
-    const DAYS = { all: 'every day', wk: 'weekdays', shab: 'Shabbos and Yom Tov', sun: 'Sundays' };
-    const when = (x) => (x.time ? x.time.replace(/^(\d\d):(\d\d)$/, (m, h, mi) => `${(Number(h) % 12) || 12}:${mi} ${Number(h) < 12 ? 'AM' : 'PM'}`) : x.rel ? `${Math.abs(x.rel.min)} min ${x.rel.min < 0 ? 'before' : 'after'} ${x.rel.z === 'neitz' ? 'sunrise' : 'shkia'}` : '');
-    const old = (x) => !x.verified || now() - x.verified > 60 * 86400000;
-    const rows = list.map((x, i) => `<li><label class="chk"><input type="checkbox" name="md${i}"> <b>${esc(x.name)}</b></label> <span class="muted">${esc(PR[x.prayer] || '')} ${esc(when(x))}, ${esc(DAYS[x.days] || '')} · near ${esc(x.place || '')}${x.where ? ' · ' + esc(x.where) : ''}${x.phone ? ' · ' + esc(x.phone) : ''}${x.reports > x.confirms ? ' · <b>reported: ' + esc(x.note || 'problem') + '</b>' : ''}${old(x) ? ' · not checked in 2 months' : ''}</span></li>`).join('');
-    const opt = (o) => Object.entries(o).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
     let today = '';
     try {
       const st = settingsLib.clean((await store.get('settings')) || {});
@@ -571,15 +535,7 @@ ${await minyanSection(f)}
       const c = (ms) => Z.sayClock(ms, d.tz).replace(' A M', ' AM').replace(' P M', ' PM');
       today = `<p><b>Today ${hz ? 'at home' : 'in New York City'}</b> (${esc(d.hebrew)}): sunrise ${esc(c(d.t.neitz))} · latest Shema ${esc(c(d.t.shma))} · earliest Mincha ${esc(c(d.t.mg))} · shkia ${esc(c(d.t.shkia))} · nightfall ${esc(c(d.t.tzeis))}</p>${hz ? '' : '<p class="muted">Save your home ZIP code in Settings to see your own zmanim here and to use "near home" on the phone.</p>'}`;
     } catch { today = '<p class="muted">Today\'s zmanim could not be worked out right now.</p>'; }
-    return `<section class="card"><h2>My minyanim (find a minyan: press 6)</h2>${today}<p class="muted">Press 6 on the phone to hear the next minyan near home, a ZIP code, or any place you say, like an airport or a hospital. It reads these first, then shuls and Chabad houses nearby from Google Maps, with their phone numbers. Times "before shkia" move with the seasons and daylight saving time by themselves. Nothing is made up: if a time is not here, it tells you to call. You can also add one by phone (6, then 8), or say "I went" (6) or report a change (9) after hearing it.</p>
-${list.length ? f('mndel', `<ul class="zelle">${rows}</ul><button class="ghost">Remove the checked ones</button>`) : '<p class="muted">None yet.</p>'}
-<h3>Add a minyan</h3>${f('mnadd', `<div class="grid"><label>Name<input name="mname" maxlength="60" placeholder="Bais Medrash of Main Street"></label><label>ZIP code where it is<input name="mzip" inputmode="numeric" maxlength="5" class="sm"></label></div>
-<div class="grid"><label>Prayer<select name="mpr">${opt({ m: 'Mincha', a: 'Maariv', s: 'Shacharis' })}</select></label><label>Days<select name="mdays">${opt(DAYS)}</select></label></div>
-<div class="grid"><label>When<select name="mwhen">${opt({ clock: 'At a set time', before: 'Minutes before shkia', after: 'Minutes after shkia', sunrise: 'Minutes after sunrise' })}</select></label><label>Time (for a set time)<input type="time" name="mtime"></label><label>Minutes (for shkia or sunrise)<input name="mmin" inputmode="numeric" maxlength="3" class="sm"></label></div>
-<div class="grid"><label>Kind<select name="mkind">${opt({ shul: 'A shul', popup: 'Informal or pop up', chat: 'Arranged in a WhatsApp or chat group', place: 'At an airport, hospital or office' })}</select></label><label>Phone (or the organizer's)<input name="mphone" maxlength="20"></label><label>Nusach (optional)<input name="mnus" maxlength="20" placeholder="Ashkenaz, Sefard"></label></div>
-<label class="f">Exactly where (address, room, terminal)<input name="mwhere" maxlength="100"></label>
-<label class="f">For a chat group: how to join (optional)<input name="mchat" maxlength="120" placeholder="Ask the organizer to add you"></label>
-<button class="big">Save</button>`)}</section>`;
+    return `<section class="card"><h2>Find a minyan (press 6 on the phone)</h2>${today}<p class="muted">Press 6 to find a minyan near home, near any 5-digit ZIP code, or near any place you say, like an airport, a hospital or a city anywhere in the world. Dialdesk searches Google Maps and the web for every shul, Chabad house and minyan group there (also WhatsApp groups and informal minyanim, when a website mentions them), then reads their websites for Shacharis, Mincha and Maariv times and phone numbers. You hear the soonest first, with the website each time came from, and press 3 to be connected. Nothing is made up; websites can be out of date, so call to confirm. Reading websites is free; the web search uses the flights key (Connect page, box 8), 2 searches per place, and each place is remembered for 3 days.</p></section>`;
   }
 
   // Contacts added on the phone (press 4, then 4). Shown here, removable.

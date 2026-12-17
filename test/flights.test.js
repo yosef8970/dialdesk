@@ -133,3 +133,13 @@ test('flights: type the airport code on the keypad, and a misheard city is still
   r = await c.sayWords('cleavland');
   assert.match(r.text, /^To Cleveland\./);
 }));
+
+test('phone finder: a number typed on the keypad is connected', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('4');
+  let r = await c.press('2');
+  assert.match(r.text, /type it now, 10 digits/);
+  r = await c.press('7325550100');
+  assert.match(r.xml, /\+17325550100/);
+  assert.match(r.text, /Connecting you to that number/);
+}));

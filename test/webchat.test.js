@@ -85,12 +85,23 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
     r = await c.sayWords('Where is my refund');
     assert.match(r.text, /^Sent\./);
     assert.deepStrictEqual(await srv.store.get('chatin:' + id), ['Where is my refund']);
+    // Quick answers on the keypad.
+    r = await c.press('1');
+    assert.match(r.text, /Or press 1 for yes, 2 for no, 3 for thank you, 4 to ask for a person/);
+    r = await c.press('3');
+    assert.match(r.text, /^Sent\./);
+    assert.deepStrictEqual(await srv.store.get('chatin:' + id), ['Where is my refund', 'Thank you.']);
     // Quiet waiting never hangs up.
     for (let i = 0; i < 5; i++) { r = await c.silence(); assert.ok(!r.hangup); }
     r = await c.press('5');
     assert.match(r.text, /The chat said: Agent Dana: How can I help\?/);
     r = await c.press('9');
     assert.match(r.text, /The chat is ended\. Ask and call\./);
+    // Calling a number typed on the keypad, from the phone finder.
+    r = await c.press('2');
+    assert.match(r.text, /[Tt]o call a number you know, type it now, 10 digits/);
+    r = await c.press('7325550100');
+    assert.match(r.text, /Connecting calls is turned off on your website, in Settings/);
     assert.strictEqual(await srv.store.get('chatend:' + id), 1);
   } finally { await srv.close(); }
 });
@@ -148,15 +159,18 @@ test('book a ride on a car service website: fills the form, pays the driver, boo
     assert.match(r.text, /For your safety, I do not type/);
     r = await c.sayWords('5 Oak Street Lakewood');
     assert.match(r.text, /asks for the day/);
-    r = await c.sayWords('tomorrow');
+    assert.match(r.text, /Or type the month and day, 4 digits/);
+    r = await c.press('1220');
     assert.match(r.text, /asks for the time/);
-    r = await c.sayWords('3 30 pm');
+    r = await c.press('0330');
+    assert.match(r.text, /3 30\. A M, press 1\. P M, 2\./);
+    r = await c.press('2');
     assert.match(r.text, /Passengers\. 1, 1\. 2, 2\. 3, 3\./);
     r = await c.press('2');
     assert.match(r.text, /Filling it in\./);
     const fv = await srv.store.get('chatform:' + id);
     assert.strictEqual(fv.Time, '15:30');
-    assert.match(fv.Date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(fv.Date, /^20\d\d-12-20$/);
     assert.strictEqual(fv.Passengers, '2');
     assert.strictEqual(fv._done, 1);
     assert.ok(!fv._go, 'nothing is booked yet');
