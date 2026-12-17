@@ -1,0 +1,121 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { startServer, Call, PIN } = require('./sim');
+const { findCompany, createSupport, BLOCKED } = require('../src/support');
+const { COMPANIES } = require('../src/support-data');
+
+const ENV = { DIALDESK_CONNECT: 'on' };
+// Like Twilio: when the other side hangs up, the call goes to the Dial's action.
+const afterDial = (r) => r.xml.match(/<Dial[^>]*action="([^"]+)"/)[1].replace(/&amp;/g, '&');
+
+test('the checked company list: every entry has its source page, a date and only real fields', () => {
+  for (const c of COMPANIES) {
+    assert.ok(/^https:\/\//.test(c.src) && /^\d{4}-\d\d-\d\d$/.test(c.last_verified), c.id);
+    assert.ok(!c.direct_phone || /^[2-9]\d{9}$/.test(c.direct_phone), c.id);
+    assert.ok(!c.guest_chat_url || /^https:\/\//.test(c.guest_chat_url), c.id);
+    assert.ok(!c.support_email || /@/.test(c.support_email), c.id);
+  }
+  assert.equal(new Set(COMPANIES.map((c) => c.id)).size, COMPANIES.length);
+});
+
+test('company names as people say them', () => {
+  assert.equal(findCompany('P S E and G').id, 'pseg');
+  assert.equal(findCompany('I want to call PSE&G please').id, 'pseg');
+  assert.equal(findCompany('the IRS').id, 'irs');
+  assert.equal(findCompany('Fed Ex customer service').id, 'fedex');
+  assert.equal(findCompany('New Jersey Natural Gas').id, 'njng');
+  assert.equal(findCompany('post office').id, 'usps');
+  assert.equal(findCompany('Acme Widgets'), null);
+  assert.equal(findCompany('my email'), null);
+  assert.ok(BLOCKED.test('my account number is 12345678') && BLOCKED.test('the code is 4 4 1 2 9 9 0 1') && !BLOCKED.test('my bill is too high this month'));
+});
+
+test('by phone: a checked company, its line slowly, the call with the gas-leak note, then did it work, and a tip', async () => {
+  const srv = await startServer(ENV);
+  try {
+    const c = new Call(srv);
+    await c.dial(); await c.press(PIN);
+    let r = await c.press('8');
+    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, 3\./);
+    r = await c.press('3');
+    r = await c.sayWords('P S E and G');
+    assert.match(r.text, /^P S E and G, electric and gas utility\. For a gas leak, leave the building first and call 8 0 0, 8 8 0, 7 7 3 4\. Checked December 17, 2026 on their own website\./);
+    assert.match(r.text, /To call their support line, 2\./);
+    assert.doesNotMatch(r.text, /press 1\.|email them/i);
+    r = await c.press('5');
+    assert.match(r.text, /Phone: 8 0 0, 4 3 6, 7 7 3 4\./);
+    r = await c.press('2');
+    assert.match(r.xml, /<Dial[^>]*><Number>\+18004367734<\/Number>/);
+    c.next = afterDial(r);
+    r = await c.silence();
+    assert.match(r.text, /Back from P S E and G\. Did you reach a person\? Yes, press 1\. No, 2\. To type a better number for them, 3\./);
+    r = await c.press('2');
+    assert.match(r.text, /^Thank you\./);
+    assert.deepEqual({ ...(await srv.store.get('srstat:pseg')), at: 'x' }, { ok: 0, bad: 1, at: 'x' });
+    c.next = afterDial(await c.press('2')); await c.silence();
+    r = await c.press('3');
+    assert.match(r.text, /Type the better number for P S E and G, 10 digits/);
+    r = await c.press('2015550123');
+    assert.match(r.text, /saved as a tip on your website, under Services\. It is not used until it is checked/);
+    assert.equal((await srv.store.get('srtips')).tips[0].number, '2015550123');
+  } finally { await srv.close(); }
+});
+
+test('by phone: three "no" answers warn that the number may be out of date', async () => {
+  const srv = await startServer(ENV);
+  try {
+    await srv.store.set('srstat:fedex', { ok: 0, bad: 3, at: '2026-12-17' });
+    const c = new Call(srv);
+    await c.dial(); await c.press(PIN); await c.press('8'); await c.press('3');
+    const r = await c.sayWords('FedEx');
+    assert.match(r.text, /Callers say this number may be out of date\./);
+  } finally { await srv.close(); }
+});
+
+test('by phone: Medicare offers its no-login chat; an unknown company goes to the web search', async () => {
+  const srv = await startServer({ ...ENV, DIALDESK_GITHUB_TOKEN: 'github_pat_' + 'a'.repeat(50), DIALDESK_CHAT_REPO: 'someone/dialdesk-chat' });
+  try {
+    const c = new Call(srv);
+    await c.dial(); await c.press(PIN); await c.press('8'); await c.press('3');
+    let r = await c.sayWords('Medicare');
+    assert.match(r.text, /To chat with them without logging in, press 1\. To call their support line, 2\./);
+    r = await c.press('1');
+    assert.match(r.text, /Opening the chat\. Please hold\./);
+    const c2 = new Call(srv);
+    await c2.dial(); await c2.press(PIN); await c2.press('8'); await c2.press('3');
+    r = await c2.sayWords('Acme');
+    assert.match(r.text, /I do not have checked routes for Acme yet/);
+  } finally { await srv.close(); }
+});
+
+test('email from the caller\'s own Gmail: read back, sent only after 1, never with a code or card number', async () => {
+  const fake = { id: 'zz-test', name: 'Test Co', aliases: [], category: 'test', guest_chat_url: '', direct_phone: '', phone_menu_steps: '', support_email: 'help@test.example', callback: 'Ask for a callback on their website', notes: '', last_verified: '2026-12-17', src: 'https://test.example' };
+  COMPANIES.push(fake);
+  try {
+    const sent = []; const kv = new Map();
+    const ctx = {
+      menu: (s, text) => ({ s, text }),
+      store: { get: async (k) => kv.get(k), set: async (k, v) => { kv.set(k, v); } },
+      sendEmail: async (...a) => { sent.push(a); },
+      canChat: () => false, canCall: () => true, canEmail: () => true,
+      back: (s) => ({ s, text: 'back' }), today: () => '2026-12-17',
+    };
+    const sup = createSupport();
+    let r = await sup.key({ s: 'sr', c: 'CA1' }, ctx, '', 'Test Co');
+    assert.match(r.text, /To email them from your Gmail, 3\. To hear how to ask for a callback, 4\./);
+    r = await sup.key(r.s, ctx, '4', '');
+    assert.match(r.text, /^Ask for a callback on their website\./);
+    r = await sup.key(r.s, ctx, '3', '');
+    r = await sup.key(r.s, ctx, '', 'my card number is 4111 1111 1111 1111');
+    assert.match(r.text, /I do not send passwords, PINs, codes, or card or account numbers\. Nothing was sent/);
+    r = await sup.key(r.s, ctx, '', 'This is Sara Cohen. My package never came. Please call me back.');
+    assert.match(r.text, /Your message to Test Co: This is Sara Cohen\..*To send it from your Gmail, press 1\./);
+    assert.equal(sent.length, 0);
+    r = await sup.key(r.s, ctx, '1', '');
+    assert.match(r.text, /^Sent to Test Co\. Their answer will come to your email, under key 1/);
+    assert.equal(sent[0][0], 'help@test.example');
+    assert.match(sent[0][2], /My package never came/);
+  } finally { COMPANIES.pop(); }
+});
+

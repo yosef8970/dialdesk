@@ -309,3 +309,17 @@ test('guide page: every inline script parses (a stray apostrophe once broke the 
   for (const m of scripts) assert.doesNotThrow(() => new vm.Script(m[2]), 'a script in guide/index.html does not parse');
   assert.equal(require('../src/shop/guide'), html, 'run node scripts/sync-guide.js');
 });
+
+test('website: tips from Contact a company calls are listed under Services, and can be cleared', async () => {
+  const { post, store } = setup();
+  await store.set('srtips', { tips: [{ id: 'pseg', name: 'P S E and G', number: '2015550123', at: '2026-12-17' }] });
+  await store.set('srstat:pseg', { ok: 1, bad: 4, at: '2026-12-17' });
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ k: r.k, p: 'services' });
+  assert.match(r.body, /Tips from your calls/);
+  assert.match(r.body, /P S E and G<\/b>: \(201\) 555-0123/);
+  assert.match(r.body, /reached a person 1 times, not 4 times.*may be out of date/);
+  r = await post({ a: 'srclear', k: r.k, p: 'services' });
+  assert.match(r.body, /Tips cleared\./);
+  assert.deepEqual((await store.get('srtips')).tips, []);
+});

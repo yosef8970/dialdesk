@@ -168,6 +168,7 @@ function createIvr(deps) {
       case 'agtnum': return agentAddNum(s, digits);
       case 'carnum': return carAddNum(s, digits);
       case 'ask': return askMenuKey(s, digits);
+      case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': return support.key(s, sctx, digits, speech);
       case 'wc': return chatHeard(s, speech, digits);
       case 'wcok': return chatOkKey(s, digits);
       case 'wcs': return chatKey(s, digits);
@@ -1338,14 +1339,29 @@ function createIvr(deps) {
   const ASK_KEYS = 'To ask a follow up question, press 1. For a new question, 3. To hear the answer again, 5. To find a phone number, 2. Star goes back.';
   const ASK_DONE = 'That was 4 questions, so this conversation is finished and erased. For a new question, press 1. To hear the answer again, 5. To find a phone number, 2. Star goes back.';
   const askForget = (s) => (deps.store && deps.store.del ? deps.store.del(ASK_KEY(s)).catch(() => {}) : null);
+  // ---------- contact a company without logging in (src/support.js) ----------
+  const support = require('./support').createSupport({ log });
+  const sctx = {
+    menu, connect,
+    store: deps.store,
+    sendEmail: (to, subject, text) => deps.gmail.send(to, subject, text),
+    canChat: () => !!(deps.webchat && deps.ask && deps.store),
+    canCall: () => !!cfg.connect,
+    canEmail: () => !!(deps.gmail && deps.gmail.send && deps.store),
+    openChat: async (s, name, url) => { await deps.store.set(WCQ(s), { q: name, url }, 900); return chatOkKey({ ...s, s: 'wcok' }, '1'); },
+    webChat: (s, name) => (deps.webchat && deps.ask && deps.store ? chatHeard({ ...s, s: 'wc' }, name, '') : askMenu(s, 'Website chat is not set up yet. ')),
+    webPhone: (s, name) => phoneHeard({ ...s, s: 'pfsay' }, name, ''),
+    back: (s) => askMenu(s),
+    today: () => new Date(now()).toISOString().slice(0, 10),
+  };
   function askMenu(s, pre = '') {
-    return menu({ ...s, s: 'ask' }, pre + 'Ask and call. To ask a question out loud, press 1. To find a phone number and call it, 2. To chat with a company\'s live agent, 3. Your address book, 4. Speed dial, to call someone saved, 5. Star goes back.');
+    return menu({ ...s, s: 'ask' }, pre + 'Ask and call. To ask a question out loud, press 1. To find a phone number and call it, 2. To reach a company by chat, phone or email, without logging in, 3. Your address book, 4. Speed dial, to call someone saved, 5. Star goes back.');
   }
   async function askMenuKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
     if (k === '1') { await askForget(s); return askSay(s); }
     if (k === '2') return phoneSay(s);
-    if (k === '3') return chatAsk(s);
+    if (k === '3') return support.ask(s, sctx);
     if (k === '4') return bookMenu(s);
     if (k === '5') return speedList(s);
     return askMenu(s, 'That key is not an option. ');
@@ -2114,6 +2130,7 @@ function createIvr(deps) {
         return askAnswerKey(s, '5');
       case 'pfsay':
         return phoneSay(s);
+      case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': return support.render(s, sctx, opt);
       case 'wcfail': return menu(s, (opt.help ? 'Help. ' : '') + 'To call their customer service instead, press 1. To try another company, 2. Star goes back.');
       case 'pfweb':
         return phoneWeb(s);

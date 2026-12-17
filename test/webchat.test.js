@@ -41,7 +41,9 @@ test('not set up: tells you where to turn it on', async () => {
   try {
     const c = new Call(srv);
     await c.dial(); await c.press(PIN); await c.press('8');
-    const r = await c.press('3');
+    await c.press('3');
+    await c.sayWords('Acme');
+    const r = await c.press('1');
     assert.match(r.text, /Website chat is not set up yet/);
   } finally { await srv.close(); }
 });
@@ -52,10 +54,12 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
     const c = new Call(srv);
     await c.dial(); await c.press(PIN);
     let r = await c.press('8');
-    assert.match(r.text, /To chat with a company.s live agent, 3\./);
+    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, 3\./);
     r = await c.press('3');
-    assert.match(r.text, /Say the company you want to chat with/);
+    assert.match(r.text, /Contact a company, without logging in\. Say the company/);
     r = await c.sayWords('Acme');
+    assert.match(r.text, /I do not have checked routes for Acme yet\. To look for a chat page that works without logging in, press 1\./);
+    r = await c.press('1');
     assert.match(r.text, /I found a chat page on acme dot com\. To start the chat, press 1\./);
     r = await c.press('1');
     assert.match(r.text, /Opening the chat\. Please hold\./);
@@ -111,7 +115,7 @@ test('by phone: a page with no chat box is explained', async () => {
   try {
     const c = new Call(srv);
     await c.dial(); await c.press(PIN); await c.press('8'); await c.press('3');
-    await c.sayWords('Acme');
+    await c.sayWords('Acme'); await c.press('1');
     await c.press('1');
     const { id, k } = srv.calls.github[0].body.inputs;
     await runnerRequest({ p: 'chatsync', id, k, st: 'failed', why: 'robot' }, { store: srv.store });
