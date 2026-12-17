@@ -177,3 +177,37 @@ test('packages without the Ship24 key say how to get live tracking, and still of
   r = await c.press('123456789012');
   assert.match(r.text, /That looks like a FedEx number\. Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9\. To call FedEx, press 6\./);
 }, { DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
+
+test('any stock by name, and the invest-by-phone line', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('5');
+  let r = await c.press('2');
+  assert.match(r.text, /To hear any stock, press 1 and say the company\. To invest by phone, press 2\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Say the company, like Meta or Amazon\./);
+  assert.match(r.xml, /input="speech"/);
+  r = await c.sayWords('Meta');
+  assert.match(r.text, /^Meta Platforms is at 612 dollars, up 2\.0 percent today\. .*To hear another stock, 1\. To invest by phone, 2\./);
+  r = await c.press('1');
+  r = await c.sayWords('Unilever');
+  assert.match(r.text, /^Unilever is at 59\.40 dollars, down 1\.0 percent today\./);
+  r = await c.press('1');
+  r = await c.sayWords('Shoprite');
+  assert.match(r.text, /^I could not find a stock for Shoprite\./);
+  r = await c.press('2');
+  assert.match(r.text, /Dialdesk only connects the call\. It never moves money.*Connecting you to my investing line\./);
+  assert.match(r.xml, /\+18455550123/);
+  // Said on the main menu (8): straight to the stock.
+  await c.dial(); await c.press(PIN);
+  await c.press('8');
+  r = await c.sayWords('where is Meta holding');
+  assert.match(r.text, /Meta Platforms is at 612 dollars/);
+  assert.ok(!srv.logs.some((l) => /8455550123|Meta|Unilever/.test(l)), 'numbers and what was said stay out of the logs');
+}, { DIALDESK_INVEST_PHONE: '845-555-0123', DIALDESK_INVEST_NAME: 'my investing line', DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
+
+test('without an invest line, key 2 is not offered', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('5');
+  const r = await c.press('2');
+  assert.match(r.text, /To hear any stock, press 1 and say the company\. To hear it again, 5\./);
+}, {}, { now: () => NOW }));

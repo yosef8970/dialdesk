@@ -148,7 +148,40 @@ function createToday({ fetchImpl = globalThis.fetch, store = null, now = () => D
     });
   }
 
-  return { news, markets, quote, rates };
+  // Any company or fund by name ("Meta", "Amazon", "S and P 500 fund") -> its stock symbol.
+  async function lookup(name) {
+    const said = String(name || '').toLowerCase().replace(/\b(stocks?|shares?|the|company|inc|corp|corporation|holding|trading|price|of)\b/g, ' ').replace(/[^a-z0-9.&' -]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!said) return null;
+    if (KNOWN[said]) return KNOWN[said];
+    return cached('today:sym:' + said, 7 * 24 * 3600, async () => {
+      const txt = await get(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(said)}&quotesCount=6&newsCount=0&listsCount=0`, 3000);
+      const j = JSON.parse(txt);
+      const qs = (j && j.quotes || []).filter((q) => q && q.symbol && /^(EQUITY|ETF|INDEX|MUTUALFUND)$/.test(q.quoteType || ''));
+      const us = qs.find((q) => !/[.=]/.test(q.symbol) || /^\^/.test(q.symbol)) || qs[0];
+      return us ? us.symbol.toUpperCase() : null;
+    });
+  }
+  // The price of one stock by name: { sym, name, price, prev, cur } or null.
+  async function stock(name) {
+    const sym = await lookup(name);
+    if (!sym) return null;
+    return cached('today:q:' + sym, 5 * 60, () => quote(sym));
+  }
+
+  return { news, markets, quote, rates, lookup, stock };
+}
+
+// Common names said on the phone, so they need no lookup.
+const KNOWN = { meta: 'META', facebook: 'META', amazon: 'AMZN', apple: 'AAPL', google: 'GOOGL', alphabet: 'GOOGL', microsoft: 'MSFT', tesla: 'TSLA', nvidia: 'NVDA', netflix: 'NFLX', walmart: 'WMT', costco: 'COST', 'berkshire': 'BRK-B', 'berkshire hathaway': 'BRK-B', 'jp morgan': 'JPM', jpmorgan: 'JPM', 'coca cola': 'KO', 'coca-cola': 'KO', disney: 'DIS', intel: 'INTC', boeing: 'BA', 'the s&p 500': '^GSPC', 's&p 500': '^GSPC', 's and p 500': '^GSPC', 's and p': '^GSPC', dow: '^DJI', 'dow jones': '^DJI', nasdaq: '^IXIC', gold: 'GC=F', bitcoin: 'BTC-USD' };
+
+// One stock, said plainly: "Meta Platforms is at 612 dollars, up 1.2 percent today."
+function speakQuote(q) {
+  if (!q) return '';
+  const idx = INDEXES.find((x) => x.sym === q.sym);
+  const name = idx ? idx.say : String(q.name || q.sym).replace(/,? (Inc|Corp|Corporation|Ltd|plc|Co|Holdings?)\.?$/i, '').replace(/[^\w&'. -]/g, ' ').trim();
+  const mv = sayMove(q.price, q.prev);
+  const unit = idx ? '' : (q.cur === 'USD' ? ' dollars' : ` ${q.cur}`);
+  return `${name} is at ${sayNum(q.price)}${unit}${mv ? `, ${mv} today` : ''}.`;
 }
 
 // "up 1.2 percent" / "down 0.3 percent" / "unchanged".
@@ -182,4 +215,4 @@ function speakMarkets(m) {
   return parts.join(' ') || 'I could not get the markets right now.';
 }
 
-module.exports = { okItem, createToday, parseFeed, untag, speakMarkets, sayMove, FEEDS, DEFAULT_FEEDS, CURRENCIES, INDEXES };
+module.exports = { okItem, createToday, parseFeed, untag, speakMarkets, speakQuote, KNOWN, sayMove, FEEDS, DEFAULT_FEEDS, CURRENCIES, INDEXES };

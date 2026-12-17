@@ -206,6 +206,7 @@ function createIvr(deps) {
       case 'td': return todayKey(s, digits);
       case 'tdn': return todayMenu(s);
       case 'tdm': return marketsKey(s, digits);
+      case 'tdsq': return stockHeard(s, digits, speech);
       case 'sd': return speedKey(s, digits);
       case 'pktype': return pkgTyped(s, digits);
       case 'pktl': return pkgTypedKey(s, digits);
@@ -1841,7 +1842,7 @@ function createIvr(deps) {
     log('shortcut', { n: keys.length });
     return play(s, keys);
   }
-  const SAY_HINTS = 'Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
+  const SAY_HINTS = 'Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, Meta stock, Amazon stock, invest, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
   function sayWhat(s, pre = '') {
     return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The weather. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: SAY_HINTS });
   }
@@ -1870,6 +1871,12 @@ function createIvr(deps) {
       case 'weather': return play(m, deps.weather && deps.weather.home ? ['5', '1', '1'] : ['5', '1'], 'Weather.');
       case 'news': return todayMenu(m, 'Dialdesk does not read the news. ');
       case 'markets': return play(m, ['5', '2'], 'Markets.');
+      case 'stock': {
+        if (!it.name || !deps.store) return play(m, ['5', '2'], 'Markets.');
+        await deps.store.set(SAY_KEY(m), { t: it.name.slice(0, 60) }, 300).catch(() => {});
+        return play(m, ['5', '2', '1', '~'], '');
+      }
+      case 'invest': return cfg.investPhone ? play(m, ['5', '2', '2'], 'Invest by phone.') : todayMenu(m, 'Invest by phone is not set up. Add its number on your website, in Settings. ');
       case 'flights': return play(m, ['2', '3'], 'Flights.');
       case 'car': return play(m, ['2', '2'], 'A car.');
       case 'directions': return play(m, ['2', '1', '1'], 'Directions.');
@@ -1959,11 +1966,34 @@ function createIvr(deps) {
   async function marketsSay(s, pre = '') {
     if (!deps.today) return todayMenu(s, 'That is not available right now. ');
     const m = await deps.today.markets(Array.isArray(cfg.stocks) ? cfg.stocks : []);
-    return menu({ ...s, s: 'tdm' }, `${pre}${require('./today').speakMarkets(m)} Stock prices can be 15 minutes behind. To hear it again, 5. Star goes back.`);
+    return menu({ ...s, s: 'tdm' }, `${pre}${require('./today').speakMarkets(m)} Stock prices can be 15 minutes behind. ${STOCK_KEYS()}To hear it again, 5. Star goes back.`);
+  }
+  const STOCK_KEYS = () => `To hear any stock, press 1 and say the company. ${cfg.investPhone ? 'To invest by phone, press 2. ' : ''}`;
+  const STOCK_HINTS = 'Meta, Amazon, Apple, Google, Microsoft, Tesla, Nvidia, Netflix, Walmart, Costco, Berkshire Hathaway, S and P 500, Dow Jones, Nasdaq, gold, bitcoin';
+  function stockAsk(s, pre = '') {
+    return menu({ ...s, s: 'tdsq' }, `${pre}Say the company, like Meta or Amazon. Star goes back.`, { input: 'speech', timeout: 6, speechTimeout: 'auto', hints: STOCK_HINTS });
+  }
+  async function stockHeard(s, k, speech) {
+    if (k === '*') return marketsSay(s);
+    const said = String(speech || '').trim();
+    if (!said) return stockAsk(s, 'I did not hear you. ');
+    if (!deps.today || !deps.today.stock) return todayMenu(s, 'That is not available right now. ');
+    const q = await deps.today.stock(said).catch(() => null);
+    log('stock', { found: !!q });
+    const again = `To hear another stock, 1. ${cfg.investPhone ? 'To invest by phone, 2. ' : ''}For all the markets, 5. Star goes back.`;
+    if (!q) return menu({ ...s, s: 'tdm' }, `I could not find a stock for ${said.replace(/[^\w&' .-]/g, '').slice(0, 40)}. ${again}`);
+    return menu({ ...s, s: 'tdm' }, `${require('./today').speakQuote(q)} Prices can be 15 minutes behind. ${again}`);
+  }
+  function investCall(s) {
+    if (!cfg.investPhone) return marketsSay(s, 'That key is not an option. ');
+    if (!cfg.connect) return marketsSay(s, 'Connecting calls is turned off on your website, in Settings. ');
+    return connect({ ...s, s: 'tdm' }, cfg.investPhone, cfg.investName || 'your invest by phone line', 'Dialdesk only connects the call. It never moves money, and it does not hear or keep anything you type to them. ') || marketsSay(s, 'I cannot call that number from here. ');
   }
   async function marketsKey(s, k) {
     if (k === '*') return todayMenu(s);
     if (k === '5') return marketsSay(s);
+    if (k === '1') return stockAsk(s);
+    if (k === '2' && cfg.investPhone) return investCall(s);
     return marketsSay(s, 'That key is not an option. ');
   }
 
@@ -2008,6 +2038,7 @@ function createIvr(deps) {
       case 'td': return todayMenu(s, opt.help ? 'Help. Today has the weather, and stock prices and dollar rates. ' : '');
       case 'tdn': case 'tdload': return todayMenu(s);
       case 'tdm': return marketsSay(s, opt.help ? 'Help. ' : '');
+      case 'tdsq': return stockAsk(s, opt.help ? 'Help. Say the name of a company or fund, and hear its stock price. ' : '');
       case 'sd': return speedList(s, opt.help ? 'Help. Press a number to call that person. To save people, go to your address book: press 4, then 4. ' : '');
       case 'pkgl':
         if (!deps.gmail || s.nf) return menu(s, (opt.help ? 'Help. ' : '') + 'To check a tracking number you have, press 7. Star goes back.');

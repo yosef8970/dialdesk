@@ -54,11 +54,16 @@ function textRes(body, status = 200) { return { ok: status < 400, status, header
 function fakeToday(u, init) {
   if (u.host === 'news.google.com') return textRes(RSS([['Snow expected across the Northeast this weekend - The Weather Paper', 'A storm brings 6 inches.'], ['Congress passes the budget - Capitol News', ''], ['Markets close higher on tech gains - Money Daily', '']]));
   if (u.host === 'www.theyeshivaworld.com') return textRes(RSS([['Gedolim call for tefillos', '&lt;p&gt;A kol koreh was issued today.&lt;/p&gt; The post Gedolim call appeared first on YWN.'], ['Snow expected across the Northeast this weekend', 'Same story.']]));
+  if (u.host === 'query1.finance.yahoo.com' && u.pathname.includes('/finance/search')) {
+    const q = (u.searchParams.get('q') || '').toLowerCase();
+    const quotes = /shoprite/.test(q) ? [] : /wakefern|kosher/.test(q) ? [] : /unilever/.test(q) ? [{ symbol: 'UL', quoteType: 'EQUITY' }] : [];
+    return textRes(JSON.stringify({ quotes }));
+  }
   if (u.host === 'query1.finance.yahoo.com') {
     const sym = decodeURIComponent(u.pathname.split('/').pop());
-    const px = { '^GSPC': [6000, 6060], '^DJI': [44000, 43780], '^IXIC': [20000, 20000], AAPL: [250, 255.5] }[sym];
+    const px = { '^GSPC': [6000, 6060], '^DJI': [44000, 43780], '^IXIC': [20000, 20000], AAPL: [250, 255.5], META: [600, 612], UL: [60, 59.4] }[sym];
     if (!px) return textRes('{"chart":{"result":null}}', 404);
-    return textRes(JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: px[1], previousClose: px[0], shortName: sym === 'AAPL' ? 'Apple Inc.' : sym, currency: 'USD', regularMarketTime: 1797500000 }, indicators: { quote: [{ close: [px[0], px[1]] }] } }] } }));
+    return textRes(JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: px[1], previousClose: px[0], shortName: { AAPL: 'Apple Inc.', META: 'Meta Platforms, Inc.', UL: 'Unilever PLC' }[sym] || sym, currency: 'USD', regularMarketTime: 1797500000 }, indicators: { quote: [{ close: [px[0], px[1]] }] } }] } }));
   }
   if (u.host === 'api.frankfurter.dev') return textRes(JSON.stringify({ base: 'USD', date: '2026-12-17', rates: { ILS: 3.65, EUR: 0.92, GBP: 0.79, CAD: 1.38 } }));
   if (u.host === 'api.ship24.com') {

@@ -41,6 +41,12 @@ function rules(speech) {
   if (/\b(packages?|parcels?|deliver(y|ies)|tracking|track my|shipment|shipping)\b/.test(t) || /\bwhere(?:'s| is) my (order|stuff|box)\b/.test(t)) return { do: 'packages' };
   if (/\b(weather|forecast|rain|raining|snow|snowing|temperature|how (hot|cold)|umbrella)\b/.test(t)) return { do: 'weather' };
   if (/\b(news|headlines|what'?s happening)\b/.test(t)) return { do: 'news' };
+  if (/\b(invest|investing|investment line|buy (the )?(s ?(and|&) ?p|index fund))\b/.test(t)) return { do: 'invest' };
+  // One stock: "where is Meta holding", "how is Amazon stock", "price of Tesla shares".
+  if (/\b(holding|trading|stock|stocks|shares?|share price|stock price)\b/.test(t) && !/\b(stock market|the market|markets)\b/.test(t)) {
+    const name = t.replace(/\b(where(?:'s| is)|how(?:'s| is| are)|what(?:'s| is| are)|tell me|check|give me|price of|quote (?:for|on)|the|stocks?|shares?|share price|stock price|holding|trading|doing|today|right now|now|at|price|please|of|up|down)\b/g, ' ').replace(/[^a-z0-9&' .-]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (name && name.length <= 40) return { do: 'stock', name };
+  }
   if (/\b(stocks?|stock market|markets?|dow|s ?(and|&) ?p|nasdaq|shekels?|exchange rate|currency|dollar rate|euros?|pounds? sterling)\b/.test(t)) return { do: 'markets' };
   if (/\b(flights?|fly|airline tickets?|plane tickets?|airfare)\b/.test(t)) return { do: 'flights' };
   if (/\b(taxi|cab|car service|uber|lyft|a ride|car to)\b/.test(t)) return { do: 'car' };
@@ -57,7 +63,7 @@ function rules(speech) {
   return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
 }
 
-const KINDS = ['minyan', 'zmanim', 'call', 'packages', 'weather', 'news', 'markets', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['minyan', 'zmanim', 'call', 'packages', 'weather', 'news', 'markets', 'stock', 'invest', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {
