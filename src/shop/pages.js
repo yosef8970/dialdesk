@@ -102,6 +102,10 @@ function render(key) {
 <meta property="og:url" content="${url}">
 <meta property="og:title" content="${esc(p.title)}">
 <meta property="og:description" content="${esc(p.desc)}">
+<meta property="og:image" content="https://mydialdesk.com/og-image.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Dialdesk: your landline, made smart">
+<meta name="twitter:card" content="summary_large_image">
 ${style}
 <style>footer a{color:inherit}.cta{display:inline-block;background:var(--red);color:#fff;font-weight:800;padding:14px 22px;border-radius:10px;text-decoration:none}</style>
 </head>

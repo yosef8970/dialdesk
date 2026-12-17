@@ -12,6 +12,11 @@ export default {
     // Files for search engines and AI tools.
     const FILES = { '/robots.txt': ['robots', 'text/plain'], '/sitemap.xml': ['sitemap', 'application/xml'], '/llms.txt': ['llms', 'text/plain'] };
     const file = FILES[url.pathname];
+    // The picture shown when the site is shared.
+    if (url.pathname === '/og-image.png') {
+      const r = await fetch(SITE + '/og-image.png');
+      return new Response(r.body, { status: r.status, headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } });
+    }
     if (file) {
       const r = await fetch(SITE + '/shop?p=' + file[0]);
       return new Response(await r.text(), { status: r.status, headers: { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'public, max-age=3600' } });

@@ -316,6 +316,29 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(home, /href="\/how-it-works">How it works</);
 });
 
+test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word for word, og:image on all 4 pages, worker passes the picture', async () => {
+  const { createWebApp } = require('../src/app');
+  const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: require('../src/shop/store').createMemoryStore() });
+  const home = (await web.handle({ params: {}, cookie: '' })).body;
+  const qs = [...home.matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/g)].map((m) => [m[1], m[2]]);
+  assert.equal(qs.length, 7);
+  assert.ok(!/const faqs=/.test(home));
+  const lds = [...home.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  assert.ok(lds.some((j) => j['@type'] === 'SoftwareApplication'));
+  const faq = lds.find((j) => j['@type'] === 'FAQPage');
+  assert.deepEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), qs.map(([a, b]) => [a.replace(/&amp;/g, '&'), b.replace(/&amp;/g, '&')]));
+  for (const body of [home, ...(await Promise.all(['how', 'gmail', 'landline'].map(async (p) => (await web.handle({ params: { p }, cookie: '' })).body)))]) {
+    assert.match(body, /<meta property="og:image" content="https:\/\/mydialdesk\.com\/og-image\.png">/);
+    assert.match(body, /<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">/);
+    assert.match(body, /<meta property="og:image:alt" content="Dialdesk: your landline, made smart">/);
+    assert.match(body, /<meta name="twitter:card" content="summary_large_image">/);
+    assert.ok(!/twitter:card" content="summary">/.test(body));
+  }
+  const png = require('fs').readFileSync(require('path').join(__dirname, '..', 'guide', 'og-image.png'));
+  assert.equal(png.readUInt32BE(16), 1200); assert.equal(png.readUInt32BE(20), 630);
+  assert.match(require('../src/worker-code').workerCode('https://example.twil.io'), /url\.pathname === '\/og-image\.png'/);
+});
+
 test('guide page: every inline script parses (a stray apostrophe once broke the keypad and key list)', () => {
   const vm = require('vm');
   const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'guide', 'index.html'), 'utf8');
