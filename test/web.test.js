@@ -300,3 +300,12 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   const { workerCode } = require('../src/worker-code');
   assert.match(workerCode('https://example.twil.io'), /'\/gmail-on-a-kosher-phone': 'gmail', '\/landline': 'landline'/);
 });
+
+test('guide page: every inline script parses (a stray apostrophe once broke the keypad and key list)', () => {
+  const vm = require('vm');
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'guide', 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter((m) => !/type=/.test(m[1] || ''));
+  assert.ok(scripts.length >= 1);
+  for (const m of scripts) assert.doesNotThrow(() => new vm.Script(m[2]), 'a script in guide/index.html does not parse');
+  assert.equal(require('../src/shop/guide'), html, 'run node scripts/sync-guide.js');
+});
