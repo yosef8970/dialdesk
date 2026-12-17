@@ -87,6 +87,7 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     store: (shopping && shopping.store) || null,
     webchat: env.DIALDESK_GITHUB_TOKEN && env.DIALDESK_CHAT_REPO ? { token: env.DIALDESK_GITHUB_TOKEN, repo: env.DIALDESK_CHAT_REPO, fetchImpl } : null,
     fax: require('./fax').createFax({ apiKey: env.TELNYX_API_KEY, fetchImpl }),
+    flights: require('./flights').createFlights({ apiKey: env.SERPAPI_API_KEY, fetchImpl, store: (shopping && shopping.store) || null, log, now }),
     postMail: require('./postmail').createPostMail({ apiKey: env.POSTGRID_API_KEY, fetchImpl }),
     log,
     now,

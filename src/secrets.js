@@ -11,6 +11,7 @@ const ok = {
   telnyxKey: (v) => /^KEY[\w-]{20,200}$/.test(v),
   postgridKey: (v) => /^(live|test)_sk_[\w-]{10,200}$/.test(v),
   githubToken: (v) => /^(github_pat_\w{40,255}|ghp_[A-Za-z0-9]{36})$/.test(v),
+  serpKey: (v) => /^[a-f0-9]{64}$/.test(v),
   chatRepo: (v) => /^[A-Za-z0-9-]{1,39}\/[\w.-]{1,100}$/.test(v),
 };
 const valid = (k, v) => typeof v === 'string' && ok[k] && ok[k](v);
@@ -23,6 +24,7 @@ function applySecrets(env, sec) {
   if (valid('mailUrl', sec.mailUrl) && valid('mailSecret', sec.mailSecret)) { out.DIALDESK_MAIL_URL = sec.mailUrl; out.DIALDESK_MAIL_SECRET = sec.mailSecret; }
   if (valid('postgridKey', sec.postgridKey) && !env.POSTGRID_API_KEY) out.POSTGRID_API_KEY = sec.postgridKey;
   if (valid('telnyxKey', sec.telnyxKey) && !env.TELNYX_API_KEY) out.TELNYX_API_KEY = sec.telnyxKey;
+  if (valid('serpKey', sec.serpKey) && !env.SERPAPI_API_KEY) out.SERPAPI_API_KEY = sec.serpKey;
   if (valid('githubToken', sec.githubToken) && valid('chatRepo', sec.chatRepo)) { out.DIALDESK_GITHUB_TOKEN = sec.githubToken; out.DIALDESK_CHAT_REPO = sec.chatRepo; }
   return out;
 }

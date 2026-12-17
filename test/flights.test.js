@@ -1,0 +1,119 @@
+'use strict';
+// The grouped main menu and flights by phone, against a synthetic
+// SerpApi (test/sim.js). No real searches, no calls, no cost.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, Call, PIN } = require('./sim');
+const { findAirport, parseDay, airlinePhone } = require('../src/flights');
+
+const NOON = Date.UTC(2026, 11, 16, 17, 0); // Dec 16, 2026, 12:00 PM Eastern
+const ENV = { SERPAPI_API_KEY: 'a'.repeat(64), DIALDESK_CONNECT: 'on', GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), DIALDESK_FAVORITE_SENDERS: JSON.stringify([{ name: 'Me', q: 'me@example.com' }]) };
+
+async function withServer(fn, env = ENV) {
+  const srv = await startServer(env, { now: () => NOON });
+  try { await fn(srv); } finally { await srv.close(); }
+}
+async function login(srv) {
+  const c = new Call(srv);
+  c.classic = false;
+  await c.dial();
+  const r = await c.press(PIN);
+  assert.match(r.text, /Email and packages, 1\. Getting around: directions, a car or flights, 2\. Shopping, money and letters, 3\. Ask, call or chat, 4\. Weather, 5\./);
+  return c;
+}
+
+test('airports, dates and airline lines', () => {
+  assert.equal(findAirport('Newark airport').code, 'EWR');
+  assert.equal(findAirport('to Orlando please').code, 'MCO');
+  assert.equal(findAirport('Israel').code, 'TLV');
+  assert.equal(findAirport('J F K').code, 'JFK');
+  assert.equal(findAirport('Uman').code, 'KBP');
+  assert.equal(findAirport('somewhere odd'), null);
+  assert.equal(parseDay('0120', NOON), '2027-01-20');
+  assert.equal(parseDay('1220', NOON), '2026-12-20');
+  assert.equal(parseDay('1310', NOON), null);
+  assert.equal(parseDay('0230', NOON), null);
+  assert.equal(parseDay('0125', NOON, '2027-01-20'), '2027-01-25');
+  assert.equal(airlinePhone('United'), '8008648331');
+  assert.equal(airlinePhone('Unknown Air'), null);
+});
+
+test('grouped menu: each group is short and star goes back', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('2');
+  assert.match(r.text, /^Getting around\. Directions, 1\. Call a car, 2\. Flights, 3\. Star goes back\.$/);
+  r = await c.press('*');
+  assert.match(r.text, /Main menu\./);
+  r = await c.press('3');
+  assert.match(r.text, /^Shopping, money and letters\. Shopping, 1\. Send money, 2\. Write a letter/);
+  r = await c.press('0');
+  assert.match(r.text, /^Help\./);
+  await c.press('*');
+  r = await c.press('4');
+  assert.match(r.text, /^Ask and call\..*Your address book, 4\./);
+}));
+
+test('flights: say from and to, type dates and people, hear the cheapest first with the deal', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2');
+  let r = await c.press('3');
+  assert.match(r.text, /^Flights\. Where do you fly from\?/);
+  r = await c.sayWords('Newark');
+  assert.match(r.text, /^From Newark\. Where to\?/);
+  r = await c.sayWords('Orlando');
+  assert.match(r.text, /^To Orlando\. What day do you leave\?/);
+  r = await c.press('0120');
+  assert.match(r.text, /^Leaving Wednesday, January 20\. For one way, press 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /^One way\. How many people/);
+  r = await c.press('2');
+  assert.match(r.text, /I found 2 flights, cheapest first\. Good news: prices are lower than usual for this trip\. It usually costs 180 to 320 dollars\./);
+  assert.match(r.text, /1\. Spirit, 1 stop, leaves 6 A M, 129 dollars\. 2\. United, nonstop, leaves 8:05 A M, 214 dollars\./);
+  const q = new URL(srv.calls.find((x) => x.url.includes('serpapi.com/search')).url).searchParams;
+  assert.equal(q.get('departure_id'), 'EWR');
+  assert.equal(q.get('arrival_id'), 'MCO');
+  assert.equal(q.get('outbound_date'), '2027-01-20');
+  assert.equal(q.get('type'), '2');
+  assert.equal(q.get('adults'), '2');
+  r = await c.press('2');
+  assert.match(r.text, /^United, flight UA 1234\. Leaves Wednesday, January 20 at 8:05 A M, arrives 10:50 A M\. nonstop, 2 hours 45 minutes in all\. 214 dollars for 2 people\. To call United and book it, press 1\. To email the details and a booking link, press 2\./);
+  // Email the details to someone in the address book.
+  r = await c.press('2');
+  assert.match(r.text, /^Email it to: Me, 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Sent to Me\./);
+  // Book: connect to United's own line; Dialdesk never pays.
+  r = await c.press('1');
+  assert.match(r.text, /You pay the airline yourself\. Connecting you to United\./);
+  assert.match(r.xml || JSON.stringify(r), /8008648331/);
+  // Next call: Newark is remembered.
+  const c2 = new Call(srv); c2.classic = false; await c2.dial(); await c2.press(PIN);
+  await c2.press('2');
+  r = await c2.press('3');
+  assert.match(r.text, /To fly from Newark again, press 1\./);
+  r = await c2.press('1');
+  assert.match(r.text, /^From Newark\. Where to\?/);
+}));
+
+test('flights: no key means a plain message, and a bad date is explained', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2');
+  const r = await c.press('3');
+  assert.match(r.text, /Flights need a free Serp A P I key\. Add it on your website, on the Connect page, box 8\./);
+}, { DIALDESK_CONNECT: 'on' }));
+
+test('flights: round trip asks the return day and searches a round trip', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2'); await c.press('3');
+  await c.sayWords('Newark'); await c.sayWords('Orlando');
+  let r = await c.press('1340');
+  assert.match(r.text, /^I could not use that date\./);
+  await c.press('0120');
+  r = await c.press('0127');
+  assert.match(r.text, /^Coming back Wednesday, January 27\./);
+  r = await c.press('1');
+  assert.match(r.text, /Prices are round trip\./);
+  const q = new URL(srv.calls.find((x) => x.url.includes('serpapi.com/search')).url).searchParams;
+  assert.equal(q.get('type'), '1');
+  assert.equal(q.get('return_date'), '2027-01-27');
+}));

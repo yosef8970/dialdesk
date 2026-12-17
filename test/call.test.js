@@ -83,7 +83,7 @@ test('three silences in a menu hang up politely', () => withServer(async (srv) =
 test('wrong keys are explained and the menu repeats; 0 is help everywhere', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('8');
-  assert.match(r.text, /^Ask anything\./);
+  assert.match(r.text, /^Ask and call\./);
   r = await c.press('7');
   assert.match(r.text, /not an option/);
   r = await c.press('*');
@@ -96,7 +96,7 @@ test('wrong keys are explained and the menu repeats; 0 is help everywhere', () =
 test('email home says the new-mail count first, then four short choices; folders on 3', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('1');
-  assert.match(r.text, /^One moment\. Email\. You have 4 new emails\. To hear them, press 1\. For folders, press 3\. To find emails from someone, press 4\. Star goes back\.$/);
+  assert.match(r.text, /^One moment\. Email\. You have 4 new emails\. To hear them, press 1\. For folders, press 3\. To find emails from someone, press 4\. Your packages, 5\. Star goes back\.$/);
   r = await c.press('3');
   for (const s of ['Important, 1.', 'Personal, 2.', 'Bills, 3.', 'Orders and deliveries, 4.', 'Promotions, 5.', 'All mail, 6.', 'Sent, 7.']) assert.ok(r.text.includes(s), `missing: ${s}`);
 }));
@@ -285,7 +285,7 @@ test('service outage mid-call returns to the main menu instead of crashing', () 
   const c = await login(srv);
   const r = await c.press('1');
   assert.match(r.text, /slow to answer|something went wrong/);
-  assert.match(r.text, /Email, 1\. Maps, 2/);
+  assert.match(r.text, /Email and packages, 1\. Getting around/);
 }, { GMAIL_REFRESH_TOKEN: '' }));
 
 test('email list: pick by number, star returns to the list, bad key', () => withServer(async (srv) => {
@@ -425,7 +425,7 @@ test('mail a PDF from an email by USPS: saved address, cost read back, sent only
   await srv.store.set('list', { address: { first: 'Sam', last: 'Lee', line1: '1 Elm St', city: 'Lakewood', state: 'NJ', zip: '08701', phone: '7325550100' } });
   const c = await login(srv);
   let r = await c.press('5');
-  assert.match(r.text, /To write and send a letter, by mail, email or fax, press 2\./);
+  assert.match(r.text, /To write a letter, 2\./);
   r = await c.press('2');
   assert.match(r.text, /To say a new letter, press 1\. To mail a P D F from your email, press 2\./);
   r = await c.press('2');
@@ -538,7 +538,7 @@ test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local
 test('ask anything: a spoken question gets a short spoken answer, kept out of the logs', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('8');
-  assert.match(r.text, /^Ask anything\. To ask a question/);
+  assert.match(r.text, /^Ask and call\. To ask a question/);
   r = await c.press('1');
   assert.match(r.text, /Say your question/);
   assert.match(r.xml, /input="speech"/);

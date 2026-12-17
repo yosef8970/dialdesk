@@ -107,10 +107,10 @@ footer p{margin:0}
 <div>
 <h1>Your landline, made smart</h1>
 <p class="lead">Call one number from any phone, type your PIN, and press keys to hear your email, get directions, check the weather and more.</p>
-<p>No smartphone, no app, no browser. This page shows how to set up your own, step by step. Claude does the technical part for you.</p>
+<p>No smartphone, no app, no browser. Set it up once in about 15 minutes. Claude does the technical part for you.</p>
 <a class="btn" href="#steps">Start the setup</a><a class="btn ghost" href="#cost">See the cost</a>
 </div>
-<svg viewBox="0 0 400 430" role="img" aria-label="A desk phone keypad with each key labelled: 1 email, 2 maps, 3 shopping, 4 send money, 5 taxi and letters, 6 weather, 7 track packages, 8 ask anything, 9 hang up, 0 help">
+<svg viewBox="0 0 400 430" role="img" aria-label="A desk phone keypad: 1 email, 2 getting around, 3 shopping and money, 4 ask and call, 5 weather, 9 hang up, 0 help">
 <defs>
 <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a2f"/><stop offset="1" stop-color="#121215"/></linearGradient>
 <linearGradient id="btn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e4e8"/></linearGradient>
@@ -120,7 +120,7 @@ footer p{margin:0}
 <rect x="30" y="20" width="340" height="8" rx="4" fill="#4a4a52" opacity=".6"/>
 <rect x="62" y="48" width="276" height="56" rx="10" fill="#cfe6c6"/>
 <rect x="62" y="48" width="276" height="56" rx="10" fill="none" stroke="#0a0a0a" stroke-width="3"/>
-<text x="200" y="83" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="18" fill="#1c2b18">Main menu: press 1-9</text>
+<text x="200" y="83" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="18" fill="#1c2b18">Main menu: press 1-5</text>
 <g id="pad" font-family="Archivo,sans-serif" text-anchor="middle"></g>
 </svg>
 </div>
@@ -128,121 +128,78 @@ footer p{margin:0}
 </header>
 
 <nav aria-label="Sections"><div class="wrap">
-<a href="#menu">The menu</a><a href="#site">Your website</a><a href="#lines">Free lines</a><a href="#cost">Cost</a><a href="#need">What you need</a><a href="#steps">Setup steps</a><a href="#prompt">Claude prompt</a><a href="#codes">Code calls</a><a href="#safety">Safety</a><a href="#faq">Questions</a>
+<a href="#menu">What it does</a><a href="#cost">Cost</a><a href="#steps">Setup</a><a href="#safety">Safety</a><a href="#faq">Questions</a>
 </div></nav>
 
 <section id="menu" class="band"><div class="wrap">
-<h2>One call, short menus</h2>
-<p>Every menu is short and spoken slowly. Star always goes back, 5 repeats, and you never need to talk. Inside a menu, press 8 when you'd rather say something out loud, like a store name. On the main menu, 8 is Ask anything.</p>
+<h2>Five keys, short menus</h2>
+<p>The main menu has only five choices. Each one opens a short menu of its own. Star always goes back, 0 is help, and you never need to talk.</p>
 <div class="keys" id="keys"></div>
-</div></section>
-
-<section id="site" class="band"><div class="wrap">
-<h2>Your own private website</h2>
-<p>Everything you can do by phone, you can also see and change on a simple website that only opens with your PIN. It has six clear pages:</p>
-<div class="keys">
-<div class="key"><b>⌂</b><div><h3>Home</h3><p>What is still to turn on, big buttons for each page, and a card with every phone key.</p></div></div>
-<div class="key"><b>🛒</b><div><h3>Shopping list</h3><p>Type an item, press "Show brands and sizes", and pick from drop-down lists of what the stores sell. Or type the barcode number from the package.</p></div></div>
-<div class="key"><b>$</b><div><h3>Best price</h3><p>The cheapest total across stores, with shipping, tax and fees, and an order button.</p></div></div>
-<div class="key"><b>📦</b><div><h3>Orders</h3><p>Recent orders, your delivery address and which stores to compare, including any online store you add by its website.</p></div></div>
-<div class="key"><b>📧</b><div><h3>Email folders</h3><p>Check the folders you want on the phone: Banking, Bills, Orders, Offers, Security codes, Doctors, Travel and more, or make your own from words and senders.</p></div></div>
-<div class="key"><b>🚕</b><div><h3>More services</h3><p>Call a car (your own car services, Uber, or well rated local taxis found by ZIP code), and say a letter out loud: it is written up neatly, read back, and sent by USPS mail, email or fax.</p></div></div>
-<div class="key"><b>💸</b><div><h3>Send money</h3><p>The people you pay and their Zelle phone or email, plus your <b>Zelle list</b>: payments you picked on the phone, with simple steps and an Open-your-bank button so you send each one yourself, then click &ldquo;I sent it.&rdquo;</p></div></div>
-<div class="key"><b>⚙</b><div><h3>Settings</h3><p>Switch features on or off, pick a man's or woman's voice and reading speed, your bank, home ZIP for weather, favorite email senders, saved places, and lower your spending limits.</p></div></div>
-<div class="key"><b>🔌</b><div><h3>Connect</h3><p>Turn on the AI, real orders, email, fax, website chat and your own web address yourself, with numbered steps. Keys are pasted only there, never in a chat.</p></div></div>
-</div>
+<p style="margin-top:16px">You also get a <b>private website</b> that opens only with your PIN, where you can see and change everything: your shopping list, address book, email folders and settings.</p>
 </div></section>
 
 <section id="cost" class="cost band"><div class="wrap grid">
 <div>
-<h2>About $2 a month for most people</h2>
+<h2>About $2 a month</h2>
 <p class="big">≈ $2</p>
-<p>The phone number is the only fixed cost. Calls cost about one cent a minute. Weather, email and maps are free for normal personal use.</p>
-<p class="small">Prices are approximate and set by each company; check their pricing pages. You can set a monthly spending cap so it never goes over.</p>
+<p>The phone number is the only fixed cost. Calls cost about one cent a minute. Email, maps, weather and flight search are free. Extras that cost money always ask you first.</p>
+<p class="small">Prices are approximate and set by each company. You choose a monthly limit so it never goes over.</p>
 </div>
 <div class="rows" id="rows"></div>
 </div></section>
 
-<section id="lines" class="band" style="background:var(--panel)"><div class="wrap">
-<h2>Helpful free phone lines, one key away</h2>
-<p>From the Shopping menu, Dialdesk can connect your call to these services, so you never have to remember their numbers. You can also dial them yourself.</p>
-<div class="keys" id="lineList"></div>
-<p class="small" style="margin-top:12px">Each service sets its own rules and free limits. Connecting through Dialdesk costs about 1 cent a minute on Twilio.</p>
-</div></section>
-
-<section id="need" class="band"><div class="wrap">
-<h2>What you need before you start</h2>
-<div class="need" id="needs"></div>
-</div></section>
-
 <section id="steps" class="band" style="background:var(--panel)"><div class="wrap">
-<h2>Quick setup: 3 steps, about 15 minutes</h2>
-<p>Only one account is needed to start: Twilio, for the phone number. Claude does all the technical work. Everything else (maps, email, shopping, letters) can be added later in a few clicks, from your own Dialdesk website.</p>
+<h2>Setup: 3 steps, about 15 minutes</h2>
+<p>You need a computer (only for the setup), any phone, a payment card for Twilio and a Claude plan. Claude does all the technical work.</p>
 <div class="prog" aria-live="polite"><div class="pbar"><i id="pfill"></i></div><span id="ptxt">Step 1 of 3</span></div>
 <ol class="steps qs" id="qs">
 <li data-step="1"><div><h3>Get a phone number <span class="mins">about 5 minutes</span></h3>
-<p>Twilio is the company that answers your calls.</p>
 <ul>
-<li><a class="go" href="https://www.twilio.com/try-twilio" target="_blank" rel="noopener">Open Twilio sign-up</a> and sign up with your email. Verify it with the code they send.</li>
-<li>Add about $20 of credit with a payment card (<span class="click">Admin</span> → <span class="click">Billing</span>). It lasts most people many months.</li>
+<li><a class="go" href="https://www.twilio.com/try-twilio" target="_blank" rel="noopener">Open Twilio sign-up</a> and sign up with your email.</li>
+<li>Add about $20 of credit (<span class="click">Admin</span> → <span class="click">Billing</span>). It lasts most people many months.</li>
 <li><a class="go" href="https://console.twilio.com/us1/develop/phone-numbers/manage/search" target="_blank" rel="noopener">Open "Buy a number"</a>, pick a local number with <b>Voice</b> and click <span class="click">Buy</span>.</li>
 </ul>
 <button type="button" class="done">I have my number ✓</button></div></li>
 <li data-step="2"><div><h3>Copy the prompt and open Claude <span class="mins">1 minute</span></h3>
-<p>One button copies the setup instructions and opens Claude Code in a new tab. A paid Claude plan is needed.</p>
 <ul>
 <li><button type="button" class="go big2" id="copyopen">Copy the prompt and open Claude Code</button></li>
-<li>In Claude Code, sign in, start a new session, click in the message box and press <span class="click">Ctrl</span> + <span class="click">V</span>, then <span class="click">Enter</span>.</li>
+<li>In Claude Code, click in the message box, press <span class="click">Ctrl</span> + <span class="click">V</span>, then <span class="click">Enter</span>.</li>
 </ul>
 <button type="button" class="done">I pasted it ✓</button></div></li>
 <li data-step="3"><div><h3>Answer the pop-ups, then call <span class="mins">about 10 minutes</span></h3>
 <ul>
-<li>Claude builds everything by itself. When it needs your Twilio sign-in, a secure pop-up box opens. Type it there, never in the chat.</li>
-<li>It makes your 8-digit PIN and shows it in a private file. Write it on paper.</li>
-<li>Call your new number, type your PIN and press 6 for the weather. You're done.</li>
+<li>When Claude needs your Twilio sign-in, a secure pop-up opens. Type it there, never in the chat.</li>
+<li>Claude makes your 8-digit PIN and shows it in a private file. Write it on paper.</li>
+<li>Call your new number, type your PIN and press 5 for the weather. You're done.</li>
 </ul>
 <button type="button" class="done">It answered my call ✓</button></div></li>
 </ol>
-<div class="finish" id="finish" hidden><h3>You're set up! 🎉</h3><p>Now add extras whenever you like. Open your Dialdesk website, sign in with your PIN, and go to <b>Connect</b>. Each one has its own short steps there:</p>
-<ul><li><b>Email</b>: one copy-and-paste into your Gmail.</li><li><b>Maps, taxis and stores near you</b>: a free Google Maps key.</li><li><b>Ask anything and the shopping assistant</b>: an AI key.</li><li><b>Real orders, mailed letters and fax</b>: only if you want them.</li></ul></div>
-<p class="small2"><button type="button" class="linkbtn" id="restart">Start over</button> · Your progress is saved in this browser.</p>
-</div></section>
-
-<section id="prompt" class="band"><div class="wrap">
-<h2>The prompt that does the work</h2>
-<p>This tells Claude exactly what to build, and which safety rules to keep. Paste it as it is.</p>
+<div class="finish" id="finish" hidden><h3>You're set up! 🎉</h3><p>Add extras whenever you like: open your Dialdesk website, sign in with your PIN, and go to <b>Connect</b>. Each extra has short numbered steps there (email, maps, the AI, shopping, letters, fax, flights, website chat).</p>
+<p class="small2"><button type="button" class="linkbtn" id="restart">Start over</button> · Your progress is saved in this browser.</p></div>
+<details><summary>See the prompt Claude gets</summary>
+<p>It tells Claude what to build and which safety rules to keep. The button in step 2 copies it for you.</p>
 <div class="promptbox"><button type="button" id="copy">Copy</button><pre id="ptext">Please set up Dialdesk for me: a private phone assistant I call from my landline.
 
 I'm not technical. Do every step you can yourself, and when you need me, give me one short step at a time with the exact link and button to click.
-Go fast: first get my phone line answering with only my Twilio account (about 10 minutes). Then offer each extra (Google Maps, email, AI, shopping, letters) one at a time, and let me skip any of them.
+Go fast: first get my phone line answering with only my Twilio account (about 10 minutes). Then offer each extra (Google Maps, email, AI, shopping, letters, fax, flights) one at a time, and let me skip any of them.
 
 1. Get the Dialdesk code from its GitHub repository and run its tests.
 2. Deploy it as a Twilio Function (service name "dialdesk"). Ask me for my Twilio API key with a secure credential pop-up, never in the chat.
 3. Make a random 8-digit PIN. Save only its hash in Twilio. Put the PIN in a private file for me to open, and never print it in the chat or logs.
-4. Later, if I want Maps, show me how to get a free Google Maps key, ask for it with a secure pop-up and turn on Maps.
-5. Add Shopping: a shopping list I can edit on a website and by phone, best price across Walmart, Amazon and Target with shipping, tax and fees, and ordering through Zinc only after I hear the total and press 1 (limits: $150 an order, $300 a month). Add a talking shopping assistant with Claude that only does shopping. Start in Zinc practice mode.
-6. Key 4, Send money: 1 someone I saved on the website (type the amount, hear it back, press 1 to put it on my Zelle list, which waits on my website so I send it myself at my bank's own website; people marked Gelt or bank connect me there instead), 2 Gelt, 3 my bank's own line.
-7. Make a private website that opens with my PIN, with clear pages: Home, Shopping list (drop-down brands and sizes from what stores sell, barcode), Best price, Orders (more stores, or add any store's website), Email folders (ready-made and my own), Send money (people I pay, a limit, and my Zelle list with steps and an I-sent-it button), More services (my car services, a finder that lists well rated car services with websites for any ZIP code and adds them in one click, and my mailing addresses), Settings (voice, speed, bank, home ZIP, limits that can only go down) and Connect (where I paste my own keys for the AI, real orders, email and optional PostGrid mailing and Telnyx fax; never in the chat).
-8. For email, use a small Google Apps Script in my own Gmail, so no Google Cloud setup is needed. On the phone, read new emails as a numbered list of 6 (press a number to open, 7 newer, 8 older), with summary, full text, reply by voice and attachments.
-8b. Key 5, Taxi and letters: 1 call a car (9 for well rated local taxis and car services from Google Maps near my home ZIP, asked once by phone and remembered, kept for a week; my saved car services; Uber's call-to-ride line using my own caller ID), 2 write and send a letter: I say it in my own words, the AI writes it up and reads it back, then I choose 1 mail it by USPS First-Class through my own PostGrid account (about $1 to $2), 2 email it from my Gmail to someone in my address book, or 3 fax it through my own Telnyx account (about 1 cent a page); saved recipients only, I hear the cost and press 1, monthly limits. Also mail a PDF from a recent email. Forwarding stays in Email: in any email 8 forwards it with attachments to someone in my address book after I press 1.
-8c. Key 8, Ask anything: 1 ask a question out loud and hear a short, professional answer from Claude Haiku with at most one web search for live facts (limit 100 a month; no politics, religious debate or immodest topics; halacha goes to my Rav), 2 find a business phone number by saying its name and town (Google Maps) and connect to it, 3 website chat: I say a company name, a hidden browser on my own free GitHub Actions (a private repository with the chat files, connected with a fine-grained token I paste on the Connect page) opens only chats that need no log-in, reads me each agent message and types what I say; it never types passwords, PINs, codes, card, account or Social Security numbers. Key 7 is Track your packages, from my shipping emails. In stores near me, food and clothing list kosher and Jewish stores first, then the best known, 5 at a time with more.
-9. Before you change my Twilio number, save its current settings so we can undo it. Then point the number's voice webhook at Dialdesk.
-10. Set a monthly spending limit with me before turning on anything that costs money.
+4. Keep every menu short. Main menu: 1 Email and packages, 2 Getting around (directions, call a car, flights), 3 Shopping, money and letters, 4 Ask and call (ask a question, find a phone number, website chat, address book), 5 Weather, 9 hang up, 0 help, star goes back.
+5. Make a private website that opens with my PIN, where I paste my own keys on a Connect page (never in the chat) and change my settings, lists and address book.
+6. Add each extra only when I say yes: Google Maps (free key), email (a small Google Apps Script in my own Gmail), the AI (my own Anthropic key), shopping through Zinc in practice mode first, letters by PostGrid, fax by Telnyx, flights by a free SerpApi key, and website chat on my own GitHub.
+7. Before you change my Twilio number, save its current settings so we can undo it. Then point the number's voice webhook at Dialdesk.
+8. Set a monthly spending limit with me before turning on anything that costs money.
 
-Safety rules: Dialdesk itself never moves money, never signs in to a bank, and never asks for bank passwords, PINs or one-time codes; those go only to the bank (or Gelt) on their own website or line. No purchase without hearing the total and pressing 1.</pre></div>
-<p class="small" style="margin-top:10px">The code: <a href="https://github.com/yosef8970/dialdesk">github.com/yosef8970/dialdesk</a></p>
+Safety rules: Dialdesk never moves money, never signs in to a bank, never takes card numbers, and never asks for bank passwords, PINs or one-time codes. To book a flight it connects me to the airline or emails me the details. No purchase, letter or fax without hearing it back and pressing 1.</pre></div>
+<p class="small" style="margin-top:10px">The code is free: <a href="https://github.com/yosef8970/dialdesk">github.com/yosef8970/dialdesk</a></p>
+</details>
 </div></section>
 
-<section id="codes" class="band" style="background:var(--panel)"><div class="wrap">
-<h2>Extra: your phone rings when a code arrives</h2>
-<p>A separate small helper, kept apart from Dialdesk. When a sign-in code or verification email lands in your Gmail, your phone rings within seconds. Enter your 6-digit PIN and it reads the code to you twice, slowly. It works on any phone, even a basic one.</p>
-<ul>
-<li><b>Codes:</b> read out loud only after your PIN, and only when Gmail confirms the email really came from that company.</li>
-<li><b>Other verification emails:</b> you hear who sent it, and you can press 1 to star it in Gmail.</li>
-<li><b>"Confirm your identity" links</b> from supported companies: press 1 and it opens the link for you.</li>
-<li><b>Signature requests (optional):</b> you hear a short summary, then enter your PIN and press 1 to get the signing link by email. You still sign yourself.</li>
-</ul>
-<p><b>Cost:</b> about 2 cents a call. There is a monthly limit of 20 calls, and calls pause by themselves before $4 a month. <b>You need:</b> Gmail, a Twilio number (the Dialdesk one works) and a free Render account for the code reader.</p>
+<section id="codes" class="band"><div class="wrap">
+<details><summary>Extra: your phone rings when a sign-in code arrives</summary>
+<p>A small separate helper. When a sign-in code lands in your Gmail, your phone rings within seconds. Type your 6-digit PIN and it reads the code twice, slowly. About 2 cents a call, at most 20 calls a month. You need Gmail, a Twilio number and a free Render account.</p>
 <div class="promptbox"><button type="button" id="vcopy">Copy</button><pre id="vtext">Please set up Verification Email Calls for me: when a sign-in code or verification email arrives in my Gmail, call my phone. Keep it separate from Dialdesk.
 
 I'm not technical. Do every step you can yourself, and when you need me, give me one short step at a time with the exact link and button to click.
@@ -257,6 +214,7 @@ I'm not technical. Do every step you can yourself, and when you need me, give me
 8. Give me a test I can run that places no call, and a status report that shows how many calls I used this month.
 
 Safety rules: it only reads codes to me on my own phone. It never types codes or passwords into any website and never signs in anywhere for me.</pre></div>
+</details>
 </div></section>
 
 <section id="safety" class="band" style="background:var(--panel);border-top:1px solid var(--line)"><div class="wrap">
@@ -276,39 +234,29 @@ Safety rules: it only reads codes to me on my own phone. It never types codes or
 <script>
 {
 const keys=[
- ['1','Email','Hear how many new emails you have, then a friendly numbered list, like &ldquo;1. Amazon, today. Your package shipped.&rdquo; Press a number to open one, 7 for newer, 8 for older. Names and subjects are cleaned up so they are easy to hear. In an email: a short summary, the full text, reply by voice, or hear an attachment. Your own folders, like Banking, Bills, Orders or Security codes, are one key away.','Gmail'],
- ['2','Maps and directions','Directions by car, walking, bus or bike, with live traffic. Choose when you leave (press 7) to hear when you would arrive. Press 8 to save the trip: every time you call, you hear your next step, press 1 when you did it, or press 2 to hear 2 or more steps at a time. Press 3 for a phone call if traffic changes: while you drive it checks about every 10 minutes and calls you if you would arrive 10 or more minutes later (about 2 cents a call, at most 2 a trip). Places nearby like gas or a pharmacy, and business hours by phone number. For food and clothing, kosher and Jewish stores come first, then the best known ones, 5 at a time.','Google'],
- ['3','Shopping','Keep a shopping list on the website or by phone. On the website, type an item and pick its brand and size from drop-down lists of what the stores sell. Add items by voice or by typing the barcode number. Compare Walmart, Amazon, Target, Costco and 10 more, or add any online store. Press 1 to hear the best total across stores, with shipping, tax and fees included, then press 1 again to order. Or talk to the shopping assistant.',''],
- ['4','Send money and Zelle','Press 1, pick someone you saved, type the amount and hear it back. Press 1 again and it goes on your Zelle list. At your computer, the Send money page shows each one with steps: open your bank, sign in yourself, send it with Zelle, then click I sent it. Press 2 for Gelt or 3 for your bank\'s own phone line. Dialdesk never sends money itself and never hears a bank password.',''],
- ['5','Taxi and letters','Press 1 to call a car: press 9 for well rated local taxis and car services (from Google Maps; the first time it asks your ZIP code and remembers it), your own car services, or Uber by phone (needs an Uber account on the phone you call from). It tells you what to say for the pickup. Press 2 to write and send a letter: say it in your own words, hear it written up neatly, then mail it by USPS (about $1 to $2, PostGrid), email it, or fax it (about 1 cent a page, Telnyx), always pressing 1 to confirm. You can also mail a PDF from your email. Press 3 for your address book: add a person or place by phone by saying the name, then the address or email, or typing the fax or phone number. (To forward an email, open it in Email and press 8.)','Google Maps, PostGrid and Telnyx (optional)'],
- ['6','Weather','Type any 5-digit ZIP code for the forecast, or press 1 for home.',''],
- ['7','Track your packages','Hear a numbered list of your deliveries, found automatically in your shipping emails from Amazon, UPS, FedEx, the post office and others. Press a number to hear more about one, or 8 to switch between on the way and delivered. Nothing to set up.',''],
- ['8','Ask anything','Press 1 and ask out loud: the weather, a flight, a recipe, a fact or a conversion. You hear a short, polite answer, about 1 cent each, up to 100 a month. It stays away from politics and religious debate, and sends halacha questions to your Rav. Press 2 to find a business phone number: say its name, with the town if you know it. Companies that are not in one place, like an airline or a bank, are found too, on the web if the map does not have them. Then be connected. Press 3 to chat with a company\'s live agent on its website, without a computer: say the company\'s name, it finds the chat, you hear each answer read out and you say your reply. Only chats that need no log-in, and it never types a password, PIN, code or card number.','Claude AI, Google Maps and GitHub (free, optional)'],
- ['9','Hang up','Ends the call.',''],
- ['0','Help','Explains the keys again.','']
+ ['1','Email and packages','Hear a numbered list of your new emails. Open one for a short summary or the whole email, reply by voice, or forward it. Press 5 in Email for your packages.','Gmail'],
+ ['2','Getting around','Directions by car, bus or walking, with live traffic. Save a trip to hear your next step each time you call. Call a local taxi or Uber. Flights: hear the cheapest flights and deals, then be connected to the airline to book.','Google Maps, SerpApi'],
+ ['3','Shopping, money and letters','Your shopping list and the best price across stores; press 1 to order. Send money with Gelt or your bank. Say a letter and mail, email or fax it.','Zinc, PostGrid, Telnyx'],
+ ['4','Ask and call','Ask a question out loud and hear a short answer. Find any business phone number and be connected. Chat with a company\'s live agent on its website. Your address book.','Claude AI'],
+ ['5','Weather','Your home forecast, or any 5-digit ZIP code.',''],
+ ['9','Hang up',''],
+ ['0','Help','Explains the keys again. Star goes back.','']
 ];
 const tag=t=>t==='soon'?'<span class="tag off">coming</span>':t==='off'?'<span class="tag off">off</span>':'';
-document.getElementById('keys').innerHTML=keys.map(k=>`<div class="key"><b>${k[0]}</b><div><h3>${k[1]}${tag(k[3])}</h3><p>${k[2]}</p></div></div>`).join('');
+document.getElementById('keys').innerHTML=keys.map(k=>`<div class="key"><b>${k[0]}</b><div><h3>${k[1]}</h3><p>${k[2]||''}</p></div></div>`).join('');
 
-const pad=[['1','Email'],['2','Maps'],['3','Shop'],['4','Money'],['5','Taxi'],['6','Weather'],['7','Packages'],['8','Ask'],['9','Hang up'],['*','Back'],['0','Help'],['#','Enter']];
+const pad=[['1','Email'],['2','Travel'],['3','Shop'],['4','Ask'],['5','Weather'],['6',''],['7',''],['8',''],['9','Hang up'],['*','Back'],['0','Help'],['#','']];
 document.getElementById('pad').innerHTML=pad.map((p,i)=>{const x=62+(i%3)*96,y=124+Math.floor(i/3)*68;return `<g><rect x="${x}" y="${y+4}" width="84" height="56" rx="12" fill="#000" opacity=".35"/><rect x="${x}" y="${y}" width="84" height="56" rx="12" fill="url(#btn)"/><rect x="${x+4}" y="${y+3}" width="76" height="3" rx="1.5" fill="#fff"/><text x="${x+42}" y="${y+27}" font-size="24" font-weight="800" fill="#18181b">${p[0]}</text><text x="${x+42}" y="${y+47}" font-size="13" font-weight="600" fill="#b3121c">${p[1]}</text></g>`}).join('');
 
-const lines=[
- ['4 then 2','Gelt','Send money to anyone in the US by phone, including any Zelle account. Gelt charges $2 a payment. 848-204-9000.'],
- ['3 then 5','Any store near you','Pick a store, hear its hours, then press 7 to be connected and order or ask by phone.']
-];
-document.getElementById('lineList').innerHTML=lines.map(l=>`<div class="key"><b style="width:auto;padding:0 10px;border-radius:24px;font-size:16px;white-space:nowrap">${l[0]}</b><div><h3>${l[1]}</h3><p>${l[2]}</p></div></div>`).join('');
 
-const rows=[['Phone number',1.15,'≈ $1.15 / month'],['Calls (an hour a month)',0.51,'≈ $0.51'],['Connecting you to a store or Gelt',0.3,'≈ 1¢ a minute, only when you press it'],['Price searches and orders',0.4,'1¢ a search, $1 an order (Zinc)'],['Shopping assistant',0.5,'pennies a call, capped at $20 a month'],['Weather',0,'free'],['Gmail',0,'free'],['Fax (optional)',0.2,'$1 a month number + 1¢ a page (Telnyx)'],['Traffic calls (optional)',0.05,'about 2¢ a call, at most 10 a month'],['Website chat (optional)',0,'free on your GitHub account'],['Google Maps',0,'free for personal use'],['Claude plan (for setup)',0,'your existing plan']];
+const rows=[['Phone number',1.15,'≈ $1.15 a month'],['Calls (an hour a month)',0.51,'≈ $0.51'],['Email, maps, weather, flight search',0,'free'],['Ask anything',0.3,'about 1¢ a question'],['Orders, letters, fax',0.4,'only when you press 1'],['Claude plan (for setup)',0,'your existing plan']];
 document.getElementById('rows').innerHTML=rows.map(r=>`<div class="row"><span>${r[0]}</span><div class="bar"><i style="width:${Math.max(r[1]/1.2*100,r[1]?6:0)}%"></i></div><span>${r[2]}</span></div>`).join('');
 
-const needs=[['A home computer','To do the setup once. After that you only need a phone.'],['Any phone','A landline or a basic cell phone. No smartphone needed.'],['A Gmail address (optional)','Only if you want email on the phone. You can add it later.'],['A payment card','For Twilio. About $20 of credit lasts most people many months.'],['A Claude plan','Claude Code does the building for you.']];
-document.getElementById('needs').innerHTML=needs.map(n=>`<div><h3>${n[0]}</h3><p>${n[1]}</p></div>`).join('');
 
-const safe=[['8-digit PIN','Only someone who knows your PIN gets past the first menu. Wrong guesses are logged and the call ends.'],['Read-only email','The assistant can read your Gmail but cannot send, delete or change anything.'],['You approve every order','Nothing is bought until you hear the exact total and press 1. Limits: $150 an order, $300 a month. Dialdesk never asks for bank passwords or codes.'],['Website chat stays safe','It opens only chats that need no log-in, and it never types a password, PIN, code, card, account or Social Security number, even if you say one.'],['Secrets stay secret','Keys and your PIN are typed in secure boxes, never in a chat, and never written to logs.'],['Spending cap','You choose a monthly limit. Anything that costs extra asks you first.'],['Easy undo','Your number\'s old settings are saved, so one step puts everything back.']];
+const safe=[['8-digit PIN','Only someone with your PIN gets in. Wrong guesses end the call.'],['You press 1 for everything','Nothing is bought, mailed, faxed or sent until you hear it and press 1. Spending limits you choose.'],['No bank passwords or cards','Dialdesk never moves money and never asks for bank passwords, PINs, codes or card numbers. Flights are booked with the airline.'],['Secrets stay secret','Keys are typed in secure boxes, never in a chat, and never written to logs.']];
 document.getElementById('safe').innerHTML=safe.map(s=>`<div><h3>${s[0]}</h3><p>${s[1]}</p></div>`).join('');
 
-const faqs=[['Do I need a smartphone?','No. You call from any phone, including a landline. The setup is done once on a computer.'],['Do I have to speak to it?','No. Everything works with the keypad. Press 8 in a menu if you want to say a name out loud instead.'],['What if I forget my PIN?','Open Claude Code and ask it to make a new PIN. The old one stops working.'],['Can someone else call my number and read my email?','Not without your 8-digit PIN. You can also ask Claude to accept calls only from your own phone numbers.'],['Can it buy things or pay bills?','No. It can email you a product link so you can buy it yourself, but it never pays for anything.'],['How do I turn on fax?','Make a free Telnyx account and add a little money. Under Fax, open Fax API applications, click Add new app and name it Dialdesk (for the Webhook URL, your own website address is fine). Buy one US number (about $1 a month) and choose the Dialdesk app for it. Then create an API key and paste it on your website\'s Connect page, box 5. The page checks everything for you.'],['How does website chat work?','Press 8, then 3, and say a company name, like a store or an airline. Dialdesk finds the chat on its website and opens it in a hidden browser on your own free GitHub account. You hear every agent message and say your answer. It works only for chats that need no log-in. Claude sets up the private GitHub part; you paste one GitHub key on the Connect page, box 6.'],['Can I use my own web address?','Yes. With a free Cloudflare Worker, the guide opens at your own address (like mydialdesk.com) and your private website at the /shop page. The Connect page, box 7, has the code and steps.'],['How do I turn it off?','Ask Claude Code to put your Twilio number back to its saved settings, or release the number in Twilio.']];
+const faqs=[['Do I need a smartphone?','No. You call from any phone, including a landline or a kosher phone. The setup is done once on a computer.'],['Do I have to speak to it?','No. Everything works with the keypad. You can talk when you want to, like saying a store or a city.'],['How do I book a flight?','Press 2, then 3. Say where you fly from and to, type the date, and hear the cheapest flights first, with a note when the price is a good deal. Press 1 to be connected to the airline to book and pay them yourself, or 2 to email the details to yourself.'],['How do I turn on fax, flights or website chat?','On your Dialdesk website, open Connect. Each one has short numbered steps and one box to paste a key.'],['What if I forget my PIN?','Ask Claude Code to make a new PIN. The old one stops working.'],['How do I turn it off?','Ask Claude Code to put your Twilio number back to its saved settings.']];
 document.getElementById('faqs').innerHTML=faqs.map(f=>`<details><summary>${f[0]}</summary><p>${f[1]}</p></details>`).join('');
 
 const qs=[...document.querySelectorAll('#qs>li')];

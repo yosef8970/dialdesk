@@ -22,7 +22,7 @@ function b64u(s) {
 
 // ---- synthetic mailbox ----
 // Test emails arrive yesterday at 10:05 AM Eastern, whatever day the tests run.
-const YESTERDAY = (() => { const y = new Date(Date.now() - 864e5); return Date.UTC(y.getUTCFullYear(), y.getUTCMonth(), y.getUTCDate(), 15, 5); })();
+const YESTERDAY = (() => { const [y, m, d] = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).split('-').map(Number); return Date.UTC(y, m - 1, d, 15, 5); })();
 function msg(id, { from, subject, body, html, date, labels = ['INBOX', 'UNREAD'], attachments = [] }) {
   const parts = [];
   if (body) parts.push({ mimeType: 'text/plain', body: { data: b64u(body) } });
@@ -76,6 +76,7 @@ function fakeGoogle(mailbox, calls) {
       return json({}, 404);
     }
     if (u.host === 'api.zinc.com') return fakeZinc(u, init, calls);
+    if (u.host === 'serpapi.com') return fakeFlights(u);
     if (u.host === 'api.telnyx.com') {
       if (!/^Bearer KEY/.test((init.headers || {}).Authorization || '')) return json({ errors: [{}] }, 401);
       if (u.pathname === '/v2/fax_applications') return json({ data: [{ id: 'app1' }] });
@@ -269,6 +270,20 @@ async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, sto
   return { server, port, calls, logs, env, store: shopStore, claude: client, close: () => new Promise((r) => server.close(r)) };
 }
 
+// Google Flights through SerpApi: two flights, cheapest second.
+function fakeFlights(u) {
+  if (u.searchParams.get('api_key') !== 'a'.repeat(64)) return json({ error: 'Invalid API key.' }, 401);
+  if (u.pathname === '/account.json') return json({ plan_searches_left: 100 });
+  const leg = (al, fn, from, to, dep, arr, mins) => ({ airline: al, flight_number: fn, duration: mins, departure_airport: { id: from, name: from, time: dep }, arrival_airport: { id: to, name: to, time: arr } });
+  const d = u.searchParams.get('outbound_date');
+  return json({
+    search_metadata: { google_flights_url: 'https://www.google.com/travel/flights?test=1' },
+    price_insights: { price_level: 'low', typical_price_range: [180, 320] },
+    best_flights: [{ flights: [leg('United', 'UA 1234', 'EWR', 'MCO', `${d} 08:05`, `${d} 10:50`, 165)], total_duration: 165, price: 214 }],
+    other_flights: [{ flights: [leg('Spirit', 'NK 100', 'EWR', 'ATL', `${d} 06:00`, `${d} 08:10`, 130), leg('Spirit', 'NK 200', 'ATL', 'MCO', `${d} 09:30`, `${d} 11:00`, 90)], total_duration: 300, price: 129 }],
+  });
+}
+
 class Call {
   constructor(srv, { callSid = 'CA' + crypto.randomBytes(16).toString('hex'), authToken = AUTH_TOKEN } = {}) {
     this.srv = srv;
@@ -303,7 +318,23 @@ class Call {
   }
 
   dial() { return this.post(`${BASE}/voice`, {}); }
-  press(digits) { return this.post(this.next, { Digits: digits }); }
+  // Older tests were written for the 10-key main menu. At the main menu,
+  // their keys are turned into the grouped menu's keys (set
+  // call.classic = false to press the new keys as they are):
+  // 2 maps -> 2 1, 3 shop -> 3 1, 4 money -> 3 2, 5 services then
+  // 1 car -> 2 2, 2 letter -> 3 3, 3 address book -> 4 4.
+  async press(digits) {
+    const atMain = this.classic !== false && this.last && /Email and packages, 1\./.test(this.last.text || '');
+    if (this.svc) {
+      this.svc = false;
+      const map = { 1: ['2', '2'], 2: ['3', '3'], 3: ['4', '4'] }[digits];
+      if (map) { await this.post(this.next, { Digits: map[0] }); return this.post(this.next, { Digits: map[1] }); }
+    }
+    if (atMain && digits === '5') { this.svc = true; return { ...this.last, text: 'More services. To call a car, press 1. To write a letter, 2. Your address book, 3.' }; }
+    const two = atMain && { 2: ['2', '1'], 3: ['3', '1'], 4: ['3', '2'] }[digits];
+    if (two) { await this.post(this.next, { Digits: two[0] }); return this.post(this.next, { Digits: two[1] }); }
+    return this.post(this.next, { Digits: digits });
+  }
   silence() { return this.post(this.next, {}); }
   sayWords(text) { return this.post(this.next, { SpeechResult: text }); }
 }

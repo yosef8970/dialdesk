@@ -146,7 +146,7 @@ test('weather with no home saved still works by ZIP; outage returns to the main 
     await c.press('6');
     const r = await c.press('11230');
     assert.match(r.text, /slow to answer|something went wrong/);
-    assert.match(r.text, /Email, 1\. Maps, 2/);
+    assert.match(r.text, /Email and packages, 1\. Getting around/);
   }, WX);
 });
 

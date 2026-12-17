@@ -199,7 +199,7 @@ test('saved places, bad ZIP, wrong keys, and a maps outage', async () => {
     await c.press('11230');
     const r = await c.press('2');
     assert.match(r.text, /slow to answer|something went wrong/);
-    assert.match(r.text, /Email, 1\. Maps, 2/);
+    assert.match(r.text, /Email and packages, 1\. Getting around/);
   });
 });
 

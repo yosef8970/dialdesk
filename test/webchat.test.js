@@ -52,7 +52,7 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
     const c = new Call(srv);
     await c.dial(); await c.press(PIN);
     let r = await c.press('8');
-    assert.match(r.text, /To chat with a company on its website, with a live agent, press 3\./);
+    assert.match(r.text, /To chat with a company.s live agent, 3\./);
     r = await c.press('3');
     assert.match(r.text, /Say the company you want to chat with/);
     r = await c.sayWords('Acme');
@@ -90,7 +90,7 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
     r = await c.press('5');
     assert.match(r.text, /The chat said: Agent Dana: How can I help\?/);
     r = await c.press('9');
-    assert.match(r.text, /The chat is ended\. Ask anything\./);
+    assert.match(r.text, /The chat is ended\. Ask and call\./);
     assert.strictEqual(await srv.store.get('chatend:' + id), 1);
   } finally { await srv.close(); }
 });
@@ -105,6 +105,6 @@ test('by phone: a page with no chat box is explained', async () => {
     const { id, k } = srv.calls.github[0].body.inputs;
     await runnerRequest({ p: 'chatsync', id, k, st: 'failed', why: 'robot' }, { store: srv.store });
     const r = await c.silence();
-    assert.match(r.text, /That website wants to check that I am not a robot, so I cannot use it\. Ask anything\./);
+    assert.match(r.text, /That website wants to check that I am not a robot, so I cannot use it\. Ask and call\./);
   } finally { await srv.close(); }
 });

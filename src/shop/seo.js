@@ -25,15 +25,12 @@ Dialdesk is a private phone assistant you set up for yourself. It runs on your o
 
 ## Main menu keys
 
-- 1 Email: hear how many new emails you have and a numbered list; open one for a short summary, the full text, reply by voice, or hear an attachment. Your own folders are one key away.
-- 2 Maps and directions: by car, walking, bus or bike, with live traffic. Choose when you leave, save a trip to hear your next step on every call, and get a phone call if traffic changes (optional). Places nearby and business hours by phone number. For food and clothing, kosher and Jewish stores come first.
-- 3 Shopping: a shopping list on the website or by phone; compare Walmart, Amazon, Target, Costco and 10 more; hear the best total with shipping, tax and fees, then press 1 to order.
-- 4 Send money and Zelle: payments you pick by phone go on your Zelle list, and you send each one yourself at your bank. Or connect to Gelt or your bank's own phone line. Dialdesk never sends money itself and never hears a bank password.
-- 5 Taxi and letters: call a car (well rated local taxis, your own car services, or Uber by phone); say a letter and send it by USPS mail, email or fax, always pressing 1 to confirm; an address book by phone.
-- 6 Weather: any 5-digit ZIP code, or 1 for home.
-- 7 Track your packages: a numbered list of deliveries found in your shipping emails.
-- 8 Ask anything: ask out loud and hear a short answer (about 1 cent each, up to 100 a month), or find a business phone number and be connected.
-- 9 Hang up. 0 Help.
+- 1 Email and packages: a numbered list of new emails; open one for a short summary or the full text, reply by voice, or forward it. Packages found in your shipping emails.
+- 2 Getting around: directions by car, bus or walking with live traffic, a saved trip that gives your next step on every call, a local taxi or Uber, and flights: the cheapest flights and deals, then be connected to the airline to book or email yourself the details.
+- 3 Shopping, money and letters: a shopping list and the best price across stores (press 1 to order), send money through Gelt or your bank's own line, and letters by USPS mail, email or fax.
+- 4 Ask and call: ask a question out loud, find any business phone number and be connected, chat with a company's live agent on its website, and an address book.
+- 5 Weather: home or any 5-digit ZIP code.
+- 9 Hang up. 0 Help. Star goes back.
 
 ## Your own private website
 

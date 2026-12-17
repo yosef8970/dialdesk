@@ -175,6 +175,8 @@ function createIvr(deps) {
       case 'fwd': return forwardToKey(s, digits);
       case 'fwdok': return forwardOkKey(s, digits);
       case 'main': return mainKey(s, digits);
+      case 'g2': return goKey(s, digits);
+      case 'g3': return errKey(s, digits);
       case 'emenu': return emailMenuKey(s, digits);
       case 'efold': return folderKey(s, digits);
       case 'reply': return replyHeard(s, digits, speech);
@@ -196,6 +198,7 @@ function createIvr(deps) {
       case 'payok': return payOkKey(s, digits);
       default:
         if (/^sh/.test(s.s) && shopPhone) return shopPhone.key(s, digits, speech, ctx);
+        if (/^fl/.test(s.s)) return flightsPhone.key(s, digits, speech, fctx);
         return render({ ...s, s: 'main' });
       case 'info': return render({ ...s, s: 'main' }, { reprompt: digits !== '*' });
     }
@@ -328,19 +331,45 @@ function createIvr(deps) {
   }
 
   // ---------- main menu ----------
-  const MAIN_PROMPT = 'Email, 1. Maps, 2. Shopping, 3. Send money and Zelle, 4. Taxi and letters, 5. Weather, 6. Track your packages, 7. Ask anything, or find a phone number, 8. Hang up, 9. Help, 0.';
+  // Five groups, so the main menu is short. Old keys 6, 7 and 8 still work
+  // quietly (weather, packages, ask), for people who learned them.
+  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Weather, 5. Hang up, 9. Help, 0.';
+  const GO_PROMPT = 'Getting around. Directions, 1. Call a car, 2. Flights, 3. Star goes back.';
+  const ERR_PROMPT = 'Shopping, money and letters. Shopping, 1. Send money, 2. Write a letter, to mail, email or fax, 3. Star goes back.';
+  function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
+  function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
+  async function goKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main' });
+    if (k === '1') {
+      if (!deps.directions) return goMenu(s, 'Maps are not connected right now. ');
+      return deps.directions.start(s, ctx);
+    }
+    if (k === '2') return carMenu(s);
+    if (k === '3') return flightsPhone.start(s, fctx);
+    return goMenu(s, 'That key is not an option. ');
+  }
+  async function errKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main' });
+    if (k === '1') return shopMenu(s);
+    if (k === '2') return payMenu(s);
+    if (k === '3') return mailMenu(s);
+    return errMenu(s, 'That key is not an option. ');
+  }
+  const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
+  const fctx = {
+    ...ctx, goOn, ask: deps.ask || null,
+    emailTo: () => (canEmailIt() ? FWD_TO : []),
+    sendEmail: (to, subject, text) => deps.gmail.send(to, subject, text),
+  };
 
   async function mainKey(s, k) {
     switch (k) {
       // Email answers in a fresh request: the Gmail script can take several seconds to wake up.
       case '1': return goOn({ ...s, s: 'emenu', go: 1 }, 'One moment.');
-      case '2':
-        if (!deps.directions) return menu({ ...s, s: 'info' }, 'Maps are not connected right now. Press star for the main menu.');
-        return deps.directions.start(s, ctx);
-      case '3': return shopMenu(s);
-      case '4': return payMenu(s);
-      case '5': return servicesMenu(s);
-      case '6': return startWeather(s);
+      case '2': return goMenu(s);
+      case '3': return errMenu(s);
+      case '4': return askMenu(s);
+      case '5': case '6': return startWeather(s);
       // Packages read several emails: they load in a fresh request too.
       case '7': return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case '8': return askMenu(s);
@@ -397,7 +426,7 @@ function createIvr(deps) {
   const UBER = { name: 'Uber', number: '8338738237', uber: true };
   const CARS = [...(Array.isArray(cfg.cars) ? cfg.cars : []).filter((c) => c && c.name && /^\d{10}$/.test(String(c.number))).slice(0, 7), UBER];
   const PLACES = (Array.isArray(cfg.places) ? cfg.places : []).filter((p) => p && p.name && p.address).slice(0, 7);
-  const SVC_PROMPT = 'More services. To call a car, press 1. To write and send a letter, by mail, email or fax, press 2. Your address book, to add or call people and places, press 3. Star goes back.';
+  const SVC_PROMPT = 'To call a car, press 1. To write a letter, 2. Your address book, 3. Star goes back.';
   function servicesMenu(s, pre = '') { return menu({ ...s, s: 'svc' }, pre + SVC_PROMPT); }
   async function servicesKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -704,7 +733,7 @@ function createIvr(deps) {
   // join the lists from the website: mail to, email to, fax to, and call.
   // A new entry is read back and saved only after pressing 1.
   const BOOK_MAX = 30;
-  const BOOK_STATES = /^(svc|ml|lt|lo|fw|msg|ab|lok|lto)/;
+  const BOOK_STATES = /^(svc|ml|lt|lo|fw|msg|ab|lok|lto|fl|g3|ask)/;
   async function getBook() {
     if (!deps.store) return [];
     const b = await deps.store.get('book').catch(() => null);
@@ -842,7 +871,7 @@ function createIvr(deps) {
     const [{ ids, more }, rp] = await Promise.all([deps.gmail.list(NEW_MAIL), resumePoint()]);
     const n = ids.length;
     const count = n ? `You have ${more ? 'more than ' : ''}${n} new email${n === 1 ? '' : 's'}. To hear ${n === 1 ? 'it' : 'them'}, press 1. ` : 'You have no new emails. ';
-    const text = `${pre}${count}${rp ? 'To continue where you left off, press 2. ' : ''}For folders, press 3. To find emails from someone, press 4. Star goes back.`;
+    const text = `${pre}${count}${rp ? 'To continue where you left off, press 2. ' : ''}For folders, press 3. To find emails from someone, press 4. Your packages, 5. Star goes back.`;
     return menu({ ...s, s: 'emenu', ids: undefined, i: undefined, k: undefined }, text);
   }
   // Folders from the website (Email page) when set, else the standard ones.
@@ -863,6 +892,7 @@ function createIvr(deps) {
     }
     if (k === '3') return menu({ ...s, s: 'efold' }, 'Folders. ' + FOLDERS);
     if (k === '4' || k === '8') return startSearch(s);
+    if (k === '5') return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
     return emailHome(s, 'That key is not an option. ');
   }
 
@@ -1095,13 +1125,14 @@ function createIvr(deps) {
   const ASK_SAY = { input: 'speech', timeout: 8, speechTimeout: 'auto' };
   const ASK_KEYS = 'To ask another question, press 1. To hear the answer again, 5. To find a phone number, 2. Star goes back.';
   function askMenu(s, pre = '') {
-    return menu({ ...s, s: 'ask' }, pre + 'Ask anything. To ask a question, like the weather, a flight, a recipe or a fact, press 1. To find a business phone number and call it, press 2. To chat with a company on its website, with a live agent, press 3. Star goes back.');
+    return menu({ ...s, s: 'ask' }, pre + 'Ask and call. To ask a question out loud, press 1. To find a phone number and call it, 2. To chat with a company\'s live agent, 3. Your address book, 4. Star goes back.');
   }
   async function askMenuKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
     if (k === '1') return askSay(s);
     if (k === '2') return phoneSay(s);
     if (k === '3') return chatAsk(s);
+    if (k === '4') return bookMenu(s);
     return askMenu(s, 'That key is not an option. ');
   }
   function askSay(s, pre = '') {
@@ -1399,6 +1430,8 @@ function createIvr(deps) {
     switch (s.s) {
       case 'main':
         return menu(s, opt.help ? 'Help. ' + MAIN_PROMPT + ' On every menu, 0 is help and star goes back.' : (opt.reprompt ? '' : 'Main menu. ') + MAIN_PROMPT);
+      case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, a taxi or car service, or the cheapest flights. ' : '');
+      case 'g3': return errMenu(s, opt.help ? 'Help. Your shopping list and orders, sending money with Gelt or your bank, and letters by mail, email or fax. ' : '');
       case 'emenu':
         return emailHome(s, opt.help ? 'Help. Press 1 to hear new emails, 3 for folders like Bills or Sent, 4 to find emails from someone. While a message plays, 6 replies by voice and 7 opens an attachment. ' : pre + 'Email. ');
       case 'efold':
@@ -1498,6 +1531,7 @@ function createIvr(deps) {
         return menu(s, 'Press star for the main menu.');
       default:
         if (/^sh/.test(s.s) && shopPhone) return shopPhone.render(s, opt, ctx);
+        if (/^fl/.test(s.s)) return flightsPhone.render(s, opt, fctx);
         return render({ ...s, s: 'main' });
     }
   }

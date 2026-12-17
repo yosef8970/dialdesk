@@ -12,8 +12,8 @@ const { validAddress, label } = require('./shop');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect' };
-const PHONE_KEYS = [['1', 'Email: 1 new emails (a numbered list: press a number to open one, 7 newer, 8 older, 9 one after another), 2 continue, 3 your folders (Banking, Bills, Orders and more: choose them on the Email folders page), 4 address book. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward to someone'], ['2', 'Maps and directions'], ['3', 'Shopping: 1 best price, 2 your list (8 adds an item, by voice or barcode), 3 shopping assistant, 4 orders, 5 stores near you (kosher and Jewish stores first for food and clothing, then the best known; 5 at a time)'], ['4', 'Send money and Zelle: 1 someone you saved (type the amount, press 1, and it goes on your Zelle list), 2 Gelt, 3 your bank'], ['5', 'Taxi and letters: 1 call a car (9 for well rated local taxis and car services near your ZIP code, your own car services, or Uber, which needs an Uber account on your phone), 2 write and send a letter (1 say a new letter, then mail, email or fax it; 2 mail a PDF from your email)'], ['6', 'Weather'], ['7', 'Track your packages (found in your shipping emails)'], ['8', 'Ask anything: 1 ask a question out loud (weather, flights, recipes, facts; up to 100 a month), 2 find a business phone number by name and town, and call it'], ['9', 'Hang up'], ['0', 'Help']];
+const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number to open one, 7 newer, 8 older), 2 continue, 3 your folders, 4 find emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward'], ['2', 'Getting around: 1 directions and places nearby, 2 call a car (local taxis, your car services or Uber), 3 flights (cheapest first, then call the airline or email the details)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you), 2 send money (someone you saved, Gelt, or your bank), 3 write a letter and mail, email or fax it'], ['4', 'Ask and call: 1 ask a question out loud, 2 find a phone number and call it, 3 chat with a company on its website, 4 your address book'], ['5', 'Weather'], ['9', 'Hang up'], ['0', 'Help (star always goes back)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -244,6 +244,18 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         await putSecret('telnyxKey', key);
         log('web-connect', { what: 'fax' });
         return 'Faxing is connected. Each fax still needs you to press 1 on the phone.';
+      }
+      case 'serpkey': {
+        const key = String(p.serpkey || '').trim().toLowerCase();
+        if (!secretsLib.valid('serpKey', key)) return 'That does not look like a SerpApi key. It is 64 letters and numbers. Copy it again.';
+        try {
+          const r = await timed('https://serpapi.com/account.json?api_key=' + encodeURIComponent(key), {});
+          if (r.status === 401 || r.status === 403) return 'SerpApi did not accept that key. Copy it again.';
+          if (!r.ok) return 'Could not check the key right now. Try again in a minute.';
+        } catch { return 'Could not check the key right now. Try again in a minute.'; }
+        await putSecret('serpKey', key);
+        log('web-connect', { what: 'flights' });
+        return 'Flights are connected. On the phone: key 2, then 3.';
       }
       case 'ghchat': {
         const key = String(p.ghkey || '').trim();
@@ -559,6 +571,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
 <textarea readonly rows="6" class="code">${esc(code)}</textarea>
 ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec" class="md" data-go> <button>Connect email</button>')}`;
     const faxOn = !!env.TELNYX_API_KEY || secretsLib.valid('telnyxKey', sec.telnyxKey);
+    const flOn = !!env.SERPAPI_API_KEY || secretsLib.valid('serpKey', sec.serpKey);
     const chatOn = !!env.DIALDESK_GITHUB_TOKEN || (secretsLib.valid('githubToken', sec.githubToken) && secretsLib.valid('chatRepo', sec.chatRepo));
     const pgOn = !!env.POSTGRID_API_KEY || secretsLib.valid('postgridKey', sec.postgridKey);
     const pgLive = /^live_/.test(env.POSTGRID_API_KEY || sec.postgridKey || '');
@@ -590,6 +603,9 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <li>Go back to the Worker (the arrow at the top left) → <b>Settings</b> → <b>Domains &amp; Routes</b> → <b>+ Add</b> → <b>Custom domain</b>. Type your domain (like <b>mydialdesk.com</b>) and click <b>Add domain</b>.</li>
 <li>Wait about 5 minutes, then open your domain. You should see the sign-in page. Bookmark it.</li></ol>
 <textarea readonly rows="6" class="code">${esc(workerCode(base))}</textarea><p class="muted">It is free (up to 100,000 visits a day). It only passes pages back and forth; it keeps nothing.</p></section>
+<section class="card"><h2>8. Flights ${st(flOn)}</h2><p class="muted">Optional. Hear the cheapest flights and deals by phone (key 2, then 3), then be connected to the airline to book, or email yourself the details. Free: SerpApi's free plan gives about 100 searches a month.</p>${flOn ? '<p class="on">✓ Flights are connected.</p>' : `<ol><li>Open <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noreferrer">serpapi.com/users/sign_up</a> and make a free account (choose the <b>Free</b> plan). Confirm your email.</li>
+<li>Open <a href="https://serpapi.com/manage-api-key" target="_blank" rel="noreferrer">serpapi.com/manage-api-key</a> and copy your <b>API key</b>.</li>
+<li>Paste it below and click <b>Connect flights</b>.</li></ol>${f('serpkey', '<input name="serpkey" type="password" autocomplete="off" placeholder="SerpApi key" class="md" data-go> <button>Connect flights</button>')}<p class="muted">To email a flight to yourself, add your own email in your address book.</p>`}</section>
 <section class="card"><h2>Always on</h2><p>Phone line and PIN ${st(true)} · Maps and directions ${st(!!env.GOOGLE_MAPS_KEY)} · Send money, connecting to Gelt and your bank ${st(env.DIALDESK_CONNECT === 'on')}</p></section>`;
   }
 
