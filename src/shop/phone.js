@@ -312,7 +312,7 @@ function whyNot(r) {
     case 'over-month': return `That is over your monthly limit. You have ${money(r.left)} left this month.`;
     case 'no-address': return 'Your delivery address is missing. Add it on the shopping website.';
     case 'not-connected': return 'Ordering is not connected yet.';
-    case 'insufficient_funds': return 'Your shopping wallet needs more money. Add it on the Zinc website.';
+    case 'insufficient_funds': return 'Your shopping wallet needs more money. That can only be done online, at zinc.com, on a computer. Dialdesk never takes card numbers by phone. One of your agents can help: from the main menu press 3, then 4.';
     case 'empty': return 'There is nothing to order.';
     default: return 'The order did not go through.';
   }

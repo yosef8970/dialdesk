@@ -266,3 +266,25 @@ test('robots.txt, sitemap.xml and llms.txt for search engines; the worker passes
   const { workerCode } = require('../src/worker-code');
   assert.match(workerCode('https://example.twil.io'), /'\/robots\.txt': \['robots', 'text\/plain'\]/);
 });
+
+test('website: minyanim card adds, lists and removes; bad input refused', async () => {
+  const { store, post } = setup();
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'mnadd', k: r.k, p: 'services', mname: 'Bais Medrash', mzip: '08701', mpr: 'm', mdays: 'wk', mwhen: 'before', mmin: '15', mkind: 'shul', mphone: '732 555 0111', mwhere: '12 Main St' });
+  assert.match(r.body, /Saved Bais Medrash/);
+  let l = await store.get('minyanim');
+  assert.equal(l.length, 1);
+  assert.deepEqual(l[0].rel, { z: 'shkia', min: -15 });
+  assert.equal(l[0].phone, '7325550111');
+  assert.equal(l[0].place, 'Lakewood');
+  r = await post({ a: 'mnadd', k: r.k, p: 'services', mname: 'Late Maariv', mzip: '11230', mpr: 'a', mdays: 'all', mwhen: 'clock', mtime: '22:15', mkind: 'popup' });
+  assert.match(r.body, /Mincha 15 min before shkia, weekdays/);
+  assert.match(r.body, /Maariv 10:15 PM, every day/);
+  r = await post({ a: 'mnadd', k: r.k, p: 'services', mname: 'No time', mzip: '08701', mwhen: 'clock', mtime: '' });
+  assert.match(r.body, /Pick the time of the minyan/);
+  r = await post({ a: 'mnadd', k: r.k, p: 'services', mname: 'X', mzip: '00000', mwhen: 'clock', mtime: '10:00' });
+  assert.match(r.body, /5 digit ZIP code/);
+  r = await post({ a: 'mndel', k: r.k, p: 'services', md0: 'on' });
+  l = await store.get('minyanim');
+  assert.deepEqual(l.map((x) => x.name), ['Late Maariv']);
+});

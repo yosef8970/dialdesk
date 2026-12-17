@@ -28,7 +28,7 @@ function createIvr(deps) {
   // A prompt the caller can interrupt with one key. Silence comes back to
   // us too (actionOnEmptyResult) so it can be counted.
   function menu(state, text, extra = {}) {
-    return T.response(T.gather(speak(state, text), { action: url(state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout }));
+    return T.response(T.gather(speak(state, text), { action: url(state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints }));
   }
 
   function goodbye(state, text = 'Goodbye.') {
@@ -207,6 +207,7 @@ function createIvr(deps) {
       default:
         if (/^sh/.test(s.s) && shopPhone) return shopPhone.key(s, digits, speech, ctx);
         if (/^fl/.test(s.s)) return flightsPhone.key(s, digits, speech, fctx);
+        if (/^mn/.test(s.s)) return minyanPhone.key(s, digits, speech, mctx);
         return render({ ...s, s: 'main' });
       case 'info': return render({ ...s, s: 'main' }, { reprompt: digits !== '*' });
     }
@@ -214,6 +215,17 @@ function createIvr(deps) {
 
   // Shared helpers handed to feature modules (maps).
   const ctx = { menu, speak, goodbye, back: (s) => render({ ...s, s: 'main' }), shop: (s) => shopMenu(s), connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
+
+  // ---------- things that can only be done online ----------
+  // A service that needs a card or more money on its account: say so
+  // plainly, where to do it, and that Dialdesk never takes card numbers.
+  const PAY_WORDS = /payment|billing|balance|insufficient|funds|credit|card|quota|limit|plan|upgrade|exhausted|run out|402/i;
+  const needsPay = (e) => !!e && (e.status === 402 || PAY_WORDS.test(`${e.code || ''} ${e.why || ''} ${e.message || ''}`));
+  function onlineOnly(what, where) {
+    return `${what} needs a payment method or more money on its account. That can only be done online, at ${where}, on a computer. Dialdesk never takes card numbers by phone. If you need help, one of your agents can do it with you: from the main menu press 3, then 4. `;
+  }
+  ctx.onlineOnly = onlineOnly;
+  ctx.needsPay = needsPay;
 
   // ---------- connecting the caller to another number ----------
   // Only ordinary US numbers; never emergency, 900 or 976 lines. The caller
@@ -340,7 +352,7 @@ function createIvr(deps) {
   // ---------- main menu ----------
   // Five groups, so the main menu is short. Old keys 6, 7 and 8 still work
   // quietly (weather, packages, ask), for people who learned them.
-  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Weather, 5. Hang up, 9. Help, 0.';
+  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Weather, 5. Find a minyan, 6. Hang up, 9. Help, 0.';
   const GO_PROMPT = 'Getting around. Directions, 1. Call a car, 2. Flights, 3. Star goes back.';
   const ERR_PROMPT = 'Shopping, money and letters. Shopping, 1. Send money, 2. Write a letter, to mail, email or fax, 3. Get help from an agent, like Shopasgo, 4. Star goes back.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
@@ -370,6 +382,10 @@ function createIvr(deps) {
     sendEmail: (to, subject, text) => deps.gmail.send(to, subject, text),
   };
 
+  // ---------- minyan finder (src/minyan.js) ----------
+  const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, minyanWeb: deps.minyanWeb || null, now });
+  const mctx = { ...fctx, back: (s) => render({ ...s, s: 'main' }) };
+
   async function mainKey(s, k) {
     switch (k) {
       // Email answers in a fresh request: the Gmail script can take several seconds to wake up.
@@ -377,7 +393,8 @@ function createIvr(deps) {
       case '2': return goMenu(s);
       case '3': return errMenu(s);
       case '4': return askMenu(s);
-      case '5': case '6': return startWeather(s);
+      case '5': return startWeather(s);
+      case '6': return minyanPhone.start(s, mctx);
       // Packages read several emails: they load in a fresh request too.
       case '7': return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case '8': return askMenu(s);
@@ -820,7 +837,7 @@ function createIvr(deps) {
       return errMenu(back, `Done. Your fax is on its way to ${to.name}. It usually arrives in a few minutes. `);
     } catch (e) {
       log('letter', { step: 'failed', how: s.lm, kind: e.kind || 'internal', status: e.status || 0 });
-      const why = e.kind === 'old-script' ? 'Emailing letters needs the new email script. Update it on your website, on the Connect page. ' : e.kind === 'fax-setup' ? 'Your fax account is not finished. See the Connect page on your website. ' : 'Sorry, it did not go through. Nothing was sent. ';
+      const why = needsPay(e) ? onlineOnly(s.lm === 'fax' || e.kind === 'fax' ? 'Your Telnyx fax account' : 'Your PostGrid account', s.lm === 'fax' || e.kind === 'fax' ? 'telnyx.com, under Billing' : 'postgrid.com, under Billing') + 'Nothing was sent. ' : e.kind === 'old-script' ? 'Emailing letters needs the new email script. Update it on your website, on the Connect page. ' : e.kind === 'fax-setup' ? 'Your fax account is not finished. See the Connect page on your website. ' : 'Sorry, it did not go through. Nothing was sent. ';
       return letterRead(s, why);
     }
   }
@@ -879,7 +896,7 @@ function createIvr(deps) {
       return errMenu(back, r.live ? `Done. It goes to ${to.name} by U S P S first class, usually in 3 to 5 business days. ` : 'Done, in practice mode. Nothing was really mailed. ');
     } catch (e) {
       log('postmail', { step: 'failed', kind: e.kind || 'internal', code: e.code });
-      return errMenu(back, 'Sorry, PostGrid did not accept it. Nothing was mailed. ');
+      return errMenu(back, needsPay(e) ? onlineOnly('Your PostGrid account', 'postgrid.com, under Billing') + 'Nothing was mailed. ' : 'Sorry, PostGrid did not accept it. Nothing was mailed. ');
     }
   }
 
@@ -1770,6 +1787,7 @@ function createIvr(deps) {
       default:
         if (/^sh/.test(s.s) && shopPhone) return shopPhone.render(s, opt, ctx);
         if (/^fl/.test(s.s)) return flightsPhone.render(s, opt, fctx);
+        if (/^mn/.test(s.s)) return minyanPhone.render(s, opt, mctx);
         return render({ ...s, s: 'main' });
     }
   }

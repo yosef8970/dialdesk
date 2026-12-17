@@ -14,7 +14,7 @@ function createFax({ apiKey, fetchImpl = fetch, timeoutMs = 7000 }) {
     try {
       const res = await fetchImpl(API + path, { ...init, headers: { ...auth, ...(init.headers || {}) }, signal: ctrl.signal });
       const j = await res.json().catch(() => null);
-      if (!res.ok || !j) throw Object.assign(new Error('telnyx ' + res.status), { kind: 'fax', status: res.status });
+      if (!res.ok || !j) throw Object.assign(new Error('telnyx ' + res.status), { kind: 'fax', status: res.status, code: String((j && j.errors && j.errors[0] && (j.errors[0].detail || j.errors[0].title)) || '').slice(0, 120) });
       return j;
     } finally { clearTimeout(t); }
   }

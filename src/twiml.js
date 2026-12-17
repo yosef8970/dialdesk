@@ -46,6 +46,7 @@ function gather(inner, opts) {
     timeout: opts.timeout ?? 6,
     actionOnEmptyResult: opts.actionOnEmptyResult ? 'true' : undefined,
     speechTimeout: opts.speechTimeout,
+    hints: opts.hints ? String(opts.hints).slice(0, 2000) : undefined,
     language: opts.input && opts.input.includes('speech') ? 'en-US' : undefined,
   };
   return `<Gather${attrs(a)}>${inner}</Gather>`;

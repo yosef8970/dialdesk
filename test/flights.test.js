@@ -59,23 +59,25 @@ test('flights: say from and to, type dates and people, hear the cheapest first w
   let r = await c.press('3');
   assert.match(r.text, /^Flights\. Where do you fly from\?/);
   r = await c.sayWords('Newark');
-  assert.match(r.text, /^From Newark\. Where to\?/);
+  assert.match(r.text, /^From Newark\. If that is wrong, press star\. Where to\?/);
   r = await c.sayWords('Orlando');
-  assert.match(r.text, /^To Orlando\. What day do you leave\?/);
+  assert.match(r.text, /^To Orlando\. If that is wrong, press star\. What day do you leave\?/);
   r = await c.press('0120');
   assert.match(r.text, /^Leaving Wednesday, January 20\. For one way, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /^One way\. How many people/);
   r = await c.press('2');
-  assert.match(r.text, /I found 2 flights, cheapest first\. Good news: prices are lower than usual for this trip\. It usually costs 180 to 320 dollars\./);
-  assert.match(r.text, /1\. Spirit, 1 stop, leaves 6 A M, 129 dollars\. 2\. United, nonstop, leaves 8:05 A M, 214 dollars\./);
+  assert.match(r.text, /Nonstop flights only, press 1\. All flights, also with stops, press 2\./);
+  r = await c.press('2');
+  assert.match(r.text, /I found 2 flights\. The 1 nonstop flight comes first, cheapest first, then flights with stops\. Good news: prices are lower than usual for this trip\. It usually costs 180 to 320 dollars\./);
+  assert.match(r.text, /1\. United, nonstop, leaves 8:05 A M, 214 dollars\. 2\. Spirit, 1 stop, leaves 6 A M, 129 dollars\./);
   const q = new URL(srv.calls.find((x) => x.url.includes('serpapi.com/search')).url).searchParams;
   assert.equal(q.get('departure_id'), 'EWR');
   assert.equal(q.get('arrival_id'), 'MCO');
   assert.equal(q.get('outbound_date'), '2027-01-20');
   assert.equal(q.get('type'), '2');
   assert.equal(q.get('adults'), '2');
-  r = await c.press('2');
+  r = await c.press('1');
   assert.match(r.text, /^United, flight UA 1234\. Leaves Wednesday, January 20 at 8:05 A M, arrives 10:50 A M\. nonstop, 2 hours 45 minutes in all\. 214 dollars for 2 people\. To call United and book it, press 1\. To email the details and a booking link, press 2\./);
   // Email the details to someone in the address book.
   r = await c.press('2');
@@ -92,7 +94,7 @@ test('flights: say from and to, type dates and people, hear the cheapest first w
   r = await c2.press('3');
   assert.match(r.text, /To fly from Newark again, press 1\./);
   r = await c2.press('1');
-  assert.match(r.text, /^From Newark\. Where to\?/);
+  assert.match(r.text, /^From Newark\. If that is wrong, press star\. Where to\?/);
 }));
 
 test('flights: no key means a plain message, and a bad date is explained', () => withServer(async (srv) => {
@@ -112,8 +114,22 @@ test('flights: round trip asks the return day and searches a round trip', () => 
   r = await c.press('0127');
   assert.match(r.text, /^Coming back Wednesday, January 27\./);
   r = await c.press('1');
+  r = await c.press('1');
+  assert.match(r.text, /I found 1 nonstop flights|Prices are round trip\./);
   assert.match(r.text, /Prices are round trip\./);
   const q = new URL(srv.calls.find((x) => x.url.includes('serpapi.com/search')).url).searchParams;
   assert.equal(q.get('type'), '1');
   assert.equal(q.get('return_date'), '2027-01-27');
+  assert.equal(q.get('stops'), '1', 'nonstop only was asked');
+}));
+
+test('flights: type the airport code on the keypad, and a misheard city is still found', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2'); await c.press('3');
+  let r = await c.press('2');
+  assert.match(r.text, /Type the 3 letter airport code/);
+  r = await c.press('397');
+  assert.match(r.text, /^From Newark\./);
+  r = await c.sayWords('cleavland');
+  assert.match(r.text, /^To Cleveland\./);
 }));

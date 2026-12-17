@@ -652,7 +652,40 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     return null;
   }
 
-  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress };
+  // Any place on Earth said on the phone: a city, airport, hospital,
+  // neighborhood or street address. { name, label, lat, lng } or null.
+  async function findPlace(text, near = {}) {
+    const q = String(text || '').slice(0, 120);
+    if (!q) return null;
+    const bias = Number.isFinite(near.lat) ? { lat: near.lat, lng: near.lng, radius: 50000 } : {};
+    const ids = await provider.search(q, { ...bias, max: 1 }).catch(() => []);
+    if (ids[0]) {
+      const d = await provider.details(ids[0]).catch(() => null);
+      if (d && Number.isFinite(d.lat)) {
+        const town = String(d.address || '').replace(/,?\s*(USA|United States)$/i, '').replace(/\s+\d{5}(-\d{4})?\b/, '').split(',').slice(-2).join(',').trim();
+        return { name: clean(d.name).slice(0, 60), label: clean(/^\d/.test(d.name) ? d.address : `${d.name}${town && !d.name.includes(town.split(',')[0]) ? ', ' + town : ''}`).slice(0, 100), lat: d.lat, lng: d.lng, kind: d.kind || '' };
+      }
+    }
+    const g = (await provider.geocode(q).catch(() => []))[0];
+    return g && Number.isFinite(g.lat) ? { name: clean(g.label).split(',')[0], label: clean(g.label).replace(/,?\s*(USA|United States)$/i, ''), lat: g.lat, lng: g.lng, kind: '' } : null;
+  }
+  // Places of one kind around a point, nearest first, with their details.
+  async function nearby(queries, lat, lng, { radius = 8000, max = 10 } = {}) {
+    const found = await Promise.all(queries.map((q) => provider.search(q, { lat, lng, radius, byDistance: true, max: 10 }).catch(() => [])));
+    const ids = [...new Set(found.flat())].slice(0, 20);
+    const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
+    return all.filter((d) => d && !d.closed && Number.isFinite(d.lat))
+      .map((d) => ({ ...d, miles: miles(lat, lng, d.lat, d.lng) }))
+      .filter((d) => d.miles <= radius / 1609 * 1.5)
+      .sort((a, b) => a.miles - b.miles).slice(0, max);
+  }
+  // How long by car, now. { minutes, miles } or null.
+  async function drive(from, to) {
+    const r = await provider.route(from, to).catch(() => null);
+    return r && r.duration ? { time: r.duration, distance: r.distance, seconds: r.seconds } : null;
+  }
+
+  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive };
 }
 
 // A real taxi or car service, not a car repair shop, dealer or car wash.

@@ -12,8 +12,10 @@
 const SERP = 'https://serpapi.com/search.json';
 const TZ = 'America/New_York';
 const PAGE = 3;
+const SAYH = () => ({ input: 'dtmf speech', timeout: 7, speechTimeout: 'auto', hints: HINTS });
+const CODE = { numDigits: 3, timeout: 10 };
 const TTL = 3600;
-const SAY = { input: 'dtmf speech', timeout: 7, speechTimeout: 'auto' };
+const SAY = { input: 'dtmf speech', timeout: 7, speechTimeout: 'auto' }; // hints are added below
 const DATE = { numDigits: 4, timeout: 5 };
 
 // Common airports, by what people say. The code is what Google Flights uses.
@@ -39,6 +41,31 @@ const AIRPORTS = [
   ['FCO', 'Rome', 'rome'], ['MAD', 'Madrid', 'madrid'], ['ATH', 'Athens', 'athens'], ['IST', 'Istanbul', 'istanbul'], ['DXB', 'Dubai', 'dubai'],
   ['ANR', 'Antwerp', 'antwerp'], ['BRU', 'Brussels', 'brussels'], ['VIE', 'Vienna', 'vienna'], ['PRG', 'Prague', 'prague'], ['BUD', 'Budapest', 'budapest'],
   ['KBP', 'Kyiv', 'kyiv|kiev'], ['UMN', 'Uman', 'uman'], ['MEX', 'Mexico City', 'mexico city'],
+  ['OAK', 'Oakland', 'oakland'], ['SJC', 'San Jose', 'san jose'], ['SMF', 'Sacramento', 'sacramento'], ['PDX', 'Portland Oregon', 'portland'],
+  ['PWM', 'Portland Maine', 'portland maine'], ['BUR', 'Burbank', 'burbank'], ['LGB', 'Long Beach', 'long beach'], ['SNA', 'Orange County', 'orange county|santa ana|john wayne'],
+  ['ONT', 'Ontario California', 'ontario california'], ['PSP', 'Palm Springs', 'palm springs'], ['ABQ', 'Albuquerque', 'albuquerque'], ['TUS', 'Tucson', 'tucson'],
+  ['SAT', 'San Antonio', 'san antonio'], ['HOU', 'Houston Hobby', 'hobby'], ['DAL', 'Dallas Love Field', 'love field'], ['OKC', 'Oklahoma City', 'oklahoma'],
+  ['MEM', 'Memphis', 'memphis'], ['SDF', 'Louisville', 'louisville'], ['CVG', 'Cincinnati', 'cincinnati'], ['CMH', 'Columbus', 'columbus'],
+  ['IND', 'Indianapolis', 'indianapolis'], ['MKE', 'Milwaukee', 'milwaukee'], ['OMA', 'Omaha', 'omaha'], ['DSM', 'Des Moines', 'des moines'],
+  ['RIC', 'Richmond', 'richmond'], ['ORF', 'Norfolk', 'norfolk|virginia beach'], ['CHS', 'Charleston', 'charleston'], ['SAV', 'Savannah', 'savannah'],
+  ['MYR', 'Myrtle Beach', 'myrtle beach'], ['GSP', 'Greenville', 'greenville'], ['BHM', 'Birmingham Alabama', 'birmingham alabama'], ['SRQ', 'Sarasota', 'sarasota'],
+  ['PIE', 'St. Petersburg Clearwater', 'clearwater|st\\.? petersburg'], ['MLB', 'Melbourne Florida', 'melbourne florida'], ['EYW', 'Key West', 'key west'],
+  ['ANC', 'Anchorage', 'anchorage|alaska'], ['OGG', 'Maui', 'maui'], ['BTV', 'Burlington', 'burlington|vermont'], ['MHT', 'Manchester New Hampshire', 'manchester new hampshire'],
+  ['ABE', 'Allentown', 'allentown|lehigh'], ['AVP', 'Scranton', 'scranton|wilkes'], ['ELM', 'Elmira', 'elmira'], ['ITH', 'Ithaca', 'ithaca'],
+  ['YYC', 'Calgary', 'calgary'], ['YVR', 'Vancouver', 'vancouver'], ['YOW', 'Ottawa', 'ottawa'], ['NAS', 'Nassau', 'nassau|bahamas'],
+  ['MBJ', 'Montego Bay', 'montego bay|jamaica'], ['PUJ', 'Punta Cana', 'punta cana|dominican'], ['AUA', 'Aruba', 'aruba'], ['SXM', 'St. Maarten', 'st\\.? maarten|saint martin'],
+  ['GRU', 'Sao Paulo', 'sao paulo'], ['EZE', 'Buenos Aires', 'buenos aires'], ['PTY', 'Panama City', 'panama'], ['BOG', 'Bogota', 'bogota'],
+  ['ETM', 'Eilat', 'eilat'], ['HFA', 'Haifa', 'haifa'], ['LGW', 'London Gatwick', 'gatwick'], ['STN', 'London Stansted', 'stansted'], ['LTN', 'London Luton', 'luton'],
+  ['MAN', 'Manchester England', 'manchester'], ['GLA', 'Glasgow', 'glasgow'], ['DUB', 'Dublin', 'dublin'], ['EDI', 'Edinburgh', 'edinburgh'],
+  ['MUC', 'Munich', 'munich'], ['BER', 'Berlin', 'berlin'], ['DUS', 'Dusseldorf', 'dusseldorf'], ['HAM', 'Hamburg', 'hamburg'], ['GVA', 'Geneva', 'geneva'],
+  ['MXP', 'Milan', 'milan'], ['VCE', 'Venice', 'venice'], ['NCE', 'Nice', 'nice france'], ['BCN', 'Barcelona', 'barcelona'], ['LIS', 'Lisbon', 'lisbon'],
+  ['CPH', 'Copenhagen', 'copenhagen'], ['ARN', 'Stockholm', 'stockholm'], ['OSL', 'Oslo', 'oslo'], ['HEL', 'Helsinki', 'helsinki'],
+  ['WAW', 'Warsaw', 'warsaw'], ['KRK', 'Krakow', 'krakow|cracow'], ['OTP', 'Bucharest', 'bucharest'], ['SOF', 'Sofia', 'sofia'], ['LWO', 'Lviv', 'lviv|lvov|lemberg'],
+  ['ODS', 'Odessa', 'odessa'], ['TBS', 'Tbilisi', 'tbilisi'], ['LCA', 'Larnaca', 'larnaca|cyprus'], ['RHO', 'Rhodes', 'rhodes'], ['CAI', 'Cairo', 'cairo'],
+  ['AMM', 'Amman', 'amman|jordan'], ['AUH', 'Abu Dhabi', 'abu dhabi'], ['DOH', 'Doha', 'doha|qatar'], ['CMN', 'Casablanca', 'casablanca|morocco'],
+  ['JNB', 'Johannesburg', 'johannesburg'], ['CPT', 'Cape Town', 'cape town'], ['BOM', 'Mumbai', 'mumbai|bombay'], ['DEL', 'Delhi', 'delhi'],
+  ['BKK', 'Bangkok', 'bangkok'], ['HKG', 'Hong Kong', 'hong kong'], ['SIN', 'Singapore', 'singapore'], ['NRT', 'Tokyo', 'tokyo'], ['ICN', 'Seoul', 'seoul'],
+  ['PEK', 'Beijing', 'beijing'], ['PVG', 'Shanghai', 'shanghai'], ['SYD', 'Sydney', 'sydney'], ['MEL', 'Melbourne Australia', 'melbourne'],
 ].map(([code, name, re]) => ({ code, name, re: new RegExp(`\\b(${re})\\b`, 'i') }));
 // Uman has no airport: send it to Kyiv.
 const NO_AIRPORT = { UMN: 'KBP' };
@@ -56,6 +83,36 @@ function airlinePhone(name) {
   return k ? AIRLINE_PHONES[k] : null;
 }
 
+// The letters on a phone key: an airport code typed on the keypad
+// (Newark, E W R, is 3 9 7) can match a few airports.
+const KEYS = { a: 2, b: 2, c: 2, d: 3, e: 3, f: 3, g: 4, h: 4, i: 4, j: 5, k: 5, l: 5, m: 6, n: 6, o: 6, p: 7, q: 7, r: 7, s: 7, t: 8, u: 8, v: 8, w: 9, x: 9, y: 9, z: 9 };
+const keypadOf = (code) => code.toLowerCase().split('').map((c) => KEYS[c] || '').join('');
+function airportsByKeys(digits) {
+  const d = String(digits || '');
+  if (!/^[2-9]{3}$/.test(d)) return [];
+  return AIRPORTS.filter((a) => keypadOf(a.code) === d).map((a) => ({ code: NO_AIRPORT[a.code] || a.code, name: a.name }));
+}
+// Names Twilio should listen for (better speech recognition).
+const HINTS = AIRPORTS.map((a) => a.name.replace(/,.*$/, '')).filter((x, i, l) => l.indexOf(x) === i).join(', ');
+// Speech is often a little off ("New work" for Newark): the closest name.
+function lev(a, b) {
+  const m = a.length; const n = b.length; const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[m][n];
+}
+function closeAirport(said) {
+  const t = String(said || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\b(airport|international|the|in|to|from|city|fly|flying|please)\b/g, ' ').replace(/\s+/g, '');
+  if (t.length < 4) return null;
+  let best = null; let bd = Infinity;
+  for (const a of AIRPORTS) {
+    const n = a.name.toLowerCase().replace(/,.*$/, '').replace(/[^a-z]/g, '');
+    const dist = lev(t, n);
+    if (dist < bd) { bd = dist; best = a; }
+  }
+  return best && bd <= Math.max(1, Math.floor(t.length / 4)) ? { code: NO_AIRPORT[best.code] || best.code, name: best.name } : null;
+}
+
 function findAirport(said) {
   const t = String(said || '').trim();
   const code = t.match(/^\s*([a-z])[\s.]*([a-z])[\s.]*([a-z])\s*\.?\s*$/i);
@@ -71,7 +128,7 @@ function findAirport(said) {
     const m = x.re.exec(t);
     if (m && (m.index < at || (m.index === at && m[0].length > len))) { a = x; at = m.index; len = m[0].length; }
   }
-  return a ? { code: NO_AIRPORT[a.code] || a.code, name: a.name } : null;
+  return a ? { code: NO_AIRPORT[a.code] || a.code, name: a.name } : closeAirport(t);
 }
 
 // "0315" -> the next March 15 (this year or next), as YYYY-MM-DD.
@@ -127,16 +184,18 @@ function shrink(f) {
 
 function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}, now = () => Date.now(), limit = 80, timeoutMs = 9000 } = {}) {
   if (!apiKey) return null;
-  async function search({ from, to, out, back, adults }) {
+  async function search({ from, to, out, back, adults, nonstop }) {
     const q = new URLSearchParams({ engine: 'google_flights', departure_id: from, arrival_id: to, outbound_date: out, type: back ? '1' : '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', api_key: apiKey });
+    if (nonstop) q.set('stops', '1');
     if (back) q.set('return_date', back);
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
     let r;
     try { r = await fetchImpl(`${SERP}?${q}`, { signal: ctl.signal }); } catch (e) { const err = new Error('flight search failed'); err.kind = 'api'; throw err; } finally { clearTimeout(t); }
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 || /api key/i.test(String(j.error || ''))) { const e = new Error('bad key'); e.kind = 'key'; throw e; }
+    if (r.status === 429 || /run out|out of searches|upgrade|plan/i.test(String(j.error || ''))) { const e = new Error('no searches left'); e.kind = 'quota'; throw e; }
     if (!r.ok && !j.best_flights && !j.other_flights) { if (/no results/i.test(String(j.error || ''))) return { list: [] }; const e = new Error('flight search failed'); e.kind = 'api'; e.status = r.status; throw e; }
-    const list = [...(j.best_flights || []), ...(j.other_flights || [])].map(shrink).filter(Boolean).sort((a, b) => a.p - b.p || a.m - b.m).slice(0, 15);
+    const list = [...(j.best_flights || []), ...(j.other_flights || [])].map(shrink).filter(Boolean).sort((a, b) => (a.x ? 1 : 0) - (b.x ? 1 : 0) || a.p - b.p || a.m - b.m).slice(0, 15);
     const pi = j.price_insights || {};
     return { list, level: String(pi.price_level || ''), range: Array.isArray(pi.typical_price_range) ? pi.typical_price_range.map(Number).filter(Number.isFinite) : [], url: String((j.search_metadata || {}).google_flights_url || '') };
   }
@@ -158,9 +217,19 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     let home = null;
     if (ctx.store) home = await ctx.store.get(HOME).catch(() => null);
     const st = { ...clean(s), s: 'flfrom' };
-    return ctx.menu(st, `${pre}Flights. Where do you fly from? Say the city or airport, like Newark.${home && home.code ? ` To fly from ${home.name} again, press 1.` : ''} Star goes back.`, SAY);
+    return ctx.menu(st, `${pre}Flights. Where do you fly from? Say the city or airport, like Newark.${home && home.code ? ` To fly from ${home.name} again, press 1.` : ''} To type the airport code on the keypad instead, press 2. Star goes back.`, SAYH());
   }
-  function askTo(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flto' }, `${pre}Where to? Say the city or airport. Star goes back.`, SAY); }
+  function askTo(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flto' }, `${pre}Where to? Say the city or airport. To type the airport code on the keypad instead, press 2. Star goes back.`, SAYH()); }
+  function askCode(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flcode' }, `${pre}Type the 3 letter airport code with the letters on your keys. For Newark, E W R, press 3 9 7. Star goes back.`, CODE); }
+  function askStops(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flstop' }, `${pre}Nonstop flights only, press 1. All flights, also with stops, press 2. Star goes back.`); }
+  // A place was picked: from, or to.
+  function picked(s, ctx, a) {
+    if (s.ft === 'to') {
+      if (a.code === s.fa) return askTo(s, ctx, 'That is where you fly from. ');
+      return askDate({ ...s, fb: a.code, fbn: a.name, ft: undefined, fc: undefined }, ctx, `To ${a.name}. If that is wrong, press star. `);
+    }
+    return askTo({ ...s, fa: a.code, fan: a.name, ft: undefined, fc: undefined }, ctx, `From ${a.name}. If that is wrong, press star. `);
+  }
   function askDate(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'fldate' }, `${pre}What day do you leave? Type the month and the day, 4 digits. For March 15, type 0 3 1 5. Star goes back.`, DATE); }
   function askBack(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flret' }, `${pre}For one way, press 1. For a round trip, type the day you come back, the same way. Star goes back.`, DATE); }
   function askPax(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flpax' }, `${pre}How many people are flying? Press 1 to 9. Star goes back.`); }
@@ -182,15 +251,29 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
         let a = null;
         if (k === '1' && ctx.store) a = await ctx.store.get(HOME).catch(() => null);
         else if (speech) a = await placeFrom(speech, ctx);
-        if (!a || !a.code) return start(s, ctx, speech ? 'I did not catch that airport. ' : '');
-        return askTo({ ...s, fa: a.code, fan: a.name }, ctx, `From ${a.name}. `);
+        if (k === '2') return askCode({ ...s, ft: 'from' }, ctx);
+        if (!a || !a.code) return start(s, ctx, speech ? 'I did not catch that airport. Say it again, or press 2 to type its code. ' : '');
+        return picked({ ...s, ft: 'from' }, ctx, a);
       }
       case 'flto': {
         if (k === '*') return start(s, ctx);
+        if (k === '2') return askCode({ ...s, ft: 'to' }, ctx);
         const a = speech ? await placeFrom(speech, ctx) : null;
-        if (!a || !a.code) return askTo(s, ctx, speech ? 'I did not catch that airport. ' : '');
-        if (a.code === s.fa) return askTo(s, ctx, 'That is where you fly from. ');
-        return askDate({ ...s, fb: a.code, fbn: a.name }, ctx, `To ${a.name}. `);
+        if (!a || !a.code) return askTo(s, ctx, speech ? 'I did not catch that airport. Say it again, or press 2 to type its code. ' : '');
+        return picked({ ...s, ft: 'to' }, ctx, a);
+      }
+      case 'flcode': {
+        if (k === '*') return s.ft === 'to' ? askTo(s, ctx) : start(s, ctx);
+        const list = airportsByKeys(k);
+        if (!list.length) return askCode(s, ctx, 'I do not know an airport with that code. Try again, or press star to say it. ');
+        if (list.length === 1) return picked(s, ctx, list[0]);
+        return ctx.menu({ ...s, s: 'flpick', fc: k }, 'Which one? ' + list.slice(0, 8).map((a, i) => `${a.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+      }
+      case 'flpick': {
+        if (k === '*') return askCode(s, ctx);
+        const a = airportsByKeys(s.fc)[Number(k) - 1];
+        if (!a) return askCode(s, ctx, 'That key is not an option. ');
+        return picked(s, ctx, a);
       }
       case 'fldate': {
         if (k === '*') return askTo(s, ctx);
@@ -208,8 +291,13 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       case 'flpax': {
         if (k === '*') return askBack(s, ctx);
         if (!/^[1-9]$/.test(k)) return askPax(s, ctx, 'Press a number from 1 to 9. ');
+        return askStops({ ...s, fp: Number(k) }, ctx);
+      }
+      case 'flstop': {
+        if (k === '*') return askPax(s, ctx);
+        if (k !== '1' && k !== '2') return askStops(s, ctx, 'That key is not an option. ');
         if ((await flights.used()) >= flights.limit) return ctx.menu({ ...s, s: 'info' }, `You already searched ${flights.limit} times this month, your limit. Press star for the main menu.`);
-        return ctx.goOn({ ...s, s: 'flrun', fp: Number(k), go: 1 }, 'One moment, I am looking for flights.');
+        return ctx.goOn({ ...s, s: 'flrun', fn: k === '1' ? 1 : undefined, go: 1 }, k === '1' ? 'One moment, I am looking for nonstop flights.' : 'One moment, I am looking for flights.');
       }
       case 'fll': return listKey(s, k, ctx);
       case 'flone': return oneKey(s, k, ctx);
@@ -221,22 +309,26 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   async function run(s, ctx) {
     let r;
     try {
-      r = await flights.search({ from: s.fa, to: s.fb, out: s.fo, back: s.fr, adults: s.fp });
+      r = await flights.search({ from: s.fa, to: s.fb, out: s.fo, back: s.fr, adults: s.fp, nonstop: !!s.fn });
     } catch (e) {
       ctx.log('flights', { step: 'search', kind: e.kind || 'internal' });
       if (e.kind === 'key') return ctx.menu({ ...s, s: 'info' }, 'Serp A P I did not accept your key. Check it on your website, on the Connect page. Press star for the main menu.');
+      if (e.kind === 'quota') return ctx.menu({ ...s, s: 'info' }, 'Your free flight searches at Serp A P I are used up for this month. They come back next month. More searches need a paid plan, which can only be set up online, at serpapi.com, on a computer. Dialdesk never takes card numbers by phone. Press star for the main menu.');
       return ctx.menu({ ...s, s: 'flpax' }, 'Sorry, the flight search is slow right now. To try again, press the number of people again. Star goes back.');
     }
     await flights.count();
     ctx.log('flights', { step: 'search', found: r.list.length });
     if (ctx.store) await ctx.store.set(HOME, { code: s.fa, name: s.fan || s.fa }, 365 * 24 * 3600).catch(() => {});
+    if (!r.list.length && s.fn) return askStops(s, ctx, 'There are no nonstop flights that day. To hear flights with stops, press 2. ');
     if (!r.list.length) return askDate(s, ctx, 'I found no flights for that day. Try another day. ');
     if (ctx.store) await ctx.store.set(KEY(s), r, TTL).catch(() => {});
     let deal = '';
     if (r.level === 'low') deal = 'Good news: prices are lower than usual for this trip. ';
     else if (r.level === 'high') deal = 'Prices are higher than usual for this trip. ';
     if (r.range.length === 2) deal += `It usually costs ${r.range[0]} to ${r.range[1]} dollars. `;
-    return page({ ...s, s: 'fll', pg: 0 }, ctx, r, `I found ${r.list.length} flights, cheapest first. ${deal}`);
+    const non = r.list.filter((f) => !f.x).length;
+    const order = s.fn ? `I found ${r.list.length} nonstop flights, cheapest first. ` : non ? `I found ${r.list.length} flights. The ${non} nonstop ${non === 1 ? 'flight comes' : 'flights come'} first, cheapest first, then flights with stops. ` : `I found ${r.list.length} flights, all with stops, cheapest first. `;
+    return page({ ...s, s: 'fll', pg: 0 }, ctx, r, `${order}${deal}`);
   }
 
   const people = (s) => (s.fp > 1 ? ` for ${s.fp} people` : '');
@@ -327,6 +419,8 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       case 'fldate': return askDate(s, ctx, help);
       case 'flret': return askBack(s, ctx, help);
       case 'flpax': return askPax(s, ctx, help);
+      case 'flstop': return askStops(s, ctx, help);
+      case 'flcode': case 'flpick': return askCode(s, ctx, help);
       case 'fll': case 'flone': case 'flmail': {
         const r = await load(s, ctx);
         if (!r || (s.s !== 'fll' && !r.list[s.j])) return start(s, ctx, help);
@@ -339,4 +433,4 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   return { start, key, render };
 }
 
-module.exports = { createFlights, createFlightsPhone, findAirport, parseDay, airlinePhone, shrink };
+module.exports = { airportsByKeys, closeAirport, createFlights, createFlightsPhone, findAirport, parseDay, airlinePhone, shrink };

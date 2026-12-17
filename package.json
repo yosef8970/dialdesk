@@ -4,7 +4,17 @@
   "private": true,
   "description": "Private landline assistant: dial in from a touch-tone phone (Twilio Voice).",
   "type": "commonjs",
-  "engines": { "node": ">=18" },
-  "scripts": { "test": "node --test test/*.test.js", "test:status": "node scripts/test-status.js", "start": "node server.js" },
-  "license": "UNLICENSED"
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:status": "node scripts/test-status.js",
+    "start": "node server.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@hebcal/core": "5.4.11",
+    "@photostructure/tz-lookup": "11.8.0"
+  }
 }

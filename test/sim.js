@@ -341,6 +341,8 @@ class Call {
       if (map) { await this.post(this.next, { Digits: map[0] }); return this.post(this.next, { Digits: map[1] }); }
     }
     if (atMain && digits === '5') { this.svc = true; return { ...this.last, text: 'More services. To call a car, press 1. To write a letter, 2. Your address book, 3.' }; }
+    // Weather was 6 in the classic menu; 6 is now the minyan finder.
+    if (atMain && digits === '6') return this.post(this.next, { Digits: '5' });
     const two = atMain && { 2: ['2', '1'], 3: ['3', '1'], 4: ['3', '2'] }[digits];
     if (two) { await this.post(this.next, { Digits: two[0] }); return this.post(this.next, { Digits: two[1] }); }
     return this.post(this.next, { Digits: digits });

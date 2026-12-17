@@ -119,7 +119,11 @@ async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history 
       const { thinking, tool_choice, ...plain } = body;
       res = await post(plain);
     }
-    if (!res.ok) return { text: 'Sorry, the answer service is not working right now. Please try again later.', ok: false, status: res.status };
+    if (!res.ok) {
+      const why = await res.text().catch(() => '');
+      if (/credit balance|billing|payment/i.test(why)) return { text: 'The A I account needs more credit. That can only be done online, at console dot anthropic dot com, under Billing, on a computer. Dialdesk never takes card numbers by phone.', ok: false, status: res.status, pay: true };
+      return { text: 'Sorry, the answer service is not working right now. Please try again later.', ok: false, status: res.status };
+    }
     const j = await res.json();
     if (j.stop_reason === 'refusal') return { text: REFUSE, ok: true, blocked: true };
     const raw = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').slice(0, 2000);
@@ -243,4 +247,44 @@ async function webTaxis(place, { apiKey = '', serpKey = '', fetchImpl = fetch, t
   return found.filter((x) => !seen.has(x.number) && seen.add(x.number) && !badText(x.name)).slice(0, 12);
 }
 
-module.exports = { ask, spoken, serpSearch, findChatPage, webTaxis, BLOCKED, REFUSE, SYSTEM };
+// A shul's minyan times on the web (GoDaven, the shul's own site...):
+// Google results through SerpApi, then the model reads them. A time is kept
+// only if it is really written in the results, with where it came from, so
+// nothing is made up. [{ prayer: 's'|'m'|'a', time: '7:00 AM', days, src }]
+const TIME_RE = /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?\s*m\b/gi;
+async function webMinyanTimes(name, place, { apiKey = '', serpKey = '', fetchImpl = fetch, timeoutMs = 7500 } = {}) {
+  if (!serpKey || !apiKey || !name) return [];
+  const t0 = Date.now();
+  let j = {};
+  const ctrl0 = new AbortController(); const tm0 = setTimeout(() => ctrl0.abort(), 3500);
+  try {
+    const u = new URL('https://serpapi.com/search.json');
+    u.searchParams.set('engine', 'google'); u.searchParams.set('q', `${String(name).slice(0, 60)} ${String(place || '').slice(0, 40)} minyan times shacharis mincha maariv`); u.searchParams.set('hl', 'en'); u.searchParams.set('gl', 'us'); u.searchParams.set('api_key', serpKey);
+    const r = await fetchImpl(u.toString(), { signal: ctrl0.signal });
+    j = r.ok ? await r.json() : {};
+  } catch { j = {}; } finally { clearTimeout(tm0); }
+  const rows = (j.organic_results || []).slice(0, 8).map((o) => ({ text: `${o.title || ''}. ${o.snippet || ''} ${JSON.stringify(o.rich_snippet || '')}`.slice(0, 700), src: String(o.displayed_link || o.link || '').replace(/^https?:\/\//, '').split(/[/ ›]/)[0] }));
+  const all = rows.map((r) => r.text).join('\n');
+  const norm = (t) => { const m = new RegExp(TIME_RE.source, 'i').exec(String(t)); return m ? `${Number(m[1])}:${m[2] || '00'} ${m[3].toUpperCase()}M` : ''; };
+  const seen = new Set();
+  for (const m of all.matchAll(TIME_RE)) seen.add(`${Number(m[1])}:${m[2] || '00'} ${m[3].toUpperCase()}M`);
+  if (!seen.size) return [];
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), Math.max(1500, timeoutMs - (Date.now() - t0)));
+  try {
+    const body = { model: MODEL, max_tokens: 500, thinking: { type: 'disabled' }, output_config: { effort: 'low' },
+      system: 'From web search results, list the minyan (prayer service) times of the one synagogue named. Only times written in the results for that synagogue; never guess. prayer: s for Shacharis, m for Mincha, a for Maariv. days: like "Sunday", "weekdays", "Shabbos", or "" if not said. Reply with only JSON: [{"prayer":"s","time":"7:00 AM","days":"","source":"site name"}]. If none, reply [].',
+      messages: [{ role: 'user', content: `<synagogue>${String(name).slice(0, 80)}, ${String(place || '').slice(0, 60)}</synagogue>\n<results>\n${rows.map((r) => `(${r.src}) ${r.text}`).join('\n')}\n</results>` }] };
+    const post = (b) => fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(b) });
+    let res = await post(body);
+    if (res.status === 400) { const { thinking, output_config, ...plain } = body; res = await post(plain); }
+    if (!res.ok) return [];
+    const out = await res.json();
+    const t = (out.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+    const arr = JSON.parse((t.match(/\[[\s\S]*\]/) || ['[]'])[0]);
+    return (Array.isArray(arr) ? arr : []).map((x) => ({ prayer: /^[sma]$/.test(x && x.prayer) ? x.prayer : '', time: norm(x && x.time), days: String((x && x.days) || '').replace(/[^\w ,'-]/g, '').slice(0, 30), src: String((x && x.source) || '').replace(/[^\w .-]/g, '').slice(0, 40) }))
+      .filter((x) => x.prayer && x.time && seen.has(x.time)).slice(0, 8);
+  } catch { return []; } finally { clearTimeout(tm); }
+}
+
+module.exports = { ask, spoken, serpSearch, findChatPage, webTaxis, webMinyanTimes, BLOCKED, REFUSE, SYSTEM };
