@@ -93,6 +93,7 @@ function createIvr(deps) {
       } catch (e) {
         log('error', { step: next.s, kind: e.kind || 'internal', status: e.status || 0, after: 'wait' });
         if (e.kind === 'api' && !retried) return goOn({ ...st, gr: 1 }, 'Still loading. One more moment.');
+        if (e.kind === 'not-connected') return menu({ ...next, s: 'main' }, notConnected(next.s) + MAIN_PROMPT);
         return menu({ ...next, s: 'main' }, 'Sorry, that service is slow to answer right now. Please try again in a minute. Back at the main menu. ' + MAIN_PROMPT);
       }
     }
@@ -130,8 +131,15 @@ function createIvr(deps) {
     } catch (e) {
       log('error', { step: s.s, kind: e.kind || 'internal', status: e.status || 0 });
       if (e.kind === 'api' && !s.rtd && digits) return goOn({ ...s, rt: digits });
+      if (e.kind === 'not-connected') return menu({ ...s, s: 'main', rtd: undefined }, notConnected(s.s, digits) + MAIN_PROMPT);
       return menu({ ...s, s: 'main', rtd: undefined }, (e.kind === 'api' ? 'Sorry, that service is slow to answer right now. Please try again in a minute. ' : 'Sorry, something went wrong reaching that service. ') + 'Back at the main menu. ' + MAIN_PROMPT);
     }
+  }
+
+  // Email is not connected yet (a fresh line): say so, not "slow".
+  function notConnected(step, k = '') {
+    const pk = /^pk/.test(step || '') || (step === 'emenu' && k === '7');
+    return (pk ? 'Packages are found in your shipping emails, and email' : 'Email') + ' is not connected yet. To add it, open your Dialdesk website, sign in, and go to the Connect page. Back at the main menu. ';
   }
 
   // ---------- PIN ----------

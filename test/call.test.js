@@ -281,10 +281,10 @@ test('logs never contain PINs, message text, addresses or phone numbers', () => 
   assert.match(all, /auth-ok/);
 }));
 
-test('service outage mid-call returns to the main menu instead of crashing', () => withServer(async (srv) => {
+test('email with no sign-in token returns to the main menu, says it is not connected, and does not crash', () => withServer(async (srv) => {
   const c = await login(srv);
   const r = await c.press('1');
-  assert.match(r.text, /slow to answer|something went wrong/);
+  assert.match(r.text, /Email is not connected yet\./);
   assert.match(r.text, /Email and packages, 1\. Getting around/);
 }, { GMAIL_REFRESH_TOKEN: '' }));
 
@@ -450,6 +450,20 @@ test('adding someone right there: star goes back with nothing saved', () => with
   assert.doesNotMatch(r.text, /Let us add/);
   assert.match(r.text, /Forward, 8\./);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), DIALDESK_FAVORITE_SENDERS: '[]' }));
+
+test('fresh line with email not connected: email and packages say so, never "slow to answer"', () => withServer(async (srv) => {
+  for (const keys of [['1'], ['1', '7'], ['7']]) {
+    const c = await login(srv);
+    let r; for (const k of keys) r = await c.press(k);
+    assert.doesNotMatch(r.text, /slow to answer|went wrong/, keys.join(' '));
+    if (keys.join('') === '7') continue;
+    assert.match(r.text, /is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connect page\. Back at the main menu\. Email and packages, 1\./, keys.join(' '));
+  }
+  const c = await login(srv);
+  await c.press('1');
+  const r = await c.press('7');
+  assert.match(r.text, /Packages are found in your shipping emails, and email is not connected yet/);
+}, { GMAIL_CLIENT_ID: '', GMAIL_CLIENT_SECRET: '', GMAIL_REFRESH_TOKEN: '', DIALDESK_MAIL_URL: '', DIALDESK_MAIL_SECRET: '' }));
 
 test('mail a PDF from an email by USPS: saved address, cost read back, sent only after pressing 1, monthly limit', () => withServer(async (srv) => {
   await srv.store.set('list', { address: { first: 'Sam', last: 'Lee', line1: '1 Elm St', city: 'Lakewood', state: 'NJ', zip: '08701', phone: '7325550100' } });
