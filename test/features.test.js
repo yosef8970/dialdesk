@@ -92,7 +92,7 @@ test('weather: asks for a ZIP, reads that place, pages, repeats, back', () => wi
   r = await c.press('8');
   assert.match(r.text, /not an option/);
   r = await c.press('*');
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /News headlines, 2\. Markets and dollar rates, 3\. Star goes back\./);
   const wx = srv.calls.filter((x) => x.url.includes('api.weather.gov'));
   assert.equal(wx.length, 2, 'forecast cached: one points call and one forecast call for the whole call');
   assert.match(wx[0].url, /\/points\/40\.6230,-73\.9650$/, 'Brooklyn coordinates sent, nothing else');
@@ -114,7 +114,7 @@ test('weather: 1 means home, 7 picks a different ZIP, each place cached on its o
   assert.equal(pts.length, 2, 'home once, Beverly Hills once (second time from cache)');
   assert.match(pts[1].url, /\/points\/34\.0900,-118\.4060$/);
   r = await c.press('*');
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /News headlines, 2\. Markets and dollar rates, 3\. Star goes back\./);
 }, WX));
 
 test('weather: wrong ZIPs are refused without any lookup; star goes back', () => withServer(async (srv) => {
@@ -125,7 +125,7 @@ test('weather: wrong ZIPs are refused without any lookup; star goes back', () =>
   r = await c.press('123');
   assert.match(r.text, /A ZIP code has 5 digits/);
   r = await c.press('*');
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /News headlines, 2\. Markets and dollar rates, 3\. Star goes back\./);
   assert.ok(!srv.calls.some((x) => x.url.includes('api.weather.gov')), 'no weather calls for bad ZIPs');
 }, WX));
 

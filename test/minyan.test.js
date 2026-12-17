@@ -150,7 +150,7 @@ test('main menu 6 opens the minyan finder', async () => {
     const c = new Call(srv);
     c.classic = false;
     await c.dial();
-    assert.match((await c.press(PIN)).text, /Weather, 5\. Find a minyan, 6\./);
+    assert.match((await c.press(PIN)).text, /Today: weather, news and markets, 5\. Minyan and zmanim, 6\./);
     assert.match((await c.press('6')).text, /Find a minyan\. Near home, press 1/);
     assert.match((await c.press('1')).text, /The next minyan, press 1/);
     assert.match((await c.press('5')).text, /Zmanim for Lakewood/);

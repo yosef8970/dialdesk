@@ -9,7 +9,9 @@ const T = require('./twiml');
 const session = require('./session');
 const { SECTIONS, NEW_MAIL } = require('./gmail');
 const { chunk } = require('./clean');
-const { findPackages, detect, speakPackage, shortPackage } = require('./packages');
+const { findPackages, detect, speakPackage, shortPackage, carrierOf, CARRIER_PHONES } = require('./packages');
+const { speakLive } = require('./track');
+const intent = require('./intent');
 const { speakPeriod } = require('./weather');
 const { lookupZip, sayDigits } = require('./zips');
 const decency = require('./decency');
@@ -28,6 +30,14 @@ function createIvr(deps) {
   // A prompt the caller can interrupt with one key. Silence comes back to
   // us too (actionOnEmptyResult) so it can be counted.
   function menu(state, text, extra = {}) {
+    // A shortcut or a spoken request plays its keys one by one: each menu
+    // on the way is skipped silently. A wrong key stops it, so the caller
+    // hears where it stopped.
+    if (state.kq && state.kq.length) {
+      if (!/^(That key is not an option|I could not|I did not)/.test(text)) return T.response(T.redirect(url(state)));
+      state = { ...state, kq: undefined };
+    }
+    if (state.s === 'main' && extra.finishOnKey === undefined) extra = { ...extra, finishOnKey: '' };
     return T.response(T.gather(speak(state, text), { action: url(state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints }));
   }
 
@@ -45,7 +55,7 @@ function createIvr(deps) {
     started = Date.now();
     const callSid = String(req.CallSid || '');
     let digits = String(req.Digits ?? '').trim();
-    const speech = String(req.SpeechResult ?? '').trim();
+    let speech = String(req.SpeechResult ?? '').trim();
     if (!/^CA[0-9a-f]{32}$/i.test(callSid)) {
       log('reject', { reason: 'no-callsid' });
       return goodbye({});
@@ -85,6 +95,13 @@ function createIvr(deps) {
         if (e.kind === 'api' && !retried) return goOn({ ...st, gr: 1 }, 'Still loading. One more moment.');
         return menu({ ...next, s: 'main' }, 'Sorry, that service is slow to answer right now. Please try again in a minute. Back at the main menu. ' + MAIN_PROMPT);
       }
+    }
+    else if (!digits && !speech && st.kq && st.kq.length) {
+      const [k1, ...rest] = st.kq;
+      st = { ...st, kq: rest.length ? rest : undefined };
+      if (k1 === '~') speech = String(((deps.store && await deps.store.get(SAY_KEY(st)).catch(() => null)) || {}).t || '');
+      else digits = k1;
+      if (!digits && !speech) st = { ...st, kq: undefined };
     }
     else if (st.rtd) st = { ...st, rtd: undefined };
     // While reading, silence means "keep going": play the next part.
@@ -183,6 +200,14 @@ function createIvr(deps) {
       case 'fwd': return forwardToKey(s, digits);
       case 'fwdok': return forwardOkKey(s, digits);
       case 'main': return mainKey(s, digits);
+      case 'code': return codeKeys(s, digits);
+      case 'say': return sayHeard(s, speech, digits);
+      case 'td': return todayKey(s, digits);
+      case 'tdn': return newsKey(s, digits);
+      case 'tdm': return marketsKey(s, digits);
+      case 'sd': return speedKey(s, digits);
+      case 'pktype': return pkgTyped(s, digits);
+      case 'pktl': return pkgTypedKey(s, digits);
       case 'g2': return goKey(s, digits);
       case 'g3': return errKey(s, digits);
       case 'emenu': return emailMenuKey(s, digits);
@@ -235,7 +260,7 @@ function createIvr(deps) {
     if (decency.badNumber(d) || decency.badName(name)) { log('decency', { what: 'dial' }); return null; }
     log('connect', { kind: back.s });
     const text = `${before}Connecting you to ${name}. This costs about 1 cent a minute. When they hang up, you come back here.`;
-    return T.response(speak(back, text), T.dial('+1' + d, { action: url({ ...back, n: 0 }), timeLimit: 1800, callerId: cfg.callerId }));
+    return T.response(speak(back, text), T.dial('+1' + d, { action: url({ ...back, n: 0, kq: undefined }), timeLimit: 1800, callerId: cfg.callerId }));
   }
 
   // ---------- shopping (src/shop/phone.js) ----------
@@ -352,7 +377,8 @@ function createIvr(deps) {
   // ---------- main menu ----------
   // Five groups, so the main menu is short. Old keys 6, 7 and 8 still work
   // quietly (weather, packages, ask), for people who learned them.
-  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Weather, 5. Find a minyan, 6. Hang up, 9. Help, 0.';
+  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Today: weather, news and markets, 5. Minyan and zmanim, 6. Or, to just say what you want, press 8. Hang up, 9. Help, 0.';
+  const MAIN_HELP = 'Shortcut: press pound, then the keys you would press, then pound. For example, pound 5 2 pound is the news, and pound 4 5 pound is your speed dial. On every menu, 0 is help and star goes back.';
   const GO_PROMPT = 'Getting around. Directions, 1. Call a car, 2. Flights, 3. Star goes back.';
   const ERR_PROMPT = 'Shopping, money and letters. Shopping, 1. Send money, 2. Write a letter, to mail, email or fax, 3. Get help from an agent, like Shopasgo, 4. Star goes back.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
@@ -393,11 +419,12 @@ function createIvr(deps) {
       case '2': return goMenu(s);
       case '3': return errMenu(s);
       case '4': return askMenu(s);
-      case '5': return startWeather(s);
+      case '5': return todayMenu(s);
       case '6': return minyanPhone.start(s, mctx);
       // Packages read several emails: they load in a fresh request too.
       case '7': return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
-      case '8': return askMenu(s);
+      case '8': return sayWhat(s);
+      case '#': return menu({ ...s, s: 'code' }, 'Shortcut. Type the keys you would press, then pound. For example, 5 2, then pound, for the news.', { numDigits: 12, finishOnKey: '#', timeout: 8 });
       case '9': log('hangup', { reason: 'caller' }); return goodbye(s);
       case '*': return render(s);
       default: return menu(s, 'That key is not an option. ' + MAIN_PROMPT);
@@ -689,7 +716,7 @@ function createIvr(deps) {
     const d = c.number;
     if (c.uber && /^\+1\d{10}$/.test(from)) {
       log('connect', { kind: 'car' });
-      return T.response(speak(back, `${note}${tell}Connecting you to Uber. This costs about 1 cent a minute.`), T.dial('+1' + d, { action: url({ ...back, n: 0 }), timeLimit: 1800, callerId: from }));
+      return T.response(speak(back, `${note}${tell}Connecting you to Uber. This costs about 1 cent a minute.`), T.dial('+1' + d, { action: url({ ...back, n: 0, kq: undefined }), timeLimit: 1800, callerId: from }));
     }
     return connect(back, d, c.name, note + tell) || goMenu(s, 'I cannot call that number from here. ');
   }
@@ -1252,7 +1279,7 @@ function createIvr(deps) {
   }
 
   async function weatherZipKey(s, k) {
-    if (k === '*') return render({ ...s, s: 'main', z: undefined });
+    if (k === '*') return todayMenu({ ...s, z: undefined });
     if (k === '1' && deps.weather.home) return weatherPage({ ...s, s: 'wx', z: 'h', p: 0 });
     if (!/^\d{5}$/.test(k)) return menu(s, 'A ZIP code has 5 digits. ' + zipPrompt(), ZIP_OPTS);
     if (!lookupZip(k)) {
@@ -1284,7 +1311,7 @@ function createIvr(deps) {
       case '4': return s.p > 0 ? weatherPage({ ...s, p: s.p - 2 }) : menu(s, 'This is the first forecast. ' + WX_PROMPT);
       case '5': return weatherPage(s);
       case '7': return startWeather(s, '');
-      case '*': return render({ ...s, s: 'main', p: undefined, z: undefined });
+      case '*': return todayMenu({ ...s, p: undefined, z: undefined });
       default: return menu(s, 'That key is not an option. ' + WX_PROMPT);
     }
   }
@@ -1305,7 +1332,7 @@ function createIvr(deps) {
   const ASK_DONE = 'That was 4 questions, so this conversation is finished and erased. For a new question, press 1. To hear the answer again, 5. To find a phone number, 2. Star goes back.';
   const askForget = (s) => (deps.store && deps.store.del ? deps.store.del(ASK_KEY(s)).catch(() => {}) : null);
   function askMenu(s, pre = '') {
-    return menu({ ...s, s: 'ask' }, pre + 'Ask and call. To ask a question out loud, press 1. To find a phone number and call it, 2. To chat with a company\'s live agent, 3. Your address book, 4. Star goes back.');
+    return menu({ ...s, s: 'ask' }, pre + 'Ask and call. To ask a question out loud, press 1. To find a phone number and call it, 2. To chat with a company\'s live agent, 3. Your address book, 4. Speed dial, to call someone saved, 5. Star goes back.');
   }
   async function askMenuKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -1313,6 +1340,7 @@ function createIvr(deps) {
     if (k === '2') return phoneSay(s);
     if (k === '3') return chatAsk(s);
     if (k === '4') return bookMenu(s);
+    if (k === '5') return speedList(s);
     return askMenu(s, 'That key is not an option. ');
   }
   function askSay(s, pre = '') {
@@ -1633,7 +1661,79 @@ function createIvr(deps) {
   // Every shipping email from the last 30 days is checked at once, then the
   // caller hears a short list and picks one. The list is kept for this call
   // only (10 minutes), so moving around it does not read the emails again.
-  const PKG_PROMPT = 'Next package, press 3. Previous, 4. Repeat, 5. To hear the email, press 1. Back to the list, 9. Star goes back.';
+  const PKG_PROMPT = 'Next package, press 3. Previous, 4. Repeat, 5. Where it is right now, 2. To call the carrier, 6. The full tracking number, 7. To hear the email, 1. Back to the list, 9. Star goes back.';
+  const CARRIER_SAY = { ups: 'U P S', usps: 'the post office', fedex: 'FedEx', dhl: 'D H L', amazon: 'Amazon', ontrac: 'OnTrac' };
+  const tracker = deps.tracker || null;
+  const PKQ = (s) => 'pkq:' + s.c;
+  // The keys that apply to this package only.
+  function pkgPrompt(p) {
+    const a = ['Next package, press 3. Previous, 4. Repeat, 5.'];
+    if (p && p.trk) a.push('Where it is right now, 2.');
+    if (p && CARRIER_PHONES[p.cid] && cfg.connect) a.push(`To call ${CARRIER_SAY[p.cid]}, 6.`);
+    if (p && p.trk) a.push('The full tracking number, 7.');
+    a.push('To hear the email, 1. Back to the list, 9. Star goes back.');
+    return a.join(' ');
+  }
+  // "1 Z 9 9, 9 A A 1, ..." in groups of 4, so it can be typed.
+  const spellTrk = (n) => String(n).match(/.{1,4}/g).map((g) => g.split('').join(' ')).join(', ');
+  async function pkgNow(s) {
+    const pk = await pkgAll(s);
+    return pk.find((x) => x.id === (s.ids || [])[s.i]) || null;
+  }
+  // Live status from the carrier, in a fresh request (it can take seconds).
+  async function pkgLiveStart(s, n, cid, back) {
+    if (!tracker) {
+      const call = CARRIER_PHONES[cid] && cfg.connect ? ` Or press 6 to call ${CARRIER_SAY[cid]} and type the number there.` : '';
+      return menu(s, `Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9.${call} ` + (back === 'pkg' ? pkgPrompt(await pkgNow(s)) : PKTL_PROMPT(cid)));
+    }
+    if (deps.store) await deps.store.set(PKQ(s), { n, cid }, 900).catch(() => {});
+    return goOn({ ...s, s: 'pklive', pb: back, go: 1 }, `One moment, I am asking ${CARRIER_SAY[cid] || 'the carrier'}.`);
+  }
+  async function pkgLive(s) {
+    const d = (deps.store && await deps.store.get(PKQ(s)).catch(() => null)) || {};
+    const back = s.pb === 'pkg' ? { ...s, s: 'pkg', pb: undefined } : { ...s, s: 'pktl', pb: undefined };
+    const keys = back.s === 'pkg' ? pkgPrompt(await pkgNow(back).catch(() => null)) : PKTL_PROMPT(d.cid);
+    if (!d.n || !tracker) return menu(back, keys);
+    const left = Math.max(2500, 8500 - (Date.now() - started));
+    const r = await tracker.track(d.n, { timeoutMs: left });
+    let text;
+    if (r.ok) text = speakLive(r, CARRIER_SAY[d.cid] || '', now());
+    else if (r.why === 'limit') text = `Live tracking has used all ${r.limit} free packages for this month. It starts again next month.`;
+    else if (r.why === 'key') text = 'Ship24 did not accept the key. Connect it again on your website, on the Connect page, box 9.';
+    else if (r.why === 'none') text = 'The carrier has no news for this number yet. A new label can take a day to show up.';
+    else text = 'The carrier did not answer in time. Try again in a minute.';
+    log('packages', { step: 'live', ok: !!r.ok, why: r.why || '' });
+    return menu(back, `${text} ${keys}`);
+  }
+  // Any tracking number, typed (list, then 7).
+  const PKTL_PROMPT = (cid) => `${CARRIER_PHONES[cid] && cfg.connect ? `To call ${CARRIER_SAY[cid]}, press 6. ` : ''}${tracker ? 'To check again, 2. ' : ''}To type another number, 7. Star goes back.`;
+  function pkgTypeAsk(s, pre = '') {
+    return menu({ ...s, s: 'pktype' }, `${pre}Type the tracking number, then pound. U P S numbers that start with 1 Z have letters, so for those, choose the package from your email list instead. Star goes back.`, { numDigits: 34, finishOnKey: '#', timeout: 15 });
+  }
+  async function pkgTyped(s, d) {
+    if (/\*/.test(d)) return deps.gmail ? pkgList({ ...s, s: 'pkgl' }, null, ' ') : render({ ...s, s: 'main' });
+    const n = String(d).replace(/\D/g, '');
+    if (n.length < 10) return pkgTypeAsk(s, 'That is too short for a tracking number. ');
+    const cid = carrierOf(n);
+    log('packages', { step: 'typed', carrier: cid || '-' });
+    if (deps.store) await deps.store.set(PKQ(s), { n, cid }, 900).catch(() => {});
+    if (tracker) return pkgLiveStart({ ...s, s: 'pktl' }, n, cid, 'pktl');
+    return pkgTypedSay({ ...s, s: 'pktl' });
+  }
+  async function pkgTypedSay(s, pre = '') {
+    const d = (deps.store && await deps.store.get(PKQ(s)).catch(() => null)) || {};
+    const who = CARRIER_SAY[d.cid] ? `That looks like a ${CARRIER_SAY[d.cid].replace(/^the /, '')} number. ` : 'I am not sure which carrier that number is from. ';
+    const live = tracker ? '' : 'Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9. ';
+    return menu({ ...s, s: 'pktl' }, `${pre}${who}${live}${PKTL_PROMPT(d.cid)}`);
+  }
+  async function pkgTypedKey(s, k) {
+    const d = (deps.store && await deps.store.get(PKQ(s)).catch(() => null)) || {};
+    if (k === '*') return deps.gmail ? pkgList({ ...s, s: 'pkgl' }, null, ' ') : render({ ...s, s: 'main' });
+    if (k === '7') return pkgTypeAsk(s);
+    if (k === '2' && d.n) return pkgLiveStart(s, d.n, d.cid, 'pktl');
+    if (k === '6' && CARRIER_PHONES[d.cid] && cfg.connect && d.n) return connect({ ...s }, CARRIER_PHONES[d.cid], CARRIER_SAY[d.cid], `When they ask, type the tracking number: ${spellTrk(d.n)}. `) || pkgTypedSay(s, 'I cannot call that number from here. ');
+    return pkgTypedSay(s, 'That key is not an option. ');
+  }
   const PKG_KEY = (s) => 'pkg:' + s.c;
   const PKG_PAGE = 7;
   async function pkgAll(s) {
@@ -1647,11 +1747,11 @@ function createIvr(deps) {
   }
 
   async function startPackages(s) {
-    if (!deps.gmail) return menu({ ...s, s: 'info' }, 'Track your packages needs your email connected. Connect it on your website, on the Connect page. Press star for the main menu.');
+    if (!deps.gmail) return menu({ ...s, s: 'pkgl', ids: [], dl: 0 }, 'Your packages are found in your shipping emails, and your email is not connected yet. Connect it on your website, on the Connect page. To check a tracking number you have, press 7. Star goes back.');
     if (deps.store && deps.store.del) { try { await deps.store.del(PKG_KEY(s)); } catch { /* read fresh anyway */ } }
     const pk = await pkgAll(s);
     log('packages', { count: pk.length });
-    if (!pk.length) return menu({ ...s, s: 'info' }, 'Track your packages. I looked in your email for shipping and delivery emails from the last 30 days, and I found none. For orders you placed with Dialdesk shopping, go to Shopping, then press 4. Press star for the main menu.');
+    if (!pk.length) return menu({ ...s, s: 'pkgl', ids: [], dl: 0, nf: 1 }, 'Track your packages. I looked in your email for shipping and delivery emails from the last 30 days, and I found none. For orders you placed with Dialdesk shopping, go to Shopping, then press 4. To check a tracking number you have, press 7. Star goes back.');
     return pkgList({ ...s, s: 'pkgl', dl: 0 }, pk);
   }
 
@@ -1666,11 +1766,14 @@ function createIvr(deps) {
     if (!show.length) text += s.dl ? 'No delivered packages. ' : 'Nothing is on the way right now. ';
     else text += (s.dl ? 'Delivered: ' : 'On the way: ') + show.map((p, i) => `${i + 1}. ${shortPackage(p)}`).join(' ') + ' To hear one, press its number. ';
     text += s.dl ? (open.length ? 'For packages on the way, press 8. ' : '') : (done.length ? 'For delivered packages, press 8. ' : '');
+    text += 'To check any tracking number, 7. ';
     return menu({ ...s, s: 'pkgl', ids: show.map((p) => p.id), i: undefined }, text + 'Star goes back.');
   }
 
   async function pkgListKey(s, k) {
-    if (k === '*') return render({ ...s, s: 'main', ids: undefined, i: undefined, dl: undefined });
+    if (k === '*') return render({ ...s, s: 'main', ids: undefined, i: undefined, dl: undefined, nf: undefined });
+    if (k === '7') return pkgTypeAsk(s);
+    if (!deps.gmail || s.nf) return render({ ...s, s: 'pkgl', nf: s.nf }, { reprompt: true });
     if (k === '8') return pkgList({ ...s, dl: s.dl ? 0 : 1 }, null, ' ');
     const i = Number(k) - 1;
     if (!(s.ids || [])[i]) return pkgList(s, null, 'That key is not an option. ');
@@ -1681,7 +1784,7 @@ function createIvr(deps) {
     const pk = await pkgAll(s);
     const p = pk.find((x) => x.id === s.ids[s.i]) || detect(await deps.gmail.get(s.ids[s.i]));
     const text = p ? speakPackage(p) : 'I could not read this package update.';
-    return menu(s, `${intro}Package ${s.i + 1} of ${s.ids.length}. ${text} ${PKG_PROMPT}`);
+    return menu(s, `${intro}Package ${s.i + 1} of ${s.ids.length}. ${text} ${pkgPrompt(p)}`);
   }
 
   async function packageKey(s, k) {
@@ -1691,9 +1794,184 @@ function createIvr(deps) {
       case '5': return packageSay(s);
       case '1': return messageHeader({ ...s, s: 'msg', ids: [s.ids[s.i]], i: 0, nm: 'Package email', q: undefined });
       case '9': return pkgList({ ...s, s: 'pkgl' }, null, ' ');
+      case '2': case '6': case '7': {
+        const p = await pkgNow(s);
+        if (!p || !p.trk) return menu(s, 'This email has no tracking number I can use. ' + pkgPrompt(p));
+        if (k === '7') return menu(s, `The tracking number is ${spellTrk(p.trk)}. Again: ${spellTrk(p.trk)}. ${pkgPrompt(p)}`);
+        if (k === '2') return pkgLiveStart(s, p.trk, p.cid, 'pkg');
+        if (!CARRIER_PHONES[p.cid] || !cfg.connect) return menu(s, (cfg.connect ? 'I do not have a phone number for this carrier. ' : 'Connecting calls is turned off on your website, in Settings. ') + pkgPrompt(p));
+        log('packages', { step: 'call-carrier' });
+        return connect({ ...s }, CARRIER_PHONES[p.cid], CARRIER_SAY[p.cid], `When they ask, type the tracking number: ${spellTrk(p.trk)}. `) || menu(s, 'I cannot call that number from here. ' + pkgPrompt(p));
+      }
       case '*': return render({ ...s, s: 'main', ids: undefined, i: undefined, dl: undefined });
       default: return menu(s, 'That key is not an option. ' + PKG_PROMPT);
     }
+  }
+
+  // ---------- shortcuts (# at the main menu) and "just say what you want" (8) ----------
+  // Both play keys for the caller, menu by menu, without reading the menus
+  // on the way. A place said for the minyan finder waits in Sync (5 minutes)
+  // for its turn, never in the call's URL.
+  const SAY_KEY = (s) => 'say:' + s.c;
+  const mainOf = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0, s: 'main' });
+  function play(s, keys, said = '') {
+    const st = { ...mainOf(s), kq: keys };
+    return said ? T.response(speak(st, said), T.redirect(url(st))) : T.response(T.redirect(url(st)));
+  }
+  function codeKeys(s, d) {
+    const keys = String(d || '').replace(/[^0-9*]/g, '').split('');
+    if (!keys.length || keys[0] === '*') return render(mainOf(s));
+    log('shortcut', { n: keys.length });
+    return play(s, keys);
+  }
+  const SAY_HINTS = 'Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, news, stocks, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
+  function sayWhat(s, pre = '') {
+    return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The news. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: SAY_HINTS });
+  }
+  async function sayHeard(s, speech, k) {
+    const m = mainOf(s);
+    if (k === '*') return render(m);
+    if (!speech) return sayWhat(s, 'I did not hear you. Say it again, or press star. ');
+    if (decency.badText(speech)) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_PROMPT); }
+    let it;
+    try { it = deps.understand ? await deps.understand(speech) : intent.rules(speech); } catch { it = intent.rules(speech); }
+    log('say', { do: it.do });
+    const placeKeys = async (place, last) => {
+      if (place === 'home' && Number.isFinite(cfg.homeLat)) return ['6', '1', last];
+      if (place && place !== 'home' && deps.store && deps.directions) {
+        await deps.store.set(SAY_KEY(s), { t: place.slice(0, 80) }, 300).catch(() => {});
+        return ['6', '2', '~', last];
+      }
+      return ['6'];
+    };
+    const PRAY = { s: ['2', 'Shacharis'], m: ['3', 'Mincha'], a: ['4', 'Maariv'], n: ['1', 'The next minyan'] };
+    switch (it.do) {
+      case 'hangup': log('hangup', { reason: 'caller' }); return goodbye(m);
+      case 'help': return render(m, { help: true });
+      case 'email': return play(m, ['1'], 'Your email.');
+      case 'packages': return play(m, ['7'], 'Your packages.');
+      case 'weather': return play(m, deps.weather && deps.weather.home ? ['5', '1', '1'] : ['5', '1'], 'Weather.');
+      case 'news': return play(m, ['5', '2'], 'The news.');
+      case 'markets': return play(m, ['5', '3'], 'Markets.');
+      case 'flights': return play(m, ['2', '3'], 'Flights.');
+      case 'car': return play(m, ['2', '2'], 'A car.');
+      case 'directions': return play(m, ['2', '1', '1'], 'Directions.');
+      case 'money': return play(m, ['3', '2'], 'Send money.');
+      case 'letter': return play(m, ['3', '3'], 'Letters.');
+      case 'agent': return play(m, ['3', '4'], 'Your agents.');
+      case 'shop': return play(m, ['3', '1'], 'Shopping.');
+      case 'book': return play(m, ['4', '4'], 'Your address book.');
+      case 'minyan': {
+        const p = PRAY[it.prayer] || PRAY.n;
+        const keys = await placeKeys(it.place, p[0]);
+        return play(m, keys, keys.length > 1 ? `${p[1]}, ${it.place === 'home' ? 'near home' : 'near ' + it.place}.` : 'Find a minyan.');
+      }
+      case 'zmanim': {
+        const keys = await placeKeys(it.place, '5');
+        return play(m, keys, keys.length > 1 ? `Zmanim, ${it.place === 'home' ? 'at home' : 'in ' + it.place}.` : 'Zmanim. First, where?');
+      }
+      case 'call': return callByName(m, it.name || '');
+      case 'find': return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
+      case 'chat': return it.name ? chatHeard({ ...m, s: 'wc' }, it.name, '') : play(m, ['4', '3']);
+      case 'ask': return askHeard({ ...m, s: 'asksay' }, it.q || speech, '');
+      default: return sayWhat(s, 'I did not understand that. ');
+    }
+  }
+
+  // ---------- speed dial (4, then 5) and "call Mom" ----------
+  async function savedPhones() {
+    const book = deps.store ? await getBook().catch(() => []) : [];
+    const out = [];
+    for (const x of [...book, ...(await getAgents().catch(() => []))]) {
+      const ph = String(x.phone || x.number || '');
+      if (x.name && /^\d{10}$/.test(ph) && !out.some((o) => o.phone === ph)) out.push({ name: x.name, phone: ph });
+    }
+    return out.slice(0, 9);
+  }
+  const KIN = { mother: 'mom', mommy: 'mom', ma: 'mom', mama: 'mom', imma: 'mom', father: 'dad', daddy: 'dad', tatty: 'dad', abba: 'dad', totty: 'dad', grandma: 'bubby', bubbe: 'bubby', grandpa: 'zeidy', zaidy: 'zeidy', zeidy: 'zeidy' };
+  const normName = (t) => String(t || '').toLowerCase().replace(/\b(my|the|please|doctor)\b/g, (w) => (w === 'doctor' ? 'dr' : '')).replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean).map((w) => KIN[w] || w).join(' ');
+  async function callByName(m, name) {
+    const want = normName(name);
+    if (!want) return phoneSay({ ...m, s: 'ask' });
+    const list = await savedPhones();
+    const hit = list.find((x) => normName(x.name) === want) || list.find((x) => normName(x.name).split(' ').some((w) => want.split(' ').includes(w) && w.length > 1));
+    if (hit) {
+      if (!cfg.connect) return menu(m, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_PROMPT);
+      log('say', { step: 'call-saved' });
+      return connect({ ...m }, hit.phone, hit.name) || menu(m, 'I cannot call that number from here. ' + MAIN_PROMPT);
+    }
+    return phoneHeard({ ...m, s: 'pfsay' }, name, '');
+  }
+  async function speedList(s, pre = '') {
+    if (!cfg.connect) return askMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
+    const list = await savedPhones();
+    if (!list.length) return askMenu(s, `${pre}No one is saved with a phone number yet. To save someone, press 4, then 1. `);
+    return menu({ ...s, s: 'sd' }, `${pre}Speed dial. ` + list.map((x, i) => `${x.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+  }
+  async function speedKey(s, k) {
+    if (k === '*') return askMenu(s);
+    const x = (await savedPhones())[Number(k) - 1];
+    if (!x || !/^[1-9]$/.test(k)) return speedList(s, 'That key is not an option. ');
+    log('speed-dial', {});
+    return connect({ ...s, s: 'ask' }, x.phone, x.name) || speedList(s, 'I cannot call that number from here. ');
+  }
+
+  // ---------- Today (main menu 5): weather, news, markets (src/today.js) ----------
+  const TODAY_PROMPT = 'Weather, 1. News headlines, 2. Markets and dollar rates, 3. Star goes back.';
+  function todayLine() {
+    try {
+      const Z = require('./zmanim');
+      const lat = Number.isFinite(cfg.homeLat) ? cfg.homeLat : 40.7128;
+      const lng = Number.isFinite(cfg.homeLng) ? cfg.homeLng : -74.006;
+      const d = Z.dayInfo(lat, lng, now());
+      const day = new Date(now()).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: d.tz });
+      const note = Z.sayDayNote(d);
+      return `Today is ${day}, the ${d.hebrew.replace(/, \d{4}$/, '')}. ${note ? note + ' ' : ''}`;
+    } catch { return ''; }
+  }
+  function todayMenu(s, pre = '') {
+    return menu({ ...s, s: 'td', np: undefined, ni: undefined }, `${pre}${pre ? '' : todayLine()}${TODAY_PROMPT}`);
+  }
+  async function todayKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main' });
+    if (k === '1') return startWeather(s);
+    if (!deps.today && (k === '2' || k === '3')) return todayMenu(s, 'That is not available right now. ');
+    if (k === '2') return goOn({ ...s, s: 'tdload', np: 0, go: 1 }, 'One moment, getting the headlines.');
+    if (k === '3') return goOn({ ...s, s: 'tdm', go: 1 }, 'One moment, getting the markets.');
+    return todayMenu(s, 'That key is not an option. ');
+  }
+  const NEWS_PAGE = 4;
+  async function newsList() {
+    return deps.today.news(Array.isArray(cfg.newsFeeds) && cfg.newsFeeds.length ? cfg.newsFeeds : undefined);
+  }
+  async function newsPage(s, pre = '') {
+    const all = await newsList();
+    if (!all.length) return todayMenu(s, 'I could not get the news right now. Try again in a few minutes. ');
+    const np = Math.max(0, s.np || 0) * NEWS_PAGE < all.length ? Math.max(0, s.np || 0) : 0;
+    const show = all.slice(np * NEWS_PAGE, np * NEWS_PAGE + NEWS_PAGE);
+    const last = (np + 1) * NEWS_PAGE >= all.length;
+    log('news', { page: np });
+    return menu({ ...s, s: 'tdn', np, ni: undefined }, `${pre}${np === 0 && !pre ? 'Headlines. ' : ''}${show.map((x, i) => `${i + 1}. ${x.t}.`).join(' ')} To hear more about one, press its number. ${last ? 'For the first headlines again, 9.' : 'More headlines, 9.'} Star goes back.`);
+  }
+  async function newsKey(s, k) {
+    if (k === '*') return todayMenu(s);
+    if (k === '9') return newsPage({ ...s, np: (s.np || 0) + 1 });
+    if (k === '5') return newsPage(s);
+    const all = await newsList();
+    const x = all[(s.np || 0) * NEWS_PAGE + Number(k) - 1];
+    if (!x || !/^[1-4]$/.test(k)) return newsPage(s, 'That key is not an option. ');
+    const src = (require('./today').FEEDS[x.s] || {}).name || '';
+    return menu({ ...s, ni: Number(k) }, `${x.t}. ${x.d || 'There is no more about this one in the news feed.'}${src ? ` From ${src}.` : ''} To hear more about another headline, press its number. The headlines again, 5. More headlines, 9. Star goes back.`);
+  }
+  async function marketsSay(s, pre = '') {
+    if (!deps.today) return todayMenu(s, 'That is not available right now. ');
+    const m = await deps.today.markets(Array.isArray(cfg.stocks) ? cfg.stocks : []);
+    return menu({ ...s, s: 'tdm' }, `${pre}${require('./today').speakMarkets(m)} Stock prices can be 15 minutes behind. To hear it again, 5. Star goes back.`);
+  }
+  async function marketsKey(s, k) {
+    if (k === '*') return todayMenu(s);
+    if (k === '5') return marketsSay(s);
+    return marketsSay(s, 'That key is not an option. ');
   }
 
   // ---------- rendering the current state ----------
@@ -1701,7 +1979,7 @@ function createIvr(deps) {
     const pre = opt.wrong ? 'That key is not an option. ' : opt.reprompt ? '' : '';
     switch (s.s) {
       case 'main':
-        return menu(s, opt.help ? 'Help. ' + MAIN_PROMPT + ' On every menu, 0 is help and star goes back.' : (opt.reprompt ? '' : 'Main menu. ') + MAIN_PROMPT);
+        return menu(s, opt.help ? 'Help. ' + MAIN_PROMPT + ' ' + MAIN_HELP : (opt.reprompt ? '' : 'Main menu. ') + MAIN_PROMPT);
       case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, a taxi or car service, or the cheapest flights. ' : '');
       case 'g3': return errMenu(s, opt.help ? 'Help. Your shopping list and orders, sending money with Gelt or your bank, letters by mail, email or fax, and 4 connects you to an agent like Shopasgo, who can help with things that need a card or a log-in. ' : '');
       case 'emenu':
@@ -1729,7 +2007,18 @@ function createIvr(deps) {
       case 'wx':
         return opt.help ? menu(s, 'Help. ' + WX_PROMPT) : weatherPage(s);
       case 'pkgload': return startPackages(s);
+      case 'pklive': return pkgLive(s);
+      case 'pktype': return pkgTypeAsk(s, opt.help ? 'Help. ' : '');
+      case 'pktl': return pkgTypedSay(s);
+      case 'code': return render({ ...s, s: 'main' }, { help: true });
+      case 'say': return sayWhat(s, opt.help ? 'Help. ' : '');
+      case 'td': return todayMenu(s, opt.help ? 'Help. Today has the weather, the news headlines from the papers you choose on your website, and stock prices and dollar rates. ' : '');
+      case 'tdn': return opt.help ? newsPage(s, 'Help. Press a headline\'s number to hear more about it. ') : newsPage(s);
+      case 'tdload': return newsPage({ ...s, s: 'tdn' });
+      case 'tdm': return marketsSay(s, opt.help ? 'Help. ' : '');
+      case 'sd': return speedList(s, opt.help ? 'Help. Press a number to call that person. To save people, go to your address book: press 4, then 4. ' : '');
       case 'pkgl':
+        if (!deps.gmail || s.nf) return menu(s, (opt.help ? 'Help. ' : '') + 'To check a tracking number you have, press 7. Star goes back.');
         return opt.help ? pkgList(s, null, 'Help. Press a number to hear that package. I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. ') : pkgList(s, null, ' ');
       case 'pkg':
         return opt.help ? menu(s, 'Help. ' + PKG_PROMPT + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.') : packageSay(s);

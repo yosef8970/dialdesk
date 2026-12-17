@@ -12,6 +12,7 @@ const ok = {
   postgridKey: (v) => /^(live|test)_sk_[\w-]{10,200}$/.test(v),
   githubToken: (v) => /^(github_pat_\w{40,255}|ghp_[A-Za-z0-9]{36})$/.test(v),
   serpKey: (v) => /^[a-f0-9]{64}$/.test(v),
+  ship24Key: (v) => /^(apik_)?[A-Za-z0-9_-]{20,120}$/.test(v),
   chatRepo: (v) => /^[A-Za-z0-9-]{1,39}\/[\w.-]{1,100}$/.test(v),
 };
 const valid = (k, v) => typeof v === 'string' && ok[k] && ok[k](v);
@@ -25,6 +26,7 @@ function applySecrets(env, sec) {
   if (valid('postgridKey', sec.postgridKey) && !env.POSTGRID_API_KEY) out.POSTGRID_API_KEY = sec.postgridKey;
   if (valid('telnyxKey', sec.telnyxKey) && !env.TELNYX_API_KEY) out.TELNYX_API_KEY = sec.telnyxKey;
   if (valid('serpKey', sec.serpKey) && !env.SERPAPI_API_KEY) out.SERPAPI_API_KEY = sec.serpKey;
+  if (valid('ship24Key', sec.ship24Key) && !env.SHIP24_API_KEY) out.SHIP24_API_KEY = sec.ship24Key;
   if (valid('githubToken', sec.githubToken) && valid('chatRepo', sec.chatRepo)) { out.DIALDESK_GITHUB_TOKEN = sec.githubToken; out.DIALDESK_CHAT_REPO = sec.chatRepo; }
   return out;
 }

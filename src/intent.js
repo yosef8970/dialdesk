@@ -1,0 +1,99 @@
+'use strict';
+// "Just say what you want" (main menu 8): one sentence, like "Mincha near
+// home", "call Mom", "where is my package" or "is it going to rain", goes
+// straight to the right place. Plain word rules handle almost everything
+// for free; only a sentence they do not understand goes to the AI (Claude
+// Haiku, a fraction of a cent), and anything left over is treated as a
+// question for Ask.
+
+const PRAYER = [
+  ['s', /\b(shacharis|shachris|shacharit|shachrit|shaharit|morning (minyan|davening|prayers?))\b/],
+  ['m', /\b(mincha|minchah|minha|afternoon (minyan|davening|prayers?))\b/],
+  ['a', /\b(maariv|ma'ariv|marriv|maariv|arvit|evening (minyan|davening|prayers?))\b/],
+];
+const HOME = /\b(home|my house|me|here|nearby|near by|around here|close by|my area)\b/;
+
+function placeAfter(t) {
+  const m = t.match(/\b(?:in|near|at|by|around|for)\s+(.{2,60})$/);
+  if (!m) return '';
+  const p = m[1].replace(/\b(please|today|tonight|now|right now)\b/g, '').trim();
+  return HOME.test(p) && p.split(/\s+/).length <= 3 ? 'home' : p;
+}
+
+// Returns { do: <intent>, ...details }.
+function rules(speech) {
+  const raw = String(speech || '').trim();
+  const t = raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ');
+  if (!t) return { do: '' };
+  if (/^(hang up|goodbye|good bye|bye|i'?m done|that'?s all)$/.test(t)) return { do: 'hangup' };
+  if (/^(help|what can (you|i) do|menu|main menu|options)$/.test(t)) return { do: 'help' };
+
+  if (/\b(minyan|minyanim|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davening|shul|synagogue|beis medrash|kollel)\b/.test(t)) {
+    const p = PRAYER.find(([, re]) => re.test(t));
+    return { do: 'minyan', prayer: p ? p[0] : 'n', place: placeAfter(t) || 'home' };
+  }
+  if (/\b(zmanim|zman|shkia|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) return { do: 'zmanim', place: placeAfter(t) || 'home' };
+
+  if (/\b(phone number|number for|number of)\b/.test(t)) return { do: 'find', name: t.replace(/.*\b(?:phone number|number) (?:for|of)\s+/, '').replace(/^(what is |what's |the |a )/, '').slice(0, 60) };
+  const call = t.match(/^(?:please )?(?:call|phone|dial|ring|connect me (?:to|with)|get me)\s+(?:to\s+)?(.{2,60})$/);
+  if (call && !/\b(taxi|cab|car service|uber|lyft|ride|car)\b/.test(call[1])) return { do: 'call', name: call[1].replace(/\b(please|now|for me)\b/g, '').trim() };
+
+  if (/\b(packages?|parcels?|deliver(y|ies)|tracking|track my|shipment|shipping)\b/.test(t) || /\bwhere(?:'s| is) my (order|stuff|box)\b/.test(t)) return { do: 'packages' };
+  if (/\b(weather|forecast|rain|raining|snow|snowing|temperature|how (hot|cold)|umbrella)\b/.test(t)) return { do: 'weather' };
+  if (/\b(news|headlines|what'?s happening)\b/.test(t)) return { do: 'news' };
+  if (/\b(stocks?|stock market|markets?|dow|s ?(and|&) ?p|nasdaq|shekels?|exchange rate|currency|dollar rate|euros?|pounds? sterling)\b/.test(t)) return { do: 'markets' };
+  if (/\b(flights?|fly|airline tickets?|plane tickets?|airfare)\b/.test(t)) return { do: 'flights' };
+  if (/\b(taxi|cab|car service|uber|lyft|a ride|car to)\b/.test(t)) return { do: 'car' };
+  const dir = t.match(/\b(?:directions|how (?:do|can) i get|get to|drive to|bus to|walk to|way to|navigate)\b(?:\s+(?:to|for))?\s*(.{0,60})$/);
+  if (dir) return { do: 'directions', place: dir[1] || '' };
+  if (/\b(send money|pay (someone|somebody|my)|zelle|gelt|transfer money|my bank)\b/.test(t)) return { do: 'money' };
+  if (/\b(letter|fax)\b/.test(t)) return { do: 'letter' };
+  if (/\b(agent|shopasgo|shop as go|proclick|a person to help)\b/.test(t)) return { do: 'agent' };
+  if (/\b(shop|shopping|buy|groceries|grocery|shopping list|reorder)\b/.test(t)) return { do: 'shop' };
+  const chat = t.match(/\b(?:chat|live chat|live agent)\b(?:\s+(?:with|to))?\s*(.{0,50})$/);
+  if (chat) return { do: 'chat', name: chat[1] || '' };
+  if (/\b(address book|contacts?)\b/.test(t)) return { do: 'book' };
+  if (/\b(new emails?|my emails?|my e ?mails?|read (my )?(e ?)?mail|inbox|messages)\b/.test(t) || /^(e ?mail|mail)$/.test(t)) return { do: 'email' };
+  return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
+}
+
+const KINDS = ['minyan', 'zmanim', 'call', 'packages', 'weather', 'news', 'markets', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+
+// The AI, only for a sentence the rules did not place.
+async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {
+  if (!apiKey) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const body = {
+      model: 'claude-haiku-5-5', max_tokens: 120,
+      thinking: { type: 'disabled' },
+      system: `A caller on a phone menu said one sentence. Pick what they want. Reply with JSON only: {"do": one of ${JSON.stringify(KINDS)}, "place": "...", "name": "...", "prayer": "s|m|a|n"}. "call" is a person or business to phone; "find" is looking up a phone number; "ask" is any question to answer from the web. Leave out fields that do not apply.`,
+      messages: [{ role: 'user', content: String(speech).slice(0, 300) }],
+    };
+    const post = (b) => fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(b) });
+    let r = await post(body);
+    if (r.status === 400) { const { thinking, ...b2 } = body; r = await post(b2); }
+    if (!r.ok) return null;
+    const j = await r.json();
+    const text = ((j.content || []).find((c) => c.type === 'text') || {}).text || '';
+    const o = JSON.parse((text.match(/\{[\s\S]*\}/) || ['{}'])[0]);
+    if (!KINDS.includes(o.do)) return null;
+    return { do: o.do, place: String(o.place || '').slice(0, 60), name: String(o.name || '').slice(0, 60), prayer: /^[smna]$/.test(o.prayer) ? o.prayer : 'n' };
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
+async function understand(speech, opts = {}) {
+  const r = rules(speech);
+  if (r.do !== 'ask' || !r.guess) return r;
+  // A plain question stays a question; other sentences get a second look.
+  if (/^(what|who|when|where|why|how|is|are|can|could|does|do|did|will|would|should|which|tell me|explain)\b/i.test(String(speech).trim())) return { do: 'ask', q: r.q };
+  const ai = await aiIntent(speech, opts);
+  if (ai && ai.do !== 'ask') {
+    if (ai.do === 'minyan' || ai.do === 'zmanim') ai.place = ai.place && !HOME.test(ai.place.toLowerCase()) ? ai.place : 'home';
+    return ai;
+  }
+  return { do: 'ask', q: r.q };
+}
+
+module.exports = { rules, understand, aiIntent, KINDS };

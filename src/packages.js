@@ -12,12 +12,57 @@ const QUERY = 'newer_than:30d -category:promotions -category:social subject:(shi
 const MAX_SCAN = 15;
 
 const CARRIERS = [
-  { name: 'U P S', re: /\b1Z[0-9A-Z]{16}\b/ },
-  { name: 'Amazon Logistics', re: /\bTBA\d{12}\b/ },
-  { name: 'U S P S', re: /\b(?:9[2-5]\d{20}|9[2-5]\d{24}|[A-Z]{2}\d{9}US)\b/ },
-  { name: 'FedEx', re: /\b(?:\d{12}|\d{15})\b/, need: /fed\s?ex/i },
-  { name: 'D H L', re: /\b\d{10}\b/, need: /\bdhl\b/i },
+  { id: 'ups', name: 'U P S', re: /\b1Z[0-9A-Z]{16}\b/ },
+  { id: 'amazon', name: 'Amazon Logistics', re: /\bTBA\d{12}\b/ },
+  { id: 'usps', name: 'U S P S', re: /\b(?:9[2-5]\d{20}|9[2-5]\d{24}|[A-Z]{2}\d{9}US)\b/ },
+  { id: 'fedex', name: 'FedEx', re: /\b(?:\d{12}|\d{15}|\d{20})\b/, need: /fed\s?ex/i },
+  { id: 'ontrac', name: 'OnTrac', re: /\b(?:[CD]\d{14}|1LS\d{12,15}|LX\d{8,10})\b/, need: /ontrac|lasership/i },
+  { id: 'dhl', name: 'D H L', re: /\b\d{10}\b/, need: /\bdhl\b/i },
 ];
+// Tracking links in shipping emails carry the number even when the text
+// does not show it.
+const LINKS = [
+  { id: 'ups', re: /ups\.com\/[^\s"']*?(?:tracknum|trackNums|InquiryNumber1)=([0-9A-Z]{18})/i },
+  { id: 'usps', re: /usps\.com\/[^\s"']*?(?:tLabels|qtc_tLabels1|tLc=\d+&tLabels)=([0-9A-Z]{13,34})/i },
+  { id: 'fedex', re: /fedex\.com\/[^\s"']*?(?:trknbr|tracknumbers|tracknumber)=(\d{12,22})/i },
+  { id: 'dhl', re: /dhl\.com\/[^\s"']*?(?:tracking-id|AWB|trackingNumber)=(\d{10,11})/i },
+  { id: 'ontrac', re: /ontrac\.com\/[^\s"']*?(?:tracking|trackingnumber|number)=?\/?([A-Z0-9]{10,20})/i },
+];
+// Carrier tracking links, kept aside from the email text (which has its
+// links taken out for reading aloud), so the number in them is found.
+const LINK_HOSTS = /https?:\/\/[^\s"'<>]*(?:ups|usps|fedex|dhl|ontrac|lasership)\.com\/[^\s"'<>]*/gi;
+function trackLinks(raw) {
+  return [...new Set((String(raw || '').replace(/&amp;/g, '&').match(LINK_HOSTS) || []))].slice(0, 5);
+}
+const BY_ID = Object.fromEntries(CARRIERS.map((c) => [c.id, c]));
+
+// The carriers' own phone lines (from their websites). Their automated
+// lines take the tracking number on the keypad.
+const CARRIER_PHONES = { ups: '8007425877', usps: '8002758777', fedex: '8004633339', dhl: '8002255345', amazon: '8882804331', ontrac: '8003346681' };
+
+// What kind of number someone typed on the keypad (digits only).
+function carrierOf(n) {
+  const t = String(n || '').toUpperCase().replace(/[\s-]/g, '');
+  if (/^1Z[0-9A-Z]{16}$/.test(t)) return 'ups';
+  if (/^TBA\d{12}$/.test(t)) return 'amazon';
+  if (/^9[2-5](\d{20}|\d{24})$/.test(t) || /^[A-Z]{2}\d{9}US$/.test(t)) return 'usps';
+  if (/^(\d{12}|\d{15}|\d{20})$/.test(t)) return 'fedex';
+  if (/^\d{10}$/.test(t)) return 'dhl';
+  return '';
+}
+
+// "last scanned in Secaucus, NJ" from the email text, when it says so.
+const ST = 'AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|PR';
+const WHERE = new RegExp(`\\b(?:arrived at|departed|left|in transit (?:to|through)|at (?:the )?(?:post office|facility|hub)? ?in|processed (?:at|through)|out for delivery in|delivered in|was in|is in|location:?)\\s+(?:[A-Za-z ]*?(?:facility|hub|center|office|station),?\\s+)?(?:in\\s+)?([A-Z][A-Za-z.' ]{1,30}),\\s*(${ST})\\b`, 'gi');
+function whereFrom(text) {
+  let last = '';
+  for (const m of String(text || '').matchAll(WHERE)) {
+    if (m[2] !== m[2].toUpperCase() || !/^[A-Z]/.test(m[1])) continue;
+    const town = m[1].trim().toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    if (!/^(Your|The|Our|This|We|You|It|Order|Package)\b/.test(town)) last = `${town}, ${m[2]}`;
+  }
+  return last;
+}
 
 // Most advanced status wins.
 const STATUSES = [
@@ -37,13 +82,20 @@ const WHEN = new RegExp(`\\b(?:arriv(?:es|ing)|out for delivery|expected(?: deli
 const NOT_PACKAGE = /\b(payment|paid|insurance|policy|premium|bill|billing|statement|invoice due|autopay|flight|boarding|check[- ]?in|itinerary|reservation|hotel|trip|bank|credit card|loan|claim|subscription|renewal|password|verify|verification|code)\b/i;
 
 function detect(m) {
-  const hay = `${m.subject}\n${m.text}`;
+  const hay = `${m.subject}\n${m.text}\n${(m.links || []).join(' ')}`;
   let carrier = null;
   let tracking = null;
-  for (const c of CARRIERS) {
-    if (c.need && !c.need.test(hay)) continue;
-    const t = hay.match(c.re);
-    if (t) { carrier = c.name; tracking = t[0]; break; }
+  let cid = '';
+  for (const l of LINKS) {
+    const t = hay.match(l.re);
+    if (t) { cid = l.id; carrier = BY_ID[l.id].name; tracking = t[1].toUpperCase(); break; }
+  }
+  if (!tracking) {
+    for (const c of CARRIERS) {
+      if (c.need && !c.need.test(hay)) continue;
+      const t = hay.match(c.re);
+      if (t) { cid = c.id; carrier = c.name; tracking = t[0]; break; }
+    }
   }
   // The status comes from the subject. The text of the email counts only
   // when it also has a tracking number.
@@ -59,6 +111,9 @@ function detect(m) {
     rank: subjFirst ? subjFirst.rank : 0,
     when: w ? w[1].replace(/\.$/, '') : '',
     carrier,
+    cid,
+    trk: tracking || '',
+    where: whereFrom(m.text),
     key: tracking || `${m.from}|${m.subject.replace(/\b(shipped|delivered|out for delivery|order|your|has|been)\b/gi, '').trim().toLowerCase()}`,
     last4: tracking ? tracking.slice(-4).split('').join(' ') : '',
   };
@@ -105,8 +160,9 @@ function shortPackage(p) {
 
 function speakPackage(p) {
   const when = p.when ? ` ${p.rank === 5 ? 'Delivered' : 'Expected'} ${p.when}.` : '';
+  const at = p.where ? ` The email says it was last in ${p.where}.` : '';
   const trk = p.carrier ? ` Carrier ${p.carrier}${p.last4 ? `, tracking number ending in ${p.last4}` : ''}.` : '';
-  return `From ${p.from}. ${p.status}.${when}${trk}`;
+  return `From ${p.from}. ${p.status}.${when}${at}${trk}`;
 }
 
-module.exports = { findPackages, detect, speakPackage, shortPackage, QUERY };
+module.exports = { trackLinks, findPackages, detect, speakPackage, shortPackage, carrierOf, whereFrom, CARRIER_PHONES, CARRIERS, QUERY };

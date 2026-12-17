@@ -25,12 +25,14 @@ Dialdesk is a private phone assistant you set up for yourself. It runs on your o
 
 ## Main menu keys
 
-- 1 Email and packages: a numbered list of new emails; open one for a short summary or the full text, reply by voice, or forward it. Packages found in your shipping emails.
+- 1 Email and packages: a numbered list of new emails; open one for a short summary or the full text, reply by voice, or forward it. Packages found in your shipping emails, with the tracking number, where the email says it was last, live status from the carrier (free Ship24 key), and a connection to the carrier's own line. Any tracking number can also be typed in.
 - 2 Getting around: directions by car, bus or walking with live traffic, a saved trip that gives your next step on every call, a local taxi or Uber (found on Google Maps and the web, or booked on the car service's own website, paying the driver), and flights: the cheapest flights and deals, then be connected to the airline to book or email yourself the details.
 - 3 Shopping, money and letters: a shopping list and the best price across stores (press 1 to order), connect your call to Gelt or your bank's own phone line (Dialdesk never sends money itself), letters by USPS mail, email or fax, and a shortcut that connects your call to a person who helps you, like Shopasgo or ProClick (you type card numbers to them, never to Dialdesk).
-- 4 Ask and call: ask a question out loud (up to 4 follow-up questions, then the conversation is erased), find any business phone number and be connected, chat with a company's live agent on its website (only chats with no log-in), and an address book.
-- 5 Weather: home or any 5-digit ZIP code.
-- 6 Find a minyan: the next Shacharis, Mincha or Maariv near home, a ZIP code or any place said out loud (airports, hospitals, anywhere in the world). It searches Google Maps and the web for every shul, Chabad house and minyan group, reads their websites for times and phone numbers, and says which website each time came from. Also the day's zmanim. Nothing is made up.
+- 4 Ask and call: ask a question out loud (up to 4 follow-up questions, then the conversation is erased), find any business phone number and be connected, chat with a company's live agent on its website (only chats with no log-in), an address book, and speed dial.
+- 5 Today: the date and Hebrew date, then the weather (home or any ZIP code), news headlines from chosen papers, and the stock market and dollar rates.
+- 6 Minyan and zmanim: the next Shacharis, Mincha or Maariv near home, a ZIP code or any place said out loud (airports, hospitals, anywhere in the world). It searches Google Maps and the web for every shul, Chabad house and minyan group, reads their websites for times and phone numbers, and says which website each time came from. Also the day's zmanim. Nothing is made up.
+- 8 Just say what you want: one sentence, like "Mincha near home", "call Mom" or "where is my package", goes straight there.
+- # Shortcut: pound, the keys you would press, then pound.
 - 9 Hang up. 0 Help. Star goes back.
 
 ## Your own private website

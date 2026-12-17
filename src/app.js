@@ -31,6 +31,8 @@ function configFromEnv(env) {
     places: parseJson(env.DIALDESK_SAVED_PLACES, []),
     cars: parseJson(env.DIALDESK_CARS, []),
     agents: parseJson(env.DIALDESK_AGENTS, []),
+    newsFeeds: parseJson(env.DIALDESK_NEWS, []),
+    stocks: parseJson(env.DIALDESK_STOCKS, []),
     mailTo: parseJson(env.DIALDESK_MAIL_TO, []),
     faxTo: parseJson(env.DIALDESK_FAX_TO, []),
     mailLimit: Number(env.DIALDESK_MAIL_LIMIT) > 0 ? Number(env.DIALDESK_MAIL_LIMIT) : 5,
@@ -94,6 +96,9 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     fax: require('./fax').createFax({ apiKey: env.TELNYX_API_KEY, fetchImpl }),
     flights: require('./flights').createFlights({ apiKey: env.SERPAPI_API_KEY, fetchImpl, store: (shopping && shopping.store) || null, log, now }),
     postMail: require('./postmail').createPostMail({ apiKey: env.POSTGRID_API_KEY, fetchImpl }),
+    today: require('./today').createToday({ fetchImpl, store: (shopping && shopping.store) || null, now, log }),
+    tracker: require('./track').createTracker({ apiKey: env.SHIP24_API_KEY || '', fetchImpl, store: (shopping && shopping.store) || null, now, log, limit: Number(env.DIALDESK_TRACK_LIMIT) > 0 ? Number(env.DIALDESK_TRACK_LIMIT) : 10 }),
+    understand: (speech) => require('./intent').understand(speech, { apiKey: env.ANTHROPIC_API_KEY || '', fetchImpl }),
     log,
     now,
   });

@@ -111,6 +111,7 @@ function parseMessage(msg) {
     date: Number(msg.internalDate) || Date.parse(header(msg, 'Date')) || 0,
     attachments: parts.attachments,
     text,
+    links: require('./packages').trackLinks(`${parts.plain} ${parts.html}`),
     unread: (msg.labelIds || []).includes('UNREAD'),
   });
 }

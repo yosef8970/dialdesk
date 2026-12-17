@@ -14,7 +14,7 @@ const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
 const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
-const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number to open one, 7 newer, 8 older), 2 continue, 3 your folders, 4 find emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward'], ['2', 'Getting around: 1 directions and places nearby (save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, 2 email the details, or 3 have one of your agents book it with you)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it, 4 get help from an agent like Shopasgo or ProClick (Dialdesk only connects the call; you type your card or codes to them)'], ['4', 'Ask and call: 1 ask a question out loud (up to 4 follow-up questions, then the conversation is erased), 2 find a phone number and call it (or type any number to call it), 3 chat with a company on its website (only chats that need no log-in; press 1 to 4 for quick answers like yes, no or thank you), 4 your address book'], ['5', 'Weather'], ['6', 'Find a minyan: near home, a ZIP code, or any place you say. Then 1 next minyan, 2 Shacharis, 3 Mincha, 4 Maariv, 5 zmanim, 6 every shul nearby. It searches Google Maps, the web and each shul website. On a minyan: 1 drive time, 2 address and phone slowly, 3 call, 4 all its times, 5 next, 6 the zman, 7 email it'], ['9', 'Hang up'], ['0', 'Help (star always goes back)']];
+const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number to open one, 7 newer, 8 older), 2 continue, 3 your folders, 4 find emails from someone, 5 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number). In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward'], ['2', 'Getting around: 1 directions and places nearby (save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, 2 email the details, or 3 have one of your agents book it with you)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it, 4 get help from an agent like Shopasgo or ProClick (Dialdesk only connects the call; you type your card or codes to them)'], ['4', 'Ask and call: 1 ask a question out loud (up to 4 follow-up questions, then the conversation is erased), 2 find a phone number and call it (or type any number to call it), 3 chat with a company on its website (only chats that need no log-in; press 1 to 4 for quick answers like yes, no or thank you), 4 your address book, 5 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather, 2 news headlines (press a headline\'s number to hear more), 3 markets and dollar rates'], ['6', 'Minyan and zmanim: near home, a ZIP code, or any place you say. Then 1 next minyan, 2 Shacharis, 3 Mincha, 4 Maariv, 5 zmanim, 6 every shul nearby. It searches Google Maps, the web and each shul website. On a minyan: 1 drive time, 2 address and phone slowly, 3 call, 4 all its times, 5 next, 6 the zman, 7 email it'], ['8', 'Just say what you want, like "Mincha near home", "call Mom", "where is my package", "the news", or any question'], ['#', 'Shortcut: pound, then the keys you would press, then pound. For example # 5 2 # is the news, # 4 5 # is speed dial'], ['9', 'Hang up'], ['0', 'Help (star always goes back)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -268,6 +268,15 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         log('web-connect', { what: 'flights' });
         return 'Flights are connected. On the phone: press 2, then 3.';
       }
+      case 'ship24key': {
+        const key = String(p.ship24key || '').trim();
+        if (!secretsLib.valid('ship24Key', key)) return 'That does not look like a Ship24 key. It starts with apik_. Copy it again.';
+        const r = await timed('https://api.ship24.com/public/v1/couriers', { headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+        if (!r || !r.ok) return r && (r.status === 401 || r.status === 403) ? 'Ship24 did not accept that key. Copy it again.' : 'Could not check the key right now. Try again in a minute.';
+        await putSecret('ship24Key', key);
+        log('web-connect', { what: 'tracking' });
+        return 'Live package tracking is connected. On the phone: press 1, then 5, choose a package, and press 2.';
+      }
       case 'ghchat': {
         const key = String(p.ghkey || '').trim();
         const repo = String(p.ghrepo || '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\/+$/, '');
@@ -519,8 +528,20 @@ ${finder}
 <section class="card"><h2>Fax numbers (for letters you say on the phone)</h2>${f('faxto', `${frows.map((r, i) => `<div class="grid"><label>Name<input name="fn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Doctor office' : ''}"></label><label>Fax number<input name="fp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
 ${await bookSection(f)}
+${await todaySection()}
 ${await minyanSection(f)}
 <section class="card"><h2>People you can forward to</h2>${fwd.length ? `<p>${fwd.map((x) => esc(x.name)).join(' · ')}</p>` : '<p class="muted">No one yet.</p>'}<p class="muted">You can forward to anyone with an email address in Favorite email senders (Settings page) or in your phone address book (press 4, then 4). Forwarding needs the new email script (the Connect page shows a yellow box if yours needs updating).</p></section>`;
+  }
+
+  // Today (press 5): the first headlines and the markets, as the phone reads them.
+  async function todaySection() {
+    const T5 = require('../today');
+    const st = settingsLib.clean((await store.get('settings')) || {});
+    const td = T5.createToday({ fetchImpl: (u, i) => timed(u, i, 4000), store, now });
+    const [news, mk] = await Promise.all([td.news(st.news.length ? st.news : undefined).catch(() => []), td.markets(st.stocks).catch(() => null)]);
+    const list = news.length ? `<ol>${news.slice(0, 5).map((x) => `<li>${esc(x.t)} <span class="muted">(${esc((T5.FEEDS[x.s] || {}).name || '').replace(/(\b[A-Z]) (?=[A-Z]\b)/g, '$1')})</span></li>`).join('')}</ol>` : '<p class="muted">The news could not be read right now.</p>';
+    const m = mk ? `<p>${esc(T5.speakMarkets(mk).replace(/S and P/g, 'S&P').replace(/U S dollar/g, 'US dollar'))}</p>` : '<p class="muted">The markets could not be read right now.</p>';
+    return `<section class="card"><h2>Today (press 5 on the phone)</h2><p class="muted">Press 5 for the weather (1), the news (2) and the markets and dollar rates (3). Choose your news sources and stocks in Settings. Free; no key needed.</p><h3>Headlines now</h3>${list}<h3>Markets now</h3>${m}</section>`;
   }
 
   // The minyan finder (press 6): what it does, and today's zmanim.
@@ -567,6 +588,10 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
 <label class="f">Most for one order, in dollars (up to ${caps.o})<input name="orderLimit" type="number" min="1" max="${caps.o}" value="${Math.min(st.orderLimit, caps.o)}"></label>
 <label class="f">Most per month for orders, in dollars (up to ${caps.m})<input name="monthLimit" type="number" min="1" max="${caps.m}" value="${Math.min(st.monthLimit, caps.m)}"></label>
 <label class="f">Most per month for the shopping assistant, in dollars (Ask a question has its own limit of 100 questions a month) (up to ${caps.a})<input name="aiLimit" type="number" min="0" max="${caps.a}" value="${Math.min(st.aiLimit, caps.a)}"></label>
+<h3>Today (press 5 on the phone)</h3>
+<p class="muted">News headlines come from (choose up to 4):</p>
+${Object.entries(require('../today').FEEDS).map(([k, v]) => `<label class="chk"><input type="checkbox" name="news_${k}"${st.news.includes(k) ? ' checked' : ''}> ${esc(v.name.replace(/(\b[A-Z]) (?=[A-Z]\b)/g, '$1'))}</label>`).join(' ')}
+<label class="f">Stocks to hear, besides the S&amp;P 500, the Dow and the Nasdaq (up to 6, like AAPL, MSFT)<input name="stocks" value="${esc(st.stocks.join(', '))}" placeholder="AAPL, MSFT"></label>
 <h3>Places and people</h3>
 <label class="f">Home ZIP code, for weather (press 1 then pound in weather)<input name="homeZip" maxlength="5" inputmode="numeric" value="${esc(st.homeZip)}"></label>
 <label class="f">Saved places for maps, one per line: Name, address<textarea name="places" rows="4" placeholder="Doctor, 123 Main St, Brooklyn NY">${esc(st.places.map((x) => `${x.name}, ${x.address}`).join('\n'))}</textarea></label>
@@ -610,6 +635,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
 ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec" class="md" data-go> <button>Connect email</button>')}`;
     const faxOn = !!env.TELNYX_API_KEY || secretsLib.valid('telnyxKey', sec.telnyxKey);
     const flOn = !!env.SERPAPI_API_KEY || secretsLib.valid('serpKey', sec.serpKey);
+    const trOn = !!env.SHIP24_API_KEY || secretsLib.valid('ship24Key', sec.ship24Key);
     const chatOn = !!env.DIALDESK_GITHUB_TOKEN || (secretsLib.valid('githubToken', sec.githubToken) && secretsLib.valid('chatRepo', sec.chatRepo));
     const pgOn = !!env.POSTGRID_API_KEY || secretsLib.valid('postgridKey', sec.postgridKey);
     const pgLive = /^live_/.test(env.POSTGRID_API_KEY || sec.postgridKey || '');
@@ -644,6 +670,9 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <section class="card"><h2>8. Flights ${st(flOn)}</h2><p class="muted">Optional. Hear the cheapest flights and deals by phone (press 2, then 3), then be connected to the airline to book, or email yourself the details. Free with SerpApi's free plan. Dialdesk does at most 80 flight searches a month. Ask a question also uses some of these free searches for live facts.</p>${flOn ? '<p class="on">✓ Flights are connected.</p>' : `<ol><li>Open <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noreferrer">serpapi.com/users/sign_up</a> and make a free account (choose the <b>Free</b> plan). Confirm your email.</li>
 <li>Open <a href="https://serpapi.com/manage-api-key" target="_blank" rel="noreferrer">serpapi.com/manage-api-key</a> and copy your <b>API key</b>.</li>
 <li>Paste it below and click <b>Connect flights</b>.</li></ol>${f('serpkey', '<input name="serpkey" type="password" autocomplete="off" placeholder="SerpApi key" class="md" data-go> <button>Connect flights</button>')}<p class="muted">To email a flight to yourself, add your own email in your address book.</p>`}</section>
+<section class="card"><h2>9. Live package tracking ${st(trOn)}</h2><p class="muted">Optional. Dialdesk already finds your packages in your shipping emails and can connect you to the carrier's own phone line. With this free key it also asks the carrier (U P S, the post office, FedEx, D H L, Amazon and 1,500 more) where each package is right now. Ship24's free plan covers 10 packages a month; Dialdesk stops at 10 so it never costs anything.</p>${trOn ? '<p class="on">✓ Live tracking is connected.</p>' : `<ol><li>Open <a href="https://dashboard.ship24.com/" target="_blank" rel="noreferrer">dashboard.ship24.com</a> and make a free account. If it asks for a plan, choose <b>Free</b>. No card is needed.</li>
+<li>In the menu on the left, click <b>Integrations</b> (or <b>API</b>), then <b>API keys</b>, and copy your key (it starts with apik_).</li>
+<li>Paste it below and click <b>Connect tracking</b>.</li></ol>${f('ship24key', '<input name="ship24key" type="password" autocomplete="off" placeholder="apik_..." class="md" data-go> <button>Connect tracking</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
 <section class="card"><h2>Other parts</h2><p>Phone line and PIN ${st(true)} · Maps and directions (Google Maps key, set up by Claude) ${st(!!env.GOOGLE_MAPS_KEY)} · Calling out (taxis, businesses, airlines, Gelt, your bank) ${st(env.DIALDESK_CONNECT === 'on')}</p></section>`;
   }
 

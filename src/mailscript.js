@@ -36,6 +36,7 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
         date: Number(m.date) || 0,
         attachments: Array.isArray(m.attachments) ? m.attachments.map(String) : [],
         text: m.plain ? bodyToSpeech(String(m.plain), false) : bodyToSpeech(String(m.html || ''), true),
+        links: require('./packages').trackLinks(`${m.plain || ''} ${m.html || ''}`),
         unread: !!m.unread,
       });
     },

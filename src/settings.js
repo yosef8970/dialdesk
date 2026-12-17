@@ -53,7 +53,7 @@ function folderList(folders) {
   return all.length ? all : null;
 }
 
-const DEFAULTS = { connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], agents: [], mailTo: [], faxTo: [], folders: null };
+const DEFAULTS = { connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], agents: [], mailTo: [], faxTo: [], folders: null, news: ['gnews', 'ywn'], stocks: [] };
 
 const clip = (v, n = 80) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d; };
@@ -73,6 +73,8 @@ function fromForm(p) {
     monthLimit: p.monthLimit,
     aiLimit: p.aiLimit,
     senders: lines(p.senders, 8).map(([name, ...rest]) => ({ name: clip(name, 40), q: clip(rest.join(','), 80) })),
+    news: Object.keys(require('./today').FEEDS).filter((k) => p['news_' + k] === 'on'),
+    stocks: String(p.stocks || '').toUpperCase().split(/[\s,]+/),
     places: lines(p.places, 7).map(([name, ...rest]) => ({ name: clip(name, 40), address: clip(rest.join(','), 120) })),
   });
 }
@@ -100,6 +102,9 @@ function clean(s = {}) {
       custom: (Array.isArray(s.folders.custom) ? s.folders.custom : []).map((c) => ({ name: clip(c && c.name, 30), words: clip(c && c.words, 200) })).filter((c) => c.name && c.words).slice(0, 4),
     };
   }
+  const FEEDS = require('./today').FEEDS;
+  if (Array.isArray(s.news)) out.news = s.news.filter((k) => FEEDS[k]).slice(0, 4);
+  out.stocks = Array.isArray(s.stocks) ? [...new Set(s.stocks.map((x) => String(x || '').toUpperCase().trim()).filter((x) => /^[A-Z][A-Z.-]{0,9}$/.test(x)))].slice(0, 6) : [];
   out.places = Array.isArray(s.places) ? s.places.filter((x) => x && x.name && x.address).slice(0, 7).map((x) => ({ name: clip(x.name, 40), address: clip(x.address, 120) })) : [];
   return out;
 }
@@ -153,6 +158,8 @@ function applySettings(env, saved) {
   out.DIALDESK_AGENTS = JSON.stringify(s.agents || []);
   out.DIALDESK_MAIL_TO = JSON.stringify(s.mailTo);
   out.DIALDESK_FAX_TO = JSON.stringify(s.faxTo);
+  out.DIALDESK_NEWS = JSON.stringify(s.news && s.news.length ? s.news : DEFAULTS.news);
+  out.DIALDESK_STOCKS = JSON.stringify(s.stocks || []);
   const fl = folderList(s.folders);
   if (fl) out.DIALDESK_MAIL_FOLDERS = JSON.stringify(fl);
   const z = s.homeZip && lookupZip(s.homeZip);

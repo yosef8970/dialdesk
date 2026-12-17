@@ -1,0 +1,189 @@
+'use strict';
+// Today (5): news and markets; # shortcuts; 8 "say what you want"; speed
+// dial; package tracking with carrier links, live status and carrier lines.
+// All with fakes: no network, no cost.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, Call, PIN, defaultMailbox, msg } = require('./sim');
+const { parseFeed, speakMarkets } = require('../src/today');
+const { rules } = require('../src/intent');
+const P = require('../src/packages');
+const { createTracker, speakLive, sayPlace } = require('../src/track');
+
+async function withServer(fn, env, opts) {
+  const srv = await startServer(env, opts);
+  try { await fn(srv); } finally { await srv.close(); }
+}
+async function login(srv) {
+  const c = new Call(srv);
+  c.classic = false;
+  await c.dial();
+  const r = await c.press(PIN);
+  assert.match(r.text, /Main menu\. .*Today: weather, news and markets, 5\. Minyan and zmanim, 6\. Or, to just say what you want, press 8\./);
+  return c;
+}
+const NOW = Date.parse('2026-12-17T15:00:00Z');
+const KEY = 'apik_good' + 'x'.repeat(24);
+
+test('news feeds: titles, summaries without tags, Google News paper names dropped', () => {
+  const x = parseFeed('<rss><item><title><![CDATA[Big storm coming - Daily Paper]]></title><description>&lt;p&gt;Six inches &amp; more.&lt;/p&gt;</description></item><item><title>Short</title></item></rss>', 'https://news.google.com/rss');
+  assert.equal(x.length, 1);
+  assert.equal(x[0].t, 'Big storm coming');
+  assert.equal(x[0].d, 'Six inches & more.');
+});
+
+test('markets are spoken plainly, with the day\'s move and dollar rates', () => {
+  const t = speakMarkets({ q: [{ sym: '^GSPC', price: 6060, prev: 6000 }, { sym: 'AAPL', name: 'Apple Inc.', price: 255.5, prev: 250, cur: 'USD' }], fx: { rates: { ILS: 3.65, EUR: 0.92 } } });
+  assert.match(t, /The S and P 500 is at 6,060, up 1\.0 percent\. Apple is at 256 dollars, up 2\.2 percent\. One U S dollar buys 3\.65 Israeli shekels, 0\.92 euros\./);
+});
+
+test('Today menu: the date, then news headlines by page with more about each, and markets', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('5');
+  assert.match(r.text, /^Today is Thursday, December 17, the 7th of Tevet\. .*Weather, 1\. News headlines, 2\. Markets and dollar rates, 3\. Star goes back\.$/);
+  r = await c.press('2');
+  assert.match(r.text, /Headlines\. 1\. Snow expected across the Northeast this weekend\. 2\. Gedolim call for tefillos\. 3\. Congress passes the budget\. 4\. Markets close higher on tech gains\./);
+  assert.doesNotMatch(r.text, /The Weather Paper|Snow expected.*Snow expected/, 'paper names dropped, the same story once');
+  r = await c.press('2');
+  assert.match(r.text, /^Gedolim call for tefillos\. A kol koreh was issued today\. From Yeshiva World News\./);
+  assert.doesNotMatch(r.text, /appeared first/);
+  r = await c.press('9');
+  assert.match(r.text, /For the first headlines again, 9\./);
+  r = await c.press('*');
+  r = await c.press('3');
+  assert.match(r.text, /The S and P 500 is at 6,060, up 1\.0 percent\. The Dow is at 43,780, down 0\.5 percent\. The Nasdaq is at 20,000, about unchanged\. Apple is at 256 dollars, up 2\.2 percent\. One U S dollar buys 3\.65 Israeli shekels/);
+  r = await c.press('*');
+  assert.match(r.text, /Weather, 1\./);
+  r = await c.press('*');
+  assert.match(r.text, /Main menu/);
+  // Read once, then from Sync for the rest of the call.
+  r = await c.press('5'); r = await c.press('2');
+  assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 1);
+}, { DIALDESK_STOCKS: '["AAPL"]' }, { now: () => NOW }));
+
+test('shortcut: pound, the keys, pound plays them without reading the menus on the way', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('#');
+  assert.match(r.text, /^Shortcut\. Type the keys you would press, then pound\./);
+  r = await c.press('52');
+  assert.match(r.text, /Headlines\. 1\. Snow expected/);
+  assert.doesNotMatch(r.text, /Weather, 1\./, 'the Today menu was not read');
+  r = await c.press('*'); r = await c.press('*');
+  r = await c.press('#');
+  r = await c.press('29');
+  assert.match(r.text, /That key is not an option\. Getting around/, 'a wrong key stops it where it is');
+}, {}, { now: () => NOW }));
+
+test('say what you want: words go straight to the right place', () => {
+  const cases = {
+    'Mincha near home': { do: 'minyan', prayer: 'm', place: 'home' },
+    'where is shacharis in Boro Park': { do: 'minyan', prayer: 's', place: 'boro park' },
+    'call Mom': { do: 'call', name: 'mom' },
+    'phone number for Walgreens': { do: 'find', name: 'walgreens' },
+    'where is my package': { do: 'packages' },
+    'is it going to rain tomorrow': { do: 'weather' },
+    'how is the stock market': { do: 'markets' },
+    'what time is shkia in Lakewood': { do: 'zmanim', place: 'lakewood' },
+    'I need a taxi': { do: 'car' },
+    'chat with Verizon': { do: 'chat', name: 'verizon' },
+  };
+  for (const [said, want] of Object.entries(cases)) assert.deepEqual(rules(said), want, said);
+  assert.equal(rules('who is the mayor of Lakewood').do, 'ask');
+});
+
+test('say what you want on the phone: news, weather at home, call a saved person, a question', () => withServer(async (srv) => {
+  await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }]);
+  const c = await login(srv);
+  let r = await c.press('8');
+  assert.match(r.text, /^Say what you want\. For example: Mincha near home\./);
+  assert.match(r.xml, /input="speech"/);
+  r = await c.sayWords('the news please');
+  assert.match(r.text, /^The news\. One moment, getting the headlines\. Headlines\. 1\./);
+  r = await c.press('*'); r = await c.press('*');
+  await c.press('8');
+  r = await c.sayWords('what is the weather');
+  assert.match(r.text, /^Weather\. Weather for Home\. Today:/);
+  r = await c.press('*'); r = await c.press('*');
+  await c.press('8');
+  r = await c.sayWords('call my mother');
+  assert.match(r.text, /Connecting you to Mom\./);
+  assert.match(r.xml, /\+17325550188/);
+  assert.ok(!srv.logs.some((l) => /mother|7325550188/.test(l)), 'what was said and the number stay out of the logs');
+}, { DIALDESK_WEATHER_LAT: '40.7128', DIALDESK_WEATHER_LON: '-74.0060', DIALDESK_WEATHER_PLACE: 'Home', DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
+
+test('speed dial: 4, then 5, lists saved phone numbers; one key connects', () => withServer(async (srv) => {
+  await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }, { name: 'Dr Cohen', phone: '7325550177' }, { name: 'Shoprite', email: 'x@y.com' }]);
+  const c = await login(srv);
+  await c.press('4');
+  let r = await c.press('5');
+  assert.match(r.text, /^Speed dial\. Mom, 1\. Dr Cohen, 2\. Star goes back\.$/);
+  r = await c.press('2');
+  assert.match(r.text, /Connecting you to Dr Cohen/);
+}, { DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
+
+test('packages: numbers found in tracking links, the place from the email, carrier by number shape', () => {
+  const p = P.detect({ id: 'a', from: 'Target', date: 1, subject: 'Your order has shipped', text: 'Track it: https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111899223197428490 . It arrived at the USPS facility in Kearny, NJ.' });
+  assert.equal(p.cid, 'usps');
+  assert.equal(p.trk, '9400111899223197428490');
+  assert.equal(p.where, 'Kearny, NJ');
+  assert.match(P.speakPackage(p), /The email says it was last in Kearny, NJ\. Carrier U S P S, tracking number ending in 8 4 9 0\./);
+  assert.equal(P.carrierOf('1Z999AA10123456784'), 'ups');
+  assert.equal(P.carrierOf('123456789012'), 'fedex');
+  assert.equal(P.carrierOf('9400111899223197428490'), 'usps');
+});
+
+test('live tracking: newest scan, the place said plainly, a monthly limit, results kept', async () => {
+  const mem = new Map();
+  const store = { get: async (k) => mem.get(k) ?? null, set: async (k, v) => { mem.set(k, v); } };
+  let n = 0;
+  const { fakeToday } = require('./sim');
+  const fetchImpl = async (u, i) => { n++; return fakeToday(new URL(u), i); };
+  const tr = createTracker({ apiKey: KEY, fetchImpl, store, now: () => NOW, limit: 2 });
+  const r = await tr.track('9400111899223197428490');
+  assert.equal(r.where, 'Secaucus, N J');
+  assert.equal(r.milestone, 'in_transit');
+  assert.equal(speakLive(r, 'the post office', NOW), 'Live from the post office: On its way. The carrier says: Departed facility. Last seen in Secaucus, N J, today at 6 40 A M. Expected Saturday, December 19.');
+  await tr.track('9400111899223197428490');
+  assert.equal(n, 1, 'second time from Sync');
+  await tr.track('9400111899223197428491');
+  const r3 = await tr.track('9400111899223197428492');
+  assert.equal(r3.why, 'limit', 'the free plan limit is kept');
+  assert.equal(sayPlace('BROOKLYN NY 11230'), 'Brooklyn, N Y');
+  const bad = await createTracker({ apiKey: 'apik_wrong' + 'x'.repeat(20), fetchImpl, store: null }).track('123456789012');
+  assert.equal(bad.why, 'key');
+});
+
+test('packages on the phone: live status (2), the carrier line with the number (6), the full number (7), and any typed number', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('1');
+  r = await c.press('5');
+  assert.match(r.text, /To check any tracking number, 7\./);
+  r = await c.press('1');
+  assert.match(r.text, /Where it is right now, 2\. To call the post office, 6\. The full tracking number, 7\./);
+  r = await c.press('2');
+  assert.match(r.text, /One moment, I am asking the post office\. Live from the post office: On its way\..*Last seen in Secaucus, N J/);
+  r = await c.press('7');
+  assert.match(r.text, /The tracking number is 9 4 0 0, 1 1 1 8, 9 9 2 2, 3 1 9 7, 4 2 8 4, 9 0\./);
+  r = await c.press('6');
+  assert.match(r.text, /When they ask, type the tracking number: 9 4 0 0,.*Connecting you to the post office\./);
+  assert.match(r.xml, /\+18002758777/);
+  // A number from a paper slip, typed in.
+  const c2 = await login(srv);
+  await c2.press('7');
+  r = await c2.press('7');
+  assert.match(r.text, /^Type the tracking number, then pound\./);
+  r = await c2.press('9400111899223197428490');
+  assert.match(r.text, /Live from the post office: On its way\..*To call the post office, press 6\. To check again, 2\. To type another number, 7\./);
+  assert.ok(!srv.logs.some((l) => l.includes('9400111899223197428490')), 'tracking numbers stay out of the logs');
+}, { SHIP24_API_KEY: KEY, DIALDESK_CONNECT: 'on' }, {
+  now: () => NOW,
+  mailbox: [...defaultMailbox(), msg('m0000p01', { from: 'Target <orders@target.com>', subject: 'Your order has shipped', body: 'Track it: https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111899223197428490 Arriving Saturday.' })],
+}));
+
+test('packages without the Ship24 key say how to get live tracking, and still offer the carrier line', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('7');
+  let r = await c.press('7');
+  r = await c.press('123456789012');
+  assert.match(r.text, /That looks like a FedEx number\. Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9\. To call FedEx, press 6\./);
+}, { DIALDESK_CONNECT: 'on' }, { now: () => NOW }));

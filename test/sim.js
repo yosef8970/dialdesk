@@ -48,12 +48,38 @@ function defaultMailbox() {
   ];
 }
 
+// News feeds, stock prices, dollar rates and Ship24 (Today and packages).
+const RSS = (items) => `<?xml version="1.0"?><rss><channel>${items.map(([t, d]) => `<item><title><![CDATA[${t}]]></title><description>${d}</description><pubDate>Thu, 17 Dec 2026 12:00:00 GMT</pubDate></item>`).join('')}</channel></rss>`;
+function textRes(body, status = 200) { return { ok: status < 400, status, headers: { get: () => 'text/xml' }, text: async () => body, json: async () => JSON.parse(body) }; }
+function fakeToday(u, init) {
+  if (u.host === 'news.google.com') return textRes(RSS([['Snow expected across the Northeast this weekend - The Weather Paper', 'A storm brings 6 inches.'], ['Congress passes the budget - Capitol News', ''], ['Markets close higher on tech gains - Money Daily', '']]));
+  if (u.host === 'www.theyeshivaworld.com') return textRes(RSS([['Gedolim call for tefillos', '&lt;p&gt;A kol koreh was issued today.&lt;/p&gt; The post Gedolim call appeared first on YWN.'], ['Snow expected across the Northeast this weekend', 'Same story.']]));
+  if (u.host === 'query1.finance.yahoo.com') {
+    const sym = decodeURIComponent(u.pathname.split('/').pop());
+    const px = { '^GSPC': [6000, 6060], '^DJI': [44000, 43780], '^IXIC': [20000, 20000], AAPL: [250, 255.5] }[sym];
+    if (!px) return textRes('{"chart":{"result":null}}', 404);
+    return textRes(JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: px[1], previousClose: px[0], shortName: sym === 'AAPL' ? 'Apple Inc.' : sym, currency: 'USD', regularMarketTime: 1797500000 }, indicators: { quote: [{ close: [px[0], px[1]] }] } }] } }));
+  }
+  if (u.host === 'api.frankfurter.dev') return textRes(JSON.stringify({ base: 'USD', date: '2026-12-17', rates: { ILS: 3.65, EUR: 0.92, GBP: 0.79, CAD: 1.38 } }));
+  if (u.host === 'api.ship24.com') {
+    if (!/Bearer apik_good/.test(JSON.stringify(init.headers || {}))) return textRes('{"errors":[{"code":"unauthorized"}]}', 401);
+    if (u.pathname.endsWith('/couriers')) return textRes('{"data":{"couriers":[]}}');
+    return textRes(JSON.stringify({ data: { trackings: [{ shipment: { statusMilestone: 'in_transit', delivery: { estimatedDeliveryDate: '2026-12-19' } }, events: [
+      { status: 'Arrived at facility', location: 'KEARNY, NJ, US', occurrenceDatetime: '2026-12-16T21:10:00', courierCode: 'usps' },
+      { status: 'Departed facility', location: 'SECAUCUS, NJ, US', occurrenceDatetime: '2026-12-17T06:40:00', courierCode: 'usps' },
+    ] }] } }));
+  }
+  return null;
+}
+
 function fakeGoogle(mailbox, calls) {
   return async function fetchImpl(url, init = {}) {
     calls.push({ url: String(url), method: init.method || 'GET', body: init.body ? String(init.body) : '', headers: init.headers || {} });
     const u = new URL(url);
     const maps = fakeMaps(u, init, calls);
     if (maps) return maps;
+    const today = fakeToday(u, init);
+    if (today) return today;
     if (u.host === 'oauth2.googleapis.com') return json({ access_token: 'fake-access', expires_in: 3600 });
     if (u.host === 'gmail.googleapis.com') {
       const p = u.pathname.replace('/gmail/v1/users/me', '');
@@ -318,7 +344,7 @@ class Call {
     // Like Twilio: follow <Redirect> (after "One moment") and join what is said.
     const red = xml.match(/<Redirect[^>]*>([^<]+)<\/Redirect>/);
     if (red) this.next = unesc(red[1]);
-    if (red && (this.hops = (this.hops || 0) + 1) < 5) {
+    if (red && (this.hops = (this.hops || 0) + 1) < 12) {
       const r2 = await this.post(unesc(red[1]), {});
       this.hops = 0;
       return { ...r2, text: (r.text + ' ' + r2.text).trim(), first: r };
@@ -342,7 +368,10 @@ class Call {
     }
     if (atMain && digits === '5') { this.svc = true; return { ...this.last, text: 'More services. To call a car, press 1. To write a letter, 2. Your address book, 3.' }; }
     // Weather was 6 in the classic menu; 6 is now the minyan finder.
-    if (atMain && digits === '6') return this.post(this.next, { Digits: '5' });
+    // Ask was also 8 in the classic menu; 8 is now "say what you want".
+    if (atMain && digits === '8') return this.post(this.next, { Digits: '4' });
+    // Weather is now Today (5), then 1.
+    if (atMain && digits === '6') { await this.post(this.next, { Digits: '5' }); return this.post(this.next, { Digits: '1' }); }
     const two = atMain && { 2: ['2', '1'], 3: ['3', '1'], 4: ['3', '2'] }[digits];
     if (two) { await this.post(this.next, { Digits: two[0] }); return this.post(this.next, { Digits: two[1] }); }
     return this.post(this.next, { Digits: digits });
@@ -369,4 +398,4 @@ function parse(xml) {
   };
 }
 
-module.exports = { startServer, Call, PIN, BASE, AUTH_TOKEN, defaultMailbox, msg, parse };
+module.exports = { fakeToday, startServer, Call, PIN, BASE, AUTH_TOKEN, defaultMailbox, msg, parse };
