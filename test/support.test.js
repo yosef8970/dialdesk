@@ -103,11 +103,16 @@ test('by phone: Medicare offers its no-login chat; an unknown company goes to th
     await c3.dial(); await c3.press(PIN); await c3.press('8'); await c3.press('3');
     r = await c3.sayWords('Verizon');
     assert.match(r.text, /I do not have checked routes for Verizon yet\. To look for a chat page/);
-    // JCP&L: only its checked outage line is said, then the web search.
+    // JCP&L: its checked Customer Care line, with the outage line in the note.
     const c4 = new Call(srv);
     await c4.dial(); await c4.press(PIN); await c4.press('8'); await c4.press('3');
     r = await c4.sayWords('Jersey Central Power and Light');
-    assert.match(r.text, /J C P and L\. Their own page gives this number to report a power outage: 8 8 8, 5 4 4, 4 8 7 7\. I do not have checked routes/);
+    assert.match(r.text, /J C P and L, electric utility\. This is their Customer Care Center\. To report a power outage, call 8 8 8, 5 4 4, 4 8 7 7\./);
+    // Amazon: only a directory number exists, so it stays unfilled.
+    const c5 = new Call(srv);
+    await c5.dial(); await c5.press(PIN); await c5.press('8'); await c5.press('3');
+    r = await c5.sayWords('Amazon');
+    assert.match(r.text, /I do not have checked routes for Amazon yet/);
   } finally { await srv.close(); }
 });
 
