@@ -98,6 +98,13 @@ so a new setup, or a new feature, doesn't bring them back.
   addresses or message text.
 - Ship24: only the per-shipment Tracking API plan gives an API key. Its free
   plan is 10 shipments a month; cap Dialdesk at 10 so it never costs money.
+- Food is kosher only, always. Filter the store results BEFORE anything is
+  shown, picked by the AI or ordered, so a cheaper non-kosher product can
+  never win. Meat comes only from kosher meat companies. Put a brand on the
+  kosher list only after checking it on its own or its certifier's website,
+  and match a brand only as the brand field or at the start of the title.
+- Misspelled or misheard words: ask "Did you mean ...?" and use the fix only
+  after a yes. Never change what the person said without asking.
 
 ## The website and the owner's own domain
 

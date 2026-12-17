@@ -176,7 +176,7 @@ function createIvr(deps) {
       case 'agtnum': return agentAddNum(s, digits);
       case 'carnum': return carAddNum(s, digits);
       case 'ask': return askMenuKey(s, digits);
-      case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': return support.key(s, sctx, digits, speech);
+      case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': case 'srdm': return support.key(s, sctx, digits, speech);
       case 'wc': return chatHeard(s, speech, digits);
       case 'wcok': return chatOkKey(s, digits);
       case 'wcs': return chatKey(s, digits);
@@ -1366,18 +1366,17 @@ function createIvr(deps) {
 
   // ---------- ask anything and find a phone number (main menu 8) ----------
   // The question and answer stay in Sync for this call only (10 minutes),
-  // never in the call's URL or the logs. A monthly limit keeps the cost
-  // small: about 1 cent a question at most, plus 2 cents for the voice.
-  const ASK_LIMIT = cfg.askLimit || 100;
+  // never in the call's URL or the logs. No limit on questions: about 1
+  // cent a question at most, plus 2 cents for the voice. (The AI account is
+  // paid ahead, so it can never spend more than what is in it.)
   const ASK_KEY = (s) => 'ask:' + s.c;
   const asksKey = () => 'asks:' + lettersKey().slice(8);
   const ASK_SAY = { input: 'speech', timeout: 8, speechTimeout: 'auto' };
-  // A conversation is up to 4 questions; the next question can follow up on
-  // the one before. After 4, or when the caller starts a new one or leaves,
-  // the conversation is erased.
-  const ASK_TURNS = 4;
+  // No limit on follow up questions. The answer service is sent the last 4
+  // questions and answers, so each one costs the same. When the caller
+  // starts a new question or leaves, the conversation is erased.
+  const ASK_REMEMBER = 4;
   const ASK_KEYS = 'To ask a follow up question, press 1. For a new question, 3. To hear the answer again, 5. To find a phone number, 2. Star goes back.';
-  const ASK_DONE = 'That was 4 questions, so this conversation is finished and erased. For a new question, press 1. To hear the answer again, 5. To find a phone number, 2. Star goes back.';
   const askForget = (s) => (deps.store && deps.store.del ? deps.store.del(ASK_KEY(s)).catch(() => {}) : null);
   // ---------- contact a company without logging in (src/support.js) ----------
   const support = require('./support').createSupport({ log });
@@ -1414,8 +1413,6 @@ function createIvr(deps) {
     if (k === '*') return askMenu(s);
     if (!speech) return askSay(s, 'I did not hear a question. ');
     if (decency.badText(speech)) { log('decency', { what: 'ask' }); return askMenu(s, 'I am sorry, I cannot help with that on this line. '); }
-    const used = Number(await deps.store.get(asksKey()).catch(() => 0)) || 0;
-    if (used >= ASK_LIMIT) return askMenu(s, `You have used all ${ASK_LIMIT} questions for this month. `);
     const prev = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
     await deps.store.set(ASK_KEY(s), { hist: prev.hist || [], q: speech.slice(0, 500) }, 600);
     log('ask', { step: 'heard' });
@@ -1430,24 +1427,21 @@ function createIvr(deps) {
     if (r.ok) {
       deps.store.get(asksKey()).then((n) => deps.store.set(asksKey(), (Number(n) || 0) + 1, 40 * 24 * 3600)).catch(() => {});
     }
-    let hist = r.ok && !r.blocked ? [...(d.hist || []), { q: d.q, a: r.text }] : (d.hist || []);
-    const done = hist.length >= ASK_TURNS;
-    if (done) hist = [];
-    await deps.store.set(ASK_KEY(s), { hist, a: r.text, done: done ? 1 : 0 }, 600);
-    return menu({ ...s, s: 'askans' }, r.text + ' ' + (done ? ASK_DONE : ASK_KEYS));
+    const hist = (r.ok && !r.blocked ? [...(d.hist || []), { q: d.q, a: r.text }] : (d.hist || [])).slice(-ASK_REMEMBER);
+    await deps.store.set(ASK_KEY(s), { hist, a: r.text }, 600);
+    return menu({ ...s, s: 'askans' }, r.text + ' ' + ASK_KEYS);
   }
   async function askAnswerKey(s, k) {
     if (k === '*') { await askForget(s); return askMenu(s); }
     if (k === '1') {
       const d = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
-      return askSay(s, d.done || !(d.hist || []).length ? 'New question. ' : 'Go ahead, your follow up. ');
+      return askSay(s, !(d.hist || []).length ? 'New question. ' : 'Go ahead, your follow up. ');
     }
     if (k === '3') { await askForget(s); return askSay(s, 'New question. '); }
     if (k === '2') { await askForget(s); return phoneSay(s); }
     const d = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
-    const keys = d.done ? ASK_DONE : ASK_KEYS;
-    if (k === '5') return menu(s, (d.a || 'I do not have an answer to repeat.') + ' ' + keys);
-    return menu(s, 'That key is not an option. ' + keys);
+    if (k === '5') return menu(s, (d.a || 'I do not have an answer to repeat.') + ' ' + ASK_KEYS);
+    return menu(s, 'That key is not an option. ' + ASK_KEYS);
   }
   // Phone number finder: Google Maps near home and anywhere, then the web
   // for a company that is not in one place (an airline, a bank, an online
@@ -2170,7 +2164,7 @@ function createIvr(deps) {
         return askAnswerKey(s, '5');
       case 'pfsay':
         return phoneSay(s);
-      case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': return support.render(s, sctx, opt);
+      case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': case 'srdm': return support.render(s, sctx, opt);
       case 'wcfail': return menu(s, (opt.help ? 'Help. ' : '') + 'To call their customer service instead, press 1. To try another company, 2. Star goes back.');
       case 'pfweb':
         return phoneWeb(s);

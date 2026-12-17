@@ -42,6 +42,28 @@ function findCompany(said) {
   return null;
 }
 
+// A name that was misheard or misspelled ("verison", "con edisen"): the
+// closest company name, only when it is close. Asked about before use.
+function closeCompany(said) {
+  const { distance } = require('./shop/spell');
+  const t = norm(said).replace(/ /g, '');
+  if (t.length < 4) return null;
+  let best = null; let bd = Infinity;
+  for (const list of [COMPANIES, EXTRA]) {
+    for (const c of list) {
+      for (const n of [c.name, ...(c.aliases || [])]) {
+        const k = norm(n).replace(/ /g, '');
+        if (k.length < 4) continue;
+        const max = k.length <= 5 ? 1 : k.length <= 9 ? 2 : 3;
+        const d = distance(t, k);
+        if (d <= max && d < bd) { bd = d; best = c; }
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
 // "8009220204" -> "8 0 0, 9 2 2, 0 2 0 4"
 const slow = (d) => { const x = String(d).replace(/\D/g, ''); return [x.slice(0, 3), x.slice(3, 6), x.slice(6)].map((g) => g.split('').join(' ')).join(', '); };
 const spellMail = (e) => String(e).toLowerCase().replace('@', ' at ').replace(/\./g, ' dot ');
@@ -87,6 +109,10 @@ function createSupport({ log = () => {} } = {}) {
     if (!speech) return ask(s, ctx, 'I did not hear a name. ');
     const c = findCompany(speech);
     log('support', { step: 'heard', known: !!c });
+    if (!c) {
+      const near = closeCompany(speech);
+      if (near) return ctx.menu({ ...s, s: 'srdm', si: near.id, sq: String(speech).replace(/[^\w &'.-]/g, '').slice(0, 60) }, `Did you mean ${near.name}? Yes, 1. No, 2. To say it again, 3. Star goes back.`);
+    }
     if (c && hasRoute(c, ctx)) return options({ ...s, si: c.id }, ctx);
     // Known name but nothing checked yet: say any checked note, then search the web.
     const sq = c ? c.name : String(speech).replace(/[^\w &'.-]/g, '').slice(0, 60);
@@ -189,6 +215,14 @@ function createSupport({ log = () => {} } = {}) {
       case 'srmok': return messageKey(s, ctx, digits);
       case 'srfb': return feedbackKey(s, ctx, digits);
       case 'srtip': return tipKey(s, ctx, digits);
+      case 'srdm': {
+        if (digits === '*') return ctx.back(s);
+        if (digits === '3') return ask(s, ctx);
+        const c = byId(s.si);
+        if (digits === '1' && c) return hasRoute(c, ctx) ? options({ ...s, si: c.id }, ctx) : ctx.menu({ ...s, s: 'sru', sq: c.name }, `I do not have checked routes for ${c.name} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, 2. To say another name, 3. Star goes back.`);
+        if (digits === '2') return ctx.menu({ ...s, s: 'sru' }, `I do not have ${s.sq || 'that name'} on my list. To look for a chat page that works without logging in, press 1. To find their phone number on the web, 2. To say another name, 3. Star goes back.`);
+        return ctx.menu(s, `Did you mean ${c ? c.name : 'that'}? Yes, 1. No, 2. To say it again, 3. Star goes back.`);
+      }
       default: return ask(s, ctx);
     }
   }
@@ -200,6 +234,7 @@ function createSupport({ log = () => {} } = {}) {
       case 'srmok': return messageKey(s, ctx, '');
       case 'srmsg': return ctx.menu(s, pre + 'Say your message after the tone, or press star to cancel.', MSG);
       case 'srtip': return ctx.menu(s, pre + 'Type the better number, 10 digits. Star goes back.', { numDigits: 10, timeout: 12 });
+      case 'srdm': return key(s, ctx, '', '');
       default: return ask(s, ctx, pre);
     }
   }

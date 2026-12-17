@@ -10,6 +10,7 @@
 const crypto = require('crypto');
 const { makePlan, alternatives, blocked, DEFAULT_STORES, STORES, isStore, matchStore } = require('./plan');
 const { normalizeUpc } = require('./upc');
+const { kosherRows, isFood } = require('./kosher');
 
 const FRESH_MS = 12 * 60 * 60 * 1000;
 const MAX_ITEMS = 30;
@@ -29,6 +30,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
       stores: Array.isArray(l.stores) && l.stores.length ? l.stores.filter(isStore) : DEFAULT_STORES.slice(),
       avoid: Array.isArray(l.avoid) ? l.avoid : [],
       extraStores: Array.isArray(l.extraStores) ? l.extraStores.filter(isStore).slice(0, 3) : [],
+      kosherBrands: Array.isArray(l.kosherBrands) ? l.kosherBrands.filter((b) => typeof b === 'string').slice(0, 30) : [],
       address: l.address || null,
       taxRate: Number.isFinite(l.taxRate) ? l.taxRate : 8.875,
     };
@@ -107,33 +109,36 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
   async function loadOffers(items, { refresh = true, force = false } = {}) {
     const cached = await store.all('price:');
     const offers = {};
+    const ks = (await getList()).kosherBrands.join(',');
     const need = [];
     for (const it of items) {
       const c = cached['price:' + it.id];
-      if (c && c.name === sig(it) && now() - c.at < FRESH_MS && !force) offers[it.id] = c.offers;
+      if (c && c.name === sig(it) && (c.ks || '') === ks && now() - c.at < FRESH_MS && !force) offers[it.id] = c.offers;
       else if (!it.skip) need.push(it);
     }
     if (refresh && need.length && zinc) {
       const l = await getList();
-      const found = await Promise.all(need.map((it) => searchItem(it, l.stores).catch((e) => { log('price-error', { status: e.status || 0 }); return null; })));
+      const found = await Promise.all(need.map((it) => searchItem(it, l.stores, l.kosherBrands).catch((e) => { log('price-error', { status: e.status || 0 }); return null; })));
       const picked = matcher ? await matcher(need, found).catch(() => null) : null;
       await Promise.all(need.map(async (it, k) => {
         if (!found[k]) return;
         const list = (picked && picked[k]) || heuristic(it, found[k]);
         offers[it.id] = list;
-        await store.set('price:' + it.id, { name: sig(it), at: now(), offers: list, brands: topBrands(found[k]) }, 3 * 24 * 3600);
+        await store.set('price:' + it.id, { name: sig(it), ks, at: now(), offers: list, brands: topBrands(found[k]) }, 3 * 24 * 3600);
       }));
       log('price-search', { items: need.length });
     }
     return offers;
   }
 
-  async function searchItem(it, stores) {
+  // Store results for one item. Food is kosher only (see kosher.js).
+  async function searchItem(it, stores, own = []) {
     let rows = await zinc.search(query(it), stores, 20);
     if (!rows.length && it.upc) rows = await zinc.search(it.upc, stores, 20);
-    return rows
+    const all = rows
       .filter((r) => r && r.url && r.price > 0 && matchStore(r.retailer, stores) && r.available !== false && !blocked(r.title))
       .map((r) => ({ r: matchStore(r.retailer, stores), p: r.price, t: String(r.title || '').slice(0, 90), u: String(r.url).slice(0, 400), s: r.stars || 0, n: r.num_reviews || 0, b: String(r.brand || '').slice(0, 30) }));
+    return kosherRows(it, all, own).rows;
   }
 
   async function plan({ refresh = true, force = false } = {}) {
@@ -143,34 +148,39 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     return { ...p, list: l, offers };
   }
 
-  // Brands seen in the search results for one item (most common first).
-  async function itemBrands(itemId) {
+  // Brands seen in the search results for one item, the most popular
+  // first (most listings and reviews), with the sizes each brand sells.
+  async function itemChoices(itemId) {
     const l = await getList();
     const it = l.items.find((i) => i.id === itemId);
-    if (!it) return [];
-    const probe = { ...it, brand: '' };
-    let c = await store.get('price:b:' + it.id);
-    if (!c || c.name !== sig(probe)) {
-      if (!zinc) return [];
-      const rows = await searchItem(probe, l.stores).catch(() => []);
-      c = { name: sig(probe), brands: topBrands(rows) };
-      await store.set('price:b:' + it.id, c, 3 * 24 * 3600);
+    if (!it) return { brands: [], sizes: [], byBrand: {} };
+    const probe = { ...it, brand: '', details: '' };
+    let c = await store.get('price:c:' + it.id);
+    const ks = l.kosherBrands.join(',');
+    if (!c || c.name !== sig(probe) || (c.ks || '') !== ks) {
+      if (!zinc) return { brands: [], sizes: [], byBrand: {} };
+      const rows = await searchItem(probe, l.stores, l.kosherBrands).catch(() => []);
+      c = { name: sig(probe), ks, kosher: isFood(probe, rows), ...brandChoices(rows, 15) };
+      if (rows.length) await store.set('price:c:' + it.id, c, 3 * 24 * 3600);
     }
-    return c.brands || [];
+    return { brands: c.brands || [], sizes: c.sizes || [], byBrand: c.byBrand || {}, kosher: !!c.kosher || isFood(probe) };
   }
+  async function itemBrands(itemId) { return (await itemChoices(itemId)).brands; }
 
   // Brands and sizes the stores sell for an item name, for the website's
-  // drop-down menus. Cached for 3 days per name.
+  // drop-down menus. Popular brands first; byBrand has each brand's sizes.
+  // Cached for 3 days per name.
   async function suggest(name) {
     const n = cleanName(name);
-    if (!n || blocked(n)) return { name: n, brands: [], sizes: [] };
-    const key = 'sugg:' + n.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60);
-    const hit = await store.get(key);
-    if (hit) return hit;
-    if (!zinc) return { name: n, brands: [], sizes: [] };
+    if (!n || blocked(n)) return { name: n, brands: [], sizes: [], byBrand: {} };
     const l = await getList();
+    const key = 'sugg3:' + n.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60);
+    const hit = await store.get(key);
+    if (hit && (hit.ks || '') === l.kosherBrands.join(',')) return hit;
+    if (!zinc) return { name: n, brands: [], sizes: [], byBrand: {} };
     const rows = (await zinc.search(n, l.stores, 40).catch(() => [])).filter((r) => r && !blocked(r.title));
-    const out = { name: n, brands: topBrands(rows.map((r) => ({ b: r.brand, t: r.title })), 15), sizes: topSizes(rows.map((r) => r.title), 15) };
+    const k = kosherRows({ name: n }, rows.map((r) => ({ b: r.brand, t: r.title, n: r.num_reviews || 0 })), l.kosherBrands);
+    const out = { name: n, kosher: k.food, ks: l.kosherBrands.join(','), ...brandChoices(k.rows, 15) };
     if (rows.length) await store.set(key, out, 3 * 24 * 3600);
     return out;
   }
@@ -263,7 +273,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     }));
   }
 
-  return { getList, saveList, addItem, addBarcode, itemBrands, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
+  return { getList, saveList, addItem, addBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
 }
 
 // What to search for: brand, item and details (size, flavor, count).
@@ -290,17 +300,46 @@ function topSizes(titles, max = 15) {
   return Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, max).map(([k]) => k);
 }
 
+// The brand of one search result: its brand field, or the first word of
+// a title that starts with a capital ("Bounty Select-A-Size ...").
+function brandOf(r) {
+  let b = String(r.b || '').trim();
+  if (!b) { const m = String(r.t || '').match(/^([A-Z][\w'&.-]+(?: [A-Z][\w'&.-]+)?)/); b = m ? m[1].split(' ')[0] : ''; }
+  if (!b || b.length < 2 || /^(the|new|pack|set|\d+)$/i.test(b)) return '';
+  return b;
+}
+
+// Brands, most popular first. Popular = sold in more listings, with more
+// reviews. Rows: { b: brand, t: title, n: number of reviews }.
 function topBrands(rows, max = 6) {
   const count = {};
   for (const r of rows || []) {
-    let b = (r.b || '').trim();
-    if (!b) { const m = String(r.t || '').match(/^([A-Z][\w'&.-]+(?: [A-Z][\w'&.-]+)?)/); b = m ? m[1].split(' ')[0] : ''; }
-    if (!b || b.length < 2 || /^(the|new|pack|set|\d+)$/i.test(b)) continue;
+    const b = brandOf(r);
+    if (!b) continue;
     const k = b.toLowerCase();
-    count[k] = count[k] || { name: b, n: 0 };
-    count[k].n++;
+    count[k] = count[k] || { name: b, n: 0, g: r.kb || 0 };
+    count[k].n += 1 + Math.log10(1 + (Number(r.n) || 0));
   }
-  return Object.values(count).sort((a, b) => b.n - a.n).slice(0, max).map((x) => x.name);
+  // Kosher food: Jewish kosher companies first, then other checked kosher
+  // brands, then the owner's own; most popular first within each.
+  return Object.values(count).sort((a, b) => a.g - b.g || b.n - a.n).slice(0, max).map((x) => x.name);
+}
+
+// Popular brands, all sizes, and the sizes each brand sells.
+function brandChoices(rows, max = 15) {
+  const brands = topBrands(rows, max);
+  const byBrand = {};
+  for (const b of brands) {
+    const k = b.toLowerCase();
+    byBrand[k] = topSizes((rows || []).filter((r) => brandOf(r).toLowerCase() === k).map((r) => r.t), 10);
+  }
+  return { brands, sizes: topSizes((rows || []).map((r) => r.t), max), byBrand };
+}
+
+// Sizes one brand sells (all sizes when no brand or none known for it).
+function sizesFor(choices, brand) {
+  const own = brand && choices && choices.byBrand ? choices.byBrand[String(brand).toLowerCase()] : null;
+  return own && own.length ? own : (choices && choices.sizes) || [];
 }
 
 // Without AI: per store, the cheapest result whose title contains most of
@@ -327,4 +366,4 @@ function toZincAddress(a) {
   };
 }
 
-module.exports = { createShop, label, query, topBrands, topSizes, heuristic, validAddress, FRESH_MS };
+module.exports = { createShop, label, query, topBrands, topSizes, brandChoices, sizesFor, heuristic, validAddress, FRESH_MS };

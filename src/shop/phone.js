@@ -9,7 +9,8 @@
 const T = require('../twiml');
 const { money, storeName, STORES } = require('./plan');
 const { REFUSAL } = require('./ai');
-const { label } = require('./shop');
+const { label, sizesFor } = require('./shop');
+const { fixItem, matchBrand, matchSize } = require('./spell');
 
 const PAGE = 7;
 
@@ -88,26 +89,74 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const l = await shop.getList();
     const it = l.items.find((x) => x.id === id);
     if (!it) return listPage(s, ctx, s.pg || 0);
-    const text = `${pre}${label(it)}, ${it.qty}${it.store ? `, from ${storeName(it.store)} only` : ''}. Remove, 1. ${it.skip ? 'Include it again' : 'Skip this time'}, 2. Amount, 3. Store, 4. Brand, 5. Star goes back.`;
+    const text = `${pre}${label(it)}, ${it.qty}${it.store ? `, from ${storeName(it.store)} only` : ''}. Remove, 1. ${it.skip ? 'Include it again' : 'Skip this time'}, 2. Amount, 3. Store, 4. Brand and size, 5. Size only, 6. Star goes back.`;
     return ctx.menu({ ...base(s), s: 'shm', id, pg: s.pg || 0 }, text);
   }
 
-  async function brandMenu(s, ctx, id, pre = '') {
+  // Brands, the most popular first, 7 at a time. After a brand, the sizes
+  // that brand sells.
+  const BPAGE = 7;
+  const SAY = speech ? { input: 'dtmf speech', timeout: 7, speechTimeout: 'auto' } : {};
+  async function brandMenu(s, ctx, id, pre = '', bp = 0) {
     const l = await shop.getList();
     const it = l.items.find((x) => x.id === id);
     if (!it) return listPage(s, ctx, s.pg || 0);
-    const brands = (await shop.itemBrands(id).catch(() => [])).slice(0, 6);
+    const ch = await shop.itemChoices(id).catch(() => ({ brands: [] }));
+    const all = ch.brands;
+    const p = bp > 0 && bp * BPAGE < all.length ? bp : 0;
+    const brands = all.slice(p * BPAGE, p * BPAGE + BPAGE);
     const now = it.brand ? `Now ${it.brand}. ` : '';
+    const intro = !all.length ? (ch.kosher ? 'Food is kosher only, and I found no kosher brand of this at your stores. You can add a brand you trust on your website. ' : 'I could not find brands in the stores right now. ') : p === 0 ? (ch.kosher ? 'Kosher brands only, Jewish brands first. ' : 'Most popular first. ') : '';
     const opts = brands.map((b, k) => `${b}, ${k + 1}.`).join(' ');
-    const text = `${pre}Brand for ${it.name}. ${now}${opts} Any brand, 9.${speech ? ' Or say a brand.' : ''} Star goes back.`;
-    return ctx.menu({ ...base(s), s: 'shn', id, pg: s.pg || 0, g: brands }, text, speech ? { input: 'dtmf speech', timeout: 7, speechTimeout: 'auto' } : {});
+    const more = (p + 1) * BPAGE < all.length ? ' More brands, 8.' : p > 0 ? ' Back to the first brands, 8.' : '';
+    const text = `${pre}Brand for ${it.name}. ${now}${intro}${opts}${more} Any brand, 9.${speech ? ' Or say a brand.' : ''} Star goes back.`;
+    return ctx.menu({ ...base(s), s: 'shn', id, pg: s.pg || 0, g: brands, bp: p }, text, SAY);
+  }
+
+  async function sizeMenu(s, ctx, id, pre = '', zp = 0) {
+    const l = await shop.getList();
+    const it = l.items.find((x) => x.id === id);
+    if (!it) return listPage(s, ctx, s.pg || 0);
+    const all = sizesFor(await shop.itemChoices(id).catch(() => ({})), it.brand);
+    const p = zp > 0 && zp * BPAGE < all.length ? zp : 0;
+    const sizes = all.slice(p * BPAGE, p * BPAGE + BPAGE);
+    const who = it.brand ? `${it.brand} sells` : 'The stores sell';
+    const intro = !all.length ? 'I could not find sizes in the stores right now. ' : p === 0 ? `${who} these sizes. ` : '';
+    const opts = sizes.map((z, k) => `${z}, ${k + 1}.`).join(' ');
+    const more = (p + 1) * BPAGE < all.length ? ' More sizes, 8.' : p > 0 ? ' Back to the first sizes, 8.' : '';
+    const text = `${pre}Size for ${it.name}. ${it.details ? `Now ${it.details}. ` : ''}${intro}${opts}${more} Any size, 9.${speech ? ' Or say a size.' : ''} Star goes back.`;
+    return ctx.menu({ ...base(s), s: 'shz', id, pg: s.pg || 0, g: sizes, zp: p }, text, SAY);
+  }
+
+  // "Did you mean ...?" Nothing is used until the caller presses 1.
+  function didYouMean(s, ctx, fk, fx, raw, extra = {}) {
+    return ctx.menu({ ...base(s), s: 'shy', fk, fx, raw: String(raw).slice(0, 60), id: s.id, pg: s.pg || 0, ...extra }, `Did you mean ${fx}? Yes, 1. No, use what you said, 2. To say it again, 3. Star goes back.`);
+  }
+
+  async function setBrand(s, ctx, b) {
+    const it = await shop.changeItem(s.id, { brand: b });
+    if (!it) return listPage(s, ctx, s.pg || 0);
+    log('shop-brand', {});
+    return sizeMenu({ ...s, s: 'shz' }, ctx, s.id, it.brand ? `Now ${it.brand}. ` : 'Any brand. ');
+  }
+  async function setSize(s, ctx, z) {
+    const it = await shop.changeItem(s.id, { details: z });
+    if (!it) return listPage(s, ctx, s.pg || 0);
+    log('shop-size', {});
+    return itemMenu({ ...s, s: 'shm' }, ctx, s.id, `Now ${label(it)}. `);
+  }
+  async function addSpoken(s, ctx, name, qty) {
+    const r = await shop.addItem(name, qty);
+    if (!r.ok) return addPrompt(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
+    log('shop-add', { voice: true });
+    return addPrompt({ ...s, id: r.item.id }, ctx, `Added ${r.item.name}, ${r.item.qty}. To pick its brand and size, press 1. Or say the next item, or press star when done. `);
   }
 
   function addPrompt(s, ctx, pre = '') {
     const text = pre + (speech
       ? 'Say the item, like, two gallons of milk. Or type the barcode number. Star goes back.'
       : 'Type the barcode number. Star goes back.');
-    return ctx.menu({ ...base(s), s: 'shv', pg: s.pg || 0 }, text, { input: speech ? 'dtmf speech' : 'dtmf', numDigits: 14, finishOnKey: '#', timeout: 4, speechTimeout: speech ? 'auto' : undefined });
+    return ctx.menu({ ...base(s), s: 'shv', pg: s.pg || 0, id: s.id }, text, { input: speech ? 'dtmf speech' : 'dtmf', numDigits: 14, finishOnKey: '#', timeout: 4, speechTimeout: speech ? 'auto' : undefined });
   }
 
   // ---------- ordering ----------
@@ -219,19 +268,50 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (k === '3') return ctx.menu({ ...base(s), s: 'shq', id: it.id, pg: s.pg }, `How many ${it.name}? Type the number.`, { numDigits: 2, finishOnKey: '#', timeout: 3 });
         if (k === '4') return storeChoice({ ...s, i: 0 }, ctx, it.id, 'list');
         if (k === '5') return brandMenu(s, ctx, it.id);
+        if (k === '6') return sizeMenu(s, ctx, it.id);
         return itemMenu(s, ctx, s.id, 'That key is not an option. ');
       }
       case 'shn': {
         if (k === '*') return itemMenu({ ...s, s: 'shm' }, ctx, s.id);
-        let b = null;
-        if (k === '9') b = '';
-        else if (/^[1-6]$/.test(k) && (s.g || [])[Number(k) - 1]) b = s.g[Number(k) - 1];
-        else if (!k && said) b = String(said).replace(/[.!?]/g, '').replace(/\b(brand|please|the)\b/gi, ' ').replace(/\s+/g, ' ').trim();
-        if (b === null) return brandMenu(s, ctx, s.id, 'That key is not an option. ');
-        const it = await shop.changeItem(s.id, { brand: b });
-        if (!it) return listPage(s, ctx, s.pg || 0);
-        log('shop-brand', {});
-        return itemMenu({ ...s, s: 'shm' }, ctx, s.id, it.brand ? `Now ${it.brand}. ` : 'Any brand. ');
+        if (k === '9') return setBrand(s, ctx, '');
+        if (k === '8') return brandMenu(s, ctx, s.id, '', (s.bp || 0) + 1);
+        if (/^[1-7]$/.test(k || '') && (s.g || [])[Number(k) - 1]) return setBrand(s, ctx, s.g[Number(k) - 1]);
+        if (!k && said) {
+          const all = (await shop.itemChoices(s.id).catch(() => ({ brands: [] }))).brands;
+          const m = matchBrand(said, all);
+          if (m && m.exact) return setBrand(s, ctx, m.brand);
+          const raw = String(said).replace(/[.!?]/g, '').replace(/\b(brand|please|the)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+          if (m) return didYouMean(s, ctx, 'brand', m.brand, raw);
+          if (raw) return setBrand(s, ctx, raw);
+        }
+        return brandMenu(s, ctx, s.id, 'That key is not an option. ', s.bp || 0);
+      }
+      case 'shz': {
+        if (k === '*') return itemMenu({ ...s, s: 'shm' }, ctx, s.id);
+        if (k === '9') return setSize(s, ctx, '');
+        if (k === '8') return sizeMenu(s, ctx, s.id, '', (s.zp || 0) + 1);
+        if (/^[1-7]$/.test(k || '') && (s.g || [])[Number(k) - 1]) return setSize(s, ctx, s.g[Number(k) - 1]);
+        if (!k && said) {
+          const l = await shop.getList();
+          const it = l.items.find((x) => x.id === s.id);
+          const all = sizesFor(await shop.itemChoices(s.id).catch(() => ({})), it && it.brand);
+          const m = matchSize(said, all);
+          if (m && m.exact) return setSize(s, ctx, m.size);
+          const raw = String(said).replace(/[.!?]/g, '').replace(/\b(size|please|the)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+          if (m) return didYouMean(s, ctx, 'size', m.size, raw);
+          if (raw) return setSize(s, ctx, raw.slice(0, 60));
+        }
+        return sizeMenu(s, ctx, s.id, 'That key is not an option. ', s.zp || 0);
+      }
+      case 'shy': {
+        const again = () => (s.fk === 'add' ? addPrompt(s, ctx) : s.fk === 'brand' ? brandMenu(s, ctx, s.id) : sizeMenu(s, ctx, s.id));
+        if (k === '*') return s.fk === 'add' ? listPage(s, ctx, s.pg || 0) : itemMenu({ ...s, s: 'shm' }, ctx, s.id);
+        if (k === '3') return again();
+        if (k !== '1' && k !== '2') return didYouMean(s, ctx, s.fk, s.fx, s.raw, { q: s.q });
+        const v = k === '1' ? s.fx : s.raw;
+        if (s.fk === 'add') return addSpoken(s, ctx, v, s.q || 1);
+        if (s.fk === 'brand') return setBrand(s, ctx, v);
+        return setSize(s, ctx, v);
       }
       case 'shq': {
         const q = Number(k);
@@ -254,12 +334,12 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
           const what = r.found ? `Added ${label(r.item)}.` : 'Added. I could not find the name for that barcode, so I will search stores by its number.';
           return addPrompt(s, ctx, `${what} To change the amount, find it on your list. Add another, or press star when done. `);
         }
+        if (k === '1' && s.id) return brandMenu(s, ctx, s.id);
         if (!said) return addPrompt(s, ctx, 'I did not catch that. ');
         const { name, qty } = parseSpoken(said);
-        const r = await shop.addItem(name, qty);
-        if (!r.ok) return addPrompt(s, ctx, (r.why === 'blocked' ? REFUSAL : 'I could not add that.') + ' ');
-        log('shop-add', { voice: true });
-        return addPrompt(s, ctx, `Added ${r.item.name}, ${r.item.qty}. Add another, or press star when done. `);
+        const fx = fixItem(name);
+        if (fx.changed) return didYouMean(s, ctx, 'add', fx.text, name, { q: qty });
+        return addSpoken(s, ctx, name, qty);
       }
       case 'shc':
         if (k === '1') return place(s, ctx, s.tot);
@@ -293,7 +373,9 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shc': return confirm(s, ctx, s.tot);
       case 'shx': return listen(s, ctx, 'Go ahead, I am listening. Star ends.');
       case 'shv': return addPrompt(s, ctx);
-      case 'shn': return brandMenu(s, ctx, s.id);
+      case 'shn': return brandMenu(s, ctx, s.id, '', s.bp || 0);
+      case 'shz': return sizeMenu(s, ctx, s.id, '', s.zp || 0);
+      case 'shy': return didYouMean(s, ctx, s.fk, s.fx, s.raw, { q: s.q });
       default: return start(s, ctx);
     }
   }

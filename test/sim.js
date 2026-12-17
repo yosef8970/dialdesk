@@ -179,13 +179,21 @@ const WX_PERIODS = ['Today', 'Tonight', 'Tuesday', 'Tuesday Night', 'Wednesday']
 const CATALOG = [
   { retailer: 'walmart', title: 'Great Value Paper Towels 6 rolls', price: 899, q: 'paper towels' },
   { retailer: 'target', title: 'Up&Up Paper Towels 6 rolls', price: 949, q: 'paper towels' },
-  { retailer: 'amazon', title: 'Bounty Paper Towels 6 rolls', price: 1299, q: 'paper towels' },
+  { retailer: 'amazon', title: 'Bounty Paper Towels 6 rolls', price: 1299, q: 'paper towels', reviews: 9000 },
+  { retailer: 'target', title: 'Bounty Paper Towels 12 rolls', price: 2499, q: 'paper towels', reviews: 4000 },
   { retailer: 'amazon', title: 'Paper towel holder', price: 1599, q: 'paper towels' },
   { retailer: 'walmart', title: 'Duracell AA Batteries 8 pack', price: 799, q: 'aa batteries' },
   { retailer: 'amazon', title: 'Amazon Basics AA Batteries 8 pack', price: 599, q: 'aa batteries' },
   { retailer: 'target', title: 'Energizer AA Batteries 8 pack', price: 899, q: 'aa batteries' },
   { retailer: 'walmart', title: 'Tide Laundry Detergent 92 oz', price: 1297, q: 'laundry detergent' },
   { retailer: 'target', title: 'Tide Laundry Detergent 92 oz', price: 1399, q: 'laundry detergent' },
+  { retailer: 'walmart', title: 'Tyson Boneless Chicken Breasts 3 lb', price: 899, q: 'chicken', reviews: 20000 },
+  { retailer: 'amazon', title: 'Empire Kosher Chicken Breasts 2 lb', price: 1899, q: 'chicken', reviews: 300 },
+  { retailer: 'walmart', title: 'Great Value Chicken Noodle Soup', price: 199, q: 'chicken' },
+  { retailer: 'target', title: 'Manischewitz Chicken Broth 32 oz', price: 499, q: 'chicken' },
+  { retailer: 'walmart', title: 'Great Value Grape Juice 64 oz', price: 299, q: 'grape juice', reviews: 9000 },
+  { retailer: 'amazon', title: 'Kedem Concord Grape Juice 64 oz', price: 799, q: 'grape juice', reviews: 800 },
+  { retailer: 'target', title: 'Welchs Grape Juice 64 oz', price: 499, q: 'grape juice', reviews: 15000 },
   { retailer: 'amazon', title: 'Sexy adult lingerie set', price: 999, q: 'paper towels' },
 ];
 function fakeZinc(u, init, calls) {
@@ -195,7 +203,7 @@ function fakeZinc(u, init, calls) {
     const q = (u.searchParams.get('q') || '').toLowerCase();
     const stores = u.searchParams.getAll('retailer');
     const rows = CATALOG.filter((r) => (r.q === q || q.endsWith(' ' + r.q) || q.includes(r.q + ' ') ) && (!stores.length || stores.includes(r.retailer)))
-      .map((r, i) => ({ url: `https://www.${r.retailer}.com/p/zinc-sandbox/${i}-${q.replace(/ /g, '-')}`, retailer: r.retailer, title: r.title, price: r.price, available: true }));
+      .map((r, i) => ({ url: `https://www.${r.retailer}.com/p/zinc-sandbox/${i}-${q.replace(/ /g, '-')}`, retailer: r.retailer, title: r.title, price: r.price, available: true, ...(r.reviews ? { num_reviews: r.reviews } : {}) }));
     return json({ status: 'completed', results: rows });
   }
   if (u.pathname === '/orders' && init.method === 'POST') {

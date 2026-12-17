@@ -618,27 +618,28 @@ test('ask anything: a spoken question gets a short spoken answer, kept out of th
   assert.doesNotMatch(JSON.stringify(srv.logs || []), /monsey|election/i);
 }, { ANTHROPIC_API_KEY: 'sk-test' }));
 
-test('ask anything: a conversation of up to 4 questions, then it is erased', () => withServer(async (srv) => {
+test('ask anything: no limit on follow up questions; the last 4 are remembered', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('8');
   await c.press('1');
   let r = await c.sayWords('what is the weather tomorrow in monsey');
-  for (let i = 2; i <= 4; i++) {
+  for (let i = 2; i <= 7; i++) {
     r = await c.press('1');
     assert.match(r.text, /Go ahead, your follow up\./);
     r = await c.sayWords('and the day after');
+    assert.doesNotMatch(r.text, /finished|limit|used all/);
     const sent = srv.calls.asks[i - 1].messages;
-    assert.equal(sent.length, (i - 1) * 2 + 1, `question ${i} carries the ${i - 1} before it`);
+    assert.equal(sent.length, Math.min(i - 1, 4) * 2 + 1, `question ${i} carries up to 4 before it`);
   }
-  assert.match(r.text, /That was 4 questions, so this conversation is finished and erased\./);
-  r = await c.press('1');
-  assert.match(r.text, /New question\./);
-  r = await c.sayWords('what is the weather tomorrow in monsey');
-  assert.equal(srv.calls.asks[4].messages.length, 1, 'a new conversation starts empty');
   r = await c.press('3');
   assert.match(r.text, /New question\./);
   r = await c.sayWords('what is the weather tomorrow in monsey');
-  assert.equal(srv.calls.asks[5].messages.length, 1, 'press 3 starts a new conversation');
+  assert.equal(srv.calls.asks[7].messages.length, 1, 'press 3 starts a new conversation');
+  // No monthly cap: many more questions still get answers.
+  await srv.store.set(Object.keys(srv.store.dump ? srv.store.dump() : {}).find((k) => k.startsWith('asks:')) || 'asks:x', 500);
+  r = await c.press('3');
+  r = await c.sayWords('what is the weather tomorrow in monsey');
+  assert.doesNotMatch(r.text, /used all/);
 }, { ANTHROPIC_API_KEY: 'sk-test' }));
 
 test('find a phone number by name and town, then call it', () => withServer(async (srv) => {

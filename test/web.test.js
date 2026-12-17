@@ -71,6 +71,32 @@ test('website: add, change, skip, remove items; check price; place order', async
   assert.ok(orders.length >= 1);
 });
 
+test('website: asks "Did you mean" for a misspelled item; sizes follow the brand; kosher brands box', async () => {
+  const { post, store } = setup();
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'add', k: r.k, name: 'papr towls', qty: '1' });
+  assert.match(r.body, /Did you mean &quot;paper towels&quot;\?/);
+  assert.match(r.body, /Yes, paper towels/);
+  assert.match(r.body, /No, keep "papr towls"/);
+  assert.equal(await store.get('list'), null, 'nothing added before the person chooses');
+  r = await post({ a: 'add', k: r.k, name: 'paper towels', keep: '1', qty: '1' });
+  assert.match(r.body, /Added paper towels\./);
+  assert.equal(await store.get('spell-ask'), null);
+  r = await post({ a: 'add', k: r.k, name: 'papr towls', keep: '1', qty: '1' });
+  assert.match(r.body, /Added papr towls\./);
+  // Brand list carries each brand's sizes, for the size menu.
+  r = await post({ a: 'add', k: r.k, name: 'paper towels 12 rolls', qty: '1', find: '1' });
+  assert.match(r.body, /most popular first/);
+  assert.match(r.body, /data-by="/);
+  assert.match(r.body, /data-all="/);
+  // Kosher brands: always on; the owner can add their own.
+  assert.match(r.body, /Food is always <b>kosher only<\/b>/);
+  r = await post({ a: 'kosher', k: r.k, mine: 'Brand One\nBrand Two' });
+  assert.match(r.body, /Saved 2 brands of your own\./);
+  assert.deepEqual((await store.get('list')).kosherBrands, ['Brand One', 'Brand Two']);
+  assert.equal(r.body.split('<script>').length - 1, 1);
+});
+
 test('website: forms without the right token do nothing', async () => {
   const { post, store } = setup();
   await post({ a: 'login', pin: PIN });

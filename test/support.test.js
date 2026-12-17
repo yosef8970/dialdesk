@@ -118,15 +118,22 @@ test('by phone: Medicare offers its no-login chat; an unknown company goes to th
     assert.doesNotMatch(r.text, /Checked/);
     r = await c3.press('5');
     assert.match(r.text, /8 0 0, 9 2 2, 0 2 0 4.*From a search, please double-check\./);
+    // Misheard or misspelled name: asks first.
+    const c5 = new Call(srv);
+    await c5.dial(); await c5.press(PIN); await c5.press('8'); await c5.press('3');
+    r = await c5.sayWords('Verison');
+    assert.match(r.text, /^Did you mean Verizon\? Yes, 1\. No, 2\./);
+    r = await c5.press('1');
+    assert.match(r.text, /Verizon, phone and internet\./);
     // JCP&L: its checked Customer Care line, with the outage line in the note.
     const c4 = new Call(srv);
     await c4.dial(); await c4.press(PIN); await c4.press('8'); await c4.press('3');
     r = await c4.sayWords('Jersey Central Power and Light');
     assert.match(r.text, /J C P and L, electric utility\. This is their Customer Care Center\. To report a power outage, call 8 8 8, 5 4 4, 4 8 7 7\./);
     // Amazon: only a directory number exists, so it stays unfilled.
-    const c5 = new Call(srv);
-    await c5.dial(); await c5.press(PIN); await c5.press('8'); await c5.press('3');
-    r = await c5.sayWords('Amazon');
+    const c6 = new Call(srv);
+    await c6.dial(); await c6.press(PIN); await c6.press('8'); await c6.press('3');
+    r = await c6.sayWords('Amazon');
     assert.match(r.text, /I do not have checked routes for Amazon yet/);
   } finally { await srv.close(); }
 });

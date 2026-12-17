@@ -117,7 +117,7 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   let r = await c.press('2');
   assert.match(r.text, /^Your list\. 1, paper towels\. 2, AA batteries, 2\. 3, laundry detergent\./);
   r = await c.press('2');
-  assert.match(r.text, /^AA batteries, 2\. Remove, 1\. Skip this time, 2\. Amount, 3\. Store, 4\. Brand, 5\./);
+  assert.match(r.text, /^AA batteries, 2\. Remove, 1\. Skip this time, 2\. Amount, 3\. Store, 4\. Brand and size, 5\. Size only, 6\./);
   r = await c.press('3');
   assert.equal(r.gather.finishOnKey, '#');
   r = await c.press('5');
@@ -126,10 +126,23 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('two gallons of milk');
   assert.match(r.text, /^Added gallons of milk, 2\./);
+  assert.match(r.text, /To pick its brand and size, press 1\./);
+  r = await c.sayWords('papr towls');
+  assert.match(r.text, /^Did you mean paper towels\? Yes, 1\. No, use what you said, 2\./);
+  r = await c.press('2');
+  assert.match(r.text, /^Added papr towls, 1\./);
+  r = await c.sayWords('one chiken');
+  r = await c.press('1');
+  assert.match(r.text, /^Added chicken, 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Brand for chicken\./);
+  r = await c.press('*');
+  await c.press('*');
+  r = await c.press('8');
   r = await c.sayWords('sexy lingerie');
   assert.match(r.text, /^I can only help with shopping\./);
   const list = await srv.store.get('list');
-  assert.deepEqual(list.items.map((i) => i.name), ['paper towels', 'AA batteries', 'laundry detergent', 'gallons of milk']);
+  assert.deepEqual(list.items.map((i) => i.name), ['paper towels', 'AA batteries', 'laundry detergent', 'gallons of milk', 'papr towls', 'chicken']);
 }));
 
 test('limits: an order over $150 is refused before anything is bought', () => withServer(async (srv) => {
@@ -257,12 +270,26 @@ test('phone: add by barcode (with or without the small end numbers) and choose a
   r = await c.press('5');
   assert.match(r.text, /^Brand for paper towels\./);
   assert.match(r.text, /Any brand, 9\./);
-  const k = r.text.match(/Bounty, (\d)\./)[1];
-  r = await c.press(k);
-  assert.match(r.text, /^Now Bounty\. Bounty paper towels, 1/);
+  assert.match(r.text, /Most popular first\. Bounty, 1\./);
+  r = await c.press('1');
+  // After the brand: the sizes that brand sells
+  assert.match(r.text, /^Now Bounty\. Size for paper towels\. Bounty sells these sizes\. 6 rolls, 1\. 12 rolls, 2\. Any size, 9\./);
+  r = await c.press('2');
+  assert.match(r.text, /^Now Bounty paper towels, 12 rolls\. Bounty paper towels, 12 rolls, 1/);
+  r = await c.press('5');
+  r = await c.sayWords('brawnie');            // not sold here, and no close brand
+  assert.match(r.text, /^Now brawnie\./);
+  r = await c.press('*');
+  r = await c.press('5');
+  r = await c.sayWords('bountie');            // misspoken: asks first
+  assert.match(r.text, /^Did you mean Bounty\? Yes, 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Now Bounty\. Size for paper towels/);
+  r = await c.sayWords('twelve rolls');
+  assert.match(r.text, /^Now Bounty paper towels, 12 rolls\./);
   r = await c.press('5');
   r = await c.press('9');
-  assert.match(r.text, /^Any brand\./);
+  assert.match(r.text, /^Any brand\. Size for paper towels\. .*The stores sell these sizes/);
 }, ON));
 
 test('assistant: when time runs short it says "one moment" and finishes the same answer', async () => {
@@ -281,4 +308,60 @@ test('assistant: when time runs short it says "one moment" and finishes the same
   assert.equal(r2.text, 'You have three things on your list.');
   const r3 = await a.resume('CA1');
   assert.match(r3.text, /lost my place/, 'a finished answer is not repeated');
+});
+
+test('kosher only: food shows and orders only kosher brands, Jewish brands first; meat only from kosher meat companies', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('3');
+  await c.press('2');
+  await c.press('8');
+  let r = await c.sayWords('one chicken');
+  r = await c.press('1');
+  assert.match(r.text, /^Brand for chicken\. Kosher brands only, Jewish brands first\. Empire Kosher, 1\. Any brand, 9\./);
+  assert.doesNotMatch(r.text, /Tyson|Great Value|Manischewitz/);
+  r = await c.press('*');                    // item menu
+  r = await c.press('*');                    // list
+  r = await c.press('8');
+  r = await c.sayWords('grape juice');
+  r = await c.press('1');
+  assert.match(r.text, /Kosher brands only, Jewish brands first\. Kedem, 1\. Any brand, 9\./);
+  assert.doesNotMatch(r.text, /Welch|Great Value/);
+}));
+
+test('kosher only: best price never picks a non-kosher product; own brands come after the checked ones', async () => {
+  const CAT = [
+    { retailer: 'walmart', title: 'Tyson Boneless Chicken Breasts 3 lb', price: 899, num_reviews: 20000, q: 'chicken' },
+    { retailer: 'amazon', title: 'Empire Kosher Chicken Breasts 2 lb', price: 1899, q: 'chicken' },
+    { retailer: 'target', title: 'Manischewitz Chicken Broth 32 oz', price: 499, q: 'chicken' },
+    { retailer: 'walmart', title: 'Great Value Grape Juice 64 oz', price: 299, num_reviews: 9000, q: 'grape juice' },
+    { retailer: 'amazon', title: 'Kedem Concord Grape Juice 64 oz', price: 799, q: 'grape juice' },
+    { retailer: 'target', title: 'Welchs Grape Juice 64 oz', price: 499, num_reviews: 15000, q: 'grape juice' },
+    { retailer: 'walmart', title: 'Great Value Paper Towels 6 rolls', price: 899, q: 'paper towels' },
+  ];
+  const zinc = { practice: false, search: async (q) => CAT.filter((r) => String(q).toLowerCase().includes(r.q)).map((r, i) => ({ ...r, url: 'https://' + r.retailer + '.com/' + i, available: true })) };
+  const store = createMemoryStore({ list: { items: [{ id: 'k1', name: 'chicken', qty: 1, skip: false, store: null }, { id: 'k2', name: 'grape juice', qty: 1, skip: false, store: null }] } });
+  const shop = createShop({ store, zinc });
+  const p = await shop.plan();
+  const titles = Object.values(p.offers).flat().map((o) => o.t).join(' | ');
+  assert.match(titles, /Empire Kosher/);
+  assert.match(titles, /Kedem/);
+  assert.doesNotMatch(titles, /Tyson|Great Value|Welch|Manischewitz/);
+  const l = await shop.getList();
+  await shop.saveList({ ...l, kosherBrands: ['Welchs'] });
+  const sg = await shop.suggest('grape juice');
+  assert.deepEqual(sg.brands, ['Kedem', 'Welchs']);
+  assert.equal(sg.kosher, true);
+  assert.deepEqual(sg.byBrand.kedem, ['64 oz']);
+  const pt = await shop.suggest('paper towels');
+  assert.equal(pt.kosher, false);
+  assert.deepEqual(pt.brands, ['Great']);
+});
+
+test('kosher list: each brand was checked on its own or its certifier site', () => {
+  const { BRANDS, kosherRows } = require('../src/shop/kosher');
+  assert.ok(BRANDS.length >= 15);
+  for (const b of BRANDS) assert.ok(/^https?:\/\//.test(b.src) && b.jewish, b.name);
+  // A brand name only counts at the start of the title or as the brand.
+  const r = kosherRows({ name: 'pizza rolls' }, [{ t: 'Empire Pizza Rolls' }, { t: 'Totinos Pizza Rolls by Kedem fans' }]);
+  assert.equal(r.rows.length, 0);
 });

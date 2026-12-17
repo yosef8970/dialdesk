@@ -24,7 +24,7 @@ What you do not discuss (say one polite sentence that you cannot help with that 
 - Anything sexual, immodest or crude, gossip about people, violence, weapons, gambling, or anything illegal or harmful.
 - Never pretend to be a person. Never ask for or repeat passwords, PINs, card or account numbers.
 
-This is a short conversation of at most 4 questions. A later question may follow up on an earlier one ("and tomorrow?", "what is their phone number?"); answer it in that light. Do not end with a question back to the caller unless you truly cannot answer.
+This is a phone conversation. A later question may follow up on an earlier one ("and tomorrow?", "what is their phone number?"); answer it in that light. Do not end with a question back to the caller unless you truly cannot answer.
 
 The question below came from speech recognition, so it may have small mistakes; answer what the caller most likely meant. If it is not clear at all, ask them to say it again in different words.`;
 
@@ -76,8 +76,8 @@ async function serpSearch(q, { serpKey, place, fetchImpl, timeoutMs = 3000 }) {
   } catch { return ''; } finally { clearTimeout(timer); }
 }
 
-// history: [{ q, a }] from this conversation, oldest first (at most 3 kept,
-// so a conversation is 4 questions at most).
+// history: [{ q, a }] from this conversation, oldest first (the last 4 are
+// kept, so every follow up costs about the same; there is no question limit).
 async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history = [], place = '', now = Date.now(), timeoutMs = 8000, search = true } = {}) {
   const t0 = Date.now();
   const q = String(question || '').trim().slice(0, 500);
@@ -86,7 +86,7 @@ async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history 
   if (!apiKey) return { text: 'Ask anything needs the A I key. Add it on your website, on the Connect page.', ok: false };
   const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(now));
   const messages = [];
-  for (const h of history.slice(-3)) {
+  for (const h of history.slice(-4)) {
     messages.push({ role: 'user', content: `<question>${h.q}</question>` });
     messages.push({ role: 'assistant', content: h.a });
   }
@@ -98,8 +98,7 @@ async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history 
   const live = found
     ? `\nWeb search results, from Google just now:\n<results>\n${found}\n</results>\nAnswer from these results and say where the fact came from in a few words.`
     : isLive ? '\nThis question needs current information: search the web before you answer.' : '';
-  const turn = history.length + 1;
-  messages.push({ role: 'user', content: `It is now ${when}, New York time.${place ? ` The caller lives near ${place}.` : ''} This is question ${turn} of at most 4 in this conversation.${live}\n<question>${q}</question>` });
+  messages.push({ role: 'user', content: `It is now ${when}, New York time.${place ? ` The caller lives near ${place}.` : ''}${live}\n<question>${q}</question>` });
   // No extended thinking and a short answer keep it fast enough for a phone.
   const body = { model: MODEL, max_tokens: 600, system: SYSTEM, messages, thinking: { type: 'disabled' }, output_config: { effort: 'low' } };
   const useTool = search && !found;

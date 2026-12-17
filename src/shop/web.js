@@ -10,10 +10,12 @@ const crypto = require('crypto');
 const session = require('../session');
 const { money, storeName, STORES, cleanDomain } = require('./plan');
 const { validAddress, label } = require('./shop');
+const { fixItem } = require('./spell');
+const kosher = require('./kosher');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { add: 'list', item: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const AFTER = { add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -41,7 +43,7 @@ const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
 // as soon as something is pasted into a box marked data-go.
-const PAGE_JS = "document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},function(){t.select();b.textContent='Press Ctrl+C to copy';});};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});";
+const PAGE_JS = "document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},function(){t.select();b.textContent='Press Ctrl+C to copy';});};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});document.querySelectorAll('select[data-by]').forEach(function(b){var m=JSON.parse(b.getAttribute('data-by'));var z=b.form.querySelector('select[name=details]');if(!z)return;var all=JSON.parse(z.getAttribute('data-all')||'[]');function f(){var l=m[b.value.toLowerCase()];l=(l&&l.length)?l:all;var v=z.value;z.innerHTML='';var o=document.createElement('option');o.value='';o.textContent='Any size';z.appendChild(o);l.forEach(function(x){var q=document.createElement('option');q.textContent=x;if(x===v)q.selected=true;z.appendChild(q);});var c=b.form.querySelector('.zc');if(c)c.textContent='('+l.length+' found'+(b.value?' for '+b.value:'')+')';}b.addEventListener('change',f);});";
 const jsHash = (js) => "'sha256-" + require('crypto').createHash('sha256').update(js).digest('base64') + "'";
 // The guide page's own script is allowed by its hash too.
 const GUIDE_JS = (require('./guide').match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
@@ -118,12 +120,23 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
   async function act(a, p) {
     switch (a) {
       case 'add': {
+        // Spelling: ask "Did you mean ...?" before using a misspelled name.
+        const typed = String(p.name || '').trim();
+        if (typed && !p.keep && !String(p.barcode || '').replace(/\D/g, '')) {
+          const fx = fixItem(typed);
+          if (fx.changed) {
+            await store.set('spell-ask', { raw: typed.slice(0, 60), fixed: fx.text.slice(0, 60), qty: Math.max(1, Math.min(99, Number(p.qty) || 1)), find: p.find ? 1 : 0, brand: String(p.brand2 || p.brand || '').slice(0, 30), details: String(p.details2 || p.details || '').slice(0, 60) }, 3600);
+            return `Did you mean "${fx.text}"? Please choose below.`;
+          }
+        }
+        await store.del('spell-ask');
         if (p.find) {
           const name = String(p.name || '').trim();
           if (!name) return 'Type the item first, like paper towels, then press "Show brands and sizes".';
           const sg = await shop.suggest(name);
           await store.set('sugg-last', { ...sg, qty: Math.max(1, Math.min(99, Number(p.qty) || 1)) }, 3600);
-          return sg.brands.length || sg.sizes.length ? `Pick a brand and size for ${sg.name} below, then press "Add to list".` : `I could not find brands for ${sg.name} right now. You can still type them and add it.`;
+          if (sg.kosher && !sg.brands.length) return `I found no kosher brand of ${sg.name} at your stores. Food is shown only from kosher brands. You can add a brand you trust under "Kosher brands" below.`;
+          return sg.brands.length || sg.sizes.length ? `Pick a brand and size for ${sg.name} below${sg.kosher ? ' (kosher brands only, Jewish brands first)' : ' (most popular brands first)'}, then press "Add to list".` : `I could not find brands for ${sg.name} right now. You can still type them and add it.`;
         }
         p = { ...p, brand: String(p.brand2 || '').trim() || p.brand, details: String(p.details2 || '').trim() || p.details };
         await store.del('sugg-last');
@@ -157,6 +170,13 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         l.avoid = [];
         await shop.saveList(l);
         return 'Stores saved.';
+      }
+      case 'kosher': {
+        const l = await shop.getList();
+        const list = String(p.mine || '').split(/[\n,]+/).map((x) => x.replace(/[^\p{L}\p{N} '&.-]/gu, '').trim().slice(0, 30)).filter((x) => x.length >= 2);
+        l.kosherBrands = [...new Set(list)].slice(0, 30);
+        await shop.saveList(l);
+        return l.kosherBrands.length ? `Saved ${l.kosherBrands.length} brand${l.kosherBrands.length === 1 ? '' : 's'} of your own.` : 'Saved. Only the checked kosher brands are used.';
       }
       case 'address': {
         const l = await shop.getList();
@@ -433,18 +453,23 @@ ${tile('connect', '🔌', 'Connect', `${3 - todo.length} of 3 main parts connect
 
   async function listPage(l, f, go) {
     const sg = await store.get('sugg-last');
+    const ask = await store.get('spell-ask');
+    const keep = (name, text, cls) => f('add', `<input type="hidden" name="keep" value="1"><input type="hidden" name="name" value="${esc(name)}"><input type="hidden" name="qty" value="${ask.qty}"><input type="hidden" name="brand" value="${esc(ask.brand)}"><input type="hidden" name="details" value="${esc(ask.details)}">${ask.find ? '<input type="hidden" name="find" value="1">' : ''}<button class="${cls}">${text}</button>`, 'inline');
+    const spell = ask ? `<section class="card warn"><h2>Did you mean "${esc(ask.fixed)}"?</h2><p>You typed "${esc(ask.raw)}".</p>${keep(ask.fixed, `Yes, ${esc(ask.fixed)}`, 'big')} ${keep(ask.raw, `No, keep "${esc(ask.raw)}"`, 'ghost big')}</section>` : '';
+    const checked = kosher.BRANDS.filter((b) => b.jewish).map((b) => b.name);
+    const kcard = `<section class="card"><h2>Kosher brands</h2><p>Food is always <b>kosher only</b>. Brands from kosher food companies come first. Meat and chicken come only from kosher meat companies. This cannot be turned off.</p>${checked.length ? `<details><summary>Kosher brands already used (${checked.length})</summary><p class="muted">${checked.map(esc).join(', ')}</p></details>` : ''}${f('kosher', `<label class="f">Other brands you trust, with a kosher symbol you accept (one per line, up to 30). They come after the kosher companies' brands.<textarea name="mine" rows="3">${esc(l.kosherBrands.join('\n'))}</textarea></label><button>Save brands</button>`)}</section>`;
     const storeOpts = (sel) => `<option value="">Any store (best price)</option>` + l.stores.map((r) => `<option value="${r}"${sel === r ? ' selected' : ''}>${esc(storeName(r))}</option>`).join('');
     const rows = l.items.map((it) => `<div class="item${it.skip ? ' skipped' : ''}">${f('item', `<input type="hidden" name="id" value="${esc(it.id)}"><div class="iname">${esc(label(it))}${it.upc ? ` <span class="muted">· barcode ${esc(it.upc)}</span>` : ''}${it.skip ? ' <span class="muted">· skipped this time</span>' : ''}</div>
 <div class="grid"><label>How many<input name="qty" type="number" min="1" max="99" value="${it.qty}"></label><label>Brand<input name="brand" maxlength="30" value="${esc(it.brand || '')}" placeholder="Any brand"></label><label>Size or details<input name="details" maxlength="60" value="${esc(it.details || '')}" placeholder="Like 12 rolls"></label><label>Store<select name="store">${storeOpts(it.store)}</select></label></div>
 <label class="chk"><input type="checkbox" name="skip"${it.skip ? ' checked' : ''}> Skip this time</label> <button>Save</button> <button name="remove" value="1" class="ghost">Remove</button>`)}</div>`).join('');
-    const pick = (name, label2, any, opts, ph) => `<label>${label2}<select name="${name}"><option value="">${any}</option>${opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select><input name="${name}2" maxlength="${name === 'brand' ? 30 : 60}" placeholder="${ph}" class="or"></label>`;
+    const pick = (name, label2, any, opts, ph, attrs = '') => `<label>${label2}<select name="${name}"${attrs}><option value="">${any}</option>${opts.map((o) => `<option>${esc(o)}</option>`).join('')}</select><input name="${name}2" maxlength="${name === 'brand' ? 30 : 60}" placeholder="${ph}" class="or"></label>`;
     const addFields = sg && (sg.brands.length || sg.sizes.length)
-      ? `<div class="grid"><label>Item<input name="name" maxlength="60" value="${esc(sg.name)}"></label>${pick('brand', `Brand <span class="muted">(${sg.brands.length} found)</span>`, 'Any brand', sg.brands, 'or type another brand')}${pick('details', `Size <span class="muted">(${sg.sizes.length} found)</span>`, 'Any size', sg.sizes, 'or type another size')}<label>How many<input name="qty" type="number" min="1" max="99" value="${sg.qty || 1}"></label></div>`
+      ? `<div class="grid"><label>Item<input name="name" maxlength="60" value="${esc(sg.name)}"></label>${pick('brand', `Brand <span class="muted">(${sg.brands.length} found${sg.kosher ? ', kosher only' : ''}, most popular first)</span>`, 'Any brand', sg.brands, 'or type another brand', ` data-by="${esc(JSON.stringify(sg.byBrand || {}))}"`)}${pick('details', `Size <span class="muted zc">(${sg.sizes.length} found)</span>`, 'Any size', sg.sizes, 'or type another size', ` data-all="${esc(JSON.stringify(sg.sizes || []))}"`)}<label>How many<input name="qty" type="number" min="1" max="99" value="${sg.qty || 1}"></label></div>`
       : `<div class="grid"><label>Item<input name="name" maxlength="60" placeholder="Paper towels" autofocus></label><label>Brand<input name="brand" maxlength="30" placeholder="Any brand"></label><label>Size or details<input name="details" maxlength="60" placeholder="12 rolls"></label><label>How many<input name="qty" type="number" min="1" max="99" value="1"></label></div><p class="muted">Tip: type the item, then press <b>Show brands and sizes</b> to pick from what the stores sell.</p>`;
-    return `<section class="card"><h2>Add an item</h2>${f('add', `${addFields}
+    return `${spell}<section class="card"><h2>Add an item</h2>${f('add', `${addFields}
 <details><summary>Or add by barcode number</summary><label class="f">Type every number under the bars, including the small number on the far left and the far right (12 numbers).<input name="barcode" inputmode="numeric" maxlength="16" placeholder="0 12345 67890 5"></label></details><button class="big">Add to list</button> <button name="find" value="1" class="ghost big">Show brands and sizes</button>`)}</section>
 <section class="card"><h2>My list</h2>${rows || '<p class="muted">Your list is empty.</p>'}</section>
-${l.items.length ? `<p>${go('price', 'Check best price →', 'btn big')}</p>` : ''}`;
+${l.items.length ? `<p>${go('price', 'Check best price →', 'btn big')}</p>` : ''}${kcard}`;
   }
 
   async function pricePage(l, f, go) {
@@ -628,7 +653,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
 <label class="f">My bank (said first when you press 3, then 2, then 3) ${sel('bank', Object.fromEntries([['', 'Not set'], ...settingsLib.BANKS.map((b) => [b, b])]), st.bank)}</label>
 <label class="f">Most for one order, in dollars (up to ${caps.o})<input name="orderLimit" type="number" min="1" max="${caps.o}" value="${Math.min(st.orderLimit, caps.o)}"></label>
 <label class="f">Most per month for orders, in dollars (up to ${caps.m})<input name="monthLimit" type="number" min="1" max="${caps.m}" value="${Math.min(st.monthLimit, caps.m)}"></label>
-<label class="f">Most per month for the shopping assistant, in dollars (Ask a question has its own limit of 100 questions a month) (up to ${caps.a})<input name="aiLimit" type="number" min="0" max="${caps.a}" value="${Math.min(st.aiLimit, caps.a)}"></label>
+<label class="f">Most per month for the shopping assistant, in dollars (Ask a question has no limit; each question costs about 1 cent) (up to ${caps.a})<input name="aiLimit" type="number" min="0" max="${caps.a}" value="${Math.min(st.aiLimit, caps.a)}"></label>
 <h3>Today (press 5 on the phone)</h3>
 <label class="f">Stocks to hear, besides the S&amp;P 500, the Dow and the Nasdaq (up to 6, like AAPL, MSFT)<input name="stocks" value="${esc(st.stocks.join(', '))}" placeholder="AAPL, MSFT"></label>
 <p class="muted">On the phone you can also hear any stock: press 5, then 2, then 1, and say the company (like Meta or Amazon). Or press 8 and say "where is Meta holding".</p>
