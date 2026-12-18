@@ -1,9 +1,14 @@
 'use strict';
 // Kosher only, for food. This is a hard rule, not a setting:
-//   - For a food item, only products from kosher brands are shown, picked
-//     or ordered. Everything else is dropped before any choice is made.
-//   - Brands from kosher food companies (Jewish brands) come first.
-//   - Meat and poultry: only from kosher meat companies.
+//   - For a food item, only kosher products are shown, picked or ordered.
+//     Everything else is dropped before any choice is made.
+//   - Order: checked Jewish kosher brands, other checked kosher brands, the
+//     owner's own brands, then products whose store listing says kosher
+//     ("OU", "Glatt Kosher", "Cholov Yisroel", ...). "Kosher salt", "kosher
+//     dill" and "kosher style" name a kind of food, not a hechsher, so they
+//     do not count.
+//   - When no brand was asked for and checked brands are found, only the
+//     checked brands are used for prices and orders.
 //   - The owner can add more brands they trust (with a kosher symbol they
 //     accept) on the shopping website. Nothing here can be turned off.
 // Each brand in BRANDS was checked on its own website or its kosher
@@ -45,6 +50,17 @@ const MEAT = /\b(meat|beef|chicken|turkey|poultry|hot ?dogs?|franks?|frankfurter
 // this rule; so are "oil filter" and "bar soap").
 const NOT_FOOD = /\b((?<!hot )dogs?|cats?|pets?|birds?|puppy|kitten|litter|soap|shampoo|detergent|filter|motor|engine|candle|lotion|paint|towels?|tissue|diapers?|batter(y|ies)|bulbs?)\b/i;
 
+// The store listing itself says kosher.
+const STYLE = /\bkosher[\s-]*(salt|dill|style|spears?|pickles?|chips)\b|\b(not|non)[\s-]*kosher\b/gi;
+const SAYS = /\b(kosher|glatt|par(e)?ve|(cholov|chalav|chalav) (yisroel|yisrael|israel)|pas yisroel|star[\s-]?k|kof[\s-]?k)\b/i;
+const MARK = /\b(OU|O-U|OU-D|OU-P|OK Kosher|cRc|CRC Kosher)\b/;
+function saysKosher(r) {
+  const t = [r && (r.t || r.title), r && (r.b || r.brand)].filter(Boolean).join(' ');
+  if (/\b(not|non)[\s-]*kosher\b/i.test(t)) return false;
+  const left = t.replace(STYLE, ' ');
+  return SAYS.test(left) || MARK.test(left);
+}
+
 const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9& ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 function isMeat(text) { return MEAT.test(String(text || '')) && !NOT_FOOD.test(String(text || '')); }
@@ -84,9 +100,9 @@ function brandOfRow(r, own = []) {
   return null;
 }
 
-// Keeps only kosher results for a food item (meat: only kosher meat
-// companies, or the owner's own brands). Non-food items pass unchanged.
-// The kept rows carry the kosher brand's name in `b`, checked brands first.
+// Keeps only kosher results for a food item. Non-food items pass unchanged.
+// kb: 1 checked Jewish brand, 2 other checked brand, 3 the owner's own,
+// 4 the listing says kosher. Kept rows are sorted by kb.
 function kosherRows(item, rows, own = []) {
   const list = (rows || []).filter(Boolean);
   if (!isFood(item, list)) return { food: false, rows: list };
@@ -94,11 +110,11 @@ function kosherRows(item, rows, own = []) {
   const out = [];
   for (const r of list) {
     const k = brandOfRow(r, own);
-    if (!k) continue;
-    if (meat && !k.meat) continue;
-    out.push({ ...r, b: k.name, kb: k.own ? 3 : k.jewish ? 1 : 2 });
+    if (k && (!meat || k.meat)) out.push({ ...r, b: k.name, kb: k.own ? 3 : k.jewish ? 1 : 2 });
+    else if (saysKosher(r)) out.push({ ...r, kb: 4 });
   }
+  out.sort((a, b) => a.kb - b.kb);
   return { food: true, meat, rows: out };
 }
 
-module.exports = { BRANDS, isFood, isMeat, kosherRows, brandOfRow, allBrands };
+module.exports = { BRANDS, isFood, isMeat, kosherRows, brandOfRow, allBrands, saysKosher, KV: 'k2|' };

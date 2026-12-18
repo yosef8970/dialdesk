@@ -100,9 +100,13 @@ so a new setup, or a new feature, doesn't bring them back.
   plan is 10 shipments a month; cap Dialdesk at 10 so it never costs money.
 - Food is kosher only, always. Filter the store results BEFORE anything is
   shown, picked by the AI or ordered, so a cheaper non-kosher product can
-  never win. Meat comes only from kosher meat companies. Put a brand on the
-  kosher list only after checking it on its own or its certifier's website,
-  and match a brand only as the brand field or at the start of the title.
+  never win. Put a brand on the checked kosher list only after checking it on
+  its own or its certifier's website, and match a brand only as the brand
+  field or at the start of the title. Checked brands come first; after them,
+  a product whose store listing itself says kosher (OU, Glatt, Cholov
+  Yisroel, Pareve) may be shown. "Kosher salt", "kosher dill" and "kosher
+  style" are kinds of food, not a hechsher: they never count. With no brand
+  asked for, use only the checked brands when any are found.
 - Misspelled or misheard words: ask "Did you mean ...?" and use the fix only
   after a yes. Never change what the person said without asking.
 

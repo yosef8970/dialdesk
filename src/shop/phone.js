@@ -106,7 +106,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const p = bp > 0 && bp * BPAGE < all.length ? bp : 0;
     const brands = all.slice(p * BPAGE, p * BPAGE + BPAGE);
     const now = it.brand ? `Now ${it.brand}. ` : '';
-    const intro = !all.length ? (ch.kosher ? 'Food is kosher only, and I found no kosher brand of this at your stores. You can add a brand you trust on your website. ' : 'I could not find brands in the stores right now. ') : p === 0 ? (ch.kosher ? 'Kosher brands only, Jewish brands first. ' : 'Most popular first. ') : '';
+    const intro = !all.length ? (ch.kosher ? 'Food is kosher only, and I found nothing kosher for this at your stores. You can add a brand you trust on your website. ' : 'I could not find brands in the stores right now. ') : p === 0 ? (ch.kosher ? 'Kosher only. Checked Jewish brands first, then brands listed as kosher. ' : 'Most popular first. ') : '';
     const opts = brands.map((b, k) => `${b}, ${k + 1}.`).join(' ');
     const more = (p + 1) * BPAGE < all.length ? ' More brands, 8.' : p > 0 ? ' Back to the first brands, 8.' : '';
     const text = `${pre}Brand for ${it.name}. ${now}${intro}${opts}${more} Any brand, 9.${speech ? ' Or say a brand.' : ''} Star goes back.`;

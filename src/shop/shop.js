@@ -10,7 +10,7 @@
 const crypto = require('crypto');
 const { makePlan, alternatives, blocked, DEFAULT_STORES, STORES, isStore, matchStore } = require('./plan');
 const { normalizeUpc } = require('./upc');
-const { kosherRows, isFood } = require('./kosher');
+const { kosherRows, isFood, KV } = require('./kosher');
 const { hasCard } = require('../cardcheck');
 
 const FRESH_MS = 12 * 60 * 60 * 1000;
@@ -112,7 +112,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
   async function loadOffers(items, { refresh = true, force = false } = {}) {
     const cached = await store.all('price:');
     const offers = {};
-    const ks = (await getList()).kosherBrands.join(',');
+    const ks = KV + (await getList()).kosherBrands.join(',');
     const need = [];
     for (const it of items) {
       const c = cached['price:' + it.id];
@@ -141,7 +141,10 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     const all = rows
       .filter((r) => r && r.url && r.price > 0 && matchStore(r.retailer, stores) && r.available !== false && !blocked(r.title))
       .map((r) => ({ r: matchStore(r.retailer, stores), p: r.price, t: String(r.title || '').slice(0, 90), u: String(r.url).slice(0, 400), s: r.stars || 0, n: r.num_reviews || 0, b: String(r.brand || '').slice(0, 30) }));
-    return kosherRows(it, all, own).rows;
+    const k = kosherRows(it, all, own).rows;
+    // Checked kosher brands come first: with no brand asked for, use them
+    // alone when there are any.
+    return !it.brand && k.some((r) => r.kb && r.kb < 4) ? k.filter((r) => !r.kb || r.kb < 4) : k;
   }
 
   async function plan({ refresh = true, force = false } = {}) {
@@ -159,7 +162,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     if (!it) return { brands: [], sizes: [], byBrand: {} };
     const probe = { ...it, brand: '', details: '' };
     let c = await store.get('price:c:' + it.id);
-    const ks = l.kosherBrands.join(',');
+    const ks = KV + l.kosherBrands.join(',');
     if (!c || c.name !== sig(probe) || (c.ks || '') !== ks) {
       if (!zinc) return { brands: [], sizes: [], byBrand: {} };
       const rows = await searchItem(probe, l.stores, l.kosherBrands).catch(() => []);
@@ -180,11 +183,11 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     const l = await getList();
     const key = 'sugg3:' + n.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60);
     const hit = await store.get(key);
-    if (hit && (hit.ks || '') === l.kosherBrands.join(',')) return hit;
+    if (hit && (hit.ks || '') === KV + l.kosherBrands.join(',')) return hit;
     if (!zinc) return { name: n, brands: [], sizes: [], byBrand: {} };
     const rows = (await zinc.search(n, l.stores, 40).catch(() => [])).filter((r) => r && !blocked(r.title));
     const k = kosherRows({ name: n }, rows.map((r) => ({ b: r.brand, t: r.title, n: r.num_reviews || 0 })), l.kosherBrands);
-    const out = { name: n, kosher: k.food, ks: l.kosherBrands.join(','), ...brandChoices(k.rows, 15) };
+    const out = { name: n, kosher: k.food, ks: KV + l.kosherBrands.join(','), ...brandChoices(k.rows, 15) };
     if (rows.length) await store.set(key, out, 3 * 24 * 3600);
     return out;
   }
@@ -325,7 +328,8 @@ function topBrands(rows, max = 6) {
     count[k].n += 1 + Math.log10(1 + (Number(r.n) || 0));
   }
   // Kosher food: Jewish kosher companies first, then other checked kosher
-  // brands, then the owner's own; most popular first within each.
+  // brands, then the owner's own, then brands whose listing says kosher;
+  // most popular first within each.
   return Object.values(count).sort((a, b) => a.g - b.g || b.n - a.n).slice(0, max).map((x) => x.name);
 }
 

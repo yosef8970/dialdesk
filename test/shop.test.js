@@ -317,14 +317,14 @@ test('kosher only: food shows and orders only kosher brands, Jewish brands first
   await c.press('8');
   let r = await c.sayWords('one chicken');
   r = await c.press('1');
-  assert.match(r.text, /^Brand for chicken\. Kosher brands only, Jewish brands first\. Empire Kosher, 1\. Any brand, 9\./);
+  assert.match(r.text, /^Brand for chicken\. Kosher only\. Checked Jewish brands first, then brands listed as kosher\. Empire Kosher, 1\. Any brand, 9\./);
   assert.doesNotMatch(r.text, /Tyson|Great Value|Manischewitz/);
   r = await c.press('*');                    // item menu
   r = await c.press('*');                    // list
   r = await c.press('8');
   r = await c.sayWords('grape juice');
   r = await c.press('1');
-  assert.match(r.text, /Kosher brands only, Jewish brands first\. Kedem, 1\. Any brand, 9\./);
+  assert.match(r.text, /Kosher only\. Checked Jewish brands first, then brands listed as kosher\. Kedem, 1\. Any brand, 9\./);
   assert.doesNotMatch(r.text, /Welch|Great Value/);
 }));
 
@@ -355,6 +355,36 @@ test('kosher only: best price never picks a non-kosher product; own brands come 
   const pt = await shop.suggest('paper towels');
   assert.equal(pt.kosher, false);
   assert.deepEqual(pt.brands, ['Great']);
+});
+
+test('kosher: products whose listing says kosher are allowed after the checked brands; "kosher salt" and "kosher dill" do not count', async () => {
+  const { kosherRows, saysKosher } = require('../src/shop/kosher');
+  for (const t of ['Acme Glatt Kosher Beef Franks', 'Dairy Farm Cholov Yisroel Milk', 'Snacky OU Pareve Pretzels', 'Choco Bar Star-K', 'Foo Chocolate (Kosher)']) assert.ok(saysKosher({ t }), t);
+  for (const t of ['Morton Kosher Salt 3 lb', 'Vlasic Kosher Dill Spears', 'Kosher Style Deli Pickles', 'Pork Ribs non-kosher', 'Tyson Chicken Breasts', 'Ourhome Dumplings']) assert.ok(!saysKosher({ t }), t);
+  const k = kosherRows({ name: 'hot dogs' }, [
+    { t: 'Oscar Mayer Beef Franks', b: 'Oscar Mayer' },
+    { t: 'Acme Glatt Kosher Beef Franks', b: 'Acme' },
+    { t: "Jack's Gourmet Beef Franks", b: '' },
+  ]);
+  assert.deepEqual(k.rows.map((r) => [r.b, r.kb]), [["Jack's Gourmet", 1], ['Acme', 4]]);
+  const CAT = [
+    { retailer: 'walmart', title: 'Generic Grape Juice 64 oz', price: 299, q: 'grape juice' },
+    { retailer: 'walmart', title: 'Sunny OU Kosher Grape Juice 64 oz', brand: 'Sunny', price: 399, num_reviews: 50000, q: 'grape juice' },
+    { retailer: 'amazon', title: 'Kedem Concord Grape Juice 64 oz', price: 799, q: 'grape juice' },
+    { retailer: 'walmart', title: 'Sunny OU Kosher Apple Juice 64 oz', brand: 'Sunny', price: 349, q: 'apple juice' },
+    { retailer: 'walmart', title: 'Plain Apple Juice 64 oz', brand: 'Plain', price: 199, q: 'apple juice' },
+  ];
+  const zinc = { practice: false, search: async (q) => CAT.filter((r) => String(q).toLowerCase().includes(r.q)).map((r, i) => ({ ...r, url: 'https://' + r.retailer + '.com/' + i, available: true })) };
+  const store = createMemoryStore({ list: { items: [{ id: 'g1', name: 'grape juice', qty: 1, skip: false, store: null }, { id: 'a1', name: 'apple juice', qty: 1, skip: false, store: null }] } });
+  const shop = createShop({ store, zinc });
+  const sg = await shop.suggest('grape juice');
+  assert.deepEqual(sg.brands, ['Kedem', 'Sunny']);       // checked first, even with fewer reviews
+  const p = await shop.plan();
+  const titles = (id) => (p.offers[id] || []).map((o) => o.t).join(' | ');
+  assert.match(titles('g1'), /Kedem/);                     // checked brand found: it alone is used
+  assert.doesNotMatch(titles('g1'), /Sunny|Generic/);
+  assert.match(titles('a1'), /Sunny OU Kosher Apple Juice/); // no checked brand: listed as kosher is used
+  assert.doesNotMatch(titles('a1'), /Plain/);
 });
 
 test('kosher list: each brand was checked on its own or its certifier site', () => {
