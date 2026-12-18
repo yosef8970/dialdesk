@@ -106,7 +106,7 @@ test('find nearby: pharmacies closest first, phone, hours, next, directions ther
   r = await c.press('1');
   assert.match(r.text, /The phone number for CVS Pharmacy is 7 1 8, 5 5 5, 1 2 3 4\. Again: 7 1 8, 5 5 5, 1 2 3 4\./);
   r = await c.press('2');
-  assert.match(r.text, /Hours for CVS Pharmacy\. Monday: 8 AM to 10 30 PM\. Tuesday/);
+  assert.match(r.text, /Hours for CVS Pharmacy\. Every day: 8 AM to 10 30 PM\./);
   r = await c.press('6');
   assert.match(r.text, /2 of 3\. Rite Aid Dial 15550001 \/Dial, Pharmacy\..*Closed right now\./);
   assert.doesNotMatch(r.xml, /<Dial/);
@@ -212,7 +212,7 @@ test('saved places, bad ZIP, wrong keys, and a maps outage', async () => {
     await c.press('11230');
     const r = await c.sayWords('pharmacy');
     assert.match(r.text, /slow to answer|something went wrong/);
-    assert.match(r.text, /For email and packages, press 1\. For directions/);
+    assert.match(r.text, /Email, 1\. Directions and travel/);
   });
 });
 
@@ -351,14 +351,17 @@ test('flow 5 and 6: "what are you looking for" first, then family outings near L
   assert.match(r.text, /^Family activities and outings near ZIP code 0 8 7 0 1, Lakewood\. For everything, press 1\. For indoor places, for a rainy day, press 2\. For outdoor places, press 3\./);
   r = await c.press('1');
   assert.match(r.text, /One moment\. I am looking for family activities near/);
-  assert.match(r.text, /I found 2 near .*1 of 2\. (Jump Zone|Pine Zoo)/);
+  assert.match(r.text, /I found 2\. 1 of 2\. (Jump Zone|Pine Zoo)/);
+  assert.match(r.text, /For the next one, press 4\. For directions, press 1\. To call, press 7\. For more choices, press 0\.$/);
   assert.doesNotMatch(r.text, /Brew Pub/);
+  r = await c.press("0");
   assert.match(r.text, /For driving directions, press 1\. For the address and phone slowly, press 2\. For the nearest kosher food and shul, press 3\. For the next one, press 4\./);
+  r = await c.press('5');
   if (!/Pine Zoo/.test(r.text)) r = await c.press('4');
-  assert.match(r.text, /Pine Zoo, Zoo, outdoors\. About 1\.\d miles from .* Phone: 7 3 2, 5 5 5, 0 3 0 1\./);
+  assert.match(r.text, /Pine Zoo, Zoo, outdoors\. About 1\.\d miles from /);
   assert.doesNotMatch(r.text, /Free|kosher food on site/, 'no cost or frum claims without a source');
   r = await c.press('3');
-  assert.match(r.text, /The nearest kosher food I found on Google Maps is Kosher Grill, about 0\.\d miles from it, phone 7 3 2, 5 5 5, 0 3 0 4\. Check the hechsher before you eat\. The nearest shul is Bais Medrash Test/);
+  assert.match(r.text, /The nearest kosher food I found on Google Maps is Kosher Grill, about 0\.\d miles from it, phone 7 3 2, 5 5 5, 0 3 0 4\. Check the hechsher\. The nearest shul is Bais Medrash Test/);
   r = await c.press('2');
   assert.match(r.text, /Pine Zoo\. 1 Zoo Rd, Lakewood, NJ 08701\. The phone number is 7 3 2, 5 5 5, 0 3 0 1\./);
   r = await c.press('8');
@@ -373,7 +376,7 @@ test('flow 5 and 6: "what are you looking for" first, then family outings near L
   const c2 = await login(srv);
   await c2.press('2'); await c2.press('2'); await c2.press('08701'); await c2.press('1'); await c2.press('4');
   r = await c2.press('1');
-  assert.match(r.text, /I found 2 near/);
+  assert.match(r.text, /I found 2\./);
   assert.equal(bodies(srv, 'places:searchText').length, n);
   const all = srv.logs.join('\n');
   for (const bad of ['555', 'Zoo', 'Lakewood', '08701']) assert.ok(!all.includes(bad), `log leaked ${bad}`);
@@ -389,7 +392,10 @@ test('flow 6: family outings in London, said out loud: the zoo with its London n
   r = await c.sayWords('things to do with the kids');
   assert.match(r.text, /^Family activities and outings near London\./);
   r = await c.press('3');
-  assert.match(r.text, /1 of 1\. Regents Test Zoo, Zoo, outdoors\. About 2\.\d miles from London.* Phone: 0 2 0, 7 9 4 6, 0 0 0 0\./);
+  assert.match(r.text, /1 of 1\. Regents Test Zoo, Zoo, outdoors\. About 2\.\d miles from London/);
+  r = await c.press('2');
+  assert.match(r.text, /0 2 0, 7 9 4 6, 0 0 0 0\./);
+  r = await c.press('5');
   r = await c.press('7');
   assert.match(r.text, /I can only connect calls to numbers in the United States/);
   r = await c.press('8');
@@ -422,7 +428,7 @@ test('outings: the checked list comes first, with its source, never Google guess
   await c.press('2'); await c.press('2'); await c.press('08701');
   await c.press('1'); await c.press('4');
   const r = await c.press('1');
-  assert.match(r.text, /from our checked list/);
+  assert.match(r.text, /says Been There Done That Trips/);
   assert.match(r.text, /1 of \d+\. Ocean County Park, outdoors\..*Free, says Been There Done That Trips\./);
   assert.doesNotMatch(r.text, /kosher food on site/i);
 }));

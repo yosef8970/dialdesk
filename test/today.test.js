@@ -348,12 +348,23 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   let r = await c.sayWords('what is the Hebrew date');
   assert.match(r.text, /^Today\./);
   c = await login(srv);
+  assert.match(c.last.xml, /input="dtmf speech"[^>]*timeout="8"/, 'the start waits 8 seconds for speech');
+  // A pause: one more chance to speak, still listening.
   r = await c.silence();
-  assert.match(r.text, /^Here are your options\. For email and packages, press 1\..*For trips, outings and vacations, press 7\./);
-  assert.doesNotMatch(r.xml, /input="dtmf speech"/, 'only the first main menu of a call listens');
+  assert.match(r.text, /^I am listening\. Tell me what you need/);
+  assert.match(r.xml, /input="dtmf speech"/);
+  r = await c.sayWords('the weather');
+  assert.match(r.text, /^Weather\./);
+  c = await login(srv);
+  await c.silence();
+  r = await c.silence();
+  assert.match(r.text, /^Here are your choices\. Email, 1\. Directions and travel, 2\..*Trips, 7\./);
+  assert.doesNotMatch(r.xml, /input="dtmf speech"/, 'after two pauses, keys only');
   c = await login(srv);
   r = await c.press('0');
-  assert.match(r.text, /^Help\. Here are your options\. For email and packages, press 1\./);
+  assert.match(r.text, /^Help\. Here are your choices\. Email, 1\./);
+  r = await c.press('0');
+  assert.match(r.text, /^Here are your options in detail\. For email and packages, press 1\./);
   c = await login(srv);
   r = await c.press('5');
   assert.match(r.text, /For the weather, press 1\. For the markets and dollar rates, press 2\./);

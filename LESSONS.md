@@ -59,6 +59,28 @@ so a new setup, or a new feature, doesn't bring them back.
 - Keep menus short. If the main menu changes, change every page that
   describes it in the same commit (the website once said "five keys" when
   there were more), and keep a test that compares them.
+- The start ("How may I help you?") must give people time. A 6 second wait
+  was too short: callers paused, heard the whole key list, and speech was
+  off. Wait 8 seconds, and after a pause ask once more ("I am listening")
+  with speech still on. Only after a second pause read the keys.
+- Keep every spoken message under about 30 seconds (about 65 words). Put the
+  main keys after a result ("next 4, directions 1, call 7, more choices 0")
+  and the full list on 0. On the main menu, 0 says the keys in brief and 0
+  again says them in detail. Say store hours as "Monday to Thursday", not
+  seven lines.
+- A spoken request that names a menu ("the weather") already says its name:
+  don't say it again when the menu starts ("Weather. Weather.").
+- Keep what was said. "Add milk to my list" adds milk; "directions to
+  Walmart" keeps Walmart and starts from home; "flights from JFK" asks only
+  where to; "call Mom" calls Mom when that name is saved exactly.
+- Word rules first, the AI second. Questions are not all general knowledge:
+  "do I have mail" or "what did I order" are about the caller's own things.
+  Only a question with no "my", "I" or menu word goes straight to Ask.
+- A home location that is not set must stay unset. An empty setting read as
+  a number became 0, a point in the ocean.
+- Good evening from 5 PM until 4 AM. After sunset, also say tonight's Hebrew
+  date, and use the Ashkenazi names the rest of the phone uses (Teves,
+  Sukkos, Taanis Bechoros).
 - No news headlines on the phone. Today is the date, the weather and the
   markets.
 
@@ -107,6 +129,16 @@ so a new setup, or a new feature, doesn't bring them back.
   Yisroel, Pareve) may be shown. "Kosher salt", "kosher dill" and "kosher
   style" are kinds of food, not a hechsher: they never count. With no brand
   asked for, use only the checked brands when any are found.
+- Directory assistance (any number ending in 555-1212) costs about $2 a
+  call: block it everywhere a number can be called or saved, typed or said.
+- A call Dialdesk connects onward costs both legs: about 0.85 cents in plus
+  1.4 cents out, so say "about 2 cents a minute", not 1.
+- Filter card numbers and Social Security numbers in one central place for
+  every spoken or typed answer, before anything is saved or searched, and
+  test it by saying them into every listening screen. A card inside a longer
+  string of digits must still be caught.
+- Say how long things are really kept: the Ask conversation is erased when
+  you go back, or within 10 minutes after you hang up.
 - Misspelled or misheard words: ask "Did you mean ...?" and use the fix only
   after a yes. Never change what the person said without asking.
 

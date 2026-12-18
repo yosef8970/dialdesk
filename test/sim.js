@@ -397,7 +397,7 @@ class Call {
   // 1 car -> 2 2, 2 letter -> 3 3, 3 address book -> 4 4. Packages
   // were 7: they are now Email (1), then 5.
   async press(digits) {
-    const atMain = this.classic !== false && this.last && /Email and packages, 1\.|For email and packages, press 1\.|Main menu\.|welcome to Dialdesk/.test(this.last.text || '');
+    const atMain = this.classic !== false && this.last && /Email and packages, 1\.|Email, 1\. Directions|For email and packages, press 1\.|Main menu\.|welcome to Dialdesk/.test(this.last.text || '');
     if (this.svc) {
       this.svc = false;
       const map = { 1: ['2', '2'], 2: ['3', '3'], 3: ['4', '4'] }[digits];

@@ -390,7 +390,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     log('shop-add', { voice: true, said: true });
     return start(s, ctx, `Added ${r.item.qty > 1 ? `${r.item.qty} ` : ''}${r.item.name} to your list. `);
   }
-  return { start, key, render, addSaid };
+  return { start, key, render, addSaid, orders: orderStatus };
 }
 
 function names(list) {

@@ -41,7 +41,7 @@ const WHAT_OPTS = { input: 'dtmf speech', numDigits: 1, timeout: 7, speechTimeou
 const SHOP_CATS = { 1: 'grocery store', 2: 'pharmacy', 3: 'Walmart', 4: 'Target', 5: 'dollar store', 6: 'hardware store', 7: 'clothing store' };
 const SHOP_PROMPT = 'Which store? For a grocery, press 1. For a pharmacy, press 2. For Walmart, press 3. For Target, press 4. For a dollar store, press 5. For hardware, press 6. For clothing, press 7. To say a store name, press 8. To go back, press star.';
 const MENU_PROMPT = 'Maps. For directions, press 1. To find places nearby, like gas, a pharmacy or food, press 2. To look up a business by its phone number, press 3. For your saved trip, press 4. To go back, press star.';
-const DISCLAIMER = 'These are planned directions. A landline cannot track where you are, so I will not know if you miss a turn.';
+const DISCLAIMER = 'These are planned directions. I will not know if you miss a turn.';
 const SUM_KEYS = 'For turn by turn directions, press 1. For another way to travel, press 2. For the return trip, press 3. To repeat, press 5. To choose when you leave, press 7. To save this trip for your next call, press 8. To go back, press star.';
 const TRIP_KEYS = 'When you have done this, press 1, and I will save your place for your next call. To hear more or fewer steps at a time, press 2. For the previous step, press 4. To repeat, press 5. To end this trip, press 9. For the main menu, press star.';
 const ALERT_KEY = 'For a phone call if traffic changes on the way, press 3.';
@@ -341,7 +341,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     if (Number.isFinite(c.lat)) ok.sort((a, b) => (Number.isFinite(a.d.lat) ? miles(c.lat, c.lng, a.d.lat, a.d.lng) : 99) - (Number.isFinite(b.d.lat) ? miles(c.lat, c.lng, b.d.lat, b.d.lng) : 99));
     const ids = ok.map((x) => x.id).slice(0, MAX_NEAR);
     log('maps-nearby', { found: ids.length, cat: cat.qs[0] });
-    if (!ids.length) return catPrompt(s, ctx, `I found no ${cat.name} near ${c.label}. `);
+    if (!ids.length) return whatPrompt(s, ctx, `I did not find ${cat.name} near ${c.label}. `);
     return bizSay({ ...s, d: 'biz', ids, i: 0 }, ctx, `I found ${ids.length} ${cat.name} near ${c.label}. Closest first. `);
   }
 
@@ -351,6 +351,13 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const c = ctx.cfg || {};
     const home = Number.isFinite(c.homeLat) && Number.isFinite(c.homeLng) ? `h${c.homeLat},${c.homeLng}` : undefined;
     return voiceKey(fresh(s, { pp: 'to', ctr: home, f: home, fh: home ? 1 : undefined }), String(place).slice(0, 120), '', ctx);
+  }
+
+  // "pizza near me" said at the start: what was said, near home.
+  async function nearbySaid(s, ctx, what) {
+    const c = ctx.cfg || {};
+    if (!Number.isFinite(c.homeLat) || !Number.isFinite(c.homeLng)) return null;
+    return whatKey(fresh(s, { ctr: `h${c.homeLat},${c.homeLng}` }), String(what).slice(0, 80), '', ctx);
   }
 
   // Directions to a place found elsewhere (a shul, an outing): from home
@@ -393,7 +400,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const ids = cand.filter((id, i) => communityOk(dets[i], prefSet.has(id))).slice(0, MAX_NEAR);
     if (ids.length < cand.length) log('maps-nearby', { left_out: cand.length - ids.length });
     log('maps-nearby', { found: ids.length, pref: first.length });
-    if (!ids.length) return catPrompt(s, ctx, `I found no ${clean(term)} near ${c.label}. `);
+    if (!ids.length) return whatPrompt(s, ctx, `I did not find ${clean(term)} near ${c.label}. `);
     const how = first.length ? `${pref.startsWith('kosher') ? 'Kosher' : 'Jewish'} stores first, then the best known ones. ` : (pref || s.cs ? 'Best known first. ' : 'Closest first. ');
     return bizSay({ ...s, d: 'biz', ids, i: 0 }, ctx, `I found ${ids.length} near ${c.label}. ${how}`);
   }
@@ -423,7 +430,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case '1':
         return ctx.menu(s, (d.phone ? `The phone number for ${clean(d.name)} is ${sayPhone(d.phone)}. Again: ${sayPhone(d.phone)}. ` : 'I do not have a phone number for this place. ') + bizKeys(s, ctx));
       case '2':
-        return ctx.menu(s, (d.week.length ? `Hours for ${clean(d.name)}. ${d.week.map(hours).join('. ')}. ` : 'I do not have hours for this place. ') + bizKeys(s, ctx));
+        return ctx.menu(s, (d.week.length ? `Hours for ${clean(d.name)}. ${weekHours(d.week)}. ` : 'I do not have hours for this place. ') + bizKeys(s, ctx));
       case '3':
         return pickPrompt(fresh(s, { to: 'p' + d.id, pp: 'from' }), ctx, `Directions to ${clean(d.name)}. `);
       case '7': {
@@ -604,7 +611,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
         await ctx.store.set(TRIP_KEY, next, TRIP_TTL);
         log('trip', { step: next.al ? 'alerts-on' : 'alerts-off' });
         return tripSay(s, ctx, next.al
-          ? 'Traffic calls are on. While you drive, I check the traffic about every 10 minutes. If you would arrive 10 or more minutes later, I call this phone to tell you, at most 2 times for this trip. Each call costs about 2 cents. '
+          ? 'Traffic calls are on. If traffic would make you 10 or more minutes late, I call you, at most twice. '
           : 'Traffic calls are off for this trip. ', next);
       }
       case '7': {
@@ -683,9 +690,9 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case 'biz': return opt.help ? ctx.menu(s, 'Help. ' + bizKeys(s, ctx)) : bizSay(s, ctx);
       case 'mode': return modePrompt(s, ctx, help);
       case 'sum': return opt.help ? ctx.menu(s, 'Help. ' + SUM_KEYS) : summary(s, ctx);
-      case 'step': return opt.help ? ctx.menu(s, `Help. ${DISCLAIMER} ${STEP_KEYS}`) : stepSay(s, ctx);
+      case 'step': return opt.help ? ctx.menu(s, `Help. ${STEP_KEYS}`) : stepSay(s, ctx);
       case 'leave': case 'leaveap': return leavePrompt(s, ctx, help);
-      case 'trip': case 'tripn': return tripSay({ ...s, d: 'trip' }, ctx, opt.help ? `Help. ${DISCLAIMER} ` : '');
+      case 'trip': case 'tripn': return tripSay({ ...s, d: 'trip' }, ctx, opt.help ? 'Help. ' : '');
       default: return ctx.menu({ ...s, d: 'menu' }, help + MENU_PROMPT);
     }
   }
@@ -802,7 +809,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
   // Family outings near a point, straight from "say what you want".
   function outingsAt(s, ctx, c) { return outings.start(fresh(s, {}), ctx, c); }
-  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive, shulsNamed, directionsTo, directionsSaid, outingsAt };
+  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive, shulsNamed, directionsTo, directionsSaid, nearbySaid, outingsAt };
 }
 
 // A real taxi or car service, not a car repair shop, dealer or car wash.
@@ -906,4 +913,17 @@ function clock(ms) {
   return new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }).format(new Date(ms));
 }
 
-module.exports = { communityOk, spokenNumbers, createMaps, isRide, nextAt, sayPhone, clean, hours, distance, MODES, CATS, SHOP_CATS, DISCLAIMER };
+// "Monday to Thursday, 8 AM to 10 PM", not seven lines that say the same thing.
+function weekHours(week) {
+  const rows = week.map((w) => { const t = hours(w); const i = t.indexOf(': '); return i > 0 ? [t.slice(0, i), t.slice(i + 2)] : [t, '']; });
+  const out = [];
+  for (let i = 0; i < rows.length;) {
+    let j = i;
+    while (j + 1 < rows.length && rows[j + 1][1] === rows[i][1] && rows[i][1]) j++;
+    out.push(rows[i][1] ? (j === i ? `${rows[i][0]}: ${rows[i][1]}` : `${rows[i][0]} to ${rows[j][0]}: ${rows[i][1]}`) : rows[i][0]);
+    i = j + 1;
+  }
+  return out.length === 1 && rows.length === 7 && /^Monday to Sunday/.test(out[0]) ? out[0].replace(/^Monday to Sunday/, 'Every day') : out.join('. ');
+}
+
+module.exports = { weekHours, communityOk, spokenNumbers, createMaps, isRide, nextAt, sayPhone, clean, hours, distance, MODES, CATS, SHOP_CATS, DISCLAIMER };

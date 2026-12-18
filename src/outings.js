@@ -24,6 +24,8 @@ const FILTERS = {
 };
 const FILTER_PROMPT = 'For everything, press 1. For indoor places, for a rainy day, press 2. For outdoor places, press 3. For parks and trails, which are often free, press 4. For little kids, press 5. For teens, press 6. To go back, press star.';
 const CARD_KEYS = 'For driving directions, press 1. For the address and phone slowly, press 2. For the nearest kosher food and shul, press 3. For the next one, press 4. For the previous one, press 6. To call them, press 7. For frum trip guides for this area, press 8. To repeat, press 5. To go back, press star.';
+// After each place, only the main keys; 0 gives them all.
+const CARD_SHORT = 'For the next one, press 4. For directions, press 1. To call, press 7. For more choices, press 0.';
 const INDOOR = /\b(indoor|museum|aquarium|bowling|arcade|trampoline|escape room|science|planetarium|skating rink|ice rink|play ?(area|center|space)|laser tag|library|amusement center)\b/i;
 const OUTDOOR = /\b(park|zoo|farm|trail|garden|beach|boardwalk|golf|marina|boat|nature|campground|playground|hiking|orchard|go ?karts?|lake|forest|reserve)\b/i;
 // Not for a family outing, whatever Google calls it.
@@ -117,7 +119,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
     log('outings', { step: 'found', n: list.items.length });
     if (!list.items.length) return ctx.menu({ ...s, d: 'outf' }, `I did not find ${FILTERS[s.of].name} near ${s.oln} on Google Maps. For the frum trip guides for this area, press 8. Or choose another kind. ${FILTER_PROMPT}`);
     const tested = list.items.filter((x) => x.src).length;
-    const head = `I found ${list.items.length} near ${s.oln}. ${tested ? `The first ${tested === 1 ? 'one is' : tested + ' are'} from our checked list, with what the trip guide or the place's own website says. ` : ''}${FILTERS[s.of].free ? 'Many of these are free, but call to check. ' : ''}`;
+    const head = `I found ${list.items.length}. ${FILTERS[s.of].free ? 'Many are free, but call to check. ' : ''}`;
     return card({ ...s, d: 'outr', oi: 0 }, ctx, list, head);
   }
   async function getList(s, ctx) { return ctx.store ? ctx.store.get(cacheKey(s)).catch(() => null) : null; }
@@ -132,7 +134,8 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
     const notes = it.notes && it.notes.length ? ` From ${it.src}: ${it.notes.slice(0, 3).join('; ')}.` : '';
     const where = it.short ? ` At ${it.short}.` : '';
     const ph = it.phone ? ` Phone: ${slowPhone(it.phone)}.` : ' I do not have a phone number for it.';
-    return ctx.menu(s, `${pre}${s.oi + 1} of ${list.items.length}. ${it.name}${kind}${type}.${far}${where}${cost}${notes}${ph} ${CARD_KEYS}`, { timeout: 8 });
+    const notes1 = it.notes && it.notes.length ? ` From ${it.src}: ${it.notes[0]}.` : '';
+    return ctx.menu(s, `${pre}${s.oi + 1} of ${list.items.length}. ${it.name}${kind}${type}.${far}${cost}${notes1}${it.phone ? '' : ' I do not have a phone number for it.'} ${CARD_SHORT}`, { timeout: 8 });
   }
 
   // The nearest kosher food and shul to an outing, from Google Maps.
@@ -157,7 +160,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
       case '4': return s.oi + 1 < list.items.length ? card({ ...s, oi: s.oi + 1 }, ctx, list) : ctx.menu({ ...s, d: 'outf' }, `That was the last one. ${FILTER_PROMPT}`);
       case '6': return s.oi > 0 ? card({ ...s, oi: s.oi - 1 }, ctx, list) : card(s, ctx, list, 'This is the first one. ');
       case '5': return card(s, ctx, list);
-      case '2': return ctx.menu(s, `${it.name}. ${it.address ? it.address.replace(/,?\s*(USA|United States)$/i, '') : 'I do not have its address'}. ${it.phone ? `The phone number is ${slowPhone(it.phone)}. Again: ${slowPhone(it.phone)}.` : 'I do not have a phone number for it.'} ${CARD_KEYS}`, { timeout: 10 });
+      case '2': return ctx.menu(s, `${it.name}. ${it.address ? it.address.replace(/,?\s*(USA|United States)$/i, '') : 'I do not have its address'}. ${it.phone ? `The phone number is ${slowPhone(it.phone)}. Again: ${slowPhone(it.phone)}.` : 'I do not have a phone number for it.'} ${CARD_SHORT}`, { timeout: 10 });
       case '1':
         if (!it.id || !hooks.directionsTo) return ctx.menu(s, `I cannot get directions to this one. ${CARD_KEYS}`);
         return hooks.directionsTo(s, ctx, it.id, it.name);
@@ -165,9 +168,9 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
         if (!Number.isFinite(it.lat)) return ctx.menu(s, `I do not know where it is. ${CARD_KEYS}`);
         const n = await nearestFrum(it, ctx);
         ctx.log('outings', { step: 'near-frum' });
-        const food = n.food ? `The nearest kosher food I found on Google Maps is ${n.food.name}, ${aboutMi(n.food.mi)} from it${n.food.phone ? `, phone ${slowPhone(n.food.phone)}` : ''}. Check the hechsher before you eat.` : 'I did not find kosher food within about 12 miles of it on Google Maps. Bring food along.';
+        const food = n.food ? `The nearest kosher food I found on Google Maps is ${n.food.name}, ${aboutMi(n.food.mi)} from it${n.food.phone ? `, phone ${slowPhone(n.food.phone)}` : ''}. Check the hechsher.` : 'I did not find kosher food within about 12 miles of it on Google Maps. Bring food along.';
         const shul = n.shul ? ` The nearest shul is ${n.shul.name}, ${aboutMi(n.shul.mi)} from it${n.shul.phone ? `, phone ${slowPhone(n.shul.phone)}` : ''}.` : ' I did not find a shul within about 12 miles of it on Google Maps.';
-        return ctx.menu(s, `${food}${shul} For minyan times, use the Minyan finder, main menu 6. ${CARD_KEYS}`, { timeout: 10 });
+        return ctx.menu(s, `${food}${shul} ${CARD_SHORT}`, { timeout: 10 });
       }
       case '7': {
         const num = usNum(it.phone);
@@ -184,11 +187,11 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   function guides(s, ctx, pre = '') {
     const g = guidesFor(Number(s.ola), Number(s.olo));
     const names = g.map((x) => x.name).join(', ');
-    return ctx.menu({ ...s, d: 'outg' }, `${pre}Frum family trip guides for ${s.oln}: ${names}. They list frum-tested trips, with notes like kosher food on site and a sukkah on Chol HaMoed. To have the links emailed to you, press 1. To hear what each one has, press 2. To go back, press star.`, { timeout: 8 });
+    return ctx.menu({ ...s, d: 'outg' }, `${pre}Frum family trip guides for ${s.oln}: ${names}. To have the links emailed to you, press 1. To hear what each one has, press 2. To go back, press star.`, { timeout: 8 });
   }
   async function guidesKey(s, k, ctx, hooks) {
     const g = guidesFor(Number(s.ola), Number(s.olo));
-    if (k === '2') return ctx.menu(s, `${g.map((x) => `${x.name}: ${x.covers}.`).join(' ')} To have the links emailed, press 1. To go back, press star.`, { timeout: 8 });
+    if (k === '2') return ctx.menu(s, `${g.slice(0, 4).map((x) => `${x.name}: ${String(x.covers).split(',').slice(0, 3).join(',')}.`).join(' ')} To have the links emailed, press 1. To go back, press star.`, { timeout: 8 });
     if (k === '1') {
       const to = (hooks.emailTo && hooks.emailTo()) || [];
       if (!to.length && hooks.addEmail) return hooks.addEmail(s, 'No one with an email address is in your address book yet. ', true);
@@ -215,7 +218,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   async function render(s, opt, ctx, back) {
     switch (s.d) {
       case 'outload': return load(s, ctx, back);
-      case 'outr': { const list = await getList(s, ctx); return list && list.items[s.oi] ? card(s, ctx, list, opt.help ? 'Help. ' : '') : ctx.menu({ ...s, d: 'outf' }, FILTER_PROMPT); }
+      case 'outr': { const list = await getList(s, ctx); if (opt.help && list && list.items[s.oi]) return ctx.menu(s, `Help. ${CARD_KEYS}`, { timeout: 8 }); return list && list.items[s.oi] ? card(s, ctx, list) : ctx.menu({ ...s, d: 'outf' }, FILTER_PROMPT); }
       case 'outg': return guides(s, ctx, opt.help ? 'Help. ' : '');
       default: return ctx.menu({ ...s, d: 'outf' }, (opt.help ? 'Help. I find family outings on Google Maps, and frum trip guides for the area. ' : '') + FILTER_PROMPT);
     }

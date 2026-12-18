@@ -533,7 +533,7 @@ function createMinyanPhone(deps = {}) {
     if (!it) return prayerMenu(s, ctx, 'That was the last one. ');
     return ctx.menu({ ...s, s: 'mnr' }, `${pre}${sayItem(it, s.mi, r.items.length, s, r.tz, now())} ${KEYS_SHORT}`, { timeout: 8 });
   }
-  const ALL_KEYS = 'Help. For the zmanim for that prayer today, press 1. For the address and phone number slowly, press 2. For directions, press 3. To call, press 4. For the next one, press 5. For all the minyan times found for it, press 6. To email the details, press 7. To go back, press star. ';
+  const ALL_KEYS = 'Help. Zmanim, 1. Address and phone slowly, 2. Directions, 3. Call, 4. Next one, 5. All its minyan times, 6. Email the details, 7. Go back, star. ';
   async function getRes(s) { return (store && (await store.get(RES(s)).catch(() => null))) || null; }
   function allTimes(it) {
     if (!it.times.length) return 'I did not find minyan times for it on the web.';

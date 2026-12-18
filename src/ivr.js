@@ -106,8 +106,8 @@ function createIvr(deps) {
       } catch (e) {
         log('error', { step: next.s, kind: e.kind || 'internal', status: e.status || 0, after: 'wait' });
         if (e.kind === 'api' && !retried) return goOn({ ...st, gr: 1 }, 'Still loading. One more moment.');
-        if (e.kind === 'not-connected') return menu({ ...next, s: 'main' }, notConnected(next.s) + MAIN_PROMPT);
-        return menu({ ...next, s: 'main' }, 'Sorry, that service is slow to answer right now. Please try again in a minute. Back at the main menu. ' + MAIN_PROMPT);
+        if (e.kind === 'not-connected') return menu({ ...next, s: 'main' }, notConnected(next.s) + MAIN_KEYS);
+        return menu({ ...next, s: 'main' }, 'Sorry, that service is slow to answer right now. Please try again in a minute. Back at the main menu. ' + MAIN_KEYS);
       }
     }
     else if (!digits && !speech && st.kq && st.kq.length) {
@@ -181,8 +181,8 @@ function createIvr(deps) {
     } catch (e) {
       log('error', { step: s.s, kind: e.kind || 'internal', status: e.status || 0 });
       if (e.kind === 'api' && !s.rtd && digits) return goOn({ ...s, rt: digits });
-      if (e.kind === 'not-connected') return menu({ ...s, s: 'main', rtd: undefined }, notConnected(s.s, digits) + MAIN_PROMPT);
-      return menu({ ...s, s: 'main', rtd: undefined }, (e.kind === 'api' ? 'Sorry, that service is slow to answer right now. Please try again in a minute. ' : 'Sorry, something went wrong reaching that service. ') + 'Back at the main menu. ' + MAIN_PROMPT);
+      if (e.kind === 'not-connected') return menu({ ...s, s: 'main', rtd: undefined }, notConnected(s.s, digits) + MAIN_KEYS);
+      return menu({ ...s, s: 'main', rtd: undefined }, (e.kind === 'api' ? 'Sorry, that service is slow to answer right now. Please try again in a minute. ' : 'Sorry, something went wrong reaching that service. ') + 'Back at the main menu. ' + MAIN_KEYS);
     }
   }
 
@@ -196,12 +196,13 @@ function createIvr(deps) {
   async function pinStep(st, digits) {
     if (digits && session.checkPin(digits, cfg.pinHash)) {
       log('auth-ok', {});
-      const home = { c: st.c, st: st.st, s: 'main', auth: 1, n: 0, r: cfg.defaultRate ?? 2 };
+      // fs: the first "How may I help you?" of the call, which listens for speech.
+      const home = { c: st.c, st: st.st, s: 'main', auth: 1, n: 0, r: cfg.defaultRate ?? 2, fs: 1 };
       // A saved trip: start with the next direction.
       if (deps.directions && deps.directions.tripStart && deps.store) {
         try { const t = await deps.directions.tripStart(home, ctx); if (t) return t; } catch { /* main menu */ }
       }
-      return menu(home, `${greeting()} ${MAIN_SAY}`, { input: 'dtmf speech', speechTimeout: 'auto', hints: SAY_HINTS });
+      return menu(home, `${greeting()} ${MAIN_SAY}`, START_OPTS());
     }
     const a = (st.a || 0) + 1;
     log('auth-fail', { attempt: a });
@@ -263,7 +264,7 @@ function createIvr(deps) {
       case 'mlok': return mailOkKey(s, digits);
       case 'fwd': return forwardToKey(s, digits);
       case 'fwdok': return forwardOkKey(s, digits);
-      case 'main': return speech && !digits ? sayHeard(s, speech, '') : mainKey(s, digits);
+      case 'main': return speech && !digits ? sayHeard({ ...s, fs: undefined }, speech, '') : mainKey({ ...s, fs: undefined, hl: digits === '0' ? s.hl : undefined }, digits);
       case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayHeard(s, speech, digits);
       case 'td': return todayKey(s, digits);
@@ -448,11 +449,17 @@ function createIvr(deps) {
   // The way in: say what you want first. Speech is on only here, once a
   // call (each listen costs about 2 cents), and keys still work.
   const MAIN_SAY = 'How may I help you? Please tell me what you need, for example, Mincha near home, or call Mom. For the full list of options, press 0.';
+  // The start listens a little longer: callers often pause before they speak.
+  const START_OPTS = () => ({ input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', hints: SAY_HINTS });
+  // The keys in brief (0 at the main menu); 0 again gives the full sentences.
+  const MAIN_BRIEF = 'Email, 1. Directions and travel, 2. Shopping and money, 3. Ask or call, 4. Today, 5. Minyan and zmanim, 6. Trips, 7. Speak your request, 8. Hang up, 9. For more detail on any key, press 0 again.';
+  const MAIN_KEYS = 'Email, 1. Directions and travel, 2. Shopping and money, 3. Ask or call, 4. Today, 5. Minyan and zmanim, 6. Trips, 7. Speak your request, 8. Hang up, 9. Help, 0.';
   const MAIN_SHORT = 'How may I help you? To speak your request, press 8. For the full list of options, press 0.';
   // Good morning, afternoon or evening, by the time at home (Eastern).
   function greeting() {
     const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(now())));
-    return `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, and welcome to Dialdesk.`;
+    // Before 4 AM it is still the night before: "Good evening".
+    return `Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 17 ? 'afternoon' : 'evening'}, and welcome to Dialdesk.`;
   }
   const MAIN_HELP = 'On every menu, press 0 for help, or star to go back. To say what you want instead of pressing keys, press 8.';
   // Key 7: trips, outings and vacations (Chol HaMoed, Bein Hazmanim, a day off).
@@ -546,7 +553,7 @@ function createIvr(deps) {
       case '8': return sayWhat(s);
       case '9': log('hangup', { reason: 'caller' }); return goodbye(s);
       case '*': return render(s);
-      default: return menu(s, 'That key is not an option. ' + MAIN_PROMPT);
+      default: return menu(s, 'That key is not an option. ' + MAIN_KEYS);
     }
   }
 
@@ -2024,8 +2031,8 @@ function createIvr(deps) {
     const m = mainOf(s);
     if (k === '*') return render(m);
     if (!speech) return sayWhat(s, 'I did not hear you. Say it again, or press star. ');
-    if (decency.badText(speech)) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_PROMPT); }
-    if (is911(speech)) { log('say', { do: 'emergency' }); return menu(m, EMERGENCY + MAIN_PROMPT); }
+    if (decency.badText(speech)) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_KEYS); }
+    if (is911(speech)) { log('say', { do: 'emergency' }); return menu(m, EMERGENCY + MAIN_KEYS); }
     let it;
     try { it = deps.understand ? await deps.understand(speech) : intent.rules(speech); } catch { it = intent.rules(speech); }
     log('say', { do: it.do });
@@ -2077,6 +2084,11 @@ function createIvr(deps) {
       case 'agent': return play(m, ['3', '4'], 'Your agents.');
       case 'shop': return it.item && shopPhone && shopPhone.addSaid ? shopPhone.addSaid({ ...m }, ctx, it.item) : play(m, ['3', '1'], 'Shopping.');
       case 'book': return play(m, ['4', '4'], 'Your address book.');
+      case 'orders': return shopPhone && shopPhone.orders ? shopPhone.orders({ ...m }, ctx) : play(m, ['3', '1'], '');
+      case 'nearby': {
+        const r = it.what && deps.directions && deps.directions.nearbySaid ? await deps.directions.nearbySaid({ ...m }, ctx, it.what).catch(() => null) : null;
+        return r || play(m, ['2', '1', '1'], '');
+      }
       case 'minyan': {
         // A shul by name: say its name into the minyan search.
         if (it.shul && deps.store && deps.directions) {
@@ -2142,9 +2154,9 @@ function createIvr(deps) {
   // A blocked number said out loud is refused at once, never searched.
   const BLOCKED_SAID = 'That number cannot be called from Dialdesk. ';
   async function callByName(m, name) {
-    if (is911(name)) { log('say', { step: 'emergency' }); return menu({ ...m, s: 'main' }, EMERGENCY + MAIN_PROMPT); }
+    if (is911(name)) { log('say', { step: 'emergency' }); return menu({ ...m, s: 'main' }, EMERGENCY + MAIN_KEYS); }
     const said = spokenNumber(name);
-    if (said && decency.badNumber(said)) { log('decency', { what: 'dial-said' }); return menu({ ...m, s: 'main' }, BLOCKED_SAID + MAIN_PROMPT); }
+    if (said && decency.badNumber(said)) { log('decency', { what: 'dial-said' }); return menu({ ...m, s: 'main' }, BLOCKED_SAID + MAIN_KEYS); }
     const want = normName(name);
     if (!want) return phoneSay({ ...m, s: 'ask' });
     const list = await savedPhones();
@@ -2160,9 +2172,9 @@ function createIvr(deps) {
     // Names that only sound alike ("Shloimy" for "Shloimie"): always ask.
     if (!hits.length) { hits = list.filter((x) => normName(x.name).split(' ').some((w) => w.length >= 3 && words.some((v) => soundsLike(v, w)))); sure = false; }
     if (hits.length === 1 && sure) {
-      if (!cfg.connect) return menu(m, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_PROMPT);
+      if (!cfg.connect) return menu(m, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_KEYS);
       log('say', { step: 'call-saved' });
-      return connect({ ...m }, hits[0].phone, hits[0].name) || menu(m, 'I cannot call that number from here. ' + MAIN_PROMPT);
+      return connect({ ...m }, hits[0].phone, hits[0].name) || menu(m, 'I cannot call that number from here. ' + MAIN_KEYS);
     }
     // More than one could be meant: never dial, ask which one.
     if (hits.length && deps.store) {
@@ -2183,9 +2195,9 @@ function createIvr(deps) {
     if (d.list.length === 1 && digits === '2') return phoneHeard({ ...s, s: 'pfsay' }, d.said, '');
     const hit = d.list[Number(digits) - 1];
     if (!hit) return callAsk(s, 'That key is not an option. ');
-    if (!cfg.connect) return menu({ ...s, s: 'main' }, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_PROMPT);
+    if (!cfg.connect) return menu({ ...s, s: 'main' }, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_KEYS);
     log('say', { step: 'call-saved' });
-    return connect({ ...s, s: 'main' }, hit.phone, hit.name) || menu({ ...s, s: 'main' }, 'I cannot call that number from here. ' + MAIN_PROMPT);
+    return connect({ ...s, s: 'main' }, hit.phone, hit.name) || menu({ ...s, s: 'main' }, 'I cannot call that number from here. ' + MAIN_KEYS);
   }
   async function speedList(s, pre = '') {
     if (!cfg.connect) return askMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
@@ -2285,7 +2297,10 @@ function createIvr(deps) {
     const pre = opt.wrong ? 'That key is not an option. ' : opt.reprompt ? '' : '';
     switch (s.s) {
       case 'main':
-        return menu(s, opt.help ? 'Help. Here are your options. ' + MAIN_PROMPT + ' ' + MAIN_HELP : opt.reprompt || opt.wrong ? 'Here are your options. ' + MAIN_PROMPT : 'Main menu. ' + MAIN_SHORT);
+        // Quiet after "How may I help you?": one more chance to speak.
+        if (opt.reprompt && s.fs) return menu({ ...s, fs: undefined }, 'I am listening. Tell me what you need, like the weather, or call Mom. Or press 0 to hear your choices.', START_OPTS());
+        if (opt.help) return s.hl ? menu({ ...s, hl: undefined }, 'Here are your options in detail. ' + MAIN_PROMPT + ' ' + MAIN_HELP) : menu({ ...s, hl: 1 }, 'Help. Here are your choices. ' + MAIN_BRIEF);
+        return menu({ ...s, fs: undefined }, opt.reprompt || opt.wrong ? pre + 'Here are your choices. ' + MAIN_BRIEF : 'Main menu. ' + MAIN_SHORT);
       case 'tripat': return tripPlaceAsk(s, opt.help ? 'Help. Trips and outings in a place you choose. ' : '');
       case 'trips': return tripsMenu(s, opt.help ? 'Help. Family trips, outings and things to do, with prices and notes from frum guides. ' : '');
       case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, a taxi or car service, or the cheapest flights. ' : '');
@@ -2373,7 +2388,7 @@ function createIvr(deps) {
       case 'tzip':
         return taxiZipAsk(s);
       case 'ask':
-        return askMenu(s, opt.help ? 'Help. Ask a question out loud, and get a short answer. Or say a business name and town to hear its phone number and be connected. ' : '');
+        return askMenu(s, opt.help ? 'Help. Ask a question, or say a business name to hear its number. ' : '');
       case 'asksay':
         return askSay(s, opt.help ? 'Help. Just ask, the way you would ask a person. ' : '');
       case 'askrun':

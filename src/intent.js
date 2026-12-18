@@ -40,25 +40,31 @@ function rules(speech) {
   const raw = String(speech || '').trim();
   const t = raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ');
   if (!t) return { do: '' };
-  if (/^(hang up|goodbye|good bye|bye|i'?m done|that'?s all)$/.test(t)) return { do: 'hangup' };
+  if (/^(?:(?:ok(?:ay)?|thanks|thank you),? )?(hang up|goodbye|good bye|bye( bye)?|i'?m done|i am done|i'?m finished|i am finished|that'?s (?:all|it)|that is (?:all|it)|end (?:the |this )?call|end it|nothing else)(?:,? (?:thank you|thanks|goodbye|bye)(?: very much)?)*$/.test(t)) return { do: 'hangup' };
   if (/^(?:please )?(main menu|go back|back|go to the main menu|start over|go home)(?: please)?$/.test(t)) return { do: 'main' };
-  if (/^(help|what can (you|i) do|menu|options)$/.test(t)) return { do: 'help' };
+  if (/^(help|help me|i need help|what can (you|i) do|menu|options|choices|what are (my|the) (choices|options)|what (choices|options) do i have|i'?m confused|i am confused|i don'?t understand|i do not understand)( please)?$/.test(t)) return { do: 'help' };
+  // "walking directions to the shul": directions, even to a shul.
+  const dirFirst = t.match(/^(?:please )?(?:(?:driving|walking|bus|train|transit) )?(?:directions|navigate|take me|how (?:do|can) i get|how far(?: away)? is|how far to)(?:\s+(?:to|for|from here to|from home to))?\s*(.{0,60})$/);
+  if (dirFirst) return { do: 'directions', place: dirFirst[1].replace(/^(the|a)\s+/, '').replace(/\s+(please|from here|from home)$/, '').trim() };
 
-  if (/\b(things to do|day trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
+  if (/\b(things to do|fun (?:places|things|stuff)|somewhere fun|vacations?|day trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
   if (!/^(?:please )?(?:call|phone|dial|ring|connect me)\b/.test(t) && (shulName(t) || /\b(minyan|minyanim|minion|minions|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davening|shul|synagogue|beis medrash|kollel)\b/.test(t))) {
     const p = PRAYER.find(([, re]) => re.test(t));
     const shul = shulName(t);
     if (shul) return { do: 'minyan', prayer: p ? p[0] : 'n', shul };
     return { do: 'minyan', prayer: p ? p[0] : 'n', place: placeAfter(t) || 'home' };
   }
-  if (/\b(zmanim|zman|shkia|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) return { do: 'zmanim', place: placeAfter(t) || 'home' };
+  if (/\b(zmanim|zman|shkia|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|shabbos (?:start|starts|begin|begins|end|ends|over|out)|when (?:does|is) shabbos|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) return { do: 'zmanim', place: placeAfter(t) || 'home' };
 
   if (/\b(phone number|number for|number of)\b/.test(t)) return { do: 'find', name: t.replace(/.*\b(?:phone number|number) (?:for|of)\s+/, '').replace(/^(what is |what's |the |a )/, '').slice(0, 60) };
-  const call = t.match(/^(?:please )?(?:call|phone|dial|ring|connect me (?:to|with)|get me)\s+(?:to\s+)?(.{2,60})$/);
-  if (call && !/\b(taxi|cab|car service|uber|lyft|ride|car)\b/.test(call[1])) return { do: 'call', name: call[1].replace(/\b(please|now|for me)\b/g, '').trim() };
+  const call = t.match(/^(?:please )?(?:call|phone|dial|ring|connect me (?:to|with)|get me|(?:i (?:want|would like|need) to |let me |can i )?(?:talk|speak) (?:to|with))\s+(?:to\s+)?(.{2,60})$/);
+  if (call && !/\b(taxi|cab|car service|uber|lyft|ride|car)\b/.test(call[1]) && !/^(a |an |the )?(person|someone|somebody|human|agent|operator|assistant|shopping assistant|representative)\b/.test(call[1])) return { do: 'call', name: call[1].replace(/\b(please|now|for me)\b/g, '').trim() };
 
   // "send 500 dollars to Jane": money requests go to the money menu, never to a question.
   if (/\b(send|wire|pay|transfer|give|zelle)\b.{0,30}(\bdollars?\b|\bbucks\b|\bmoney\b|\$\s?\d)/.test(t)) return { do: 'money', said: 1 };
+  // "did Jane write me", "has Jane emailed me".
+  const wrote = t.match(/^(?:did|has|have) (.{2,40}?) (?:write|written|wrote|email|emailed|e-?mailed|send|sent) me(?: (?:anything|an email|a message|back))?$/);
+  if (wrote) return { do: 'mailfrom', name: (raw.match(/^(?:did|has|have)\s+(.{2,40}?)\s+(?:write|written|wrote|email|emailed|e-?mailed|send|sent)\b/i) || [])[1] || wrote[1] };
   const from = t.match(/\b(?:e ?mails?|mails?|messages?|letters?) from\s+(.{2,60})$/);
   if (from) {
     const orig = (raw.match(/\bfrom\s+(.{2,60})$/i) || [])[1] || from[1];
@@ -68,7 +74,7 @@ function rules(speech) {
   if (/\b(packages?|parcels?|deliver(y|ies)|tracking|track my|shipment|shipping)\b/.test(t) || /\bwhere(?:'s| is) my (order|stuff|box)\b/.test(t)) return { do: 'packages' };
   if (/\b(weather|forecast|rain|raining|snow|snowing|temperature|how (hot|cold)|umbrella)\b/.test(t)) return { do: 'weather' };
   if (/\b(news|headlines|what'?s happening)\b/.test(t)) return { do: 'news' };
-  if (/\b(?:(?:the |today'?s )?(?:hebrew|jewish) date|what(?:'s| is) (?:the |today'?s )?date|today'?s date|what day is (?:it|today)|what(?:'s| is) today)(?: (?:today|now|please))?$/.test(t)) return { do: 'today' };
+  if (/\b(?:(?:the |today'?s )?(?:hebrew|jewish) date|what(?:'s| is) (?:the |today'?s )?date|today'?s date|what day is (?:it|today)|(?:what|which) day of the week(?: is it)?|what(?:'s| is) today)(?: (?:today|now|please))?$/.test(t)) return { do: 'today' };
   if (/\b(invest|investing|investment line|buy (the )?(s ?(and|&) ?p|index fund))\b/.test(t)) return { do: 'invest' };
   // One stock: "where is Meta holding", "how is Amazon stock", "price of Tesla shares".
   if (/\b(holding|trading|stock|stocks|shares?|share price|stock price)\b/.test(t) && !/\b(stock market|the market|markets)\b/.test(t)) {
@@ -76,7 +82,7 @@ function rules(speech) {
     if (name && name.length <= 40) return { do: 'stock', name };
   }
   if (/\b(stocks?|stock market|markets?|dow|s ?(and|&) ?p|nasdaq|shekels?|exchange rate|currency|dollar rate|euros?|pounds? sterling)\b/.test(t)) return { do: 'markets' };
-  if (/\b(flights?|fly|airline tickets?|plane tickets?|airfare)\b/.test(t)) {
+  if (/\b(flights?|fly|airline tickets?|plane tickets?|airfare)\b/.test(t) || /\b(?:a |plane |airline )?tickets? to\b/.test(t)) {
     // "flights from Newark to Tel Aviv": fill in both cities.
     const ft = t.match(/\bfrom\s+(.{2,40}?)\s+to\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
     const to = !ft && t.match(/\bto\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
@@ -84,26 +90,37 @@ function rules(speech) {
     return ft ? { do: 'flights', from: ft[1].trim(), to: ft[2].trim() } : to ? { do: 'flights', to: to[1].trim() } : fr ? { do: 'flights', from: fr[1].trim() } : { do: 'flights' };
   }
   if (/\b(taxi|cab|car service|uber|lyft|a ride|car to)\b/.test(t)) return { do: 'car' };
-  const dir = t.match(/\b(?:directions|how (?:do|can) i get|get to|drive to|bus to|walk to|way to|navigate)\b(?:\s+(?:to|for))?\s*(.{0,60})$/);
+  const dir = t.match(/\b(?:directions|take me to|how (?:do|can) i get|get to|drive to|bus to|walk to|way to|navigate)\b(?:\s+(?:to|for))?\s*(.{0,60})$/);
   if (dir) return { do: 'directions', place: dir[1] || '' };
   if (/\b(send money|pay (someone|somebody|my)|zelle|gelt|transfer money|my bank)\b/.test(t)) return { do: 'money' };
-  if (/\b(letter|fax)\b/.test(t)) return { do: 'letter' };
+  if (/\b(letter|fax|postcard|post card)\b/.test(t)) return { do: 'letter' };
   if (/\b(agent|shopasgo|shop as go|proclick|a person to help)\b/.test(t)) return { do: 'agent' };
-  if (/\b(best price|cheapest|lowest price|best deal)\b/.test(t) && !/\b(flights?|fly|tickets?|airfare)\b/.test(t)) return { do: 'bestprice' };
+  // "my orders", "what did I order", "cancel my order".
+  if (/\b(my orders?|what did i order|cancel (?:my |the |an )?order|order status|status of my order)\b/.test(t)) return { do: 'orders' };
+  if (/\b(best price|cheapest|lowest price|best deal|compare (?:the )?prices?|price compar)/.test(t) && !/\b(flights?|fly|tickets?|airfare)\b/.test(t)) return { do: 'bestprice' };
   if (/\b(shop|shopping|buy|groceries|grocery|shopping list|reorder)\b/.test(t)) {
     // "add milk to my shopping list", "buy paper towels": keep the item.
     const add = t.match(/^(?:please )?(?:add|buy|order|put|get me|i need)\s+(.{2,50}?)(?:\s+(?:to|on|in(?:to)?)\s+(?:my |the )?(?:shopping |grocery )?list)?(?: please)?$/);
     const item = add && !/^(something|stuff|groceries|things|a gift|the list|my list|shopping)$/.test(add[1]) ? add[1] : '';
     return item ? { do: 'shop', item } : { do: 'shop' };
   }
+  // Places nearby: "pizza near me", "nearest gas station", "seforim store".
+  const near = t.match(/^(?:please )?(?:(?:find|where is|where's|is there|i need|look for)\s+)?(?:a |an |the |some )?(?:nearest |closest |nearby |local )?(.{2,40}?)\s+(?:near me|nearby|near by|near here|near home|around here|close by|close to me|open now|that'?s open|open right now)$/)
+    || t.match(/^(?:please )?(?:find |where is |where's )?(?:the |a )?(?:nearest|closest) (.{2,40})$/)
+    || t.match(/^(?:a |the )?((?:kosher )?(?:pizza(?: shop| store)?|pharmacy|drug ?store|gas station|seforim store|sefarim store|seforim|sheitel macher|sheitel store|mikvah|mikveh|bakery|kosher restaurant|urgent care|post office|hardware store|dry cleaners?))$/);
+  if (near && !/\b(shul|minyan|synagogue|taxi|cab)\b/.test(near[1])) return { do: 'nearby', what: near[1].replace(/^(a|an|the|some)\s+/, '').trim() };
   const chat = t.match(/\b(?:chat|live chat|live agent)\b(?:\s+(?:with|to))?\s*(.{0,50})$/);
   if (chat) return { do: 'chat', name: chat[1] || '' };
   if (/\b(address book|contacts?)\b/.test(t)) return { do: 'book' };
-  if (/\b(new emails?|my emails?|my e ?mails?|my mail|read (my )?(e ?)?mail|check (my |the )?(e ?)?mail|any (e ?)?mail|inbox|messages)\b/.test(t) || /^(e ?mails?|mail)$/.test(t)) return { do: 'email' };
+  // "add milk to my list", "order Tide": the item goes on the list.
+  const add = t.match(/^(?:please )?(?:add|order|put|get me|reorder)\s+(.{2,50}?)(?:\s+(?:to|on|in(?:to)?)\s+(?:my |the )?(?:shopping |grocery )?list)?(?: please)?$/);
+  if (add && !/^(a |an |the )?(taxi|cab|car|uber|ride|something|stuff|things)$/.test(add[1])) return { do: 'shop', item: add[1] };
+  if (/\b(?:my|the) (?:shopping |grocery )?list\b/.test(t)) return { do: 'shop' };
+  if (/\b(e ?mails?|e-mails?|mail|gmail|inbox|messages)\b/.test(t)) return { do: 'email' };
   return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
 }
 
-const KINDS = ['minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {
@@ -114,7 +131,7 @@ async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutM
     const body = {
       model: 'claude-haiku-5-5', max_tokens: 120,
       thinking: { type: 'disabled' },
-      system: `A caller on a phone menu said one sentence. Pick what they want. Reply with JSON only: {"do": one of ${JSON.stringify(KINDS)}, "place": "...", "name": "...", "prayer": "s|m|a|n"}. "call" is a person or business to phone; "find" is looking up a phone number; "ask" is any question to answer from the web. For "minyan", "name" is the shul's name if one was said (speech may hear "shul" as "school"). Leave out fields that do not apply.`,
+      system: `A caller on a phone menu said one sentence. Pick what they want. Reply with JSON only: {"do": one of ${JSON.stringify(KINDS)}, "place": "...", "name": "...", "prayer": "s|m|a|n"}. "call" is a person or business to phone; "find" is looking up a phone number; "ask" is any question to answer from the web. "orders" is the caller's own shopping orders. "nearby" is a kind of store or place near the caller (put it in "name"). "help" is asking what the choices are. For "minyan", "name" is the shul's name if one was said (speech may hear "shul" as "school"). Leave out fields that do not apply.`,
       messages: [{ role: 'user', content: String(speech).slice(0, 300) }],
     };
     const post = (b) => fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(b) });
@@ -125,15 +142,19 @@ async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutM
     const text = ((j.content || []).find((c) => c.type === 'text') || {}).text || '';
     const o = JSON.parse((text.match(/\{[\s\S]*\}/) || ['{}'])[0]);
     if (!KINDS.includes(o.do)) return null;
-    return { do: o.do, place: String(o.place || '').slice(0, 60), name: String(o.name || '').slice(0, 60), prayer: /^[smna]$/.test(o.prayer) ? o.prayer : 'n' };
+    return { do: o.do, what: o.do === 'nearby' ? String(o.name || '').slice(0, 60) : undefined, place: String(o.place || '').slice(0, 60), name: String(o.name || '').slice(0, 60), prayer: /^[smna]$/.test(o.prayer) ? o.prayer : 'n' };
   } catch { return null; } finally { clearTimeout(timer); }
 }
 
+// A question about the caller's own things or a menu topic ("do I have
+// mail", "what did I order") still gets the AI's second look; only a
+// general-knowledge question goes straight to Ask.
+const OWN = /\b(my|i|i'?m|me|mine|we|our|us|e ?mails?|e-mails?|mail|gmail|inbox|list|orders?|packages?|deliver\w*|shabbos|shabbat|yom tov|zmanim|candle\w*|minyan\w*|davening|shul|flights?|tickets?|directions|how far|choices|options|menu)\b/i;
 async function understand(speech, opts = {}) {
   const r = rules(speech);
   if (r.do !== 'ask' || !r.guess) return r;
-  // A plain question stays a question; other sentences get a second look.
-  if (/^(what|who|when|where|why|how|is|are|can|could|does|do|did|will|would|should|which|tell me|explain)\b/i.test(String(speech).trim())) return { do: 'ask', q: r.q };
+  const said = String(speech).trim();
+  if (/^(what|who|when|where|why|how|is|are|can|could|does|do|did|will|would|should|which|tell me|explain)\b/i.test(said) && !OWN.test(said)) return { do: 'ask', q: r.q };
   const ai = await aiIntent(speech, opts);
   if (ai && ai.do !== 'ask') {
     if (ai.do === 'minyan' || ai.do === 'zmanim') ai.place = ai.place && !HOME.test(ai.place.toLowerCase()) ? ai.place : 'home';
