@@ -45,7 +45,7 @@ A simple website that only opens with your PIN lets you change your lists, addre
 
 ## Cost
 
-About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost 0.85 cents a minute (Twilio's price, checked December 2026). Weather, email and maps are free for normal personal use. Orders, letters and faxes have monthly limits. Dialdesk itself is free: we make no money from it, and you pay each company directly.
+About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost 0.85 cents a minute, and a call Dialdesk connects onward costs about 2.25 cents a minute in all (Twilio's prices, checked December 2026). Weather, email and maps are free for normal personal use. Orders, letters and faxes have monthly limits. Dialdesk itself is free: we make no money from it, and you pay each company directly.
 
 ## What you need
 

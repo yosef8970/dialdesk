@@ -251,7 +251,9 @@ test('website: fax numbers are saved, and the Connect page explains fax setup', 
 test('website: the guide is a public page on the owner\'s own site', async () => {
   const { post } = setup();
   let r = await post({ p: 'guide' });
-  assert.match(r.body, /<title>Dialdesk: email, maps, weather and shopping from any phone/);
+  assert.match(r.body, /<title>Dialdesk: email, maps and weather from any phone<\/title>/);
+  assert.ok("Dialdesk: email, maps and weather from any phone".length <= 60, "title fits in Google");
+  assert.match(r.body, /og:title" content="Dialdesk: email, maps and weather from any phone"/);
   assert.match(r.body, /Ask anything/);
   assert.doesNotMatch(r.body, /noindex/);
   assert.doesNotMatch(r.body, /dd\.example/, 'no link into the private site');

@@ -380,7 +380,17 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     }
   }
 
-  return { start, key, render };
+  // "add milk to my shopping list", "buy paper towels": add what was said,
+  // then the shopping menu, whose first choice is the best price.
+  async function addSaid(s, ctx, text) {
+    if (!shop) return start(s, ctx);
+    const p = parseSpoken(text);
+    const r = await shop.addItem(p.name, p.qty);
+    if (!r.ok) return start(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
+    log('shop-add', { voice: true, said: true });
+    return start(s, ctx, `Added ${r.item.qty > 1 ? `${r.item.qty} ` : ''}${r.item.name} to your list. `);
+  }
+  return { start, key, render, addSaid };
 }
 
 function names(list) {

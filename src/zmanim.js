@@ -39,6 +39,22 @@ function atClock(day, hhmm, tz) {
 
 const ms = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.getTime() : NaN);
 
+// Holiday names as the rest of the phone says them (Ashkenazi: Sukkos,
+// Shavuos, Taanis Bechoros), with the day spoken out ("the second day of").
+const DAYS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 };
+function holidayName(raw) {
+  let t = String(raw || '').replace(/[’‘]/g, "'").replace(/\s+\d{4}$/, '');
+  t = t.replace(/\bTa'anis\b/g, 'Taanis').replace(/\bTish'a B'Av\b/g, "Tisha B'Av").replace(/\bAsara B'Teves\b/g, "Asara B'Teves");
+  t = t.replace(/\bCH''M\b/g, 'Chol HaMoed');
+  const cm = / \(Chol HaMoed\)$/.test(t);
+  t = t.replace(/ \(Chol HaMoed\)$/, '');
+  const m = t.match(/^(.*?)\s+(VIII|VII|VI|IV|V|III|II|I)$/);
+  if (m) t = `the ${DAYS[ROMAN[m[2]]]} day of ${m[1]}`;
+  if (cm) t += ', Chol HaMoed';
+  return t;
+}
+
 // Everything for one place and one day. dayOffset: 0 today, 1 tomorrow.
 function dayInfo(lat, lng, nowMs, dayOffset = 0) {
   const tz = tzOf(lat, lng);
@@ -55,12 +71,12 @@ function dayInfo(lat, lng, nowMs, dayOffset = 0) {
   const hd = new HDate(date);
   const evs = HebrewCalendar.getHolidaysOnDate(hd, il) || [];
   const has = (f) => evs.some((e) => e.getFlags() & f);
-  const names = evs.filter((e) => !(e.getFlags() & (flags.MODERN_HOLIDAY | flags.USER_EVENT))).map((e) => e.render('en').replace(/’/g, "'")).slice(0, 3);
+  const names = evs.filter((e) => !(e.getFlags() & (flags.MODERN_HOLIDAY | flags.USER_EVENT))).map((e) => holidayName(e.render('ashkenazi'))).slice(0, 3);
   const yomTov = has(flags.CHAG);
   const erev = day.w === 5 || has(flags.EREV) || evs.some((e) => /^Erev /.test(e.getDesc()));
   return {
     tz, day, t, il,
-    hebrew: hd.render('en').replace(/’/g, "'"),
+    hebrew: hd.render('ashkenazi').replace(/’/g, "'"),
     events: names,
     shabbos: day.w === 6,
     yomTov,
@@ -97,4 +113,4 @@ function window(info, prayer) {
   return [t.tzeis, NaN];
 }
 
-module.exports = { dayInfo, sayZmanim, sayDayNote, sayClock, atClock, localDay, tzOf, window };
+module.exports = { holidayName, dayInfo, sayZmanim, sayDayNote, sayClock, atClock, localDay, tzOf, window };

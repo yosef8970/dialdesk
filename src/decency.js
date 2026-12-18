@@ -47,7 +47,7 @@ function badText(text) { return BAD_TEXT.test(norm(text)); }
 const NOT_US = /^(242|246|264|268|284|345|441|473|649|658|664|670|671|684|721|758|767|784|809|829|849|868|869|876)/;
 function badNumber(d10) {
   const d = String(d10 || '');
-  return !/^[2-9]\d{2}[2-9]\d{6}$/.test(d) || /^(900|976|911|555)/.test(d) || /^\d{3}976/.test(d) || NOT_US.test(d) || /^[2-9]11/.test(d);
+  return !/^[2-9]\d{2}[2-9]\d{6}$/.test(d) || /^(900|976|911|555)/.test(d) || /^\d{3}976/.test(d) || NOT_US.test(d) || /^[2-9]11/.test(d) || /5551212$/.test(d);
 }
 
 module.exports = { badName, badPlace, badText, badNumber };

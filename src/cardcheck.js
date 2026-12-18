@@ -5,6 +5,7 @@
 // sent anywhere, not repeated.
 
 const CARD_SAY = "For your safety, Dialdesk never takes card numbers. Please don't say them on the phone.";
+const SSN_SAY = "For your safety, Dialdesk never takes Social Security numbers. Please don't say them on the phone.";
 const CARD_TYPE = 'For your safety, Dialdesk never takes card numbers. Nothing was saved.';
 
 const WORDS = { zero: '0', oh: '0', o: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' };
@@ -19,16 +20,44 @@ function luhn(d) {
   return sum % 10 === 0;
 }
 
+// Spoken digit words become digits ("four one one one ..." -> "4 1 1 1").
+const digitWords = (text) => String(text).toLowerCase().replace(/\b(zero|oh|o|one|two|three|four|five|six|seven|eight|nine)\b/g, (w) => WORDS[w]);
+
 function hasCard(text) {
   if (!text) return false;
-  // Spoken digit words become digits ("four one one one ..." -> "4111").
-  const t = String(text).toLowerCase().replace(/\b(zero|oh|o|one|two|three|four|five|six|seven|eight|nine)\b/g, (w) => WORDS[w]);
-  // Runs of digits joined by spaces, dashes or dots.
+  const t = digitWords(text);
+  // Runs of digits joined by spaces, dashes or dots. A card can be part of
+  // a longer run ("call 2 4111 1111 1111 1111"), so every stretch of whole
+  // groups in the run is checked, not only the whole run.
   for (const m of t.matchAll(/\d(?:[\d \-.]*\d)?/g)) {
-    const d = m[0].replace(/\D/g, '');
-    if (d.length >= 13 && d.length <= 19 && luhn(d)) return true;
+    const groups = m[0].split(/[ \-.]+/).filter(Boolean);
+    for (let i = 0; i < groups.length; i++) {
+      let d = '';
+      for (let j = i; j < groups.length && d.length < 19; j++) {
+        d += groups[j];
+        if (d.length >= 13 && d.length <= 19 && luhn(d)) return true;
+      }
+    }
+    const all = m[0].replace(/\D/g, '');
+    if (all.length >= 13 && all.length <= 19 && luhn(all)) return true;
   }
   return false;
 }
 
-module.exports = { hasCard, luhn, CARD_SAY, CARD_TYPE };
+// Social Security numbers: 9 digits said as 123-45-6789, 123 45 6789 or
+// 123456789 (spoken digit words too). A 10-digit phone number or a ZIP+4
+// (12345-6789) is not one.
+function hasSSN(text) {
+  if (!text) return false;
+  const t = digitWords(text);
+  for (const m of t.matchAll(/\d(?:[\d \-.]*\d)?/g)) {
+    const run = m[0];
+    const d = run.replace(/\D/g, '');
+    if (d.length !== 9 || /^\d{5}[ -]\d{4}$/.test(run.trim())) continue;
+    if (/^(000|666|9)/.test(d) || d.slice(3, 5) === '00' || d.slice(5) === '0000') continue;
+    return true;
+  }
+  return false;
+}
+
+module.exports = { hasCard, hasSSN, luhn, CARD_SAY, CARD_TYPE, SSN_SAY };

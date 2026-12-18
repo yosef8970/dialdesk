@@ -628,7 +628,7 @@ function createMinyanPhone(deps = {}) {
     }
   }
   async function render(s, opt, ctx) {
-    const help = opt && opt.help ? 'Help. I search Google Maps and the web for every shul, Chabad house and minyan group there, then read their websites for minyan times. Nothing is made up: call to confirm. ' : '';
+    const help = opt && opt.help ? 'Help. Times come from Google Maps and shul websites, so please call to confirm. ' : '';
     switch (s.s) {
       case 'mnload': return load(s, ctx);
       case 'mnscan': return scan(s, ctx);

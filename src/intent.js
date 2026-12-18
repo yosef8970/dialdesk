@@ -57,6 +57,8 @@ function rules(speech) {
   const call = t.match(/^(?:please )?(?:call|phone|dial|ring|connect me (?:to|with)|get me)\s+(?:to\s+)?(.{2,60})$/);
   if (call && !/\b(taxi|cab|car service|uber|lyft|ride|car)\b/.test(call[1])) return { do: 'call', name: call[1].replace(/\b(please|now|for me)\b/g, '').trim() };
 
+  // "send 500 dollars to Jane": money requests go to the money menu, never to a question.
+  if (/\b(send|wire|pay|transfer|give|zelle)\b.{0,30}(\bdollars?\b|\bbucks\b|\bmoney\b|\$\s?\d)/.test(t)) return { do: 'money', said: 1 };
   const from = t.match(/\b(?:e ?mails?|mails?|messages?|letters?) from\s+(.{2,60})$/);
   if (from) {
     const orig = (raw.match(/\bfrom\s+(.{2,60})$/i) || [])[1] || from[1];
@@ -78,7 +80,8 @@ function rules(speech) {
     // "flights from Newark to Tel Aviv": fill in both cities.
     const ft = t.match(/\bfrom\s+(.{2,40}?)\s+to\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
     const to = !ft && t.match(/\bto\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
-    return ft ? { do: 'flights', from: ft[1].trim(), to: ft[2].trim() } : to ? { do: 'flights', to: to[1].trim() } : { do: 'flights' };
+    const fr = !ft && !to && t.match(/\bfrom\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
+    return ft ? { do: 'flights', from: ft[1].trim(), to: ft[2].trim() } : to ? { do: 'flights', to: to[1].trim() } : fr ? { do: 'flights', from: fr[1].trim() } : { do: 'flights' };
   }
   if (/\b(taxi|cab|car service|uber|lyft|a ride|car to)\b/.test(t)) return { do: 'car' };
   const dir = t.match(/\b(?:directions|how (?:do|can) i get|get to|drive to|bus to|walk to|way to|navigate)\b(?:\s+(?:to|for))?\s*(.{0,60})$/);
@@ -87,7 +90,12 @@ function rules(speech) {
   if (/\b(letter|fax)\b/.test(t)) return { do: 'letter' };
   if (/\b(agent|shopasgo|shop as go|proclick|a person to help)\b/.test(t)) return { do: 'agent' };
   if (/\b(best price|cheapest|lowest price|best deal)\b/.test(t) && !/\b(flights?|fly|tickets?|airfare)\b/.test(t)) return { do: 'bestprice' };
-  if (/\b(shop|shopping|buy|groceries|grocery|shopping list|reorder)\b/.test(t)) return { do: 'shop' };
+  if (/\b(shop|shopping|buy|groceries|grocery|shopping list|reorder)\b/.test(t)) {
+    // "add milk to my shopping list", "buy paper towels": keep the item.
+    const add = t.match(/^(?:please )?(?:add|buy|order|put|get me|i need)\s+(.{2,50}?)(?:\s+(?:to|on|in(?:to)?)\s+(?:my |the )?(?:shopping |grocery )?list)?(?: please)?$/);
+    const item = add && !/^(something|stuff|groceries|things|a gift|the list|my list|shopping)$/.test(add[1]) ? add[1] : '';
+    return item ? { do: 'shop', item } : { do: 'shop' };
+  }
   const chat = t.match(/\b(?:chat|live chat|live agent)\b(?:\s+(?:with|to))?\s*(.{0,50})$/);
   if (chat) return { do: 'chat', name: chat[1] || '' };
   if (/\b(address book|contacts?)\b/.test(t)) return { do: 'book' };

@@ -108,7 +108,7 @@ function clean(s = {}) {
   if (Array.isArray(s.news)) out.news = s.news.filter((k) => FEEDS[k]).slice(0, 4);
   out.stocks = Array.isArray(s.stocks) ? [...new Set(s.stocks.map((x) => String(x || '').toUpperCase().trim()).filter((x) => /^[A-Z][A-Z.-]{0,9}$/.test(x)))].slice(0, 6) : [];
   const ip = String(s.investPhone || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-  out.investPhone = /^[2-9]\d{9}$/.test(ip) ? ip : '';
+  out.investPhone = /^[2-9]\d{9}$/.test(ip) && !require('./decency').badNumber(ip) ? ip : '';
   out.investName = clip(String(s.investName || '').replace(/[<>]/g, ''), 40);
   out.places = Array.isArray(s.places) ? s.places.filter((x) => x && x.name && x.address).slice(0, 7).map((x) => ({ name: clip(x.name, 40), address: clip(x.address, 120) })) : [];
   return out;
@@ -123,7 +123,7 @@ function cleanCar(x) {
   if (!x || !x.name) return null;
   const name = clip(x.name, 30);
   const number = String(x.number || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-  if (!name || !/^[2-9]\d{9}$/.test(number)) return null;
+  if (!name || !/^[2-9]\d{9}$/.test(number) || require('./decency').badNumber(number)) return null;
   const website = /^https:\/\/[^\s<>"']+$/.test(String(x.website || '')) ? String(x.website).slice(0, 200) : '';
   return website ? { name, number, website } : { name, number };
 }

@@ -249,7 +249,7 @@ function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}
 function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   const KEY = (s) => 'fl:' + s.c;
   const HOME = 'fl-home';
-  const clean = (s) => ({ ...s, fa: undefined, fb: undefined, fo: undefined, fr: undefined, fp: undefined, pg: undefined, j: undefined });
+  const clean = (s) => ({ ...s, fpb: undefined, fpbn: undefined, fa: undefined, fb: undefined, fo: undefined, fr: undefined, fp: undefined, pg: undefined, j: undefined });
 
   async function start(s, ctx, pre = '') {
     if (!flights) return ctx.menu({ ...s, s: 'info' }, pre + 'Flights need a free Serp A P I key. Add it on your website, on the Connect page, box 8. Press star for the main menu.');
@@ -267,7 +267,29 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       if (a.code === s.fa) return askTo(s, ctx, 'That is where you fly from. ');
       return askDate({ ...s, fb: a.code, fbn: a.name, ft: undefined, fc: undefined }, ctx, `${s.sk && s.fan ? `From ${s.fan}, to` : 'To'} ${a.name}. If that is wrong, press star. `);
     }
+    // "flights to Newark" was said first: the destination is already known.
+    if (s.fpb && s.fpb !== a.code) return askDate({ ...s, fa: a.code, fan: a.name, fb: s.fpb, fbn: s.fpbn, fpb: undefined, fpbn: undefined, ft: undefined, fc: undefined }, ctx, `From ${a.name}, to ${s.fpbn}. If that is wrong, press star. `);
     return askTo({ ...s, fa: a.code, fan: a.name, ft: undefined, fc: undefined }, ctx, `From ${a.name}. If that is wrong, press star. `);
+  }
+  // A spoken request with only one city ("flights from JFK", "a flight to
+  // Newark"): that city is filled in, and only the other one is asked.
+  async function startWith(s, ctx, { from, to } = {}) {
+    if (!flights) return start(s, ctx);
+    const fix = (t) => require('./heard').sectionFix('flights', String(t || '')).text;
+    if (from) {
+      const a = await placeFrom(fix(from), ctx);
+      if (a && a.code) return picked({ ...clean(s), ft: 'from' }, ctx, a);
+    }
+    if (to) {
+      const b = await placeFrom(fix(to), ctx);
+      if (b && b.code) {
+        const st = { ...clean(s), s: 'flfrom', fpb: b.code, fpbn: b.name };
+        let home = null;
+        if (ctx.store) home = await ctx.store.get(HOME).catch(() => null);
+        return ctx.menu(st, `Flights to ${b.name}. Where do you fly from? Say the city or airport, like Newark.${home && home.code ? ` To fly from ${home.name} again, press 1.` : ''} To type the airport code on the keypad instead, press 2. To go back, press star.`, SAYH());
+      }
+    }
+    return start(s, ctx);
   }
   function askDate(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'fldate' }, `${pre}What day do you leave? Type the month and the day, 4 digits. For March 15, type 0 3 1 5. To go back, press star.`, DATE); }
   function askBack(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flret' }, `${pre}For one way, press 1. For a round trip, type the day you come back, the same way. To go back, press star.`, DATE); }
@@ -512,7 +534,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     }
   }
 
-  return { start, key, render };
+  return { start, key, render, startWith };
 }
 
 module.exports = { airportsByKeys, closeAirport, createFlights, createFlightsPhone, findAirport, parseDay, airlinePhone, shrink };

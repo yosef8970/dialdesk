@@ -1,6 +1,6 @@
 'use strict';
 const { sectionOf, sectionFix, sameSaid, soundsLike } = require('./heard');
-const { hasCard, CARD_SAY } = require('./cardcheck');
+const { hasCard, hasSSN, luhn, CARD_SAY, SSN_SAY } = require('./cardcheck');
 // Dialdesk call flow. One webhook, POST /voice?t=<signed session token>.
 // handle() turns one Twilio request into one TwiML document.
 //
@@ -36,8 +36,15 @@ function createIvr(deps) {
     // on the way is skipped silently. A wrong key stops it, so the caller
     // hears where it stopped.
     if (state.kq && state.kq.length) {
-      if (!/^(That key is not an option|I could not|I did not)/.test(text)) return T.response(T.redirect(url(state)));
+      if (!/^(That key is not an option|I could not|I did not)/.test(text)) return T.response(T.redirect(url({ ...state, sd: state.sd || saidHead || undefined })));
       state = { ...state, kq: undefined };
+    }
+    // A spoken request already said the menu's name ("Weather."): say it once.
+    if (state.sd || saidHead) {
+      const head = String(state.sd || saidHead).trim().toLowerCase();
+      saidHead = '';
+      if (head && String(text).trim().toLowerCase().startsWith(head)) text = String(text).trim().slice(head.length).trim() || text;
+      state = { ...state, sd: undefined };
     }
     if (state.s === 'main' && extra.finishOnKey === undefined) extra = { ...extra, finishOnKey: '' };
     return T.response(T.gather(speak(state, text), { action: url(state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints }));
@@ -50,11 +57,14 @@ function createIvr(deps) {
   // Twilio gives each request about 10 seconds. Slow services (the Gmail
   // script waking up) get a "One moment" and a second try instead of a hang-up.
   let started = Date.now();
+  // The menu name a spoken request already said ("Weather."), for this request.
+  let saidHead = '';
   const late = () => Date.now() - started > 4000;
   const goOn = (state, text = 'One moment.') => T.response(speak(state, text), T.redirect(url(state)));
 
   async function handle(req) {
     started = Date.now();
+    saidHead = '';
     const callSid = String(req.CallSid || '');
     let digits = String(req.Digits ?? '').trim();
     let speech = String(req.SpeechResult ?? '').trim();
@@ -77,6 +87,7 @@ function createIvr(deps) {
       return goodbye({}, d.reason.includes('expired') ? 'Your session has expired. Please call again. Goodbye.' : 'Goodbye.');
     }
     let st = d.state;
+    saidHead = st.sd || '';
 
     if (st.s === 'pin') return pinStep(st, digits);
     if (!st.auth) {
@@ -133,6 +144,17 @@ function createIvr(deps) {
     // A card number is never taken: not stored, not sent, not repeated.
     if (speech && hasCard(speech)) {
       log('card-refused', {});
+      return goOn({ ...s, go: 1, kq: undefined }, CARD_SAY);
+    }
+    // A Social Security number is never taken either: not saved, not searched.
+    if (speech && hasSSN(speech)) {
+      log('ssn-refused', {});
+      return goOn({ ...s, go: 1, kq: undefined }, SSN_SAY);
+    }
+    // A card number typed on the keys (15 to 19 digits) is dropped too.
+    // Tracking numbers (typed on the package screen) are left alone.
+    if (digits && /^\d{15,19}$/.test(digits) && s.s !== 'pktype' && luhn(digits)) {
+      log('card-refused', { typed: true });
       return goOn({ ...s, go: 1, kq: undefined }, CARD_SAY);
     }
     // Each section's own words (src/heard.js): the first time, a word the
@@ -218,6 +240,7 @@ function createIvr(deps) {
       case 'askans': return askAnswerKey(s, digits, speech);
       case 'pfsay': return phoneHeard(s, speech, digits);
       case 'trips': return tripsKey(s, digits);
+      case 'tripat': return tripPlaceKey(s, digits, speech);
       case 'pf': return phoneKey(s, digits);
       case 'ab': return bookKey(s, digits);
       case 'abname': return bookName(s, speech, digits);
@@ -301,8 +324,8 @@ function createIvr(deps) {
     const d = String(number).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     if (decency.badNumber(d) || decency.badName(name)) { log('decency', { what: 'dial' }); return null; }
     log('connect', { kind: back.s });
-    // Alaska (907) costs Twilio about 9.5 cents a minute, not about 1 cent: say so.
-    const cost = /^907/.test(d) ? 'This is a call to Alaska, so it costs about 10 cents a minute.' : 'This costs about 1 cent a minute.';
+    // A connected call is two legs: in (0.85 cents) plus out (1.4 cents US, 9.45 Alaska) a minute.
+    const cost = /^907/.test(d) ? 'This is a call to Alaska, so it costs about 10 cents a minute.' : 'This costs about 2 cents a minute.';
     const text = `${before}Connecting you to ${name}. ${cost} When they hang up, you come back here.`;
     return T.response(speak(back, text), T.dial('+1' + d, { action: url({ ...back, n: 0, kq: undefined }), timeLimit: 1800, callerId: cfg.callerId }));
   }
@@ -435,14 +458,37 @@ function createIvr(deps) {
   // Key 7: trips, outings and vacations (Chol HaMoed, Bein Hazmanim, a day off).
   function tripsMenu(s, pre = '') {
     if (!deps.directions || !deps.directions.outingsAt) return menu({ ...s, s: 'main' }, 'Trips and outings need Google Maps, on your website, on the Connect page. ' + MAIN_SHORT);
-    const near = Number.isFinite(cfg.homeLat) ? 'For things to do near home, press 1. ' : '';
-    return menu({ ...s, s: 'trips' }, `${pre}Trips, outings and vacations. ${near}For a trip somewhere else, like the Catskills or Orlando, press 2. To go back, press star.`);
+    const home = Number.isFinite(cfg.homeLat);
+    const text = home
+      ? 'For things to do near home, press 1. For a trip somewhere else, like the Catskills or Orlando, press 2.'
+      : 'For things to do in a place you choose, like the Catskills or Orlando, press 1.';
+    return menu({ ...s, s: 'trips' }, `${pre}Trips, outings and vacations. ${text} To go back, press star.`);
   }
   async function tripsKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
-    if (k === '1' && Number.isFinite(cfg.homeLat)) return deps.directions.outingsAt({ ...mainOf(s), s: 'dir' }, ctx, { lat: cfg.homeLat, lng: cfg.homeLng, label: cfg.homeName || 'home' });
-    if (k === '2') return play(mainOf(s), ['2', '1', '2'], 'Family activities. First, near which place?');
+    const home = Number.isFinite(cfg.homeLat);
+    if (k === '1' && home) return deps.directions.outingsAt({ ...mainOf(s), s: 'dir' }, ctx, { lat: cfg.homeLat, lng: cfg.homeLng, label: cfg.homeName || 'home' });
+    if (k === '2' || (k === '1' && !home)) return tripPlaceAsk({ ...s, s: 'tripat' });
     return tripsMenu(s, 'That key is not an option. ');
+  }
+  // A trip somewhere else: say the place ("the Catskills") or type its ZIP code.
+  function tripPlaceAsk(s, pre = '') {
+    const say = cfg.speech ? 'Say the place, like the Catskills or Orlando. Or type' : 'Type';
+    return menu({ ...s, s: 'tripat' }, `${pre}${say} a 5 digit ZIP code, then pound. To go back, press star.`, cfg.speech ? { input: 'dtmf speech', numDigits: 5, finishOnKey: '#', timeout: 7, speechTimeout: 'auto' } : { numDigits: 5, finishOnKey: '#', timeout: 10 });
+  }
+  async function tripPlaceKey(s, k, speech) {
+    if (k === '*') return tripsMenu({ ...s, s: 'trips' });
+    let c = null;
+    if (/^\d{5}$/.test(k)) {
+      const z = lookupZip(k);
+      if (!z) return tripPlaceAsk(s, `I could not find ZIP code ${sayDigits(k)}. `);
+      c = { lat: z.lat, lng: z.lon, label: `${z.city}, ${z.state}` };
+    } else if (speech && deps.directions.findPlace) {
+      if (decency.badText(speech)) { log('decency', { what: 'trip' }); return tripPlaceAsk(s, 'I am sorry, I cannot help with that on this line. '); }
+      c = await deps.directions.findPlace(speech, Number.isFinite(cfg.homeLat) ? { lat: cfg.homeLat, lng: cfg.homeLng } : {}).catch(() => null);
+      if (!c) return tripPlaceAsk(s, 'I could not find that place. ');
+    } else return tripPlaceAsk(s, speech || k ? 'That is not a ZIP code. ' : '');
+    return deps.directions.outingsAt({ ...mainOf(s), s: 'dir' }, ctx, c);
   }
   const GO_PROMPT = 'Getting around. For directions, press 1. To call a car or taxi, press 2. For flights, press 3. To go back, press star.';
   const ERR_PROMPT = 'Shopping, money and letters. For shopping, press 1. To send money, press 2. To write a letter to mail, email or fax, press 3. For help from an agent, like Shopasgo, press 4. To go back, press star.';
@@ -790,7 +836,7 @@ function createIvr(deps) {
     const d = c.number;
     if (c.uber && /^\+1\d{10}$/.test(from)) {
       log('connect', { kind: 'car' });
-      return T.response(speak(back, `${note}${tell}Connecting you to Uber. This costs about 1 cent a minute.`), T.dial('+1' + d, { action: url({ ...back, n: 0, kq: undefined }), timeLimit: 1800, callerId: from }));
+      return T.response(speak(back, `${note}${tell}Connecting you to Uber. This costs about 2 cents a minute.`), T.dial('+1' + d, { action: url({ ...back, n: 0, kq: undefined }), timeLimit: 1800, callerId: from }));
     }
     return connect(back, d, c.name, note + tell) || goMenu(s, 'I cannot call that number from here. ');
   }
@@ -1102,6 +1148,7 @@ function createIvr(deps) {
     if (k === '*') return bookKind(s);
     const n = String(k).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     if (!/^\d{10}$/.test(n)) return menu(s, 'A number has 10 digits. Type it again.', { numDigits: 10, timeout: 12 });
+    if (decency.badNumber(n)) return menu(s, 'That number cannot be called from Dialdesk, so I cannot save it. Type another 10 digit number, or press star.', { numDigits: 10, timeout: 12 });
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
     await deps.store.set(AB_NEW(s), { ...d, pend: { [s.ak]: n } }, 900);
     return menu({ ...s, s: 'abok' }, `The ${s.ak} number is ${sayPhoneNum(n)}. To save it, press 1. To type it again, press 2. To cancel, press star.`);
@@ -1534,6 +1581,8 @@ function createIvr(deps) {
     if (!deps.directions || !deps.directions.lookup) return askMenu(s);
     if (!speech) return phoneSay(s, 'I did not hear a name. ');
     if (is911(speech)) { log('phone-find', { step: 'emergency' }); return askMenu(s, EMERGENCY); }
+    const saidNum = spokenNumber(speech);
+    if (saidNum && decency.badNumber(saidNum)) { log('decency', { what: 'dial-said' }); return askMenu(s, BLOCKED_SAID); }
     if (decency.badText(speech) || decency.badName(speech)) { log('decency', { what: 'phone-find' }); return askMenu(s, 'I am sorry, I cannot help with that on this line. '); }
     log('phone-find', { step: 'heard' });
     let area = null;
@@ -1964,7 +2013,7 @@ function createIvr(deps) {
   const SAY_KEY = (s) => 'say:' + s.c;
   const mainOf = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0, s: 'main' });
   function play(s, keys, said = '') {
-    const st = { ...mainOf(s), kq: keys };
+    const st = { ...mainOf(s), kq: keys, sd: said || undefined };
     return said ? T.response(speak(st, said), T.redirect(url(st))) : T.response(T.redirect(url(st)));
   }
   const SAY_HINTS = 'shul, things to do, family outing, Chol HaMoed trip, Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, Meta stock, Amazon stock, invest, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
@@ -2018,14 +2067,15 @@ function createIvr(deps) {
           await deps.store.set(SAY_KEY(m), { t: it.from.slice(0, 60), q: [it.to.slice(0, 60)] }, 300).catch(() => {});
           return play(m, ['2', '3', '~', '~'], '');
         }
+        if (it.from || it.to) return flightsPhone.startWith({ ...m }, fctx, { from: it.from, to: it.to });
         return play(m, ['2', '3'], '');
       }
       case 'car': return play(m, ['2', '2'], 'A car.');
-      case 'directions': return play(m, ['2', '1', '1'], 'Directions.');
-      case 'money': return play(m, ['3', '2'], 'Send money.');
+      case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1', '1'], 'Directions.');
+      case 'money': return it.said ? menu({ ...m, s: 'pay' }, 'Dialdesk never sends money itself. To be connected to Gelt or your bank\'s phone line, press 1. To go back, press star.') : play(m, ['3', '2'], 'Send money.');
       case 'letter': return play(m, ['3', '3'], 'Letters.');
       case 'agent': return play(m, ['3', '4'], 'Your agents.');
-      case 'shop': return play(m, ['3', '1'], 'Shopping.');
+      case 'shop': return it.item && shopPhone && shopPhone.addSaid ? shopPhone.addSaid({ ...m }, ctx, it.item) : play(m, ['3', '1'], 'Shopping.');
       case 'book': return play(m, ['4', '4'], 'Your address book.');
       case 'minyan': {
         // A shul by name: say its name into the minyan search.
@@ -2042,7 +2092,7 @@ function createIvr(deps) {
         let c = null;
         if (it.place === 'home' && Number.isFinite(cfg.homeLat)) c = { lat: cfg.homeLat, lng: cfg.homeLng, label: cfg.homeName || 'home' };
         else if (it.place && it.place !== 'home') c = await deps.directions.findPlace(it.place, Number.isFinite(cfg.homeLat) ? { lat: cfg.homeLat, lng: cfg.homeLng } : {}).catch(() => null);
-        if (!c) return play(m, ['2', '1', '2'], 'Family activities. First, near which place?');
+        if (!c) return tripPlaceAsk({ ...m, s: 'tripat' }, it.place && it.place !== 'home' ? 'I could not find that place. ' : '');
         return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, c);
       }
       case 'zmanim': {
@@ -2072,14 +2122,40 @@ function createIvr(deps) {
   // 9 1 1 is never searched or dialed: the caller is told to dial it.
   const is911 = (t) => /^(9 ?1 ?1|nine one one)$/.test(String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(please|call|dial|phone|the|a|number|for|of|to|now)\b/g, ' ').replace(/\s+/g, ' ').trim());
   const EMERGENCY = 'For an emergency, hang up and dial 9 1 1. ';
+  // A phone number said out loud ("1 900 555 1212", "nine hundred five five
+  // five..."): its digits, or '' when the words are not a phone number.
+  function spokenNumber(text) {
+    const W = { zero: '0', oh: '0', o: '0', one: '1', two: '2', to: '2', three: '3', four: '4', for: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' };
+    const words = String(text || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    let out = '';
+    let other = 0;
+    for (const w of words) {
+      if (/^\d+$/.test(w)) out += w;
+      else if (W[w] !== undefined) out += W[w];
+      else if (w === 'hundred' && out) out += '00';
+      else if (!/^(call|phone|dial|ring|please|the|number|a|me|connect|to)$/.test(w)) other++;
+    }
+    if (other > 1) return '';
+    const d = out.replace(/^1(?=\d{10}$)/, '');
+    return /^\d{10}$/.test(d) ? d : '';
+  }
+  // A blocked number said out loud is refused at once, never searched.
+  const BLOCKED_SAID = 'That number cannot be called from Dialdesk. ';
   async function callByName(m, name) {
     if (is911(name)) { log('say', { step: 'emergency' }); return menu({ ...m, s: 'main' }, EMERGENCY + MAIN_PROMPT); }
+    const said = spokenNumber(name);
+    if (said && decency.badNumber(said)) { log('decency', { what: 'dial-said' }); return menu({ ...m, s: 'main' }, BLOCKED_SAID + MAIN_PROMPT); }
     const want = normName(name);
     if (!want) return phoneSay({ ...m, s: 'ask' });
     const list = await savedPhones();
     const words = want.split(' ');
     // Every saved name that matches: the whole name, or a word of it.
     let hits = list.filter((x) => normName(x.name) === want || normName(x.name).split(' ').some((w) => w.length > 1 && words.includes(w)));
+    // One saved name that is exactly what was said ("call Mom" with Mom and
+    // Mommy Rivka saved) is called right away.
+    const plain = (t) => String(t || '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\b(my|the|please)\b/g, '').replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean).join(' ');
+    const exact = hits.filter((x) => plain(x.name) === plain(name));
+    if (exact.length === 1) hits = exact;
     let sure = true;
     // Names that only sound alike ("Shloimy" for "Shloimie"): always ask.
     if (!hits.length) { hits = list.filter((x) => normName(x.name).split(' ').some((w) => w.length >= 3 && words.some((v) => soundsLike(v, w)))); sure = false; }
@@ -2135,7 +2211,13 @@ function createIvr(deps) {
       const d = Z.dayInfo(lat, lng, now());
       const day = new Date(now()).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: d.tz });
       const note = Z.sayDayNote(d);
-      return `Today is ${day}, the ${d.hebrew.replace(/, \d{4}$/, '')}. ${note ? note + ' ' : ''}`;
+      // After shkia the Hebrew date has already changed: say tonight's too.
+      let night = '';
+      if (Number.isFinite(d.t.shkia) && now() >= d.t.shkia) {
+        const n = Z.dayInfo(lat, lng, now(), 1);
+        night = `Tonight is the ${n.hebrew.replace(/, \d{4}$/, '')}${n.events.length ? `, ${n.events.join(', and ')}` : n.shabbos ? ', Shabbos' : ''}. `;
+      }
+      return `Today is ${day}, the ${d.hebrew.replace(/, \d{4}$/, '')}. ${note ? note + ' ' : ''}${night}`;
     } catch { return ''; }
   }
   function todayMenu(s, pre = '') {
@@ -2204,6 +2286,7 @@ function createIvr(deps) {
     switch (s.s) {
       case 'main':
         return menu(s, opt.help ? 'Help. Here are your options. ' + MAIN_PROMPT + ' ' + MAIN_HELP : opt.reprompt || opt.wrong ? 'Here are your options. ' + MAIN_PROMPT : 'Main menu. ' + MAIN_SHORT);
+      case 'tripat': return tripPlaceAsk(s, opt.help ? 'Help. Trips and outings in a place you choose. ' : '');
       case 'trips': return tripsMenu(s, opt.help ? 'Help. Family trips, outings and things to do, with prices and notes from frum guides. ' : '');
       case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, a taxi or car service, or the cheapest flights. ' : '');
       case 'g3': return errMenu(s, opt.help ? 'Help. Your shopping list and orders, sending money with Gelt or your bank, letters by mail, email or fax, and 4 connects you to an agent like Shopasgo, who can help with things that need a card or a log-in. ' : '');
@@ -2278,7 +2361,7 @@ function createIvr(deps) {
       case 'mlok':
         return mailToKey(s, String((s.mt || 0) + 1));
       case 'car':
-        return carMenu(s, opt.help ? 'Help. Your own car services come first. Add one here with 8, or on your website. Press 9 for more taxis and car services near you, from Google Maps and the web. For a car service with a booking page, you can book on its website: you always pay the driver. ' : '');
+        return carMenu(s, opt.help ? 'Help. Your own car services come first, and you always pay the driver. ' : '');
       case 'caradd':
         return carAddAsk(s);
       case 'carnum':

@@ -1,10 +1,28 @@
 # Dialdesk
 
-A private landline assistant. Call your Twilio number from any touch-tone phone, enter your PIN, and use the keypad.
+**Email, maps, weather and shopping from any phone's keypad.**
+
+Dialdesk turns a landline, a basic flip phone or a kosher phone into a smart assistant. Call one number, type your PIN, and press keys or just say what you want: hear your email, get directions with live traffic, check the weather, track packages, shop, find a minyan, or ask a question out loud. No smartphone, app or browser needed.
+
+**Website and setup guide:** https://mydialdesk.com
+
+### Who it's for
+
+- People who use a landline, a basic flip phone or a kosher phone
+- Older relatives who find smartphones hard to use
+- Anyone who'd rather keep a smartphone out of their day
+
+**What it costs:** About $2 a month for most people, paid straight to Twilio on your own account. Dialdesk itself is free: no fees, no ads, no commissions. Full cost chart: https://mydialdesk.com/#cost
+
+**Private by design:** A PIN on every call. Dialdesk sends a reply, a forward, an order or a letter only after you hear it and press 1, and it never moves money. Details are under "Security" below.
+
+**Get started:** Setup takes about 15 minutes, and Claude does the technical part for you: https://mydialdesk.com/#steps
+
+**Also see:** [How it works](https://mydialdesk.com/how-it-works) · [Gmail on a kosher phone](https://mydialdesk.com/gmail-on-a-kosher-phone) · [Email on a landline](https://mydialdesk.com/landline)
 
 ## Keypad guide
 
-Every menu: **0** = help, **\*** = back. Type your PIN when you call (3 tries).
+Every menu: **0** = help, **\*** = back. Type your PIN when you call (3 tries). Right after the PIN you can just say what you want ("Mincha near home", "call Mom"), or press **0** for the full list of keys.
 
 **Main menu**
 
@@ -13,11 +31,13 @@ Every menu: **0** = help, **\*** = back. Type your PIN when you call (3 tries).
 | 1 | **Email and packages**: 1 new emails, 2 continue, 3 folders, 4 emails from someone, 5 your packages. In an email: 1 summary, 2 full text, 6 reply by voice, 7 attachment, 8 forward |
 | 2 | **Getting around**: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries, shuls, family activities and outings, parks, urgent care, gas, hotels) (save a trip), 2 call a car (your car services, Uber, or 9 for local taxis from Google Maps and the web), 3 flights (nonstop or all, cheapest first; connect to the airline or an agent to book) |
 | 3 | **Shopping, money and letters**: 1 shopping, 2 send money (only connects you to Gelt or your bank; Dialdesk never sends money), 3 letters by mail, email or fax, 4 an agent like Shopasgo |
-| 4 | **Ask, call or chat**: 1 ask a question out loud, 2 find a phone number and call it (or type any number), 3 reach a company without logging in (say its name: its no-login chat, its own human support line with menu steps read first, or a support email from your Gmail; companies on the checked list in `src/support-data.js` come with their own website's numbers, others are searched on the web; after a call, 1 or 2 says if you reached a person, 3 types a better number, shown as a tip on your website), 4 address book, 5 speed dial |
-| 5 | **Today**: the date and Hebrew date, then 1 weather, 2 stock market and dollar rates (then 1: say any company to hear its stock; 2: connect to your invest-by-phone line, set in Settings) |
+| 4 | **Ask and call**: 1 ask a question out loud, 2 find a phone number and call it (or type any number), 3 reach a company without logging in (say its name: its no-login chat, its own human support line with menu steps read first, or a support email from your Gmail; companies on the checked list in `src/support-data.js` come with their own website's numbers, others are searched on the web; after a call, 1 or 2 says if you reached a person, 3 types a better number, shown as a tip on your website), 4 address book, 5 speed dial |
+| 5 | **Today**: the date and Hebrew date (after sunset, also tonight's Hebrew date), then 1 weather, 2 stock market and dollar rates (then 1: say any company to hear its stock; 2: connect to your invest-by-phone line, set in Settings) |
 | 6 | **Minyan and zmanim**: say a shul's name (one match: its times, address, phone and nusach at once; several cities: it asks which city, 1 lists them) or a city (it asks which shul, 1 lists them; 2 for the next Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call |
+| 7 | **Trips and outings**: 1 things to do near home, 2 somewhere else (say a place like the Catskills, or type a ZIP code). With no home address set, 1 is the place you choose |
 | 8 | **Just say what you want**: "Mincha near home", "call Mom", "where is my package", "where is Meta holding", "the weather", or any question |
 | 9 | Hang up |
+| 0 | Help: the full list of keys |
 
 **Packages** (1, then 5): found in your shipping emails, with the tracking number (also from the carrier's tracking link) and where the email says it was last. On a package: **2** where it is right now (from the carrier, with a free Ship24 key), **6** call the carrier's own line (the tracking number is read to you first), **7** the full tracking number, **1** the email. In the list, **7** checks any tracking number you type.
 

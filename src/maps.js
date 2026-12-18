@@ -166,7 +166,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   }
 
   function fresh(s, extra) {
-    return { ...s, s: 'dir', pp: undefined, f: undefined, to: undefined, ctr: undefined, ids: undefined, i: undefined, m: undefined, j: undefined, ...extra };
+    return { ...s, s: 'dir', pp: undefined, f: undefined, fh: undefined, to: undefined, ctr: undefined, ids: undefined, i: undefined, m: undefined, j: undefined, ...extra };
   }
 
   function savedText() {
@@ -271,6 +271,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
         const p = await resolve(ref);
         const next = { ...st, to: ref };
         if (!next.f) return pickPrompt({ ...next, pp: 'from' }, ctx, `Going to ${p.label}. `);
+        if (next.fh) return modePrompt(next, ctx, `From home to ${p.label}. To start somewhere else, press star. `);
         return modePrompt(next, ctx, `Going to ${p.label}. `);
       }
     }
@@ -342,6 +343,14 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     log('maps-nearby', { found: ids.length, cat: cat.qs[0] });
     if (!ids.length) return catPrompt(s, ctx, `I found no ${cat.name} near ${c.label}. `);
     return bizSay({ ...s, d: 'biz', ids, i: 0 }, ctx, `I found ${ids.length} ${cat.name} near ${c.label}. Closest first. `);
+  }
+
+  // "directions to Walmart" said out loud: the place said is the
+  // destination, and the trip starts from home when home is set.
+  async function directionsSaid(s, ctx, place) {
+    const c = ctx.cfg || {};
+    const home = Number.isFinite(c.homeLat) && Number.isFinite(c.homeLng) ? `h${c.homeLat},${c.homeLng}` : undefined;
+    return voiceKey(fresh(s, { pp: 'to', ctr: home, f: home, fh: home ? 1 : undefined }), String(place).slice(0, 120), '', ctx);
   }
 
   // Directions to a place found elsewhere (a shul, an outing): from home
@@ -432,10 +441,15 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
   // ---------- directions ----------
   async function modePrompt(s, ctx, pre = '') {
-    return ctx.menu({ ...s, s: 'dir', d: 'mode', pp: undefined }, pre + MODE_PROMPT + ' To go back, press star.');
+    return ctx.menu({ ...s, s: 'dir', d: 'mode', pp: undefined }, pre + MODE_PROMPT + (s.fh ? '' : ' To go back, press star.'));
   }
 
   async function modeKey(s, k, ctx) {
+    // Started from home by a spoken request: star starts somewhere else.
+    if (k === '*' && s.fh && s.to) {
+      const p = await resolve(s.to).catch(() => null);
+      return pickPrompt({ ...s, f: undefined, fh: undefined, pp: 'from' }, ctx, p ? `Going to ${p.label}. ` : '');
+    }
     if (k === '*') return start(s, ctx);
     if (!MODES[k]) return modePrompt(s, ctx, 'That key is not an option. ');
     return summary({ ...s, m: MODES[k] }, ctx);
@@ -788,7 +802,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
   // Family outings near a point, straight from "say what you want".
   function outingsAt(s, ctx, c) { return outings.start(fresh(s, {}), ctx, c); }
-  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive, shulsNamed, directionsTo, outingsAt };
+  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive, shulsNamed, directionsTo, directionsSaid, outingsAt };
 }
 
 // A real taxi or car service, not a car repair shop, dealer or car wash.

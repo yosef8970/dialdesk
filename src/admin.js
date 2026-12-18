@@ -82,7 +82,7 @@ function createAdmin(env, { now = () => Date.now(), log = () => {}, statusFile =
       ['Shopping list, best price and ordering', yes(Boolean(env.ZINC_API_KEY), String(env.ZINC_API_KEY).startsWith('zn_test_') ? 'Practice mode' : 'On', 'Needs Zinc'), 'Orders are placed only after you hear the total and press 1. Up to 150 dollars an order and 300 a month.'],
       ['Shopping assistant (talking)', yes(Boolean(env.ANTHROPIC_API_KEY), 'On', 'Needs a Claude key'), 'Shopping only; anything else gets: I can only help with shopping.'],
       ['Send money (Gelt and your bank)', yes(env.DIALDESK_CONNECT === 'on', 'On', 'Off'), 'Connects your call to Gelt or your bank. Your codes go only to them.'],
-      ['Connecting your call to a store', yes(env.DIALDESK_CONNECT === 'on', 'On', 'Off'), 'About 1 cent a minute, 30 minutes at most per connection.'],
+      ['Connecting your call to a store', yes(env.DIALDESK_CONNECT === 'on', 'On', 'Off'), 'About 2 cents a minute, 30 minutes at most per connection.'],
       ['Zelle and payments', '<span class="off">Off</span>', 'Dialdesk never sends money. It can only save a reminder for you to send at your bank\'s website. Never asks for banking passwords, PINs or codes.'],
     ];
     const tests = st ? `<p>Last run ${esc(st.date)}: <b class="${st.fail ? 'off' : 'on'}">${st.pass} passed, ${st.fail} failed</b> (simulated calls with fake Twilio and a fake mailbox).</p><details><summary>Show tests</summary><ul>${st.tests.map((t) => `<li>${t.ok ? '✅' : '❌'} ${esc(t.name)}</li>`).join('')}</ul></details>` : '<p class="muted">No test results on this server yet.</p>';

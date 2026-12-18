@@ -652,7 +652,7 @@ ${await minyanSection(f)}
     const caps = { o: Number(env.DIALDESK_ORDER_LIMIT) > 0 ? Number(env.DIALDESK_ORDER_LIMIT) : 150, m: Number(env.DIALDESK_MONTH_LIMIT) > 0 ? Number(env.DIALDESK_MONTH_LIMIT) : 300, a: Number(env.DIALDESK_AI_LIMIT) > 0 ? Number(env.DIALDESK_AI_LIMIT) : 20 };
     return `<section class="card"><h2>Settings</h2>${f('settings', `
 <h3>Switches</h3>
-${sw('connect', 'Let Dialdesk connect my calls', 'taxis and car services, Uber, businesses I look up, airlines, people in my address book, Gelt and my bank (about 1 cent a minute).', st.connect)}
+${sw('connect', 'Let Dialdesk connect my calls', 'taxis and car services, Uber, businesses I look up, airlines, people in my address book, Gelt and my bank (about 2 cents a minute).', st.connect)}
 ${sw('shopSpeech', 'Talking in shopping', 'speak items and talk to the shopping assistant (about 2 cents each time you speak).', st.shopSpeech)}
 ${sw('speech', 'Talking in email and maps', 'say a sender name or an address instead of typing (about 2 cents each time).', st.speech)}
 <h3>Voice</h3>

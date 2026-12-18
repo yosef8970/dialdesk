@@ -39,15 +39,15 @@ function configFromEnv(env) {
     mailTo: parseJson(env.DIALDESK_MAIL_TO, []),
     faxTo: parseJson(env.DIALDESK_FAX_TO, []),
     mailLimit: Number(env.DIALDESK_MAIL_LIMIT) > 0 ? Number(env.DIALDESK_MAIL_LIMIT) : 5,
-    homeLat: Number(env.DIALDESK_WEATHER_LAT),
-    homeLng: Number(env.DIALDESK_WEATHER_LON),
+    homeLat: env.DIALDESK_WEATHER_LAT ? Number(env.DIALDESK_WEATHER_LAT) : NaN,
+    homeLng: env.DIALDESK_WEATHER_LON ? Number(env.DIALDESK_WEATHER_LON) : NaN,
     homeName: env.DIALDESK_WEATHER_PLACE || '',
     bankName: env.DIALDESK_BANK_NAME || '',
     payees: parseJson(env.DIALDESK_PAYEES, []),
     payLimit: Number(env.DIALDESK_PAY_LIMIT) > 0 ? Math.min(5000, Number(env.DIALDESK_PAY_LIMIT)) : 500,
     mailFolders: parseJson(env.DIALDESK_MAIL_FOLDERS, null),
     // Connecting the caller to another number (a store) costs
-    // about 1 cent a minute on Twilio: off unless set to "on".
+    // about 2 cents a minute on Twilio (both call legs): off unless set to "on".
     connect: env.DIALDESK_CONNECT === 'on',
     banks: parseJson(env.DIALDESK_BANKS, null),
     geltNumber: String(env.DIALDESK_GELT_NUMBER || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''),

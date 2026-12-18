@@ -86,7 +86,7 @@ const PAGES = {
 <li><b>No card numbers.</b> If a card number is said or typed, Dialdesk refuses it and saves nothing.</li>
 </ul>
 <h2>What it costs</h2>
-<p>About $2 a month for the phone line: $1.15 a month for the Twilio number, plus less than 1 cent a minute for calls. Weather, zmanim, minyan times, email and markets are free. Optional features, like asking questions, orders, letters and faxes, cost a little only when you use them. See the <a href="/#cost">full cost chart</a>.</p>
+<p>About $2 a month for the phone line: $1.15 a month for the Twilio number, plus less than 1 cent a minute for calls (about 2 cents a minute when Dialdesk connects you onward to someone). Weather, zmanim, minyan times, email and markets are free. Optional features, like asking questions, orders, letters and faxes, cost a little only when you use them. See the <a href="/#cost">full cost chart</a>.</p>
 <h2>Setting it up</h2>
 <p>Setup takes about 15 minutes. Claude does the technical part for you: it creates the service, connects read-only Gmail, and sets your PIN. Before it changes your Twilio number, it saves the number's old settings, so you can undo it at any time.</p>
 <h2>Who it's for</h2>
