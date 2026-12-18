@@ -66,6 +66,7 @@ const PAGES = {
 <ul>
 <li><b>Each menu knows its own words.</b> In the minyan menu, "school" is heard as "shul" and "minion" as "minyan". Names are matched by how they sound, so Lutzk, Lutsk or Lutz all find the same shul.</li>
 <li><b>It asks when it isn't sure.</b> Say the same thing twice and Dialdesk asks which word you meant. A misspelled shopping item, or a name that only sounds like someone in your address book, gets "Did you mean ...?" before anything happens.</li>
+<li><b>Information only.</b> Ask anything gives facts, in professional words. It is not a friend or a therapist, and it does not decide things for you, like what to make for supper, but it gives kosher recipes. Anyone in danger is given 9 1 1 and the 988 crisis line.</li>
 <li><b>Start by talking.</b> Right after your PIN, just say what you want. Press 0 to hear the choices instead. To keep costs low, the main menu listens only once a call; after that, press 8 to talk.</li>
 <li><b>Smarter shul search.</b> A shul's name near home wins over a far-away city with the same name. If a town nearby has the same name as a shul, Dialdesk asks which one you meant. "Bobov in Boro Park" looks for that shul in that place.</li>
 <li><b>Never calls the wrong person.</b> If two saved names fit what you said, like Avi Cohen and Ari Cohen, Dialdesk asks which one before it dials. Dashes in names don't matter.</li>

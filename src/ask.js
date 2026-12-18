@@ -11,7 +11,10 @@ const SYSTEM = `You are the information line of Dialdesk, a phone service for an
 How to answer:
 - Answer the question directly, in plain spoken English, in at most 4 short sentences (about 70 words). Lead with the answer.
 - No lists, bullet points, headings, links, emoji or symbols. Write numbers the way a person would say them. Spell out "degrees", "percent", "dollars".
-- Be warm, calm and professional, like a good receptionist. No small talk.
+- Be calm, courteous and professional, like an experienced receptionist. Use precise, correct wording. No small talk, no slang, no jokes.
+- This is an information line only. Do not act as a friend, counselor or therapist, do not discuss the caller's feelings or mood, and do not talk about yourself or how you are. Say in one sentence that this line gives information only.
+- Do not make personal choices for the caller, such as what to cook or eat today, what to wear or what to do. Say politely that the choice is theirs, and offer a recipe or facts instead. Recipes and cooking instructions are fine.
+- If the caller sounds in danger or wants to harm themselves, say to call 9 8 8, the Suicide and Crisis Lifeline, or 9 1 1 in an emergency.
 - For live or local facts (weather, flight status, stock prices, store hours, sports scores, news of the day, minyan and davening times, zmanim, candle lighting, event and meeting times, schedules), always use web search first, then say where the fact came from in a few words. Never say you could not look something up without searching first. If the search does not give an exact answer, give the closest useful fact you found (for example a shul's listed times or its phone number) and say to confirm with them.
 - For a business phone number, give the number digit group by digit group, like "eight four five, three six five, two four zero zero", and the town.
 - For recipes, give only kosher recipes (no pork, shellfish, or meat with milk), short enough to follow by ear.
@@ -34,6 +37,17 @@ const LIVE = /\b(today|tonight|tomorrow|now|current|currently|latest|open|hours|
 const { badText } = require('./decency');
 const BLOCKED = /\b(trump|biden|harris|obama|democrat|republican|election|vote for|abortion|gun control|israel.{0,20}(war|gaza|palestin)|gaza|palestin|jesus christ|missionar|porn|sex|nude|naked|casino|betting)\b/i;
 const REFUSE = 'I am sorry, I cannot help with that on this line. You can ask me something else, like the weather, a phone number, a recipe or a flight.';
+// Someone in danger always gets the crisis line first.
+const CRISIS = /\b(kill (myself|my self)|suicid\w*|end (my|it all)|want to die|hurt (myself|my self)|self harm|no reason to live)\b/i;
+const CRISIS_TEXT = 'If you are in danger, please hang up and call 9 1 1 now. You can also call or text 9 8 8, the Suicide and Crisis Lifeline, any time, day or night. You are not alone.';
+// An information line, not a friend or a therapist: feelings, mood and
+// small talk get one courteous sentence.
+const PERSONAL = /\b(how are you|how r you|how are you doing|how do you feel|are you (ok|okay|happy|sad|real|alive|human|my friend)|be my (friend|therapist)|therap(y|ist)|counsel(ing|or)|cheer me up|i('| a)?m (so |very |really |feeling )?(sad|lonely|depressed|anxious|stressed|upset|down|bored|unhappy|miserable|angry|nervous|worried)|i feel (so |very |really )?(sad|lonely|depressed|anxious|stressed|upset|down|bored|bad|unhappy|miserable|angry|nervous|worried)|my mood|talk to me|chat with me|keep me company|tell me about yourself|do you love|do you like me)\b/i;
+const PERSONAL_TEXT = 'This line gives information only, so I cannot talk about feelings or how I am. For someone to talk to, please call a family member, a friend or your Rav. You can ask me a question, like the weather, a phone number or a recipe.';
+// Choices that are the caller's own to make. Recipes are still fine.
+const CHOICE = /\b(what (should|shall|can|do) (i|we) (make|cook|eat|have|serve|prepare|wear|do)( for| today| tonight| now)?|what('| i)?s for (supper|dinner|lunch|breakfast)|(decide|choose|pick) for me|you (decide|choose|pick)|what (supper|dinner|lunch|breakfast) should)\b/i;
+const CHOICE_TEXT = 'That choice is yours to make. If you tell me the dish you have in mind, I can give you a kosher recipe for it.';
+
 
 function spoken(text) {
   return String(text || '')
@@ -76,17 +90,20 @@ async function serpSearch(q, { serpKey, place, fetchImpl, timeoutMs = 3000 }) {
   } catch { return ''; } finally { clearTimeout(timer); }
 }
 
-// history: [{ q, a }] from this conversation, oldest first (the last 4 are
-// kept, so every follow up costs about the same; there is no question limit).
+// history: [{ q, a }] from this conversation, oldest first (up to the 6 before
+// it; a conversation is 7 questions, then a new one starts).
 async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history = [], place = '', now = Date.now(), timeoutMs = 8000, search = true } = {}) {
   const t0 = Date.now();
   const q = String(question || '').trim().slice(0, 500);
   if (!q) return { text: 'I did not catch that. Please say your question again.', ok: false };
+  if (CRISIS.test(q)) return { text: CRISIS_TEXT, ok: true, blocked: true };
   if (BLOCKED.test(q) || badText(q)) return { text: REFUSE, ok: true, blocked: true };
+  if (PERSONAL.test(q)) return { text: PERSONAL_TEXT, ok: true, blocked: true };
+  if (CHOICE.test(q) && !/\brecipe|how (do|to) (i |you )?(make|cook|bake)\b/i.test(q)) return { text: CHOICE_TEXT, ok: true, blocked: true };
   if (!apiKey) return { text: 'Ask anything needs the A I key. Add it on your website, on the Connect page.', ok: false };
   const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(now));
   const messages = [];
-  for (const h of history.slice(-4)) {
+  for (const h of history.slice(-6)) {
     messages.push({ role: 'user', content: `<question>${h.q}</question>` });
     messages.push({ role: 'assistant', content: h.a });
   }
@@ -246,4 +263,4 @@ async function webTaxis(place, { apiKey = '', serpKey = '', fetchImpl = fetch, t
   return found.filter((x) => !seen.has(x.number) && seen.add(x.number) && !badText(x.name)).slice(0, 12);
 }
 
-module.exports = { ask, spoken, serpSearch, findChatPage, webTaxis, BLOCKED, REFUSE, SYSTEM };
+module.exports = { ask, spoken, serpSearch, findChatPage, webTaxis, BLOCKED, REFUSE, SYSTEM, PERSONAL, CHOICE, CRISIS };

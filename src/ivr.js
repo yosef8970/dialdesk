@@ -215,7 +215,7 @@ function createIvr(deps) {
       case 'wcw': return chatWait(s);
       case 'wcfail': return chatFailKey(s, digits);
       case 'asksay': return askHeard(s, speech, digits);
-      case 'askans': return askAnswerKey(s, digits);
+      case 'askans': return askAnswerKey(s, digits, speech);
       case 'pfsay': return phoneHeard(s, speech, digits);
       case 'trips': return tripsKey(s, digits);
       case 'pf': return phoneKey(s, digits);
@@ -846,7 +846,7 @@ function createIvr(deps) {
     const d = await getDraft(s);
     await putDraft(s, { said: ((d.said || '') + ' ' + speech).trim().slice(0, 6000) });
     log('letter', { step: 'heard' });
-    return menu({ ...s, s: 'mlmore' }, 'Got it. To add more, press 1. To hear your letter, press 2. To start over, press 3. Star cancels.');
+    return menu({ ...s, s: 'mlmore' }, 'Saved. To add more, press 1. To hear your letter, press 2. To start over, press 3. Star cancels.');
   }
   async function letterMoreKey(s, k) {
     if (k === '*') { await putDraft(s, {}); return mailMenu(s, 'Cancelled. '); }
@@ -1427,11 +1427,14 @@ function createIvr(deps) {
   const ASK_KEY = (s) => 'ask:' + s.c;
   const asksKey = () => 'asks:' + lettersKey().slice(8);
   const ASK_SAY = { input: 'speech', timeout: 8, speechTimeout: 'auto' };
-  // No limit on follow up questions. The answer service is sent the last 4
-  // questions and answers, so each one costs the same. When the caller
-  // starts a new question or leaves, the conversation is erased.
-  const ASK_REMEMBER = 4;
-  const ASK_KEYS = 'To ask a follow up question, press 1. For a new question, 3. To hear the answer again, 5. To find a phone number, 2. Star goes back.';
+  // A conversation, like a chat: after each answer the caller just asks
+  // the next question, with no key to press. 7 questions make one
+  // conversation; then it is erased and the next question starts a new
+  // one. It is erased too when the caller goes back or leaves.
+  const ASK_TURNS = 7;
+  const ASK_REMEMBER = ASK_TURNS - 1;
+  const ASK_LISTEN = { input: 'dtmf speech', timeout: 8, speechTimeout: 'auto' };
+  const ASK_KEYS = 'Just ask your next question. One conversation is up to 7 questions, then a new one starts. To hear the answer again, press 5. To find a phone number, 2. Star goes back.';
   const askForget = (s) => (deps.store && deps.store.del ? deps.store.del(ASK_KEY(s)).catch(() => {}) : null);
   // ---------- contact a company without logging in (src/support.js) ----------
   const support = require('./support').createSupport({ log });
@@ -1469,7 +1472,7 @@ function createIvr(deps) {
     if (!speech) return askSay(s, 'I did not hear a question. ');
     if (decency.badText(speech)) { log('decency', { what: 'ask' }); return askMenu(s, 'I am sorry, I cannot help with that on this line. '); }
     const prev = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
-    await deps.store.set(ASK_KEY(s), { hist: prev.hist || [], q: speech.slice(0, 500) }, 600);
+    await deps.store.set(ASK_KEY(s), { hist: prev.hist || [], n: prev.n || 0, q: speech.slice(0, 500) }, 600);
     log('ask', { step: 'heard' });
     return goOn({ ...s, s: 'askrun', go: 1 }, 'One moment, I am looking that up.');
   }
@@ -1482,12 +1485,19 @@ function createIvr(deps) {
     if (r.ok) {
       deps.store.get(asksKey()).then((n) => deps.store.set(asksKey(), (Number(n) || 0) + 1, 40 * 24 * 3600)).catch(() => {});
     }
+    const n = (d.n || 0) + 1;
+    if (n >= ASK_TURNS) {
+      await deps.store.set(ASK_KEY(s), { hist: [], n: 0, a: r.text }, 600);
+      return menu({ ...s, s: 'askans' }, r.text + ' That was question 7, so this conversation is complete. Your next question starts a new conversation. Star goes back.', ASK_LISTEN);
+    }
     const hist = (r.ok && !r.blocked ? [...(d.hist || []), { q: d.q, a: r.text }] : (d.hist || [])).slice(-ASK_REMEMBER);
-    await deps.store.set(ASK_KEY(s), { hist, a: r.text }, 600);
-    return menu({ ...s, s: 'askans' }, r.text + ' ' + ASK_KEYS);
+    await deps.store.set(ASK_KEY(s), { hist, n, a: r.text }, 600);
+    return menu({ ...s, s: 'askans' }, r.text + (n === 1 ? ' To continue, just ask your next question. Star goes back.' : ''), ASK_LISTEN);
   }
-  async function askAnswerKey(s, k) {
+  async function askAnswerKey(s, k, speech = '') {
     if (k === '*') { await askForget(s); return askMenu(s); }
+    // The next question in the conversation, said right after the answer.
+    if (speech && !k) return askHeard({ ...s, s: 'asksay' }, speech, '');
     if (k === '1') {
       const d = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
       return askSay(s, !(d.hist || []).length ? 'New question. ' : 'Go ahead, your follow up. ');
@@ -1495,8 +1505,9 @@ function createIvr(deps) {
     if (k === '3') { await askForget(s); return askSay(s, 'New question. '); }
     if (k === '2') { await askForget(s); return phoneSay(s); }
     const d = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
-    if (k === '5') return menu(s, (d.a || 'I do not have an answer to repeat.') + ' ' + ASK_KEYS);
-    return menu(s, 'That key is not an option. ' + ASK_KEYS);
+    if (k === '5') return menu(s, (d.a || 'I do not have an answer to repeat.') + ' Just ask your next question. Star goes back.', ASK_LISTEN);
+    if (!k) return menu(s, 'Please ask your next question, or press star to go back.', ASK_LISTEN);
+    return menu(s, 'That key is not an option. ' + ASK_KEYS, ASK_LISTEN);
   }
   // Phone number finder: Google Maps near home and anywhere, then the web
   // for a company that is not in one place (an airline, a bank, an online
@@ -2290,7 +2301,7 @@ function createIvr(deps) {
       case 'wcsay': return menu(s, WC_SAY_TEXT, WC_SAY);
       case 'wcf': return chatFormAsk(s, opt.help ? 'Help. ' : '');
       case 'askans':
-        return askAnswerKey(s, '5');
+        return opt.help ? menu(s, 'Help. ' + ASK_KEYS, ASK_LISTEN) : askAnswerKey(s, opt.reprompt ? '' : '5');
       case 'pfsay':
         return phoneSay(s);
       case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': case 'srdm': return support.render(s, sctx, opt);

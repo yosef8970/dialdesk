@@ -429,7 +429,7 @@ test('worker: unknown paths get a friendly 404 page, noindex', async () => {
 test('homepage: cost section links are readable (contrast 4.5 or more); copy boxes have labels; ask wording', () => {
   const g = require('fs').readFileSync(require('path').join(__dirname, '..', 'guide', 'index.html'), 'utf8');
   assert.match(g, /\.cost a\{color:light-dark\(#7db3ff,#1f5fbf\)\}/);
-  assert.match(g, /as many follow-up questions as you like/);
+  assert.match(g, /talk back and forth like a chat, with no key to press/);
   assert.doesNotMatch(g, /up to 4 follow-up/);
   assert.doesNotMatch(require('../src/shop/seo.js').toString ? require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'shop', 'seo.js'), 'utf8') : '', /up to 4 follow-up/);
   const w = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'shop', 'web.js'), 'utf8');

@@ -56,3 +56,23 @@ test('config refuses to start without https URL, strong secret and PIN hash', ()
   const { problems } = configFromEnv({ DIALDESK_BASE_URL: 'http://x', DIALDESK_SESSION_SECRET: 'short', DIALDESK_PIN_HASH: '123456' });
   assert.equal(problems.length, 3);
 });
+
+test('Ask anything is information only: no small talk, mood or therapy; no choosing your supper; recipes are fine; crisis gets 988', async () => {
+  const { ask } = require('../src/ask');
+  let called = 0;
+  const fetchImpl = async () => { called++; return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: 'Here is a kosher recipe.' }] }) }; };
+  const o = { apiKey: 'k', fetchImpl, search: false };
+  for (const q of ['how are you doing', 'I feel so lonely today', 'be my therapist', 'can you cheer me up']) {
+    const r = await ask(q, o);
+    assert.match(r.text, /^This line gives information only/, q);
+  }
+  for (const q of ['what should I make for supper today', "what's for dinner", 'you decide what we eat tonight']) {
+    const r = await ask(q, o);
+    assert.match(r.text, /^That choice is yours to make\./, q);
+  }
+  assert.match((await ask('I want to kill myself', o)).text, /9 8 8, the Suicide and Crisis Lifeline/);
+  assert.equal(called, 0, 'none of these reach the AI');
+  const r = await ask('give me a recipe for chicken soup', o);
+  assert.equal(called, 1);
+  assert.doesNotMatch(r.text, /choice is yours|information only/);
+});

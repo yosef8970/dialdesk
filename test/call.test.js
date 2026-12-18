@@ -537,7 +537,7 @@ test('say a letter on the phone, hear it, then mail, email or fax it, each only 
     assert.match(r.text, /Say your letter now/);
     assert.equal(r.gather.input, 'speech');
     r = await c.sayWords('please send me a copy of my birth certificate');
-    assert.match(r.text, /^Got it\. To add more, press 1\. To hear your letter, press 2/);
+    assert.match(r.text, /^Saved\. To add more, press 1\. To hear your letter, press 2/);
     r = await c.press('1');
     r = await c.sayWords('my date of birth is march 3 1960 thank you');
     r = await c.press('2');
@@ -623,40 +623,41 @@ test('ask anything: a spoken question gets a short spoken answer, kept out of th
   r = await c.sayWords('what is the weather tomorrow in monsey');
   assert.match(r.text, /One moment, I am looking that up\. Tomorrow in Monsey it will be sunny, with a high of 41 degrees/);
   assert.doesNotMatch(r.text, /\*/, 'no markdown read aloud');
-  assert.match(r.text, /To ask a follow up question, press 1\. For a new question, 3\./);
+  assert.match(r.text, /To continue, just ask your next question\. Star goes back\.$/);
+  assert.match(r.xml, /input="dtmf speech"/, 'it listens for the next question right away');
   const body = srv.calls.asks[0];
   assert.equal(body.model, 'claude-haiku-5-5');
   assert.equal(body.tools[0].type, 'web_search_20260318');
   assert.equal(body.tools[0].max_uses, 1);
   r = await c.press('5');
   assert.match(r.text, /^Tomorrow in Monsey/);
-  r = await c.press('1');
   r = await c.sayWords('who should I vote for in the election');
   assert.match(r.text, /cannot help with that on this line/);
   assert.equal(srv.calls.asks.length, 1, 'politics is stopped before any paid call');
   assert.doesNotMatch(JSON.stringify(srv.logs || []), /monsey|election/i);
 }, { ANTHROPIC_API_KEY: 'sk-test' }));
 
-test('ask anything: no limit on follow up questions; the last 4 are remembered', () => withServer(async (srv) => {
+test('ask anything is a chat: just keep asking, 7 questions make a conversation, then a new one starts', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('8');
   await c.press('1');
   let r = await c.sayWords('what is the weather tomorrow in monsey');
   for (let i = 2; i <= 7; i++) {
-    r = await c.press('1');
-    assert.match(r.text, /Go ahead, your follow up\./);
     r = await c.sayWords('and the day after');
-    assert.doesNotMatch(r.text, /finished|limit|used all/);
+    assert.doesNotMatch(r.text, /press 1|follow up/);
     const sent = srv.calls.asks[i - 1].messages;
-    assert.equal(sent.length, Math.min(i - 1, 4) * 2 + 1, `question ${i} carries up to 4 before it`);
+    assert.equal(sent.length, (i - 1) * 2 + 1, `question ${i} carries the ${i - 1} before it`);
   }
-  r = await c.press('3');
-  assert.match(r.text, /New question\./);
+  assert.match(r.text, /That was question 7, so this conversation is complete\. Your next question starts a new conversation\./);
   r = await c.sayWords('what is the weather tomorrow in monsey');
-  assert.equal(srv.calls.asks[7].messages.length, 1, 'press 3 starts a new conversation');
+  assert.equal(srv.calls.asks[7].messages.length, 1, 'question 8 starts a new conversation');
+  r = await c.silence();
+  assert.match(r.text, /^Please ask your next question, or press star to go back\./);
+  r = await c.press('*');
+  assert.match(r.text, /^Ask and call\./);
   // No monthly cap: many more questions still get answers.
   await srv.store.set(Object.keys(srv.store.dump ? srv.store.dump() : {}).find((k) => k.startsWith('asks:')) || 'asks:x', 500);
-  r = await c.press('3');
+  await c.press('1');
   r = await c.sayWords('what is the weather tomorrow in monsey');
   assert.doesNotMatch(r.text, /used all/);
 }, { ANTHROPIC_API_KEY: 'sk-test' }));
