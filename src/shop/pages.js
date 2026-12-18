@@ -66,6 +66,7 @@ const PAGES = {
 <ul>
 <li><b>Each menu knows its own words.</b> In the minyan menu, "school" is heard as "shul" and "minion" as "minyan". Names are matched by how they sound, so Lutzk, Lutsk or Lutz all find the same shul.</li>
 <li><b>It asks when it isn't sure.</b> Say the same thing twice and Dialdesk asks which word you meant. A misspelled shopping item, or a name that only sounds like someone in your address book, gets "Did you mean ...?" before anything happens.</li>
+<li><b>Hebrew is read in Hebrew.</b> Hebrew words in an email are read in a Hebrew voice, not spelled out in English.</li>
 <li><b>Kosher food only.</b> Shopping shows checked Jewish kosher brands first, then products whose store listing says kosher. Always check the hechsher on the package.</li>
 </ul>
 <h2>Private by design</h2>
@@ -76,6 +77,7 @@ const PAGES = {
 <li><b>Read-only email.</b> Dialdesk connects to Gmail with read-only access. Email content is treated as untrusted: it can't trigger actions, and the AI that summarizes it has no tools.</li>
 <li><b>You approve every order.</b> Orders, letters and faxes only go out after Dialdesk reads you the details and you press 1. Orders are limited to $150 each and $300 a month, and the shopping assistant's AI stops at $20 a month. You can change these limits. Asking questions has no limit.</li>
 <li><b>Small logs.</b> Logs keep event names and counts only: no PINs, phone numbers, email addresses or message text.</li>
+<li><b>No surprise call costs.</b> Calls to Alaska cost about 10 cents a minute, and Dialdesk tells you before connecting. Numbers that cost international rates (the Caribbean, Guam, the Northern Mariana Islands, American Samoa) are never called.</li>
 <li><b>No card numbers.</b> If a card number is said or typed, Dialdesk refuses it and saves nothing.</li>
 </ul>
 <h2>What it costs</h2>
