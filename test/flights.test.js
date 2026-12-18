@@ -180,3 +180,12 @@ test('flights: a slow search runs in the background and the phone checks back', 
   assert.equal(b.done, true);
   assert.equal(b.result.list[0].p, 900);
 });
+
+test('key 8: "flights from Newark to Tel Aviv" says Flights once and fills in both cities', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('8');
+  const r = await c.sayWords('flights from new work to tel a weave');
+  assert.doesNotMatch(r.text, /Flights\. Flights\./);
+  assert.doesNotMatch(r.text, /Where do you fly from\?/);
+  assert.match(r.text, /^From Newark, to Tel Aviv\. If that is wrong, press star\. What day do you leave\?/);
+}));

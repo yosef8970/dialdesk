@@ -57,13 +57,13 @@ const SECTION_WORDS = {
   ],
   flights: [
     [/\bnew work\b/gi, 'Newark'], [/\b(j f k|jay eff kay|jay f k)\b/gi, 'JFK'],
-    [/\b(la guard ya|la gordia|la guardia)\b/gi, 'LaGuardia'], [/\b(tell of eve|tel of eve|tel avi)\b/gi, 'Tel Aviv'],
+    [/\b(la guard ya|la gordia|la guardia)\b/gi, 'LaGuardia'], [/\b(tell of eve|tel of eve|tel avi|tel a weave|tel a viv|tell a viv)\b/gi, 'Tel Aviv'],
     [/\b(ben gorion|ben gurian)\b/gi, 'Ben Gurion'], [/\b(oh hair|o hair)\b/gi, "O'Hare"],
   ],
   places: [
-    [/\b(say for him|sfarim|sforim)\b/gi, 'seforim'], [/\b(shy tell|shaytel|sheitl)\b/gi, 'sheitel'],
+    [/\b(say for him|sfarim|sforim)\b/gi, 'seforim'], [/\b(shy tell|shay tell|shaytel|sheitl)\b/gi, 'sheitel'],
     [/\b(mick va|mikva|mick vah)\b/gi, 'mikvah'], [/\b(cosher|kosha)\b/gi, 'kosher'],
-    [/\b(ge mach|gamach|g mock)\b/gi, 'gemach'], [/\b(judy ca)\b/gi, 'Judaica'],
+    [/\b(ge mach|gamach|g mock|gemock)\b/gi, 'gemach'], [/\b(judy ca|judaic a)\b/gi, 'Judaica'],
     [/\b(habad|cha bad)\b/gi, 'Chabad'], [/\b(shool|shule|schul)\b/gi, 'shul'],
   ],
 };

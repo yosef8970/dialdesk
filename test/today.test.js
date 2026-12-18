@@ -285,3 +285,58 @@ test('say what you want: "Lutzk shul" goes straight to that shul', () => withSer
   const r = await c.sayWords('Lutzk shul');
   assert.match(r.text, /Bais Medrash Lutzk\. 520 New Egypt Rd, Lakewood/);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_WEATHER_LAT: '40.0954', DIALDESK_WEATHER_LON: '-74.2221', DIALDESK_WEATHER_PLACE: 'Lakewood' }));
+
+test('call by name: two saved names match, so it asks which one and never dials', () => withServer(async (srv) => {
+  await srv.store.set('book', [{ name: 'Avi Cohen', phone: '7325550101' }, { name: 'Ari Cohen', phone: '7325550102' }, { name: 'Mom', phone: '7325550188' }, { name: 'Mommy Rivka', phone: '7325550189' }]);
+  const c = await login(srv);
+  await c.press('8');
+  let r = await c.sayWords('call Cohen');
+  assert.match(r.text, /^Did you mean Avi Cohen\? Press 1\. Ari Cohen, press 2\. Star goes back\./);
+  assert.doesNotMatch(r.xml, /<Dial/);
+  r = await c.press('2');
+  assert.match(r.xml, /<Number>\+17325550102<\/Number>/);
+}, { DIALDESK_CONNECT: 'on' }));
+
+test('call by name: "call Mommy" with Mom and Mommy Rivka saved asks', () => withServer(async (srv) => {
+  await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }, { name: 'Mommy Rivka', phone: '7325550189' }]);
+  const c = await login(srv);
+  await c.press('8');
+  const r = await c.sayWords('call Mommy');
+  assert.match(r.text, /^Did you mean .*Press 1\. .*press 2\. Star goes back\./);
+  assert.doesNotMatch(r.xml, /<Dial/);
+}, { DIALDESK_CONNECT: 'on' }));
+
+test('call by name: "call Abi" sounds like Avi and Ari, so it asks instead of searching', () => withServer(async (srv) => {
+  await srv.store.set('book', [{ name: 'Avi', phone: '7325550101' }, { name: 'Ari', phone: '7325550102' }]);
+  const c = await login(srv);
+  await c.press('8');
+  const r = await c.sayWords('call Abi');
+  assert.match(r.text, /^Did you mean (Avi|Ari)\? Press 1\. (Avi|Ari), press 2\. Star goes back\./);
+  assert.doesNotMatch(r.xml, /<Dial/);
+  assert.doesNotMatch(r.text, /looking on the web/);
+}, { DIALDESK_CONNECT: 'on' }));
+
+test('call by name: a dash in a saved name counts as a space', () => withServer(async (srv) => {
+  await srv.store.set('book', [{ name: 'Yaakov-Moshe', phone: '7325550177' }]);
+  const c = await login(srv);
+  await c.press('8');
+  let r = await c.sayWords('call Yaakov  Moshe');
+  assert.match(r.xml, /<Number>\+17325550177<\/Number>/);
+  const c2 = await login(srv);
+  await c2.press('8');
+  r = await c2.sayWords('call yakov moishe');
+  assert.match(r.text, /^Did you mean Yaakov-Moshe, from your address book\? To call, press 1\./);
+  r = await c2.press('1');
+  assert.match(r.xml, /<Number>\+17325550177<\/Number>/);
+}, { DIALDESK_CONNECT: 'on' }));
+
+test('911: key 8 and the phone finder say to hang up and dial 9 1 1, with no search and no dial', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('8');
+  let r = await c.sayWords('call 911');
+  assert.match(r.text, /^For an emergency, hang up and dial 9 1 1\./);
+  assert.doesNotMatch(r.xml, /<Dial/);
+  await c.press('8');
+  r = await c.sayWords('911');
+  assert.match(r.text, /^For an emergency, hang up and dial 9 1 1\./);
+}, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));

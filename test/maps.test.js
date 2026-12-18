@@ -77,7 +77,7 @@ test('maps menu, then directions between two ZIP codes with a short summary', ()
   assert.match(r.text, /By bus or train to ZIP code 1 1 2 3 0, Brooklyn: about 33 minutes.*First, catch the Q subway at 12:14 PM from Avenue J\./);
   r = await c.press('2');
   r = await c.press('4');
-  assert.match(r.text, /I could not find a by bike route/);
+  assert.match(r.text, /I could not find a bike route/);
   r = await c.press('*');
   assert.match(r.text, /^Maps\./);
   r = await c.press('*');

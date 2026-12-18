@@ -74,7 +74,12 @@ function rules(speech) {
     if (name && name.length <= 40) return { do: 'stock', name };
   }
   if (/\b(stocks?|stock market|markets?|dow|s ?(and|&) ?p|nasdaq|shekels?|exchange rate|currency|dollar rate|euros?|pounds? sterling)\b/.test(t)) return { do: 'markets' };
-  if (/\b(flights?|fly|airline tickets?|plane tickets?|airfare)\b/.test(t)) return { do: 'flights' };
+  if (/\b(flights?|fly|airline tickets?|plane tickets?|airfare)\b/.test(t)) {
+    // "flights from Newark to Tel Aviv": fill in both cities.
+    const ft = t.match(/\bfrom\s+(.{2,40}?)\s+to\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
+    const to = !ft && t.match(/\bto\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
+    return ft ? { do: 'flights', from: ft[1].trim(), to: ft[2].trim() } : to ? { do: 'flights', to: to[1].trim() } : { do: 'flights' };
+  }
   if (/\b(taxi|cab|car service|uber|lyft|a ride|car to)\b/.test(t)) return { do: 'car' };
   const dir = t.match(/\b(?:directions|how (?:do|can) i get|get to|drive to|bus to|walk to|way to|navigate)\b(?:\s+(?:to|for))?\s*(.{0,60})$/);
   if (dir) return { do: 'directions', place: dir[1] || '' };

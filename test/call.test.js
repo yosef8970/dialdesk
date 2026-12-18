@@ -783,3 +783,14 @@ test('costly +1 numbers: Guam, Northern Mariana Islands and American Samoa are n
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
   assert.match(src, /\/\^907\/\.test\(d\) \? 'This is a call to Alaska, so it costs about 10 cents a minute\.'/);
 });
+
+test('phone finder: "911" says to hang up and dial 9 1 1, with no search and no dial', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('8');
+  await c.press('2');
+  const before = srv.calls.length;
+  const r = await c.sayWords('911');
+  assert.match(r.text, /^For an emergency, hang up and dial 9 1 1\./);
+  assert.doesNotMatch(r.xml, /<Dial/);
+  assert.equal(srv.calls.slice(before).filter((x) => /maps|places|search/.test(x.url)).length, 0);
+}, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));

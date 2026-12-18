@@ -21,6 +21,8 @@ const { badText, badName, badPlace } = decency;
 
 const MODES = { 1: 'driving', 2: 'walking', 3: 'transit', 4: 'bicycling' };
 const MODE_NAMES = { driving: 'Driving', walking: 'Walking', transit: 'By bus or train', bicycling: 'By bike' };
+// For "I could not find a ... route".
+const ROUTE_NAMES = { driving: 'driving', walking: 'walking', transit: 'bus or train', bicycling: 'bike' };
 const MODE_PROMPT = 'For driving, press 1. Walking, 2. Bus or train, 3. Bike, 4.';
 // Find nearby: after the place, "What are you looking for?" first. Press 1
 // for this list. Each is one or more Google Maps searches.
@@ -449,7 +451,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const { f, t, r } = await routeFor(s);
     if (!f || !t) return start(s, ctx);
     log('maps-route', { mode: s.m, ok: Boolean(r && r.steps.length) });
-    if (!r || !r.steps.length) return modePrompt(s, ctx, `${pre}I could not find a ${MODE_NAMES[s.m].toLowerCase()} route from ${f.label} to ${t.label}. Try another way. `);
+    if (!r || !r.steps.length) return modePrompt(s, ctx, `${pre}I could not find a ${ROUTE_NAMES[s.m] || 'driving'} route from ${f.label} to ${t.label}. Try another way. `);
     const start = s.lv ? s.lv * 60000 : now();
     const arrive = clock(start + r.seconds * 1000);
     let text = `${pre}${MODE_NAMES[s.m]} to ${t.label}: about ${r.duration}, ${r.distance}`;

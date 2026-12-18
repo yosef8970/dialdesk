@@ -265,7 +265,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   function picked(s, ctx, a) {
     if (s.ft === 'to') {
       if (a.code === s.fa) return askTo(s, ctx, 'That is where you fly from. ');
-      return askDate({ ...s, fb: a.code, fbn: a.name, ft: undefined, fc: undefined }, ctx, `To ${a.name}. If that is wrong, press star. `);
+      return askDate({ ...s, fb: a.code, fbn: a.name, ft: undefined, fc: undefined }, ctx, `${s.sk && s.fan ? `From ${s.fan}, to` : 'To'} ${a.name}. If that is wrong, press star. `);
     }
     return askTo({ ...s, fa: a.code, fan: a.name, ft: undefined, fc: undefined }, ctx, `From ${a.name}. If that is wrong, press star. `);
   }

@@ -102,7 +102,12 @@ function createIvr(deps) {
     else if (!digits && !speech && st.kq && st.kq.length) {
       const [k1, ...rest] = st.kq;
       st = { ...st, kq: rest.length ? rest : undefined };
-      if (k1 === '~') { speech = String(((deps.store && await deps.store.get(SAY_KEY(st)).catch(() => null)) || {}).t || ''); st = { ...st, sk: 1 }; }
+      if (k1 === '~') {
+        const said = (deps.store && await deps.store.get(SAY_KEY(st)).catch(() => null)) || {};
+        speech = String(said.t || ''); st = { ...st, sk: 1 };
+        // More to say later in the same request ("from Newark", then "to Tel Aviv").
+        if (Array.isArray(said.q) && said.q.length && deps.store) await deps.store.set(SAY_KEY(st), { t: said.q[0], q: said.q.slice(1) }, 300).catch(() => {});
+      }
       else digits = k1;
       if (!digits && !speech) st = { ...st, kq: undefined };
     }
@@ -1495,6 +1500,7 @@ function createIvr(deps) {
     }
     if (!deps.directions || !deps.directions.lookup) return askMenu(s);
     if (!speech) return phoneSay(s, 'I did not hear a name. ');
+    if (is911(speech)) { log('phone-find', { step: 'emergency' }); return askMenu(s, EMERGENCY); }
     if (decency.badText(speech) || decency.badName(speech)) { log('decency', { what: 'phone-find' }); return askMenu(s, 'I am sorry, I cannot help with that on this line. '); }
     log('phone-find', { step: 'heard' });
     let area = null;
@@ -1933,6 +1939,7 @@ function createIvr(deps) {
     if (k === '*') return render(m);
     if (!speech) return sayWhat(s, 'I did not hear you. Say it again, or press star. ');
     if (decency.badText(speech)) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_PROMPT); }
+    if (is911(speech)) { log('say', { do: 'emergency' }); return menu(m, EMERGENCY + MAIN_PROMPT); }
     let it;
     try { it = deps.understand ? await deps.understand(speech) : intent.rules(speech); } catch { it = intent.rules(speech); }
     log('say', { do: it.do });
@@ -1967,7 +1974,15 @@ function createIvr(deps) {
         return play(m, ['5', '2', '1', '~'], '');
       }
       case 'invest': return cfg.investPhone ? play(m, ['5', '2', '2'], 'Invest by phone.') : todayMenu(m, 'Invest by phone is not set up. Add its number on your website, in Settings. ');
-      case 'flights': return play(m, ['2', '3'], 'Flights.');
+      case 'flights': {
+        // The cities said in the sentence are said into the flight search
+        // one after the other, with the flights menu's own sound fixes.
+        if (it.from && it.to && deps.store) {
+          await deps.store.set(SAY_KEY(m), { t: it.from.slice(0, 60), q: [it.to.slice(0, 60)] }, 300).catch(() => {});
+          return play(m, ['2', '3', '~', '~'], '');
+        }
+        return play(m, ['2', '3'], '');
+      }
       case 'car': return play(m, ['2', '2'], 'A car.');
       case 'directions': return play(m, ['2', '1', '1'], 'Directions.');
       case 'money': return play(m, ['3', '2'], 'Send money.');
@@ -2016,40 +2031,48 @@ function createIvr(deps) {
     return out.slice(0, 9);
   }
   const KIN = { mother: 'mom', mommy: 'mom', ma: 'mom', mama: 'mom', imma: 'mom', father: 'dad', daddy: 'dad', tatty: 'dad', abba: 'dad', totty: 'dad', grandma: 'bubby', bubbe: 'bubby', grandpa: 'zeidy', zaidy: 'zeidy', zeidy: 'zeidy' };
-  const normName = (t) => String(t || '').toLowerCase().replace(/\b(my|the|please|doctor)\b/g, (w) => (w === 'doctor' ? 'dr' : '')).replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean).map((w) => KIN[w] || w).join(' ');
+  const normName = (t) => String(t || '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\b(my|the|please|doctor)\b/g, (w) => (w === 'doctor' ? 'dr' : '')).replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean).map((w) => KIN[w] || w).join(' ');
+  // 9 1 1 is never searched or dialed: the caller is told to dial it.
+  const is911 = (t) => /^(9 ?1 ?1|nine one one)$/.test(String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(please|call|dial|phone|the|a|number|for|of|to|now)\b/g, ' ').replace(/\s+/g, ' ').trim());
+  const EMERGENCY = 'For an emergency, hang up and dial 9 1 1. ';
   async function callByName(m, name) {
+    if (is911(name)) { log('say', { step: 'emergency' }); return menu({ ...m, s: 'main' }, EMERGENCY + MAIN_PROMPT); }
     const want = normName(name);
     if (!want) return phoneSay({ ...m, s: 'ask' });
     const list = await savedPhones();
-    const hit = list.find((x) => normName(x.name) === want) || list.find((x) => normName(x.name).split(' ').some((w) => want.split(' ').includes(w) && w.length > 1));
-    if (hit) {
+    const words = want.split(' ');
+    // Every saved name that matches: the whole name, or a word of it.
+    let hits = list.filter((x) => normName(x.name) === want || normName(x.name).split(' ').some((w) => w.length > 1 && words.includes(w)));
+    let sure = true;
+    // Names that only sound alike ("Shloimy" for "Shloimie"): always ask.
+    if (!hits.length) { hits = list.filter((x) => normName(x.name).split(' ').some((w) => w.length >= 3 && words.some((v) => soundsLike(v, w)))); sure = false; }
+    if (hits.length === 1 && sure) {
       if (!cfg.connect) return menu(m, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_PROMPT);
       log('say', { step: 'call-saved' });
-      return connect({ ...m }, hit.phone, hit.name) || menu(m, 'I cannot call that number from here. ' + MAIN_PROMPT);
+      return connect({ ...m }, hits[0].phone, hits[0].name) || menu(m, 'I cannot call that number from here. ' + MAIN_PROMPT);
     }
-    // A saved name that sounds like it ("Shloimy" for "Shloimie"): ask first.
-    const like = list.filter((x) => normName(x.name).split(' ').some((w) => w.length >= 3 && want.split(' ').some((v) => soundsLike(v, w))));
-    if (like.length === 1 && deps.store) {
-      await deps.store.set('cbn:' + m.c, { name: like[0].name, phone: like[0].phone, said: String(name).slice(0, 60) }, 600).catch(() => {});
+    // More than one could be meant: never dial, ask which one.
+    if (hits.length && deps.store) {
+      await deps.store.set('cbn:' + m.c, { list: hits.slice(0, 8).map((x) => ({ name: x.name, phone: x.phone })), said: String(name).slice(0, 60) }, 600).catch(() => {});
       return callAsk({ ...m, s: 'cbn' });
     }
     return phoneHeard({ ...m, s: 'pfsay' }, name, '');
   }
   async function callAsk(s, pre = '') {
     const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
-    if (!d) return render({ ...s, s: 'main' });
-    return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.name}, from your address book? To call, press 1. If not, press 2 and I will look up ${d.said}. Star goes back.`);
+    if (!d || !Array.isArray(d.list) || !d.list.length) return render({ ...s, s: 'main' });
+    if (d.list.length === 1) return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list[0].name}, from your address book? To call, press 1. If not, press 2 and I will look up ${d.said}. Star goes back.`);
+    return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list.map((x, i) => (i === 0 ? `${x.name}? Press 1.` : `${x.name}, press ${i + 1}.`)).join(' ')} Star goes back.`);
   }
   async function callPick(s, digits) {
     const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
-    if (!d || digits === '*') return render({ ...s, s: 'main' });
-    if (digits === '1') {
-      if (!cfg.connect) return menu({ ...s, s: 'main' }, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_PROMPT);
-      log('say', { step: 'call-saved' });
-      return connect({ ...s, s: 'main' }, d.phone, d.name) || menu({ ...s, s: 'main' }, 'I cannot call that number from here. ' + MAIN_PROMPT);
-    }
-    if (digits === '2') return phoneHeard({ ...s, s: 'pfsay' }, d.said, '');
-    return callAsk(s, 'That key is not an option. ');
+    if (!d || !Array.isArray(d.list) || digits === '*') return render({ ...s, s: 'main' });
+    if (d.list.length === 1 && digits === '2') return phoneHeard({ ...s, s: 'pfsay' }, d.said, '');
+    const hit = d.list[Number(digits) - 1];
+    if (!hit) return callAsk(s, 'That key is not an option. ');
+    if (!cfg.connect) return menu({ ...s, s: 'main' }, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_PROMPT);
+    log('say', { step: 'call-saved' });
+    return connect({ ...s, s: 'main' }, hit.phone, hit.name) || menu({ ...s, s: 'main' }, 'I cannot call that number from here. ' + MAIN_PROMPT);
   }
   async function speedList(s, pre = '') {
     if (!cfg.connect) return askMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
