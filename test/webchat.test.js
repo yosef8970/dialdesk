@@ -58,9 +58,8 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
     r = await c.press('3');
     assert.match(r.text, /Contact a company, without logging in\. Say the company/);
     r = await c.sayWords('Acme');
-    assert.match(r.text, /I do not have checked routes for Acme yet\. To look for a chat page that works without logging in, press 1\./);
-    r = await c.press('1');
-    assert.match(r.text, /I found a chat page on acme dot com\. To start the chat, press 1\./);
+    // Not on the checked list: it looks on the web right away.
+    assert.match(r.text, /^One moment, I am finding their chat page\. I found a chat page on acme dot com\. To start the chat, press 1\./);
     r = await c.press('1');
     assert.match(r.text, /Opening the chat\. Please hold\./);
     const gh = srv.calls.github[0];

@@ -24,7 +24,7 @@ const BANKS = ['Capital One', 'Chase', 'Bank of America', 'Wells Fargo', 'Citi',
 // owner can switch on, in this order, plus up to 4 of their own made from
 // words or senders. At most 9 (keys 1 to 9).
 const FOLDER_PRESETS = [
-  { id: 'important', name: 'Important', q: 'in:inbox (is:starred OR is:important) newer_than:30d', on: true },
+  { id: 'important', name: 'Important', q: 'in:inbox (is:starred OR (is:important -category:promotions -category:social -category:forums -subject:(offer OR offers OR sale OR deal OR deals OR discount OR coupon OR promo OR "percent off" OR "free shipping" OR savings OR webinar OR newsletter OR "limited time" OR exclusive OR "last chance" OR reward OR rewards))) newer_than:30d', on: true },
   { id: 'personal', name: 'Personal', q: 'in:inbox category:primary', on: true },
   { id: 'bills', name: 'Bills', q: 'in:inbox (bill OR invoice OR statement OR "payment due" OR "amount due" OR autopay) newer_than:60d', on: true },
   { id: 'orders', name: 'Orders and deliveries', q: 'in:inbox (category:purchases OR order OR shipped OR delivery OR tracking) newer_than:60d', on: true },

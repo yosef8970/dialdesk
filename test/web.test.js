@@ -351,7 +351,7 @@ test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word fo
   assert.ok(!/const faqs=/.test(home));
   // The main menu has keys 1 to 6, plus 8 and 9: never "five".
   assert.ok(!/Five keys|only five choices|press 1-5/.test(home));
-  assert.match(home, /The main menu has six choices, from 1 to 6\./);
+  assert.match(home, /the main menu has seven choices, from 1 to 7, and 0 reads them to you\./);
   const lds = [...home.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
   assert.ok(lds.some((j) => j['@type'] === 'SoftwareApplication'));
   const faq = lds.find((j) => j['@type'] === 'FAQPage');

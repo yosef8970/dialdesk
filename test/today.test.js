@@ -19,7 +19,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu\. .*Today: weather and markets, 5\. Minyan and zmanim, 6\. Or, to just say what you want, press 8\./);
+  assert.match(r.text, /^Main menu\. Say what you want/);
   return c;
 }
 const NOW = Date.parse('2026-12-17T15:00:00Z');
@@ -105,9 +105,9 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   // The same keys a caller would press.
   const say = async (words) => { const k = await login(srv); await k.press('8'); return k.sayWords(words); };
   r = await say('main menu');
-  assert.match(r.text, /^Main menu\. Email and packages, 1\./);
+  assert.match(r.text, /^Main menu\. Press a key\./);
   r = await say('go back');
-  assert.match(r.text, /^Main menu\. Email and packages, 1\./);
+  assert.match(r.text, /^Main menu\. Press a key\./);
   r = await say('what is the Hebrew date');
   assert.match(r.text, /^Today\..*Weather, 1\. Markets and dollar rates, 2\./);
   r = await say('check my mail');
@@ -115,7 +115,7 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   r = await say('emails from Jane');
   assert.match(r.text, /^Emails from Jane\./);
   r = await say('did my Amazon order ship');
-  assert.match(r.text, /^Your packages\./);
+  assert.match(r.text, /^One moment, I am checking your email for packages\./);
   r = await say('what is the best price for paper towels');
   assert.match(r.text, /^Best price for your shopping list\./);
 }, { DIALDESK_WEATHER_LAT: '40.7128', DIALDESK_WEATHER_LON: '-74.0060', DIALDESK_WEATHER_PLACE: 'Home', DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
@@ -178,7 +178,8 @@ test('packages on the phone: live status (2), the carrier line with the number (
   assert.match(r.xml, /\+18002758777/);
   // A number from a paper slip, typed in.
   const c2 = await login(srv);
-  await c2.press('7');
+  await c2.press('1');
+  await c2.press('5');
   r = await c2.press('7');
   assert.match(r.text, /^Type the tracking number, then pound\./);
   r = await c2.press('9400111899223197428490');
@@ -191,7 +192,8 @@ test('packages on the phone: live status (2), the carrier line with the number (
 
 test('packages without the Ship24 key say how to get live tracking, and still offer the carrier line', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('7');
+  await c.press('1');
+  await c.press('5');
   let r = await c.press('7');
   r = await c.press('123456789012');
   assert.match(r.text, /That looks like a FedEx number\. Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9\. To call FedEx, press 6\./);
@@ -340,3 +342,35 @@ test('911: key 8 and the phone finder say to hang up and dial 9 1 1, with no sea
   r = await c.sayWords('911');
   assert.match(r.text, /^For an emergency, hang up and dial 9 1 1\./);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
+
+test('the way in: say what you want right after the PIN; silence or 0 gives the choices; keys still work', () => withServer(async (srv) => {
+  let c = await login(srv);
+  let r = await c.sayWords('what is the Hebrew date');
+  assert.match(r.text, /^Today\./);
+  c = await login(srv);
+  r = await c.silence();
+  assert.match(r.text, /^Email and packages, 1\..*Trips, outings and vacations, 7\./);
+  assert.doesNotMatch(r.xml, /input="dtmf speech"/, 'only the first main menu of a call listens');
+  c = await login(srv);
+  r = await c.press('0');
+  assert.match(r.text, /^Here are the choices\. Email and packages, 1\./);
+  c = await login(srv);
+  r = await c.press('5');
+  assert.match(r.text, /Weather, 1\. Markets and dollar rates, 2\./);
+  r = await c.press('*');
+  assert.match(r.text, /^Main menu\. Press a key\. To say what you want, press 8\. To hear the choices, press 0\./);
+}));
+
+test('key 7: trips, outings and vacations, near home or somewhere else', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('7');
+  assert.match(r.text, /^Trips, outings and vacations\. For things to do near home, press 1\. For a trip somewhere else, like the Catskills or Orlando, press 2\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Family activities and outings near Lakewood\./);
+}, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_WEATHER_LAT: '40.0954', DIALDESK_WEATHER_LON: '-74.2221', DIALDESK_WEATHER_PLACE: 'Lakewood' }));
+
+test('the Important email folder leaves out offers and promotions', () => {
+  const { FOLDER_PRESETS } = require('../src/settings');
+  const q = FOLDER_PRESETS.find((f) => f.id === 'important').q;
+  assert.match(q, /is:starred OR \(is:important -category:promotions -category:social -category:forums -subject:\(offer OR offers OR sale/);
+});

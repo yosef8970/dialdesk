@@ -18,7 +18,8 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Email and packages, 1\. Getting around: directions, a car or flights, 2\. Shopping, money and letters, 3\. Ask, call or chat, 4\. Today: weather and markets, 5\./);
+  assert.match(r.text, /^Main menu\. Say what you want, like Mincha near home, or call Mom\. Or press a key\. To hear the choices, press 0\./);
+  assert.match(r.xml, /input="dtmf speech"/);
   return c;
 }
 

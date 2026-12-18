@@ -249,6 +249,10 @@ const PLACES = {
   PLACE_shl_00001: { name: 'Bais Medrash Test', kind: 'Synagogue', short: '7 Forest Ave, Lakewood', addr: '7 Forest Ave, Lakewood, NJ 08701, USA', lat: 40.098, lng: -74.202, phone: '(732) 555-0305', rating: 4.9, ratings: 50, web: '', open: true },
   PLACE_lutzk_001: { name: 'Bais Medrash Lutzk', kind: 'Synagogue', short: '520 New Egypt Rd, Lakewood', addr: '520 New Egypt Rd, Lakewood, NJ 08701, USA', lat: 40.07, lng: -74.24, phone: '(732) 555-0320', rating: 4.8, ratings: 60, web: '', open: true },
   PLACE_lutsk_ua1: { name: 'Lutsk', kind: 'City', short: 'Lutsk, Ukraine', addr: 'Lutsk, Volyn Oblast, Ukraine', lat: 50.747, lng: 25.325, phone: '', rating: null, web: '', open: null },
+  PLACE_tvl_city1: { name: 'Testville', kind: 'City', short: 'Testville, NJ', addr: 'Testville, NJ, USA', lat: 40.12, lng: -74.18, phone: '', rating: null, web: '', open: null },
+  PLACE_tvl_shul1: { name: 'Kehal Testville', kind: 'Synagogue', short: '3 Pine St, Lakewood', addr: '3 Pine St, Lakewood, NJ 08701, USA', lat: 40.09, lng: -74.22, phone: '(732) 555-0333', rating: 4.8, web: '', open: null },
+  PLACE_bpk_city1: { name: 'Borough Park', kind: 'Neighborhood', short: 'Borough Park, Brooklyn, NY', addr: 'Borough Park, Brooklyn, NY, USA', lat: 40.634, lng: -73.993, phone: '', rating: null, web: '', open: null },
+  PLACE_bbv_shul1: { name: 'Bobov Beis Medrash', kind: 'Synagogue', short: '1533 48th St, Brooklyn', addr: '1533 48th St, Brooklyn, NY 11219, USA', lat: 40.633, lng: -73.988, phone: '(718) 555-0444', rating: 4.9, web: '', open: null },
   PLACE_lon_city1: { name: 'London', kind: 'City', short: 'London, UK', addr: 'London, UK', lat: 51.507, lng: -0.1278, phone: '', rating: null, web: '', open: null },
   PLACE_lon_zoo01: { name: 'Regents Test Zoo', kind: 'Zoo', short: 'Outer Circle, London', addr: 'Outer Circle, London NW1 4RY, UK', lat: 51.535, lng: -0.1534, phone: '020 7946 0000', rating: 4.5, ratings: 9000, web: '', open: true },
   PLACE_shoe_0005: { name: 'Shoe Town', kind: 'Shoe store', short: '2 Ave M, Brooklyn', addr: '2 Ave M, Brooklyn, NY 11230, USA', lat: 40.6180, lng: -73.9600, phone: '(718) 555-4444', rating: 4.0, open: true },
@@ -277,6 +281,9 @@ function fakeMaps(u, init, calls) {
     else if (q.includes('evergreen')) ids = ['PLACE_kos_00010'];
     else if (q === 'london') ids = ['PLACE_lon_city1'];
     else if (/\blut(s|z|zk|sk)\b/.test(q)) ids = /synagogue/.test(q) ? ['PLACE_lutzk_001'] : ['PLACE_lutsk_ua1'];
+    else if (/\btestville\b/.test(q)) ids = /synagogue/.test(q) ? ['PLACE_tvl_shul1'] : ['PLACE_tvl_city1'];
+    else if (/\bbobov\b/.test(q)) ids = /synagogue/.test(q) ? ['PLACE_bbv_shul1'] : [];
+    else if (/\bbor(o|ough) park\b/.test(q)) ids = ['PLACE_bpk_city1'];
     else if (/zoo/.test(q)) ids = (b.locationBias && b.locationBias.circle.center.latitude > 45) ? ['PLACE_lon_zoo01'] : ['PLACE_zoo_00001'];
     else if (q === 'trampoline park' || q === 'indoor playground') ids = (b.locationBias && b.locationBias.circle.center.latitude > 45) ? [] : ['PLACE_jump_0001'];
     else if (q === 'family fun center') ids = ['PLACE_pub_00001'];
@@ -387,9 +394,10 @@ class Call {
   // their keys are turned into the grouped menu's keys (set
   // call.classic = false to press the new keys as they are):
   // 2 maps -> 2 1, 3 shop -> 3 1, 4 money -> 3 2, 5 services then
-  // 1 car -> 2 2, 2 letter -> 3 3, 3 address book -> 4 4.
+  // 1 car -> 2 2, 2 letter -> 3 3, 3 address book -> 4 4. Packages
+  // were 7: they are now Email (1), then 5.
   async press(digits) {
-    const atMain = this.classic !== false && this.last && /Email and packages, 1\./.test(this.last.text || '');
+    const atMain = this.classic !== false && this.last && /Email and packages, 1\.|Main menu\./.test(this.last.text || '');
     if (this.svc) {
       this.svc = false;
       const map = { 1: ['2', '2'], 2: ['3', '3'], 3: ['4', '4'] }[digits];
@@ -401,7 +409,7 @@ class Call {
     if (atMain && digits === '8') return this.post(this.next, { Digits: '4' });
     // Weather is now Today (5), then 1.
     if (atMain && digits === '6') { await this.post(this.next, { Digits: '5' }); return this.post(this.next, { Digits: '1' }); }
-    const two = atMain && { 2: ['2', '1'], 3: ['3', '1'], 4: ['3', '2'] }[digits];
+    const two = atMain && { 2: ['2', '1'], 3: ['3', '1'], 4: ['3', '2'], 7: ['1', '5'] }[digits];
     if (two) { await this.post(this.next, { Digits: two[0] }); return this.post(this.next, { Digits: two[1] }); }
     return this.post(this.next, { Digits: digits });
   }

@@ -109,7 +109,7 @@ test('by phone: Medicare offers its no-login chat; an unknown company goes to th
     const c2 = new Call(srv);
     await c2.dial(); await c2.press(PIN); await c2.press('8'); await c2.press('3');
     r = await c2.sayWords('Acme');
-    assert.match(r.text, /I do not have checked routes for Acme yet/);
+    assert.match(r.text, /^One moment, I am finding their chat page\. I found a chat page on acme dot com\./);
     // A number from a search is offered, but callers are told to double-check it.
     const c3 = new Call(srv);
     await c3.dial(); await c3.press(PIN); await c3.press('8'); await c3.press('3');

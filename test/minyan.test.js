@@ -19,6 +19,8 @@ const NAMED = [
   { id: 'PL_yif', name: 'Young Israel of Flatbush', address: '1012 Ave I, Brooklyn, NY 11230, USA', short: '1012 Ave I, Brooklyn', phone: '(718) 555-0109', website: '', lat: 40.625, lng: -73.965, kind: 'Synagogue' },
   { id: 'PL_yip', name: 'Young Israel of Passaic-Clifton', address: '200 Brook Ave, Passaic, NJ 07055, USA', short: '200 Brook Ave, Passaic', phone: '(973) 555-0110', website: '', lat: 40.86, lng: -74.13, kind: 'Synagogue' },
   { id: 'PL_ohr', name: 'Bais Medrash Ohr Chaim', address: '12 Main St, Lakewood, NJ 08701, USA', short: '12 Main St, Lakewood', phone: '', website: 'https://ohrchaim.example/', lat: 40.087, lng: -74.2097, kind: 'Synagogue' },
+  { id: 'PL_tvl', name: 'Kehal Testville', address: '3 Pine St, Lakewood, NJ 08701, USA', short: '3 Pine St, Lakewood', phone: '(732) 555-0333', website: '', lat: 40.09, lng: -74.22, kind: 'Synagogue' },
+  { id: 'PL_bbv', name: 'Bobov Beis Medrash', address: '1533 48th St, Brooklyn, NY 11219, USA', short: '1533 48th St, Brooklyn', phone: '(718) 555-0444', website: '', lat: 40.633, lng: -73.988, kind: 'Synagogue' },
   { id: 'PL_lutzk', name: 'Bais Medrash Lutzk', address: '520 New Egypt Rd, Lakewood, NJ 08701, USA', short: '520 New Egypt Rd, Lakewood', phone: '(732) 555-0120', website: '', lat: 40.07, lng: -74.24, kind: 'Synagogue' },
   { id: 'PL_tbe', name: 'Temple Beth El', address: '1 Elm St, Lakewood, NJ, USA', short: '1 Elm St', phone: '(732) 555-0111', website: '', lat: 40.09, lng: -74.21, kind: 'Reform synagogue' },
 ];
@@ -30,6 +32,8 @@ function rig(nowMs, opts = {}) {
   const maps = {
     findPlace: async (t) => (/kennedy|jfk/i.test(t) ? { name: 'JFK Airport', label: 'Kennedy Airport, Queens, NY', lat: 40.6413, lng: -73.7781, kind: 'International airport' }
       : /lut[sz]/i.test(t) ? { name: 'Lutsk', label: 'Lutsk, Volyn Oblast, Ukraine', lat: 50.747, lng: 25.325, kind: 'Locality' }
+      : /^testville$/i.test(t) ? { name: 'Testville', label: 'Testville, NJ', lat: 40.12, lng: -74.18, kind: 'City' }
+      : /^bor(o|ough) park$/i.test(t) ? { name: 'Borough Park', label: 'Borough Park, Brooklyn, NY', lat: 40.634, lng: -73.993, kind: 'Neighborhood' }
       : /mcmurdo/i.test(t) ? { name: 'McMurdo', label: 'McMurdo Station', lat: -77.85, lng: 166.67, kind: '' } : null),
     nearby: async (qs, lat) => { searched.push(qs); return lat < 0 ? [] : [
       { name: 'Bais Medrash Ohr Chaim', short: '12 Main St, Lakewood', phone: '', website: 'https://ohrchaim.example/', kind: 'Synagogue', lat: lat + 0.005, lng: LKW.lng },
@@ -175,7 +179,7 @@ test('main menu 6 opens the minyan finder', async () => {
     const c = new Call(srv);
     c.classic = false;
     await c.dial();
-    assert.match((await c.press(PIN)).text, /Today: weather and markets, 5\. Minyan and zmanim, 6\./);
+    assert.match((await c.press(PIN)).text, /^Main menu\. Say what you want/);
     assert.match((await c.press('6')).text, /Find a shul or minyan\. Near home, press 1/);
     assert.match((await c.press('1')).text, /Which shul are you looking for in Lakewood\? Say its name\. Or press 1 to hear a list of shuls there\./);
     assert.match((await c.press('2')).text, /The next minyan, press 1/);
@@ -283,4 +287,24 @@ test('a far city with no shul of that name near home is still the city', async (
   const r = rig(Date.parse('2026-12-17T19:00:00Z'));
   await r.begin(); await r.run('2');
   assert.match((await r.run('', 'Kennedy airport')).t, /^Kennedy Airport, Queens, NY\. If that is wrong/);
+});
+
+test('a shul and a town nearby with the same name: it asks which one', async () => {
+  const r = rig(Date.parse('2026-12-17T19:00:00Z'));
+  await r.begin(); await r.run('2');
+  let c = await r.run('', 'Testville');
+  assert.match(c.t, /^Did you mean the shul Kehal Testville in Lakewood, New Jersey\? Press 1\. Or the place Testville, NJ\? Press 2\./);
+  c = await r.run('1');
+  assert.match(c.t, /^Kehal Testville\. 3 Pine St, Lakewood/);
+  const r2 = rig(Date.parse('2026-12-17T19:00:00Z'));
+  await r2.begin(); await r2.run('2');
+  await r2.run('', 'Testville');
+  assert.match((await r2.run('2')).t, /^Testville, NJ\. Which shul are you looking for in Testville, NJ\?/);
+});
+
+test('"Bobov in Boro Park": the shul name is looked up in that place, not treated as a city', async () => {
+  const r = rig(Date.parse('2026-12-17T19:00:00Z'));
+  await r.begin(); await r.run('2');
+  const c = await r.run('', 'Bobov in Boro Park');
+  assert.match(c.t, /^Bobov Beis Medrash\. 1533 48th St, Brooklyn/);
 });

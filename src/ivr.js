@@ -179,7 +179,7 @@ function createIvr(deps) {
       if (deps.directions && deps.directions.tripStart && deps.store) {
         try { const t = await deps.directions.tripStart(home, ctx); if (t) return t; } catch { /* main menu */ }
       }
-      return menu(home, 'Main menu. ' + MAIN_PROMPT);
+      return menu(home, 'Main menu. ' + MAIN_SAY, { input: 'dtmf speech', speechTimeout: 'auto', hints: SAY_HINTS });
     }
     const a = (st.a || 0) + 1;
     log('auth-fail', { attempt: a });
@@ -217,6 +217,7 @@ function createIvr(deps) {
       case 'asksay': return askHeard(s, speech, digits);
       case 'askans': return askAnswerKey(s, digits);
       case 'pfsay': return phoneHeard(s, speech, digits);
+      case 'trips': return tripsKey(s, digits);
       case 'pf': return phoneKey(s, digits);
       case 'ab': return bookKey(s, digits);
       case 'abname': return bookName(s, speech, digits);
@@ -239,7 +240,7 @@ function createIvr(deps) {
       case 'mlok': return mailOkKey(s, digits);
       case 'fwd': return forwardToKey(s, digits);
       case 'fwdok': return forwardOkKey(s, digits);
-      case 'main': return mainKey(s, digits);
+      case 'main': return speech && !digits ? sayHeard(s, speech, '') : mainKey(s, digits);
       case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayHeard(s, speech, digits);
       case 'td': return todayKey(s, digits);
@@ -420,8 +421,24 @@ function createIvr(deps) {
   // ---------- main menu ----------
   // Five groups, so the main menu is short. Old keys 6, 7 and 8 still work
   // quietly (weather, packages, ask), for people who learned them.
-  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Today: weather and markets, 5. Minyan and zmanim, 6. Or, to just say what you want, press 8. Hang up, 9. Help, 0.';
+  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Today: weather and markets, 5. Minyan and zmanim, 6. Trips, outings and vacations, 7. Or, to just say what you want, press 8. Hang up, 9. Help, 0.';
+  // The way in: say what you want first. Speech is on only here, once a
+  // call (each listen costs about 2 cents), and keys still work.
+  const MAIN_SAY = 'Say what you want, like Mincha near home, or call Mom. Or press a key. To hear the choices, press 0.';
+  const MAIN_SHORT = 'Press a key. To say what you want, press 8. To hear the choices, press 0.';
   const MAIN_HELP = 'On every menu, 0 is help and star goes back. To say what you want instead of pressing keys, press 8.';
+  // Key 7: trips, outings and vacations (Chol HaMoed, Bein Hazmanim, a day off).
+  function tripsMenu(s, pre = '') {
+    if (!deps.directions || !deps.directions.outingsAt) return menu({ ...s, s: 'main' }, 'Trips and outings need Google Maps, on your website, on the Connect page. ' + MAIN_SHORT);
+    const near = Number.isFinite(cfg.homeLat) ? 'For things to do near home, press 1. ' : '';
+    return menu({ ...s, s: 'trips' }, `${pre}Trips, outings and vacations. ${near}For a trip somewhere else, like the Catskills or Orlando, press 2. Star goes back.`);
+  }
+  async function tripsKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main' });
+    if (k === '1' && Number.isFinite(cfg.homeLat)) return deps.directions.outingsAt({ ...mainOf(s), s: 'dir' }, ctx, { lat: cfg.homeLat, lng: cfg.homeLng, label: cfg.homeName || 'home' });
+    if (k === '2') return play(mainOf(s), ['2', '1', '2'], 'Family activities. First, near which place?');
+    return tripsMenu(s, 'That key is not an option. ');
+  }
   const GO_PROMPT = 'Getting around. Directions, 1. Call a car, 2. Flights, 3. Star goes back.';
   const ERR_PROMPT = 'Shopping, money and letters. Shopping, 1. Send money, 2. Write a letter, to mail, email or fax, 3. Get help from an agent, like Shopasgo, 4. Star goes back.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
@@ -474,7 +491,7 @@ function createIvr(deps) {
       case '5': return todayMenu(s);
       case '6': return minyanPhone.start(s, mctx);
       // Packages read several emails: they load in a fresh request too.
-      case '7': return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
+      case '7': return tripsMenu(s);
       case '8': return sayWhat(s);
       case '9': log('hangup', { reason: 'caller' }); return goodbye(s);
       case '*': return render(s);
@@ -1576,7 +1593,11 @@ function createIvr(deps) {
     }
     if (u && decency.badName(WC.site(u).replace(/\./g, ' '))) { log('decency', { what: 'webchat-site' }); return askMenu(s, 'I am sorry, I cannot help with that on this line. '); }
     log('webchat', { step: 'find', found: !!u });
-    if (!u) return chatAsk(s, 'I could not find a chat page for that. Try saying the name another way. ');
+    if (!u) {
+      // No chat page: offer their phone number from the web instead.
+      const sq = String(d.q).replace(/[^\w &'.-]/g, '').slice(0, 60);
+      return menu({ ...s, s: 'sru', sq }, `I could not find a chat page for ${sq} that works without logging in. To find their phone number on the web, press 2. To say another name, 3. Star goes back.`);
+    }
     await deps.store.set(WCQ(s), { ...d, url: u }, 900);
     return menu({ ...s, s: 'wcok' }, `I found a chat page on ${WC.site(u).replace(/\./g, ' dot ')}. To start the chat, press 1. It takes about a minute to open, and agents often take a few minutes to answer. To try another name, 2. Star goes back.`);
   }
@@ -1964,7 +1985,7 @@ function createIvr(deps) {
       }
       case 'today': return play(m, ['5'], 'Today.');
       case 'bestprice': return play(m, ['3', '1', '1'], 'Best price for your shopping list.');
-      case 'packages': return play(m, ['7'], 'Your packages.');
+      case 'packages': return goOn({ ...m, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case 'weather': return play(m, deps.weather && deps.weather.home ? ['5', '1', '1'] : ['5', '1'], 'Weather.');
       case 'news': return todayMenu(m, 'Dialdesk does not read the news. ');
       case 'markets': return play(m, ['5', '2'], 'Markets.');
@@ -2166,7 +2187,8 @@ function createIvr(deps) {
     const pre = opt.wrong ? 'That key is not an option. ' : opt.reprompt ? '' : '';
     switch (s.s) {
       case 'main':
-        return menu(s, opt.help ? 'Help. ' + MAIN_PROMPT + ' ' + MAIN_HELP : (opt.reprompt ? '' : 'Main menu. ') + MAIN_PROMPT);
+        return menu(s, opt.help ? 'Here are the choices. ' + MAIN_PROMPT + ' ' + MAIN_HELP : opt.reprompt || opt.wrong ? MAIN_PROMPT : 'Main menu. ' + MAIN_SHORT);
+      case 'trips': return tripsMenu(s, opt.help ? 'Help. Family trips, outings and things to do, with prices and notes from frum guides. ' : '');
       case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, a taxi or car service, or the cheapest flights. ' : '');
       case 'g3': return errMenu(s, opt.help ? 'Help. Your shopping list and orders, sending money with Gelt or your bank, letters by mail, email or fax, and 4 connects you to an agent like Shopasgo, who can help with things that need a card or a log-in. ' : '');
       case 'emenu':

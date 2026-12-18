@@ -472,16 +472,15 @@ test('adding someone right there: star goes back with nothing saved', () => with
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), DIALDESK_FAVORITE_SENDERS: '[]' }));
 
 test('fresh line with email not connected: email and packages say so, never "slow to answer"', () => withServer(async (srv) => {
-  for (const keys of [['1'], ['1', '7'], ['7']]) {
-    const c = await login(srv);
-    let r; for (const k of keys) r = await c.press(k);
-    assert.doesNotMatch(r.text, /slow to answer|went wrong/, keys.join(' '));
-    if (keys.join('') === '7') continue;
-    assert.match(r.text, /is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connect page\. Back at the main menu\. Email and packages, 1\./, keys.join(' '));
-  }
-  const c = await login(srv);
-  await c.press('1');
-  const r = await c.press('7');
+  let c = await login(srv);
+  let r = await c.press('1');
+  assert.doesNotMatch(r.text, /slow to answer|went wrong/);
+  assert.match(r.text, /is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connect page\. Back at the main menu\. Email and packages, 1\./);
+  c = await login(srv);
+  c.classic = false;
+  await c.press('8');
+  r = await c.sayWords('where is my package');
+  assert.doesNotMatch(r.text, /slow to answer|went wrong/);
   assert.match(r.text, /Packages are found in your shipping emails, and email is not connected yet/);
 }, { GMAIL_CLIENT_ID: '', GMAIL_CLIENT_SECRET: '', GMAIL_REFRESH_TOKEN: '', DIALDESK_MAIL_URL: '', DIALDESK_MAIL_SECRET: '' }));
 

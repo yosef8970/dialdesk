@@ -180,7 +180,7 @@ test('keypad-only callers can do it all by keys: press 1 for the list; only "wha
   await c.press('1');
   const r = await c.press('6');
   assert.match(r.text, /urgent care, pharmacies and essentials near ZIP code 1 1 2 3 0/);
-  for (const h of c.history) if (!/What are you looking for/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
+  for (const h of c.history) if (!/What are you looking for|^Main menu\. Say what you want/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
   assert.ok(!srv.logs.some((l) => l.includes('speech-used')));
 }));
 

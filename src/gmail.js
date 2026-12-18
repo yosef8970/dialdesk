@@ -9,7 +9,7 @@ const { bodyToSpeech } = require('./clean');
 // Email home: key 1 hears new (unread) mail. These are the folders (Email, then 3).
 const NEW_MAIL = 'in:inbox is:unread';
 const SECTIONS = [
-  { key: 1, name: 'Important', q: 'in:inbox (is:starred OR is:important) newer_than:30d' },
+  { key: 1, name: 'Important', q: 'in:inbox (is:starred OR (is:important -category:promotions -category:social -category:forums -subject:(offer OR offers OR sale OR deal OR deals OR discount OR coupon OR promo OR "percent off" OR "free shipping" OR savings OR webinar OR newsletter OR "limited time" OR exclusive OR "last chance" OR reward OR rewards))) newer_than:30d' },
   { key: 2, name: 'Personal', q: 'in:inbox category:primary' },
   { key: 3, name: 'Bills', q: 'in:inbox (bill OR invoice OR statement OR "payment due" OR "amount due" OR autopay) newer_than:60d' },
   { key: 4, name: 'Orders and deliveries', q: 'in:inbox (category:purchases OR order OR shipped OR delivery OR tracking) newer_than:60d' },

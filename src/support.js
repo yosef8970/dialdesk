@@ -116,6 +116,8 @@ function createSupport({ log = () => {} } = {}) {
     if (c && hasRoute(c, ctx)) return options({ ...s, si: c.id }, ctx);
     // Known name but nothing checked yet: say any checked note, then search the web.
     const sq = c ? c.name : String(speech).replace(/[^\w &'.-]/g, '').slice(0, 60);
+    // Not on the checked list at all: look on the web right away.
+    if (!c && sq && ctx.canChat && ctx.canChat()) { log('support', { step: 'web' }); return ctx.webChat({ ...s, sq }, sq); }
     const note = c && c.notes && c.src ? `${c.name}. ${c.notes}. ` : '';
     return ctx.menu({ ...s, s: 'sru', sq }, `${note}I do not have checked routes for ${sq} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, 2. To say another name, 3. Star goes back.`);
   }
