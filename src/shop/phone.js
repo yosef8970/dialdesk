@@ -24,7 +24,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const count = l.items.length ? `${l.items.length} item${l.items.length === 1 ? '' : 's'} on your list. ` : 'Your list is empty. ';
     return ctx.menu({ ...base(s), s: 'sh' }, `${pre}Shopping. ${practice()}${count}${HOME}`);
   }
-  const HOME = 'Best price, 1. Your list, 2. Talk to the assistant, 3. Orders, 4. Stores near you, 5. Star goes back.';
+  const HOME = 'For the best price, press 1. For your list, press 2. To talk to the shopping assistant, press 3. For your orders, press 4. For stores near you, press 5. To go back, press star.';
 
   // ---------- best price ----------
   async function best(s, ctx, pre = '') {
@@ -38,14 +38,14 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const text = `${pre}Best total, ${money(p.total)}${stores}, with shipping, tax and fees, for ${p.count} item${p.count === 1 ? '' : 's'}.${miss} ` + BEST;
     return ctx.menu({ ...base(s), s: 'shb', tot: p.total }, text);
   }
-  const BEST = 'To order it, press 1. Hear the stores, 2. Go through items, 3. Star goes back.';
+  const BEST = 'To order it, press 1. To hear the stores, press 2. To go through the items, press 3. To go back, press star.';
 
   async function stores(s, ctx, pre = '') {
     const p = await shop.plan({ refresh: false });
     const l = p.list;
     const parts = p.groups.map((g, k) => `${g.name}, ${g.items.length} item${g.items.length === 1 ? '' : 's'}, ${money(g.total)}. To skip ${g.name}, press ${k + 1}.`);
     const again = l.avoid.length ? ` Not using ${l.avoid.map(storeName).join(' and ')}. To use all stores again, press 9.` : '';
-    return ctx.menu({ ...base(s), s: 'shs', tot: p.total, g: p.groups.map((g) => g.r) }, `${pre}${parts.join(' ')}${again} Star goes back.`);
+    return ctx.menu({ ...base(s), s: 'shs', tot: p.total, g: p.groups.map((g) => g.r) }, `${pre}${parts.join(' ')}${again} To go back, press star.`);
   }
 
   async function itemWalk(s, ctx, i, pre = '') {
@@ -55,7 +55,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const k = Math.max(0, Math.min(i, rows.length - 1));
     const it = rows[k];
     const last = k + 1 >= rows.length;
-    const text = `${pre}${k + 1} of ${rows.length}. ${it.name}${it.qty > 1 ? `, ${it.qty}` : ''}, ${money(it.price)}, ${storeName(it.r)}. ${last ? 'That is the last item. ' : 'Next, 1. '}Change store, 2. Skip this time, 3. Remove, 4. Star goes back.`;
+    const text = `${pre}${k + 1} of ${rows.length}. ${it.name}${it.qty > 1 ? `, quantity ${it.qty}` : ''}, ${money(it.price)}, ${storeName(it.r)}. ${last ? 'That is the last item. ' : 'For the next item, press 1. '}To change the store, press 2. To skip it this time, press 3. To remove it, press 4. To go back, press star.`;
     return ctx.menu({ ...base(s), s: 'shi', i: k, id: it.id, tot: p.total }, text);
   }
 
@@ -66,7 +66,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (!it) return start(s, ctx);
     const opts = alts.slice(0, 7);
     const parts = opts.map((a, k) => `${storeName(a.r)}, ${money(a.p * (it.qty || 1))}, press ${k + 1}.`);
-    const text = opts.length ? `Choose a store for ${it.name}. ${parts.join(' ')} Any store, best price, press 9. Star goes back.` : `I have no other prices for ${it.name}. Star goes back.`;
+    const text = opts.length ? `Choose a store for ${it.name}. ${parts.join(' ')} For any store at the best price, press 9. To go back, press star.` : `I have no other prices for ${it.name}. To go back, press star.`;
     return ctx.menu({ ...base(s), s: 'shk', id, i: s.i, pg: s.pg, g: opts.map((a) => a.r), bk: back }, text);
   }
 
@@ -74,14 +74,14 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   async function listPage(s, ctx, pg = 0, pre = '') {
     const l = await shop.getList();
     if (!l.items.length) {
-      return ctx.menu({ ...base(s), s: 'shl', pg: 0 }, `${pre}Your list is empty. To add an item, press 8. Star goes back.`);
+      return ctx.menu({ ...base(s), s: 'shl', pg: 0 }, `${pre}Your list is empty. To add an item, press 8. To go back, press star.`);
     }
     const p = Math.max(0, Math.min(pg, Math.floor((l.items.length - 1) / PAGE)));
     const page = l.items.slice(p * PAGE, p * PAGE + PAGE);
-    const parts = page.map((it, k) => `${k + 1}, ${label(it)}${it.qty > 1 ? `, ${it.qty}` : ''}${it.skip ? ', skipped' : ''}.`);
-    const more = (p + 1) * PAGE < l.items.length ? ' More items, 9.' : '';
+    const parts = page.map((it, k) => `For ${it.qty > 1 ? `${it.qty} ` : ''}${label(it)}${it.skip ? ', skipped' : ''}, press ${k + 1}.`);
+    const more = (p + 1) * PAGE < l.items.length ? ' For more items, press 9.' : '';
     const intro = p === 0 ? `Your list. ` : '';
-    const text = `${pre}${intro}${parts.join(' ')} To change an item, press its number. To add one, 8.${more} Star goes back.`;
+    const text = `${pre}${intro}${parts.join(' ')} To change an item, press its number. To add one, press 8.${more} To go back, press star.`;
     return ctx.menu({ ...base(s), s: 'shl', pg: p }, text);
   }
 
@@ -89,7 +89,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const l = await shop.getList();
     const it = l.items.find((x) => x.id === id);
     if (!it) return listPage(s, ctx, s.pg || 0);
-    const text = `${pre}${label(it)}, ${it.qty}${it.store ? `, from ${storeName(it.store)} only` : ''}. Remove, 1. ${it.skip ? 'Include it again' : 'Skip this time'}, 2. Amount, 3. Store, 4. Brand and size, 5. Size only, 6. Star goes back.`;
+    const text = `${pre}${label(it)}, quantity ${it.qty}${it.store ? `, from ${storeName(it.store)} only` : ''}. To remove it, press 1. ${it.skip ? 'To include it again' : 'To skip it this time'}, press 2. To change the amount, press 3. To choose the store, press 4. To choose the brand and size, press 5. To choose only the size, press 6. To go back, press star.`;
     return ctx.menu({ ...base(s), s: 'shm', id, pg: s.pg || 0 }, text);
   }
 
@@ -107,9 +107,9 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const brands = all.slice(p * BPAGE, p * BPAGE + BPAGE);
     const now = it.brand ? `Now ${it.brand}. ` : '';
     const intro = !all.length ? (ch.kosher ? 'Food is kosher only, and I found nothing kosher for this at your stores. You can add a brand you trust on your website. ' : 'I could not find brands in the stores right now. ') : p === 0 ? (ch.kosher ? 'Kosher only. Checked Jewish brands first, then brands listed as kosher. ' : 'Most popular first. ') : '';
-    const opts = brands.map((b, k) => `${b}, ${k + 1}.`).join(' ');
-    const more = (p + 1) * BPAGE < all.length ? ' More brands, 8.' : p > 0 ? ' Back to the first brands, 8.' : '';
-    const text = `${pre}Brand for ${it.name}. ${now}${intro}${opts}${more} Any brand, 9.${speech ? ' Or say a brand.' : ''} Star goes back.`;
+    const opts = brands.map((b, k) => `For ${b}, press ${k + 1}.`).join(' ');
+    const more = (p + 1) * BPAGE < all.length ? ' For more brands, press 8.' : p > 0 ? ' To go back to the first brands, press 8.' : '';
+    const text = `${pre}Brand for ${it.name}. ${now}${intro}${opts}${more} For any brand, press 9.${speech ? ' Or say a brand.' : ''} To go back, press star.`;
     return ctx.menu({ ...base(s), s: 'shn', id, pg: s.pg || 0, g: brands, bp: p }, text, SAY);
   }
 
@@ -122,15 +122,15 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const sizes = all.slice(p * BPAGE, p * BPAGE + BPAGE);
     const who = it.brand ? `${it.brand} sells` : 'The stores sell';
     const intro = !all.length ? 'I could not find sizes in the stores right now. ' : p === 0 ? `${who} these sizes. ` : '';
-    const opts = sizes.map((z, k) => `${z}, ${k + 1}.`).join(' ');
-    const more = (p + 1) * BPAGE < all.length ? ' More sizes, 8.' : p > 0 ? ' Back to the first sizes, 8.' : '';
-    const text = `${pre}Size for ${it.name}. ${it.details ? `Now ${it.details}. ` : ''}${intro}${opts}${more} Any size, 9.${speech ? ' Or say a size.' : ''} Star goes back.`;
+    const opts = sizes.map((z, k) => `For ${z}, press ${k + 1}.`).join(' ');
+    const more = (p + 1) * BPAGE < all.length ? ' For more sizes, press 8.' : p > 0 ? ' To go back to the first sizes, press 8.' : '';
+    const text = `${pre}Size for ${it.name}. ${it.details ? `Now ${it.details}. ` : ''}${intro}${opts}${more} For any size, press 9.${speech ? ' Or say a size.' : ''} To go back, press star.`;
     return ctx.menu({ ...base(s), s: 'shz', id, pg: s.pg || 0, g: sizes, zp: p }, text, SAY);
   }
 
   // "Did you mean ...?" Nothing is used until the caller presses 1.
   function didYouMean(s, ctx, fk, fx, raw, extra = {}) {
-    return ctx.menu({ ...base(s), s: 'shy', fk, fx, raw: String(raw).slice(0, 60), id: s.id, pg: s.pg || 0, ...extra }, `Did you mean ${fx}? Yes, 1. No, use what you said, 2. To say it again, 3. Star goes back.`);
+    return ctx.menu({ ...base(s), s: 'shy', fk, fx, raw: String(raw).slice(0, 60), id: s.id, pg: s.pg || 0, ...extra }, `Did you mean ${fx}? If yes, press 1. To use what you said, press 2. To say it again, press 3. To go back, press star.`);
   }
 
   async function setBrand(s, ctx, b) {
@@ -149,13 +149,13 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const r = await shop.addItem(name, qty);
     if (!r.ok) return addPrompt(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
     log('shop-add', { voice: true });
-    return addPrompt({ ...s, id: r.item.id }, ctx, `Added ${r.item.name}, ${r.item.qty}. To pick its brand and size, press 1. Or say the next item, or press star when done. `);
+    return addPrompt({ ...s, id: r.item.id }, ctx, `Added ${r.item.qty > 1 ? `${r.item.qty} ` : ''}${r.item.name}. To pick its brand and size, press 1. Or say the next item, or press star when done. `);
   }
 
   function addPrompt(s, ctx, pre = '') {
-    const text = pre + (speech
-      ? 'Say the item, like, two gallons of milk. Or type the barcode number. Star goes back.'
-      : 'Type the barcode number. Star goes back.');
+    const text = /when done\. $/.test(pre) ? pre.trim() : pre + (speech
+      ? 'Say the item, like, two gallons of milk. Or type the barcode number. To go back, press star.'
+      : 'Type the barcode number. To go back, press star.');
     return ctx.menu({ ...base(s), s: 'shv', pg: s.pg || 0, id: s.id }, text, { input: speech ? 'dtmf speech' : 'dtmf', numDigits: 14, finishOnKey: '#', timeout: 4, speechTimeout: speech ? 'auto' : undefined });
   }
 
@@ -166,7 +166,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const ok = await shop.canOrder(p);
     if (!ok.ok) return ctx.menu({ ...base(s), s: 'sh' }, whyNot(ok) + ' ' + HOME);
     const where = p.groups.length > 1 ? ` in ${p.groups.length} orders` : '';
-    return ctx.menu({ ...base(s), s: 'shc', tot: p.total }, `${practice()}Place the order: ${p.count} item${p.count === 1 ? '' : 's'}${where}, total ${money(p.total)}. To confirm, press 1. Star cancels.`);
+    return ctx.menu({ ...base(s), s: 'shc', tot: p.total }, `${practice()}Place the order: ${p.count} item${p.count === 1 ? '' : 's'}${where}, total ${money(p.total)}. To confirm, press 1. To cancel, press star.`);
   }
 
   async function place(s, ctx, tot) {
@@ -191,7 +191,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   function assistantStart(s, ctx) {
     if (!assistant) return ctx.menu({ ...base(s), s: 'sh' }, 'The shopping assistant is not set up yet. ' + HOME);
     if (!speech) return ctx.menu({ ...base(s), s: 'sh' }, 'Talking is turned off. ' + HOME);
-    return listen({ ...base(s), s: 'shx' }, ctx, 'Shopping assistant. Tell me what you need, like, add two gallons of milk, or, what is the best price. Star ends.');
+    return listen({ ...base(s), s: 'shx' }, ctx, 'Shopping assistant. Tell me what you need, like, add two gallons of milk, or, what is the best price. To finish, press star.');
   }
   async function answer(s, ctx, go) {
     let r;
@@ -347,7 +347,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shx': {
         if (k === '*') return start(s, ctx);
         if (k === '1' && s.pr) return place(s, ctx, s.pr);
-        if (!said) return listen(s, ctx, s.pr ? 'Press 1 to place the order, or tell me what to change. Star ends.' : 'Go ahead, I am listening. Star ends.');
+        if (!said) return listen(s, ctx, s.pr ? 'Press 1 to place the order, or tell me what to change. To finish, press star.' : 'Go ahead, I am listening. To finish, press star.');
         return answer(s, ctx, () => assistant.turn(s.c, said));
       }
       case 'shw':
@@ -371,7 +371,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shl': return listPage(s, ctx, s.pg || 0);
       case 'shm': return itemMenu(s, ctx, s.id);
       case 'shc': return confirm(s, ctx, s.tot);
-      case 'shx': return listen(s, ctx, 'Go ahead, I am listening. Star ends.');
+      case 'shx': return listen(s, ctx, 'Go ahead, I am listening. To finish, press star.');
       case 'shv': return addPrompt(s, ctx);
       case 'shn': return brandMenu(s, ctx, s.id, '', s.bp || 0);
       case 'shz': return sizeMenu(s, ctx, s.id, '', s.zp || 0);

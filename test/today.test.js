@@ -40,12 +40,12 @@ test('markets are spoken plainly, with the day\'s move and dollar rates', () => 
 test('Today menu: the date, the weather and the markets; no news', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('5');
-  assert.match(r.text, /^Today is Thursday, December 17, the 7th of Tevet\. .*Weather, 1\. Markets and dollar rates, 2\. Star goes back\.$/);
+  assert.match(r.text, /^Today is Thursday, December 17, the 7th of Tevet\. .*For the weather, press 1\. For the markets and dollar rates, press 2\. To go back, press star\.$/);
   assert.doesNotMatch(r.text, /news|headline/i);
   r = await c.press('2');
   assert.match(r.text, /The S and P 500 is at 6,060, up 1\.0 percent\. The Dow is at 43,780, down 0\.5 percent\. The Nasdaq is at 20,000, about unchanged\. Apple is at 256 dollars, up 2\.2 percent\. One U S dollar buys 3\.65 Israeli shekels/);
   r = await c.press('*');
-  assert.match(r.text, /Weather, 1\./);
+  assert.match(r.text, /For the weather, press 1\./);
   r = await c.press('*');
   assert.match(r.text, /Main menu|welcome to Dialdesk/);
   assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 0, 'no news is read');
@@ -91,7 +91,7 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   assert.match(r.text, /^Say what you want\. For example: Mincha near home\./);
   assert.match(r.xml, /input="speech"/);
   r = await c.sayWords('the news please');
-  assert.match(r.text, /^Dialdesk does not read the news\. Weather, 1\./);
+  assert.match(r.text, /^Dialdesk does not read the news\. For the weather, press 1\./);
   r = await c.press('*');
   await c.press('8');
   r = await c.sayWords('what is the weather');
@@ -109,7 +109,7 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   r = await say('go back');
   assert.match(r.text, /^Main menu\. How may I help you\?/);
   r = await say('what is the Hebrew date');
-  assert.match(r.text, /^Today\..*Weather, 1\. Markets and dollar rates, 2\./);
+  assert.match(r.text, /^Today\..*For the weather, press 1\. For the markets and dollar rates, press 2\./);
   r = await say('check my mail');
   assert.match(r.text, /^Your email\./);
   r = await say('emails from Jane');
@@ -125,7 +125,7 @@ test('speed dial: 4, then 5, lists saved phone numbers; one key connects', () =>
   const c = await login(srv);
   await c.press('4');
   let r = await c.press('5');
-  assert.match(r.text, /^Speed dial\. Mom, 1\. Dr Cohen, 2\. Star goes back\.$/);
+  assert.match(r.text, /^Speed dial\. For Mom, press 1\. For Dr Cohen, press 2\. To go back, press star\.$/);
   r = await c.press('2');
   assert.match(r.text, /Connecting you to Dr Cohen/);
 }, { DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
@@ -166,9 +166,9 @@ test('packages on the phone: live status (2), the carrier line with the number (
   const c = await login(srv);
   let r = await c.press('1');
   r = await c.press('5');
-  assert.match(r.text, /To check any tracking number, 7\./);
+  assert.match(r.text, /To check any tracking number, press 7\./);
   r = await c.press('1');
-  assert.match(r.text, /Where it is right now, 2\. To call the post office, 6\. The full tracking number, 7\./);
+  assert.match(r.text, /To hear where it is right now, press 2\. To call the post office, press 6\. For the full tracking number, press 7\./);
   r = await c.press('2');
   assert.match(r.text, /One moment, I am asking the post office\. Live from the post office: On its way\..*Last seen in Secaucus, N J/);
   r = await c.press('7');
@@ -183,7 +183,7 @@ test('packages on the phone: live status (2), the carrier line with the number (
   r = await c2.press('7');
   assert.match(r.text, /^Type the tracking number, then pound\./);
   r = await c2.press('9400111899223197428490');
-  assert.match(r.text, /Live from the post office: On its way\..*To call the post office, press 6\. To check again, 2\. To type another number, 7\./);
+  assert.match(r.text, /Live from the post office: On its way\..*To call the post office, press 6\. To check again, press 2\. To type another number, press 7\./);
   assert.ok(!srv.logs.some((l) => l.includes('9400111899223197428490')), 'tracking numbers stay out of the logs');
 }, { SHIP24_API_KEY: KEY, DIALDESK_CONNECT: 'on' }, {
   now: () => NOW,
@@ -208,7 +208,7 @@ test('any stock by name, and the invest-by-phone line', () => withServer(async (
   assert.match(r.text, /^Say the company, like Meta or Amazon\./);
   assert.match(r.xml, /input="speech"/);
   r = await c.sayWords('Meta');
-  assert.match(r.text, /^Meta Platforms is at 612 dollars, up 2\.0 percent today\. .*To hear another stock, 1\. To invest by phone, 2\./);
+  assert.match(r.text, /^Meta Platforms is at 612 dollars, up 2\.0 percent today\. .*To hear another stock, press 1\. To invest by phone, press 2\./);
   r = await c.press('1');
   r = await c.sayWords('Unilever');
   assert.match(r.text, /^Unilever is at 59\.40 dollars, down 1\.0 percent today\./);
@@ -230,7 +230,7 @@ test('without an invest line, key 2 is not offered', () => withServer(async (srv
   const c = await login(srv);
   await c.press('5');
   const r = await c.press('2');
-  assert.match(r.text, /To hear any stock, press 1 and say the company\. To hear it again, 5\./);
+  assert.match(r.text, /To hear any stock, press 1 and say the company\. To hear it again, press 5\./);
 }, {}, { now: () => NOW }));
 
 test('minyan: "school" means "shul" the first time; said again, it asks which one', () => withServer(async (srv) => {
@@ -293,7 +293,7 @@ test('call by name: two saved names match, so it asks which one and never dials'
   const c = await login(srv);
   await c.press('8');
   let r = await c.sayWords('call Cohen');
-  assert.match(r.text, /^Did you mean Avi Cohen\? Press 1\. Ari Cohen, press 2\. Star goes back\./);
+  assert.match(r.text, /^Did you mean Avi Cohen\? Press 1\. Ari Cohen, press 2\. To go back, press star\./);
   assert.doesNotMatch(r.xml, /<Dial/);
   r = await c.press('2');
   assert.match(r.xml, /<Number>\+17325550102<\/Number>/);
@@ -304,7 +304,7 @@ test('call by name: "call Mommy" with Mom and Mommy Rivka saved asks', () => wit
   const c = await login(srv);
   await c.press('8');
   const r = await c.sayWords('call Mommy');
-  assert.match(r.text, /^Did you mean .*Press 1\. .*press 2\. Star goes back\./);
+  assert.match(r.text, /^Did you mean .*Press 1\. .*press 2\. To go back, press star\./);
   assert.doesNotMatch(r.xml, /<Dial/);
 }, { DIALDESK_CONNECT: 'on' }));
 
@@ -313,7 +313,7 @@ test('call by name: "call Abi" sounds like Avi and Ari, so it asks instead of se
   const c = await login(srv);
   await c.press('8');
   const r = await c.sayWords('call Abi');
-  assert.match(r.text, /^Did you mean (Avi|Ari)\? Press 1\. (Avi|Ari), press 2\. Star goes back\./);
+  assert.match(r.text, /^Did you mean (Avi|Ari)\? Press 1\. (Avi|Ari), press 2\. To go back, press star\./);
   assert.doesNotMatch(r.xml, /<Dial/);
   assert.doesNotMatch(r.text, /looking on the web/);
 }, { DIALDESK_CONNECT: 'on' }));
@@ -356,7 +356,7 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   assert.match(r.text, /^Help\. Here are your options\. For email and packages, press 1\./);
   c = await login(srv);
   r = await c.press('5');
-  assert.match(r.text, /Weather, 1\. Markets and dollar rates, 2\./);
+  assert.match(r.text, /For the weather, press 1\. For the markets and dollar rates, press 2\./);
   r = await c.press('*');
   assert.match(r.text, /^Main menu\. How may I help you\? To speak your request, press 8\. For the full list of options, press 0\./);
 }));

@@ -92,7 +92,7 @@ test('weather: asks for a ZIP, reads that place, pages, repeats, back', () => wi
   r = await c.press('8');
   assert.match(r.text, /not an option/);
   r = await c.press('*');
-  assert.match(r.text, /Markets and dollar rates, 2\. Star goes back\./);
+  assert.match(r.text, /For the markets and dollar rates, press 2\. To go back, press star\./);
   const wx = srv.calls.filter((x) => x.url.includes('api.weather.gov'));
   assert.equal(wx.length, 2, 'forecast cached: one points call and one forecast call for the whole call');
   assert.match(wx[0].url, /\/points\/40\.6230,-73\.9650$/, 'Brooklyn coordinates sent, nothing else');
@@ -114,7 +114,7 @@ test('weather: 1 means home, 7 picks a different ZIP, each place cached on its o
   assert.equal(pts.length, 2, 'home once, Beverly Hills once (second time from cache)');
   assert.match(pts[1].url, /\/points\/34\.0900,-118\.4060$/);
   r = await c.press('*');
-  assert.match(r.text, /Markets and dollar rates, 2\. Star goes back\./);
+  assert.match(r.text, /For the markets and dollar rates, press 2\. To go back, press star\./);
 }, WX));
 
 test('weather: wrong ZIPs are refused without any lookup; star goes back', () => withServer(async (srv) => {
@@ -125,7 +125,7 @@ test('weather: wrong ZIPs are refused without any lookup; star goes back', () =>
   r = await c.press('123');
   assert.match(r.text, /A ZIP code has 5 digits/);
   r = await c.press('*');
-  assert.match(r.text, /Markets and dollar rates, 2\. Star goes back\./);
+  assert.match(r.text, /For the markets and dollar rates, press 2\. To go back, press star\./);
   assert.ok(!srv.calls.some((x) => x.url.includes('api.weather.gov')), 'no weather calls for bad ZIPs');
 }, WX));
 
@@ -133,7 +133,7 @@ test('weather with no home saved still works by ZIP; outage returns to the main 
   await withServer(async (srv) => {
     const c = await login(srv);
     let r = await c.press('6');
-    assert.match(r.text, /Enter a 5 digit ZIP code\. Star goes back/);
+    assert.match(r.text, /Enter a 5 digit ZIP code\. To go back, press star/);
     assert.doesNotMatch(r.text, /press 1 then pound/);
     r = await c.press('1');
     assert.match(r.text, /A ZIP code has 5 digits/);
@@ -239,7 +239,7 @@ test('email: reply by voice is read back and sent only after pressing 1', () => 
   await c.press('1');
   await c.press('1');
   let r = await c.press('9');                 // new emails, message 1 (Jane)
-  assert.match(r.text, /Reply, 6\./);
+  assert.match(r.text, /To reply, press 6\./);
   r = await c.press('6');
   assert.match(r.text, /^Reply to Jane Doe\. Say your reply/);
   assert.equal(r.gather.input, 'dtmf speech');

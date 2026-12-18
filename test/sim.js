@@ -403,7 +403,7 @@ class Call {
       const map = { 1: ['2', '2'], 2: ['3', '3'], 3: ['4', '4'] }[digits];
       if (map) { await this.post(this.next, { Digits: map[0] }); return this.post(this.next, { Digits: map[1] }); }
     }
-    if (atMain && digits === '5') { this.svc = true; return { ...this.last, text: 'More services. To call a car, press 1. To write a letter, 2. Your address book, 3.' }; }
+    if (atMain && digits === '5') { this.svc = true; return { ...this.last, text: 'More services. To call a car, press 1. To write a letter, press 2. For your address book, press 3. To go back, press star.' }; }
     // Weather was 6 in the classic menu; 6 is now the minyan finder.
     // Ask was also 8 in the classic menu; 8 is now "say what you want".
     if (atMain && digits === '8') return this.post(this.next, { Digits: '4' });

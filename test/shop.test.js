@@ -61,17 +61,17 @@ test('spoken items: amounts in words or digits', () => {
 test('phone: best price is one short sentence, store names only on request, then order with 1', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('3');
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. 3 items on your list\. Best price, 1\./);
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. 3 items on your list\. For the best price, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /^Best total, \d+ dollars/);
   assert.doesNotMatch(r.text, /Walmart|Amazon|Target/);
-  assert.match(r.text, /To order it, press 1\. Hear the stores, 2\./);
+  assert.match(r.text, /To order it, press 1\. To hear the stores, press 2\./);
   r = await c.press('2');
   assert.match(r.text, /(Walmart|Amazon|Target), \d items?, \d+ dollars/);
   r = await c.press('*');
   r = await c.press('1');
   assert.match(r.text, /Place the order: 4 items|Place the order: 3 items/);
-  assert.match(r.text, /To confirm, press 1\. Star cancels\./);
+  assert.match(r.text, /To confirm, press 1\. To cancel, press star\./);
   assert.equal(srv.calls.zincOrders, undefined, 'nothing is ordered before the second 1');
   r = await c.press('1');
   assert.match(r.text, /Done\. (Your order was|\d orders were) sent\./);
@@ -115,9 +115,9 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   const c = await login(srv);
   await c.press('3');
   let r = await c.press('2');
-  assert.match(r.text, /^Your list\. 1, paper towels\. 2, AA batteries, 2\. 3, laundry detergent\./);
+  assert.match(r.text, /^Your list\. For paper towels, press 1\. For 2 AA batteries, press 2\. For laundry detergent, press 3\./);
   r = await c.press('2');
-  assert.match(r.text, /^AA batteries, 2\. Remove, 1\. Skip this time, 2\. Amount, 3\. Store, 4\. Brand and size, 5\. Size only, 6\./);
+  assert.match(r.text, /^AA batteries, quantity 2\. To remove it, press 1\. To skip it this time, press 2\. To change the amount, press 3\. To choose the store, press 4\. To choose the brand and size, press 5\. To choose only the size, press 6\./);
   r = await c.press('3');
   assert.equal(r.gather.finishOnKey, '#');
   r = await c.press('5');
@@ -125,15 +125,15 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   r = await c.press('8');
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('two gallons of milk');
-  assert.match(r.text, /^Added gallons of milk, 2\./);
+  assert.match(r.text, /^Added 2 gallons of milk\. To pick its brand and size, press 1\. Or say the next item, or press star when done\.$/);
   assert.match(r.text, /To pick its brand and size, press 1\./);
   r = await c.sayWords('papr towls');
-  assert.match(r.text, /^Did you mean paper towels\? Yes, 1\. No, use what you said, 2\./);
+  assert.match(r.text, /^Did you mean paper towels\? If yes, press 1\. To use what you said, press 2\./);
   r = await c.press('2');
-  assert.match(r.text, /^Added papr towls, 1\./);
+  assert.match(r.text, /^Added papr towls\. /);
   r = await c.sayWords('one chiken');
   r = await c.press('1');
-  assert.match(r.text, /^Added chicken, 1\./);
+  assert.match(r.text, /^Added chicken\. /);
   r = await c.press('1');
   assert.match(r.text, /^Brand for chicken\./);
   r = await c.press('*');
@@ -170,7 +170,7 @@ test('empty list: says so and keeps the menu short', () => withServer(async (srv
   let r = await c.press('3');
   assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Your list is empty\./);
   r = await c.press('1');
-  assert.match(r.text, /^Your list is empty\. Best price, 1\./);
+  assert.match(r.text, /^Your list is empty\. For the best price, press 1\./);
 }, ON, { list: false }));
 
 test('stores near you (key 5) and back to shopping with star', () => withServer(async (srv) => {
@@ -269,20 +269,20 @@ test('phone: add by barcode (with or without the small end numbers) and choose a
   r = await c.press('1');
   r = await c.press('5');
   assert.match(r.text, /^Brand for paper towels\./);
-  assert.match(r.text, /Any brand, 9\./);
-  assert.match(r.text, /Most popular first\. Bounty, 1\./);
+  assert.match(r.text, /For any brand, press 9\./);
+  assert.match(r.text, /Most popular first\. For Bounty, press 1\./);
   r = await c.press('1');
   // After the brand: the sizes that brand sells
-  assert.match(r.text, /^Now Bounty\. Size for paper towels\. Bounty sells these sizes\. 6 rolls, 1\. 12 rolls, 2\. Any size, 9\./);
+  assert.match(r.text, /^Now Bounty\. Size for paper towels\. Bounty sells these sizes\. For 6 rolls, press 1\. For 12 rolls, press 2\. For any size, press 9\./);
   r = await c.press('2');
-  assert.match(r.text, /^Now Bounty paper towels, 12 rolls\. Bounty paper towels, 12 rolls, 1/);
+  assert.match(r.text, /^Now Bounty paper towels, 12 rolls\. Bounty paper towels, 12 rolls, quantity 1/);
   r = await c.press('5');
   r = await c.sayWords('brawnie');            // not sold here, and no close brand
   assert.match(r.text, /^Now brawnie\./);
   r = await c.press('*');
   r = await c.press('5');
   r = await c.sayWords('bountie');            // misspoken: asks first
-  assert.match(r.text, /^Did you mean Bounty\? Yes, 1\./);
+  assert.match(r.text, /^Did you mean Bounty\? If yes, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /^Now Bounty\. Size for paper towels/);
   r = await c.sayWords('twelve rolls');
@@ -317,14 +317,14 @@ test('kosher only: food shows and orders only kosher brands, Jewish brands first
   await c.press('8');
   let r = await c.sayWords('one chicken');
   r = await c.press('1');
-  assert.match(r.text, /^Brand for chicken\. Kosher only\. Checked Jewish brands first, then brands listed as kosher\. Empire Kosher, 1\. Any brand, 9\./);
+  assert.match(r.text, /^Brand for chicken\. Kosher only\. Checked Jewish brands first, then brands listed as kosher\. For Empire Kosher, press 1\. For any brand, press 9\./);
   assert.doesNotMatch(r.text, /Tyson|Great Value|Manischewitz/);
   r = await c.press('*');                    // item menu
   r = await c.press('*');                    // list
   r = await c.press('8');
   r = await c.sayWords('grape juice');
   r = await c.press('1');
-  assert.match(r.text, /Kosher only\. Checked Jewish brands first, then brands listed as kosher\. Kedem, 1\. Any brand, 9\./);
+  assert.match(r.text, /Kosher only\. Checked Jewish brands first, then brands listed as kosher\. For Kedem, press 1\. For any brand, press 9\./);
   assert.doesNotMatch(r.text, /Welch|Great Value/);
 }));
 

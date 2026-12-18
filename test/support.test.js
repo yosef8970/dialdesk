@@ -61,11 +61,11 @@ test('by phone: a checked company, its line slowly, the call with the gas-leak n
     const c = new Call(srv);
     await c.dial(); await c.press(PIN);
     let r = await c.press('8');
-    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, 3\./);
+    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 3\./);
     r = await c.press('3');
     r = await c.sayWords('P S E and G');
     assert.match(r.text, /^P S E and G, electric and gas utility\. For a gas leak, leave the building first and call 8 0 0, 8 8 0, 7 7 3 4\. Checked December 17, 2026 on their own website\./);
-    assert.match(r.text, /To call their support line, 2\./);
+    assert.match(r.text, /To call their support line, press 2\./);
     assert.doesNotMatch(r.text, /press 1\.|email them/i);
     r = await c.press('5');
     assert.match(r.text, /Phone: 8 0 0, 4 3 6, 7 7 3 4\./);
@@ -73,7 +73,7 @@ test('by phone: a checked company, its line slowly, the call with the gas-leak n
     assert.match(r.xml, /<Dial[^>]*><Number>\+18004367734<\/Number>/);
     c.next = afterDial(r);
     r = await c.silence();
-    assert.match(r.text, /Back from P S E and G\. Did you reach a person\? Yes, press 1\. No, 2\. To type a better number for them, 3\./);
+    assert.match(r.text, /Back from P S E and G\. Did you reach a person\? If yes, press 1\. If no, press 2\. To type a better number for them, press 3\./);
     r = await c.press('2');
     assert.match(r.text, /^Thank you\./);
     assert.deepEqual({ ...(await srv.store.get('srstat:pseg')), at: 'x' }, { ok: 0, bad: 1, at: 'x' });
@@ -103,7 +103,7 @@ test('by phone: Medicare offers its no-login chat; an unknown company goes to th
     const c = new Call(srv);
     await c.dial(); await c.press(PIN); await c.press('8'); await c.press('3');
     let r = await c.sayWords('Medicare');
-    assert.match(r.text, /To chat with them without logging in, press 1\. To call their support line, 2\./);
+    assert.match(r.text, /To chat with them without logging in, press 1\. To call their support line, press 2\./);
     r = await c.press('1');
     assert.match(r.text, /Opening the chat\. Please hold\./);
     const c2 = new Call(srv);
@@ -122,7 +122,7 @@ test('by phone: Medicare offers its no-login chat; an unknown company goes to th
     const c5 = new Call(srv);
     await c5.dial(); await c5.press(PIN); await c5.press('8'); await c5.press('3');
     r = await c5.sayWords('Verison');
-    assert.match(r.text, /^Did you mean Verizon\? Yes, 1\. No, 2\./);
+    assert.match(r.text, /^Did you mean Verizon\? If yes, press 1\. If no, press 2\./);
     r = await c5.press('1');
     assert.match(r.text, /Verizon, phone and internet\./);
     // JCP&L: its checked Customer Care line, with the outage line in the note.
@@ -152,7 +152,7 @@ test('email from the caller\'s own Gmail: read back, sent only after 1, never wi
     };
     const sup = createSupport();
     let r = await sup.key({ s: 'sr', c: 'CA1' }, ctx, '', 'Test Co');
-    assert.match(r.text, /To email them from your Gmail, 3\. To hear how to ask for a callback, 4\./);
+    assert.match(r.text, /To email them from your Gmail, press 3\. To hear how to ask for a callback, press 4\./);
     r = await sup.key(r.s, ctx, '4', '');
     assert.match(r.text, /^Ask for a callback on their website\./);
     r = await sup.key(r.s, ctx, '3', '');

@@ -127,7 +127,7 @@ function createMinyanPhone(deps = {}) {
     const last = store ? await store.get(LAST).catch(() => null) : null;
     const h = home(ctx);
     const st = { ...s, s: 'mn', mla: undefined, mlo: undefined, mln: undefined, mp: undefined, mi: undefined, mk: undefined };
-    return ctx.menu(st, `${pre}Find a shul or minyan.${h ? ' Near home, press 1.' : ''} To say a shul's name, or a city or neighborhood, press 2. Or type a 5 digit ZIP code, then pound.${last && last.label ? ` Near ${last.label} again, 3.` : ''} Star goes back.`, ZIP);
+    return ctx.menu(st, `${pre}Find a shul or minyan.${h ? ' To search near home, press 1.' : ''} To say a shul's name, or a city or neighborhood, press 2. Or type a 5 digit ZIP code, then pound.${last && last.label ? ` To search near ${last.label} again, press 3.` : ''} To go back, press star.`, ZIP);
   }
   async function where(s, k, ctx) {
     if (k === '*') return ctx.back(s);
@@ -196,7 +196,7 @@ function createMinyanPhone(deps = {}) {
   const CHOICE = (s) => 'mnch:' + s.c;
   function choiceAsk(s, ctx, shuls, p, pre = '') {
     const one = shuls.length === 1 ? `the shul ${shuls[0].name}${shuls[0].town ? ' in ' + shuls[0].town : ''}` : `one of ${shuls.length} shuls with that name`;
-    return ctx.menu(s, `${pre}Did you mean ${one}? Press 1. Or the place ${p.label}? Press 2. Star goes back.`);
+    return ctx.menu(s, `${pre}Did you mean ${one}? Press 1. Or the place ${p.label}? Press 2. To go back, press star.`);
   }
   async function choiceKey(s, k, ctx) {
     if (k === '*') return start(s, ctx);
@@ -215,7 +215,7 @@ function createMinyanPhone(deps = {}) {
 
   // ---------- a city: which shul there? ----------
   function cityAsk(s, ctx, pre = '') {
-    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}Which shul are you looking for in ${s.mln}? Say its name. Or press 1 to hear a list of shuls there. For the next minyan, Shacharis, Mincha or Maariv there, press 2. Star goes back.`, SAYP);
+    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}Which shul are you looking for in ${s.mln}? Say its name. Or press 1 to hear a list of shuls there. For the next minyan, Shacharis, Mincha or Maariv there, press 2. To go back, press star.`, SAYP);
   }
   async function cityKey(s, k, speech, ctx) {
     if (k === '*') return start(s, ctx);
@@ -256,7 +256,7 @@ function createMinyanPhone(deps = {}) {
     ctx.log('minyan', { step: 'named', found: found.length });
     if (found.length === 1) return pickShul(s, ctx, found[0]);
     if (store) await store.set(NAMED(s), { list: found }, 1800).catch(() => {});
-    return ctx.menu({ ...s, s: 'mnnc' }, `I found ${found.length} shuls with that name. Which city or neighborhood are you looking for? Say it now. Or press 1 to hear the list of cities. Star goes back.`, SAYP);
+    return ctx.menu({ ...s, s: 'mnnc' }, `I found ${found.length} shuls with that name. Which city or neighborhood are you looking for? Say it now. Or press 1 to hear the list of cities. To go back, press star.`, SAYP);
   }
   const NAMED = (s) => 'mnnm:' + s.c;
   async function namedList(s) { const r = store ? await store.get(NAMED(s)).catch(() => null) : null; return r && Array.isArray(r.list) ? r.list : []; }
@@ -270,7 +270,7 @@ function createMinyanPhone(deps = {}) {
     if (!list.length) return start(s, ctx, 'Sorry, that list expired. ');
     if (k === '1') {
       const labels = cityLabels(list);
-      return ctx.menu({ ...s, s: 'mnncl' }, `${labels.map((l, i) => `${l}, press ${i + 1}.`).join(' ')} Star goes back.`, { timeout: 8 });
+      return ctx.menu({ ...s, s: 'mnncl' }, `${labels.map((l, i) => `${l}, press ${i + 1}.`).join(' ')} To go back, press star.`, { timeout: 8 });
     }
     if (!speech) return ctx.menu(s, `${k ? 'That key is not an option. ' : 'I did not hear you. '}Say the city or neighborhood, or press 1 to hear the list.`, SAYP);
     // The city said: in the shul's address, or within 10 miles of it.
@@ -283,7 +283,7 @@ function createMinyanPhone(deps = {}) {
     if (hits.length === 1) return pickShul(s, ctx, hits[0]);
     if (hits.length > 1) {
       if (store) await store.set(NAMED(s), { list: hits }, 1800).catch(() => {});
-      return ctx.menu({ ...s, s: 'mnncl' }, `There are ${hits.length} there. ${hits.map((x, i) => `${x.name}, ${x.short || x.town}, press ${i + 1}.`).join(' ')} Star goes back.`, { timeout: 8 });
+      return ctx.menu({ ...s, s: 'mnncl' }, `There are ${hits.length} there. ${hits.map((x, i) => `${x.name}, ${x.short || x.town}, press ${i + 1}.`).join(' ')} To go back, press star.`, { timeout: 8 });
     }
     return ctx.menu(s, 'I did not find one there. Say another city or neighborhood, or press 1 to hear the list.', SAYP);
   }
@@ -319,7 +319,7 @@ function createMinyanPhone(deps = {}) {
     ctx.log('minyan', { step: 'shul-site', times: shul.times.length });
     return shulCard({ ...s, s: 'mns' }, ctx, shul);
   }
-  const SHUL_KEYS = "For today's zmanim there, press 1. The address and phone number slowly, 2. Directions, 3. To call the shul, 4. Repeat, 5. To email it, 7. Star goes back.";
+  const SHUL_KEYS = "For today's zmanim there, press 1. For the address and phone number slowly, press 2. For directions, press 3. To call the shul, press 4. To repeat, press 5. To email it, press 7. To go back, press star.";
   function shulCard(s, ctx, shul, pre = '') {
     const nus = shul.nusach ? ` Its website says ${shul.nusach}.` : /sephard|sefard|edot|mizrach/i.test(shul.name) ? ' Its name says it is Sephardic.' : '';
     const where = shul.address ? ` ${shul.address}.` : '';
@@ -382,7 +382,7 @@ function createMinyanPhone(deps = {}) {
     const head = pg === 0 ? `${r.items.length} shul${r.items.length === 1 ? '' : 's'} and minyanim near ${s.mln}, nearest first. ` : '';
     const line = part.map((x, i) => { const hood = String(x.address || '').split(',').slice(1).join(',').trim() || x.address || ''; return `${i + 1}, ${x.name}${hood ? ', ' + hood : ''}.`; }).join(' ');
     const more = r.items.length > (pg + 1) * PAGE ? ` For ${Math.min(PAGE, r.items.length - (pg + 1) * PAGE)} more, press 9.` : '';
-    return ctx.menu({ ...s, s: 'mnsl', pg }, `${pre}${head}${line} To hear one, press its number.${more} Star goes back.`, { timeout: 8 });
+    return ctx.menu({ ...s, s: 'mnsl', pg }, `${pre}${head}${line} To hear one, press its number.${more} To go back, press star.`, { timeout: 8 });
   }
   async function briefKey(s, k, ctx) {
     const r = await getRes(s);
@@ -398,7 +398,7 @@ function createMinyanPhone(deps = {}) {
   function prayerMenu(s, ctx, pre = '') {
     let note = '';
     try { note = Z.sayDayNote(Z.dayInfo(s.mla, s.mlo, now())); } catch { note = ''; }
-    return ctx.menu({ ...s, s: 'mnp', mi: undefined, mp: undefined, ml: undefined, pg: undefined }, `${pre}${note ? note + ' ' : ''}The next minyan, press 1. Shacharis, 2. Mincha, 3. Maariv, 4. Today's zmanim there, 5. Every shul and minyan nearby, 6. Star goes back.`);
+    return ctx.menu({ ...s, s: 'mnp', mi: undefined, mp: undefined, ml: undefined, pg: undefined }, `${pre}${note ? note + ' ' : ''}For the next minyan, press 1. For Shacharis, press 2. For Mincha, press 3. For Maariv, press 4. For today's zmanim there, press 5. For every shul and minyan nearby, press 6. To go back, press star.`);
   }
   async function prayerKey(s, k, ctx) {
     if (k === '*') return cityAsk(s, ctx);
@@ -411,10 +411,10 @@ function createMinyanPhone(deps = {}) {
   }
   function zmanim(s, ctx, pre = '') {
     let info;
-    try { info = Z.dayInfo(s.mla, s.mlo, now()); } catch { return ctx.menu({ ...s, s: 'mnz' }, `${pre}Sorry, I could not work out the zmanim right now. To call ${ZMANIM_LINE.name}, 7. Star goes back.`); }
+    try { info = Z.dayInfo(s.mla, s.mlo, now()); } catch { return ctx.menu({ ...s, s: 'mnz' }, `${pre}Sorry, I could not work out the zmanim right now. To call ${ZMANIM_LINE.name}, press 7. To go back, press star.`); }
     const tz = info.tz !== 'America/New_York' ? ' Times are local time there.' : '';
     ctx.log('minyan', { step: 'zmanim' });
-    return ctx.menu({ ...s, s: 'mnz' }, `${pre}Zmanim for ${s.mln}, ${info.hebrew}.${tz} ${Z.sayZmanim(info)} To hear it again, 5. To call ${ZMANIM_LINE.name}, 7. Star goes back.`, { timeout: 8 });
+    return ctx.menu({ ...s, s: 'mnz' }, `${pre}Zmanim for ${s.mln}, ${info.hebrew}.${tz} ${Z.sayZmanim(info)} To hear it again, press 5. To call ${ZMANIM_LINE.name}, press 7. To go back, press star.`, { timeout: 8 });
   }
   async function zmanimKey(s, k, ctx) {
     if (k === '5') return zmanim(s, ctx);
@@ -527,13 +527,13 @@ function createMinyanPhone(deps = {}) {
     line += it.phone ? ` To call${it.phoneFrom ? ' the number on ' + it.phoneFrom : ''}, press 4.` : ' I did not find a phone number for it.';
     return line;
   }
-  const KEYS_SHORT = 'Next, 5. For all choices, press 0. Star goes back.';
+  const KEYS_SHORT = 'For the next one, press 5. For all choices, press 0. To go back, press star.';
   function one(s, ctx, r, pre = '') {
     const it = r.items[s.mi];
     if (!it) return prayerMenu(s, ctx, 'That was the last one. ');
     return ctx.menu({ ...s, s: 'mnr' }, `${pre}${sayItem(it, s.mi, r.items.length, s, r.tz, now())} ${KEYS_SHORT}`, { timeout: 8 });
   }
-  const ALL_KEYS = 'Help. The zmanim for that prayer today, press 1. The address and phone number slowly, 2. Directions, 3. To call, 4. The next one, 5. All the minyan times found for it, 6. To email the details, 7. Star goes back. ';
+  const ALL_KEYS = 'Help. For the zmanim for that prayer today, press 1. For the address and phone number slowly, press 2. For directions, press 3. To call, press 4. For the next one, press 5. For all the minyan times found for it, press 6. To email the details, press 7. To go back, press star. ';
   async function getRes(s) { return (store && (await store.get(RES(s)).catch(() => null))) || null; }
   function allTimes(it) {
     if (!it.times.length) return 'I did not find minyan times for it on the web.';
@@ -557,7 +557,7 @@ function createMinyanPhone(deps = {}) {
     if (k === '2') {
       const addr = it.address || 'I do not have its address';
       const ph = it.phone ? `The phone number is ${slowNum(it.phone)}. Again: ${slowNum(it.phone)}.` : 'I did not find a phone number for it.';
-      return ctx.menu(s, `${it.name}. ${addr}. ${ph} To hear it again, 2. ${KEYS_SHORT}`, { timeout: 10 });
+      return ctx.menu(s, `${it.name}. ${addr}. ${ph} To hear it again, press 2. ${KEYS_SHORT}`, { timeout: 10 });
     }
     if (k === '4') return callShul(s, ctx, it, KEYS_SHORT);
     if (k === '3') return directions(s, ctx, it, KEYS_SHORT);
@@ -581,7 +581,7 @@ function createMinyanPhone(deps = {}) {
       if (p) span = p === 'a' ? `Maariv there is from nightfall at ${Z.sayClock(info.t.tzeis, info.tz)}. ` : `${PRAYER[p]} there is from ${Z.sayClock(Z.window(info, p)[0], info.tz)} until ${Z.sayClock(Z.window(info, p)[1], info.tz)}. `;
       local = span && info.tz !== Z.tzOf(40.7, -74) ? 'That is local time there. ' : '';
     } catch { span = ''; }
-    return ctx.menu({ ...s, s: 'mnnone' }, `${pre}I did not find a shul or a minyan near ${s.mln}, on Google Maps or on the web. ${span}${local}For tips on finding one, press 1. To hear all the zmanim, 5. Star goes back.`);
+    return ctx.menu({ ...s, s: 'mnnone' }, `${pre}I did not find a shul or a minyan near ${s.mln}, on Google Maps or on the web. ${span}${local}For tips on finding one, press 1. To hear all the zmanim, press 5. To go back, press star.`);
   }
   const TIPS = [
     'Call the nearest Chabad house: they almost always know of a minyan, even an informal one.',
@@ -595,7 +595,7 @@ function createMinyanPhone(deps = {}) {
   function tip(s, ctx, pre = '') {
     const i = Math.min(Math.max(0, s.mti | 0), TIPS.length - 1);
     const last = i === TIPS.length - 1;
-    return ctx.menu({ ...s, s: 'mntip', mti: i }, `${pre}${i === 0 ? 'Tips. ' : ''}Tip ${i + 1} of ${TIPS.length}. ${TIPS[i]} ${last ? 'That was the last tip.' : 'For the next tip, press 1.'} To hear it again, 2. Star goes back.`);
+    return ctx.menu({ ...s, s: 'mntip', mti: i }, `${pre}${i === 0 ? 'Tips. ' : ''}Tip ${i + 1} of ${TIPS.length}. ${TIPS[i]} ${last ? 'That was the last tip.' : 'For the next tip, press 1.'} To hear it again, press 2. To go back, press star.`);
   }
   function tipKey(s, k, ctx) {
     if (k === '1' && (s.mti | 0) < TIPS.length - 1) return tip({ ...s, mti: (s.mti | 0) + 1 }, ctx);
@@ -643,7 +643,7 @@ function createMinyanPhone(deps = {}) {
       case 'mnch': { const c = store ? await store.get(CHOICE(s)).catch(() => null) : null; return c ? choiceAsk(s, ctx, c.shuls, c.place, help) : start(s, ctx, help); }
       case 'mns': { const shul = store ? await store.get(SHULK(s)).catch(() => null) : null; return shul ? shulCard(s, ctx, shul, help) : start(s, ctx, help); }
       case 'mnsl': { const r = await getRes(s); return r && r.items ? brief(s, ctx, r, help) : cityAsk(s, ctx, help); }
-      case 'mnnc': case 'mnncl': return ctx.menu({ ...s, s: 'mnnc' }, `${help}Which city or neighborhood are you looking for? Say it now. Or press 1 to hear the list of cities. Star goes back.`, SAYP);
+      case 'mnnc': case 'mnncl': return ctx.menu({ ...s, s: 'mnnc' }, `${help}Which city or neighborhood are you looking for? Say it now. Or press 1 to hear the list of cities. To go back, press star.`, SAYP);
       default: return Number.isFinite(s.mla) ? prayerMenu(s, ctx, help) : start(s, ctx, help);
     }
   }

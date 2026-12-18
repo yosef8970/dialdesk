@@ -43,11 +43,11 @@ test('maps menu, then directions between two ZIP codes with a short summary', ()
   r = await c.press('11230');
   assert.match(r.text, /Starting from ZIP code 1 1 2 3 0, Brooklyn\. Where are you going\?/);
   r = await c.press('11234');
-  assert.match(r.text, /Going to ZIP code 1 1 2 3 4, Brooklyn\. For driving, press 1\. Walking, 2\. Bus or train, 3\. Bike, 4\./);
+  assert.match(r.text, /Going to ZIP code 1 1 2 3 4, Brooklyn\. For driving, press 1\. For walking, press 2\. For bus or train, press 3\. For bike, press 4\./);
   r = await c.press('1');
   assert.match(r.text, /Driving to ZIP code 1 1 2 3 4, Brooklyn: about 26 minutes, 5\.2 miles, mostly on Ocean Pkwy\. Traffic is adding about 8 minutes\. If you leave now, you would arrive around 12:26 PM\./);
   assert.match(r.text, /For turn by turn directions, press 1/);
-  assert.ok(r.text.length < 400, 'summary stays short');
+  assert.ok(r.text.length < 520, 'summary stays short');
 
   const rb = bodies(srv, 'routes.googleapis.com');
   assert.equal(rb.length, 1);
@@ -93,7 +93,7 @@ test('find nearby: pharmacies closest first, phone, hours, next, directions ther
   assert.match(r.text, /^What are you looking for near ZIP code 1 1 2 3 0, Brooklyn\? Say what you need, or press 1 to hear a list of options\./);
   assert.match(r.xml, /input="dtmf speech"/);
   r = await c.press('1');
-  assert.match(r.text, /^Kosher food and restaurants, 1\. Kosher groceries and bakeries, 2\. Shuls and minyanim, 3\. Family activities and outings, 4\. Parks, playgrounds and zoos, 5\. Urgent care, pharmacies and essentials, 6\. Gas, parking and rest stops, 7\. Hotels, 8\./);
+  assert.match(r.text, /^For kosher food and restaurants, press 1\. For kosher groceries and bakeries, press 2\. For shuls and minyanim, press 3\. For family activities and outings, press 4\. For parks, playgrounds and zoos, press 5\. For urgent care, pharmacies and essentials, press 6\. For gas, parking and rest stops, press 7\. For hotels, press 8\. To say what you are looking for, press 9\./);
   r = await c.press('9');
   assert.match(r.text, /Say what you are looking for/);
   r = await c.sayWords('pharmacy');
@@ -289,7 +289,7 @@ test('directions: choose when to leave, the route uses that time', () => withSer
   const c = await login(srv);
   await c.press('2'); await c.press('1'); await c.press('11230'); await c.press('11234');
   let r = await c.press('1');
-  assert.match(r.text, /To choose when you leave, 7\./);
+  assert.match(r.text, /To choose when you leave, press 7\./);
   r = await c.press('7');
   assert.match(r.text, /What time do you want to leave\? Type the time, like 8 3 0/);
   r = await c.press('830');
@@ -348,12 +348,12 @@ test('flow 5 and 6: "what are you looking for" first, then family outings near L
   assert.match(r.text, /^What are you looking for near ZIP code 0 8 7 0 1, Lakewood\? Say what you need, or press 1 to hear a list of options\./);
   r = await c.press('1');
   r = await c.press('4');
-  assert.match(r.text, /^Family activities and outings near ZIP code 0 8 7 0 1, Lakewood\. For everything, press 1\. Indoor, for a rainy day, 2\. Outdoor, 3\./);
+  assert.match(r.text, /^Family activities and outings near ZIP code 0 8 7 0 1, Lakewood\. For everything, press 1\. For indoor places, for a rainy day, press 2\. For outdoor places, press 3\./);
   r = await c.press('1');
   assert.match(r.text, /One moment\. I am looking for family activities near/);
   assert.match(r.text, /I found 2 near .*1 of 2\. (Jump Zone|Pine Zoo)/);
   assert.doesNotMatch(r.text, /Brew Pub/);
-  assert.match(r.text, /Driving directions, 1\. Address and phone slowly, 2\. Nearest kosher food and shul, 3\. Next, 4\./);
+  assert.match(r.text, /For driving directions, press 1\. For the address and phone slowly, press 2\. For the nearest kosher food and shul, press 3\. For the next one, press 4\./);
   if (!/Pine Zoo/.test(r.text)) r = await c.press('4');
   assert.match(r.text, /Pine Zoo, Zoo, outdoors\. About 1\.\d miles from .* Phone: 7 3 2, 5 5 5, 0 3 0 1\./);
   assert.doesNotMatch(r.text, /Free|kosher food on site/, 'no cost or frum claims without a source');

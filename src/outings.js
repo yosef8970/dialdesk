@@ -22,8 +22,8 @@ const FILTERS = {
   5: { name: 'activities for little kids', qs: ['indoor playground', 'playground', 'petting zoo', 'children museum', 'farm'], ages: 'little' },
   6: { name: 'activities for teens', qs: ['trampoline park', 'escape room', 'go karts', 'arcade', 'mini golf', 'hiking trail', 'bowling alley'], ages: 'teens' },
 };
-const FILTER_PROMPT = 'For everything, press 1. Indoor, for a rainy day, 2. Outdoor, 3. Parks and trails, which are often free, 4. For little kids, 5. For teens, 6. Star goes back.';
-const CARD_KEYS = 'Driving directions, 1. Address and phone slowly, 2. Nearest kosher food and shul, 3. Next, 4. Previous, 6. To call them, 7. Frum trip guides for this area, 8. Repeat, 5. Star goes back.';
+const FILTER_PROMPT = 'For everything, press 1. For indoor places, for a rainy day, press 2. For outdoor places, press 3. For parks and trails, which are often free, press 4. For little kids, press 5. For teens, press 6. To go back, press star.';
+const CARD_KEYS = 'For driving directions, press 1. For the address and phone slowly, press 2. For the nearest kosher food and shul, press 3. For the next one, press 4. For the previous one, press 6. To call them, press 7. For frum trip guides for this area, press 8. To repeat, press 5. To go back, press star.';
 const INDOOR = /\b(indoor|museum|aquarium|bowling|arcade|trampoline|escape room|science|planetarium|skating rink|ice rink|play ?(area|center|space)|laser tag|library|amusement center)\b/i;
 const OUTDOOR = /\b(park|zoo|farm|trail|garden|beach|boardwalk|golf|marina|boat|nature|campground|playground|hiking|orchard|go ?karts?|lake|forest|reserve)\b/i;
 // Not for a family outing, whatever Google calls it.
@@ -184,11 +184,11 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   function guides(s, ctx, pre = '') {
     const g = guidesFor(Number(s.ola), Number(s.olo));
     const names = g.map((x) => x.name).join(', ');
-    return ctx.menu({ ...s, d: 'outg' }, `${pre}Frum family trip guides for ${s.oln}: ${names}. They list frum-tested trips, with notes like kosher food on site and a sukkah on Chol HaMoed. To have the links emailed to you, press 1. To hear what each one has, 2. Star goes back.`, { timeout: 8 });
+    return ctx.menu({ ...s, d: 'outg' }, `${pre}Frum family trip guides for ${s.oln}: ${names}. They list frum-tested trips, with notes like kosher food on site and a sukkah on Chol HaMoed. To have the links emailed to you, press 1. To hear what each one has, press 2. To go back, press star.`, { timeout: 8 });
   }
   async function guidesKey(s, k, ctx, hooks) {
     const g = guidesFor(Number(s.ola), Number(s.olo));
-    if (k === '2') return ctx.menu(s, `${g.map((x) => `${x.name}: ${x.covers}.`).join(' ')} To have the links emailed, press 1. Star goes back.`, { timeout: 8 });
+    if (k === '2') return ctx.menu(s, `${g.map((x) => `${x.name}: ${x.covers}.`).join(' ')} To have the links emailed, press 1. To go back, press star.`, { timeout: 8 });
     if (k === '1') {
       const to = (hooks.emailTo && hooks.emailTo()) || [];
       if (!to.length && hooks.addEmail) return hooks.addEmail(s, 'No one with an email address is in your address book yet. ', true);

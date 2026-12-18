@@ -23,7 +23,7 @@ const MODES = { 1: 'driving', 2: 'walking', 3: 'transit', 4: 'bicycling' };
 const MODE_NAMES = { driving: 'Driving', walking: 'Walking', transit: 'By bus or train', bicycling: 'By bike' };
 // For "I could not find a ... route".
 const ROUTE_NAMES = { driving: 'driving', walking: 'walking', transit: 'bus or train', bicycling: 'bike' };
-const MODE_PROMPT = 'For driving, press 1. Walking, 2. Bus or train, 3. Bike, 4.';
+const MODE_PROMPT = 'For driving, press 1. For walking, press 2. For bus or train, press 3. For bike, press 4.';
 // Find nearby: after the place, "What are you looking for?" first. Press 1
 // for this list. Each is one or more Google Maps searches.
 const CATS = {
@@ -36,21 +36,21 @@ const CATS = {
   7: { name: 'gas stations, parking and rest stops', qs: ['gas station', 'parking', 'rest area'], close: true },
   8: { name: 'hotels and places to stay', qs: ['hotel'] },
 };
-const CAT_PROMPT = 'Kosher food and restaurants, 1. Kosher groceries and bakeries, 2. Shuls and minyanim, 3. Family activities and outings, 4. Parks, playgrounds and zoos, 5. Urgent care, pharmacies and essentials, 6. Gas, parking and rest stops, 7. Hotels, 8. To say what you are looking for, 9. Star goes back.';
+const CAT_PROMPT = 'For kosher food and restaurants, press 1. For kosher groceries and bakeries, press 2. For shuls and minyanim, press 3. For family activities and outings, press 4. For parks, playgrounds and zoos, press 5. For urgent care, pharmacies and essentials, press 6. For gas, parking and rest stops, press 7. For hotels, press 8. To say what you are looking for, press 9. To go back, press star.';
 const WHAT_OPTS = { input: 'dtmf speech', numDigits: 1, timeout: 7, speechTimeout: 'auto', hints: 'kosher restaurant, kosher pizza, grocery, bakery, shul, minyan, things to do, park, zoo, museum, pharmacy, urgent care, gas station, parking, hotel' };
 const SHOP_CATS = { 1: 'grocery store', 2: 'pharmacy', 3: 'Walmart', 4: 'Target', 5: 'dollar store', 6: 'hardware store', 7: 'clothing store' };
-const SHOP_PROMPT = 'Which store? Grocery, press 1. Pharmacy, 2. Walmart, 3. Target, 4. Dollar store, 5. Hardware, 6. Clothing, 7. To say a store name, press 8, about 2 cents. Star goes back.';
-const MENU_PROMPT = 'Maps. For directions, press 1. To find places nearby, like gas, a pharmacy or food, press 2. To look up a business by its phone number, press 3. For your saved trip, press 4. Star goes back.';
+const SHOP_PROMPT = 'Which store? For a grocery, press 1. For a pharmacy, press 2. For Walmart, press 3. For Target, press 4. For a dollar store, press 5. For hardware, press 6. For clothing, press 7. To say a store name, press 8. To go back, press star.';
+const MENU_PROMPT = 'Maps. For directions, press 1. To find places nearby, like gas, a pharmacy or food, press 2. To look up a business by its phone number, press 3. For your saved trip, press 4. To go back, press star.';
 const DISCLAIMER = 'These are planned directions. A landline cannot track where you are, so I will not know if you miss a turn.';
-const SUM_KEYS = 'For turn by turn directions, press 1. Another way to travel, 2. Return trip, 3. Repeat, 5. To choose when you leave, 7. To save this trip, so each time you call you hear your next direction, 8. Star goes back.';
-const TRIP_KEYS = 'When you have done this, press 1, and I will save your place for your next call. To hear more or fewer steps at a time, 2. Previous step, 4. Repeat, 5. To end this trip, 9. For the main menu, star.';
+const SUM_KEYS = 'For turn by turn directions, press 1. For another way to travel, press 2. For the return trip, press 3. To repeat, press 5. To choose when you leave, press 7. To save this trip for your next call, press 8. To go back, press star.';
+const TRIP_KEYS = 'When you have done this, press 1, and I will save your place for your next call. To hear more or fewer steps at a time, press 2. For the previous step, press 4. To repeat, press 5. To end this trip, press 9. For the main menu, press star.';
 const ALERT_KEY = 'For a phone call if traffic changes on the way, press 3.';
 const ALERT_OFF_KEY = 'To stop traffic calls for this trip, press 3.';
 const TRIP_NEW = 'tripnew';
 const TRIP_WATCH = 'tripw';
 const TRIP_KEY = 'trip';
 const TRIP_TTL = 3 * 24 * 3600;
-const STEP_KEYS = 'Next step, 6. Previous, 4. Repeat, 5. To save this trip, 8. Star goes back to the summary.';
+const STEP_KEYS = 'For the next step, press 6. For the previous step, press 4. To repeat, press 5. To save this trip, press 8. To go back to the summary, press star.';
 const PICK_OPTS = { numDigits: 11, finishOnKey: '#', timeout: 10 };
 // 3 seconds of quiet before it stops listening, so a pause after the
 // street does not cut off the town and state.
@@ -176,10 +176,10 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   function pickPrompt(s, ctx, pre = '') {
     const st = { ...s, s: 'dir', d: 'pick' };
     if (s.pp === 'biz') {
-      return ctx.menu(st, `${pre}Enter the business's 10 digit phone number, then pound. To say its name instead, press 8 then pound, about 2 cents. Star goes back.`, PICK_OPTS);
+      return ctx.menu(st, `${pre}Enter the business's 10 digit phone number, then pound. To say its name instead, press 8 then pound, about 2 cents. To go back, press star.`, PICK_OPTS);
     }
     const ask = { from: 'Where are you starting from?', to: 'Where are you going?', near: 'Near which place?' }[s.pp] || 'Which place?';
-    return ctx.menu(st, `${pre}${ask} Enter a 5 digit ZIP code, or a business's 10 digit phone number, then pound.${savedText()} To say an address or place name instead, press 8 then pound, about 2 cents. Star goes back.`, PICK_OPTS);
+    return ctx.menu(st, `${pre}${ask} Enter a 5 digit ZIP code, or a business's 10 digit phone number, then pound.${savedText()} To say an address or place name instead, press 8 then pound, about 2 cents. To go back, press star.`, PICK_OPTS);
   }
 
   function voicePrompt(s, ctx, d = 'voice') {
@@ -298,7 +298,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   async function whatPrompt(s, ctx, pre = '') {
     const c = await center(s.ctr);
     if (!c || !Number.isFinite(c.lat)) return start(s, ctx);
-    return ctx.menu({ ...s, s: 'dir', d: 'what', pp: undefined, ids: undefined, i: undefined }, `${pre}What are you looking for near ${c.label}? Say what you need, or press 1 to hear a list of options. Star goes back.`, WHAT_OPTS);
+    return ctx.menu({ ...s, s: 'dir', d: 'what', pp: undefined, ids: undefined, i: undefined }, `${pre}What are you looking for near ${c.label}? Say what you need, or press 1 to hear a list of options. To go back, press star.`, WHAT_OPTS);
   }
   async function whatKey(s, speech, k, ctx) {
     if (k === '*') return start(s, ctx);
@@ -392,9 +392,9 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   // ---------- a place's card ----------
   function bizKeys(s, ctx) {
     const pageEnd = s.i % PAGE === PAGE - 1 && s.i + 1 < s.ids.length;
-    const more = pageEnd ? ` For ${Math.min(PAGE, s.ids.length - s.i - 1)} more, press 6. Previous, 4.` : s.ids.length > 1 ? ' Next, 6. Previous, 4.' : '';
-    const call = ctx && ctx.connect ? ' To call them now, 7.' : '';
-    return `For the phone number, press 1. Hours, 2. Directions there, 3.${call}${more} Repeat, 5. Star goes back.`;
+    const more = pageEnd ? ` For ${Math.min(PAGE, s.ids.length - s.i - 1)} more, press 6. For the previous one, press 4.` : s.ids.length > 1 ? ' For the next one, press 6. For the previous one, press 4.' : '';
+    const call = ctx && ctx.connect ? ' To call them now, press 7.' : '';
+    return `For the phone number, press 1. For the hours, press 2. For directions there, press 3.${call}${more} To repeat, press 5. To go back, press star.`;
   }
 
   async function bizSay(s, ctx, intro = '') {
@@ -432,7 +432,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
   // ---------- directions ----------
   async function modePrompt(s, ctx, pre = '') {
-    return ctx.menu({ ...s, s: 'dir', d: 'mode', pp: undefined }, pre + MODE_PROMPT + ' Star goes back.');
+    return ctx.menu({ ...s, s: 'dir', d: 'mode', pp: undefined }, pre + MODE_PROMPT + ' To go back, press star.');
   }
 
   async function modeKey(s, k, ctx) {
@@ -504,7 +504,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   // s.lv: the chosen start time, in minutes since 1970 (short for the URL).
   const LEAVE_OPTS = { numDigits: 4, finishOnKey: '#', timeout: 10 };
   function leavePrompt(s, ctx, pre = '') {
-    return ctx.menu({ ...s, d: 'leave' }, pre + 'What time do you want to leave? Type the time, like 8 3 0 for 8 30, then pound. To leave now, press 9 then pound. Star goes back.', LEAVE_OPTS);
+    return ctx.menu({ ...s, d: 'leave' }, pre + 'What time do you want to leave? Type the time, like 8 3 0 for 8 30, then pound. To leave now, press 9 then pound. To go back, press star.', LEAVE_OPTS);
   }
   async function leaveKey(s, k, ctx) {
     if (k === '*') return summary(s, ctx);

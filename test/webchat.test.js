@@ -54,7 +54,7 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
     const c = new Call(srv);
     await c.dial(); await c.press(PIN);
     let r = await c.press('8');
-    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, 3\./);
+    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 3\./);
     r = await c.press('3');
     assert.match(r.text, /Contact a company, without logging in\. Say the company/);
     r = await c.sayWords('Acme');
@@ -119,7 +119,7 @@ test('by phone: a page with no chat box is explained', async () => {
     const { id, k } = srv.calls.github[0].body.inputs;
     await runnerRequest({ p: 'chatsync', id, k, st: 'failed', why: 'robot' }, { store: srv.store });
     const r = await c.silence();
-    assert.match(r.text, /That website wants to check that I am not a robot, so I cannot use it\. .*To call their customer service instead, press 1\. To try another company, 2\./);
+    assert.match(r.text, /That website wants to check that I am not a robot, so I cannot use it\. .*To call their customer service instead, press 1\. To try another company, press 2\./);
     const r2 = await c.press('1');
     assert.match(r2.text, /One moment, I am finding their customer service number\./);
   } finally { await srv.close(); }
@@ -168,9 +168,9 @@ test('book a ride on a car service website: fills the form, pays the driver, boo
     r = await c.press('1220');
     assert.match(r.text, /asks for the time/);
     r = await c.press('0330');
-    assert.match(r.text, /3 30\. A M, press 1\. P M, 2\./);
+    assert.match(r.text, /3 30\. For A M, press 1\. For P M, press 2\./);
     r = await c.press('2');
-    assert.match(r.text, /Passengers\. 1, 1\. 2, 2\. 3, 3\./);
+    assert.match(r.text, /Passengers\. For 1, press 1\. For 2, press 2\. For 3, press 3\./);
     r = await c.press('2');
     assert.match(r.text, /Filling it in\./);
     const fv = await srv.store.get('chatform:' + id);
@@ -201,7 +201,7 @@ test('booking stops when the website wants a card, and offers the call or an age
     const { id, k } = srv.calls.github[0].body.inputs;
     await runnerRequest({ p: 'chatsync', id, k, st: 'failed', why: 'card' }, { store: srv.store });
     let r = await c.silence();
-    assert.match(r.text, /That website wants a card number, and I never type card numbers\. To call Lakeview Taxi, press 1\. To get help from one of your agents, 3\./);
+    assert.match(r.text, /That website wants a card number, and I never type card numbers\. To call Lakeview Taxi, press 1\. To get help from one of your agents, press 3\./);
     r = await c.press('3');
     assert.match(r.text, /Get help from an agent\. No agents are saved yet\. To add an agent, press 8\./);
   } finally { await srv.close(); }
@@ -214,14 +214,14 @@ test('agents: add one by phone, then be connected (no recording, nothing kept)',
     c.classic = false;
     await c.dial(); await c.press(PIN);
     let r = await c.press('3');
-    assert.match(r.text, /Get help from an agent, like Shopasgo, 4\./);
+    assert.match(r.text, /For help from an agent, like Shopasgo, press 4\./);
     r = await c.press('4');
-    assert.match(r.text, /Get help from an agent\. Shopasgo, 1\. To add an agent, press 8\./);
+    assert.match(r.text, /Get help from an agent\. For Shopasgo, press 1\. To add an agent, press 8\./);
     r = await c.press('8');
     r = await c.sayWords('ProClick');
     assert.match(r.text, /ProClick\. Type its 10 digit phone number\./);
     r = await c.press('7325550122');
-    assert.match(r.text, /Saved ProClick\. Get help from an agent\. Shopasgo, 1\. ProClick, 2\./);
+    assert.match(r.text, /Saved ProClick\. Get help from an agent\. For Shopasgo, press 1\. For ProClick, press 2\./);
     r = await c.press('2');
     assert.match(r.text, /Dialdesk does not record this call or keep anything you type\. Connecting you to ProClick\./);
     assert.match(r.xml, /<Number>\+17325550122<\/Number>/);

@@ -42,16 +42,16 @@ test('airports, dates and airline lines', () => {
 test('grouped menu: each group is short and star goes back', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('2');
-  assert.match(r.text, /^Getting around\. Directions, 1\. Call a car, 2\. Flights, 3\. Star goes back\.$/);
+  assert.match(r.text, /^Getting around\. For directions, press 1\. To call a car or taxi, press 2\. For flights, press 3\. To go back, press star\.$/);
   r = await c.press('*');
   assert.match(r.text, /Main menu\./);
   r = await c.press('3');
-  assert.match(r.text, /^Shopping, money and letters\. Shopping, 1\. Send money, 2\. Write a letter/);
+  assert.match(r.text, /^Shopping, money and letters\. For shopping, press 1\. To send money, press 2\. To write a letter/);
   r = await c.press('0');
   assert.match(r.text, /^Help\./);
   await c.press('*');
   r = await c.press('4');
-  assert.match(r.text, /^Ask and call\..*Your address book, 4\./);
+  assert.match(r.text, /^Ask and call\..*For your address book, press 4\./);
 }));
 
 test('flights: say from and to, type dates and people, hear the cheapest first with the deal', () => withServer(async (srv) => {
@@ -82,10 +82,10 @@ test('flights: say from and to, type dates and people, hear the cheapest first w
   assert.match(r.text, /^United, flight UA 1234\. Leaves Wednesday, January 20 at 8:05 A M, arrives 10:50 A M\. nonstop, 2 hours 45 minutes in all\. 214 dollars for 2 people\. To call United and book it, press 1\. To email the details and a booking link, press 2\./);
   // Email the details to someone in the address book.
   r = await c.press('2');
-  assert.match(r.text, /^Email it to: Me, 1\./);
+  assert.match(r.text, /^Who should get the email\? For Me, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /^Sent to Me\./);
-  assert.match(r.text, /To have one of your agents book it for you, 3\./);
+  assert.match(r.text, /To have one of your agents book it for you, press 3\./);
   r = await c.press('3');
   assert.match(r.text, /No agents are saved yet/);
   // Book: connect to United's own line; Dialdesk never pays.
@@ -155,7 +155,7 @@ test('flights: an agent books it with you; the flight is read first, your card g
   let r = await c.press('0120');
   for (let i = 0; i < 4 && !/I found/.test(r.text); i++) r = await c.press(/one way/i.test(r.text) ? '1' : /people|travelers|how many/i.test(r.text) ? '1' : '2');
   r = await c.press('1');
-  assert.match(r.text, /To have one of your agents book it for you, 3\./);
+  assert.match(r.text, /To have one of your agents book it for you, press 3\./);
   r = await c.press('3');
   assert.match(r.text, /First, the flight to tell them\. .*flight .*dollars.*Type or say your card number only to them/);
   assert.match(r.text, /Connecting you to Shopasgo/);

@@ -325,13 +325,13 @@ function createIvr(deps) {
   const GELT = { name: 'Gelt', number: /^\d{10}$/.test(String(cfg.geltNumber || '')) ? cfg.geltNumber : '8482049000' };
   const PAYEES = (Array.isArray(cfg.payees) ? cfg.payees : []).filter((x) => x && x.name && x.to).slice(0, 8);
   const PAY_LIMIT = cfg.payLimit || 500;
-  const PAY_PROMPT = 'Send to someone saved, 1. Call Gelt, 2. Call your bank, 3. Star goes back.';
+  const PAY_PROMPT = 'To send money to someone you saved, press 1. To call Gelt, press 2. To call your bank, press 3. To go back, press star.';
   function payMenu(s, pre = '') {
     if (!cfg.connect) return menu({ ...s, s: 'info' }, pre + payInfo() + ' Press star for the main menu.');
     return menu({ ...s, s: 'pay', pp: undefined, amt: undefined }, pre + 'Send money. ' + PAY_PROMPT);
   }
   function bankMenu(s, pre = '') {
-    return menu({ ...s, s: 'bank' }, pre + BANKS.map((b, i) => `${b.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+    return menu({ ...s, s: 'bank' }, pre + BANKS.map((b, i) => `For ${b.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
   }
   function payKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -353,7 +353,7 @@ function createIvr(deps) {
   // hears a bank password, PIN or code.
   function payeeMenu(s, pre = '') {
     if (!PAYEES.length) return payMenu(s, 'No one is saved yet. Add people on your website, on the Send money page. ');
-    return menu({ ...s, s: 'payto' }, pre + 'Who do you want to pay? ' + PAYEES.map((x, i) => `${x.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+    return menu({ ...s, s: 'payto' }, pre + 'Who do you want to pay? ' + PAYEES.map((x, i) => `For ${x.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
   }
   function payToKey(s, k) {
     if (k === '*') return payMenu(s);
@@ -361,7 +361,7 @@ function createIvr(deps) {
     if (!who) return payeeMenu(s, 'That key is not an option. ');
     return askAmount({ ...s, pp: Number(k) - 1 });
   }
-  const askAmount = (s, pre = '') => menu({ ...s, s: 'payamt' }, `${pre}How many dollars to send to ${PAYEES[s.pp].name}? Type the amount. Star goes back.`, { numDigits: 5, finishOnKey: '#', timeout: 3 });
+  const askAmount = (s, pre = '') => menu({ ...s, s: 'payamt' }, `${pre}How many dollars to send to ${PAYEES[s.pp].name}? Type the amount. To go back, press star.`, { numDigits: 5, finishOnKey: '#', timeout: 3 });
   function payAmountKey(s, k) {
     if (k === '*' || k === '') return payeeMenu(s);
     const n = Number(String(k).replace(/\D/g, ''));
@@ -384,8 +384,8 @@ function createIvr(deps) {
   }
   function payConfirm(s, pre = '') {
     const via = payeeVia(PAYEES[s.pp]);
-    if (via.todo) return menu({ ...s, s: 'payok' }, `${pre}Zelle ${payDetails(s)}. To put it on your Zelle list for the computer, press 1. To hear it again, 5. To change the amount, 2. Star cancels.`);
-    return menu({ ...s, s: 'payok' }, `${pre}Send ${payDetails(s)}, with ${via.name}. To be connected to ${via.name} now, press 1. To hear it again, 5. To change the amount, 2. Star cancels.`);
+    if (via.todo) return menu({ ...s, s: 'payok' }, `${pre}Zelle ${payDetails(s)}. To put it on your Zelle list for the computer, press 1. To hear it again, press 5. To change the amount, press 2. To cancel, press star.`);
+    return menu({ ...s, s: 'payok' }, `${pre}Send ${payDetails(s)}, with ${via.name}. To be connected to ${via.name} now, press 1. To hear it again, press 5. To change the amount, press 2. To cancel, press star.`);
   }
   async function payOkKey(s, k) {
     if (k === '*') return payMenu(s, 'Canceled. Nothing was sent. ');
@@ -431,12 +431,12 @@ function createIvr(deps) {
     const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(now())));
     return `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, and welcome to Dialdesk.`;
   }
-  const MAIN_HELP = 'On every menu, 0 is help and star goes back. To say what you want instead of pressing keys, press 8.';
+  const MAIN_HELP = 'On every menu, press 0 for help, or star to go back. To say what you want instead of pressing keys, press 8.';
   // Key 7: trips, outings and vacations (Chol HaMoed, Bein Hazmanim, a day off).
   function tripsMenu(s, pre = '') {
     if (!deps.directions || !deps.directions.outingsAt) return menu({ ...s, s: 'main' }, 'Trips and outings need Google Maps, on your website, on the Connect page. ' + MAIN_SHORT);
     const near = Number.isFinite(cfg.homeLat) ? 'For things to do near home, press 1. ' : '';
-    return menu({ ...s, s: 'trips' }, `${pre}Trips, outings and vacations. ${near}For a trip somewhere else, like the Catskills or Orlando, press 2. Star goes back.`);
+    return menu({ ...s, s: 'trips' }, `${pre}Trips, outings and vacations. ${near}For a trip somewhere else, like the Catskills or Orlando, press 2. To go back, press star.`);
   }
   async function tripsKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -444,8 +444,8 @@ function createIvr(deps) {
     if (k === '2') return play(mainOf(s), ['2', '1', '2'], 'Family activities. First, near which place?');
     return tripsMenu(s, 'That key is not an option. ');
   }
-  const GO_PROMPT = 'Getting around. Directions, 1. Call a car, 2. Flights, 3. Star goes back.';
-  const ERR_PROMPT = 'Shopping, money and letters. Shopping, 1. Send money, 2. Write a letter, to mail, email or fax, 3. Get help from an agent, like Shopasgo, 4. Star goes back.';
+  const GO_PROMPT = 'Getting around. For directions, press 1. To call a car or taxi, press 2. For flights, press 3. To go back, press star.';
+  const ERR_PROMPT = 'Shopping, money and letters. For shopping, press 1. To send money, press 2. To write a letter to mail, email or fax, press 3. For help from an agent, like Shopasgo, press 4. To go back, press star.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
   function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
   async function goKey(s, k) {
@@ -522,7 +522,7 @@ function createIvr(deps) {
   function forwardMenu(s, pre = '') {
     if (!FWD_TO.length && deps.store) return addHere(s, '2', pre + 'No one with an email address is in your address book yet. ', 'fwd');
     if (!FWD_TO.length) return menu({ ...s, s: 'msg' }, pre + 'No one with an email address is in your address book yet. Add them on your website, under Settings. ' + msgPrompt());
-    return menu({ ...s, s: 'fwd' }, pre + 'Forward this email to: ' + FWD_TO.map((f, i) => `${f.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+    return menu({ ...s, s: 'fwd' }, pre + 'Who should get this email? ' + FWD_TO.map((f, i) => `For ${f.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
   }
   async function forwardToKey(s, k) {
     if (k === '*') return messageHeader({ ...s, s: 'msg' });
@@ -530,7 +530,7 @@ function createIvr(deps) {
     if (!to) return forwardMenu(s, 'That key is not an option. ');
     const m = await deps.gmail.get(s.ids[s.i]);
     const att = m.attachments.length ? `, with ${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'}` : '';
-    return menu({ ...s, s: 'fwdok', fw: Number(k) - 1 }, `Forward the email from ${niceFrom(m.from)}${att}, to ${to.name}, at ${spellEmail(to.email)}? To send it, press 1. Star cancels.`);
+    return menu({ ...s, s: 'fwdok', fw: Number(k) - 1 }, `Forward the email from ${niceFrom(m.from)}${att}, to ${to.name}, at ${spellEmail(to.email)}? To send it, press 1. To cancel, press star.`);
   }
   async function forwardOkKey(s, k) {
     const to = FWD_TO[s.fw];
@@ -561,7 +561,7 @@ function createIvr(deps) {
     return [...all.slice(0, 6), UBER];
   }
   const PLACES = (Array.isArray(cfg.places) ? cfg.places : []).filter((p) => p && p.name && p.address).slice(0, 7);
-  const SVC_PROMPT = 'To call a car, press 1. To write a letter, 2. Your address book, 3. Star goes back.';
+  const SVC_PROMPT = 'To call a car, press 1. To write a letter, press 2. For your address book, press 3. To go back, press star.';
   function servicesMenu(s, pre = '') { return menu({ ...s, s: 'svc' }, pre + SVC_PROMPT); }
   async function servicesKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -586,9 +586,9 @@ function createIvr(deps) {
     if (!cfg.connect) return goMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
     const cars = await getCars();
     const mine = cars.filter((c) => !c.uber);
-    const list = (mine.length ? 'Your car services: ' : '') + cars.map((c, i) => c.uber ? `Uber, ${i + 1}, it needs an Uber account on this phone.` : `${c.name}, ${i + 1}.`).join(' ');
-    const local = CAN_TAXI ? ' More taxis and car services near you, press 9.' : '';
-    return menu({ ...s, s: 'car', tx: undefined, bh: undefined, ct: undefined, wb: undefined }, pre + 'Call a car. ' + list + local + ' To add a car service that is not on the list, press 8. Star goes back.');
+    const list = (mine.length ? 'Your own car services. ' : '') + cars.map((c, i) => c.uber ? `For Uber, press ${i + 1}. It needs an Uber account on this phone.` : `For ${c.name}, press ${i + 1}.`).join(' ');
+    const local = CAN_TAXI ? ' For more taxis and car services near you, press 9.' : '';
+    return menu({ ...s, s: 'car', tx: undefined, bh: undefined, ct: undefined, wb: undefined }, pre + 'Call a car. ' + list + local + ' To add a car service that is not on the list, press 8. To go back, press star.');
   }
   // Add a car service by phone: say its name, type its number.
   function carAddAsk(s, pre = '') {
@@ -636,7 +636,7 @@ function createIvr(deps) {
   }
   const ZIP5 = { numDigits: 5, timeout: 10 };
   function taxiZipAsk(s, pre = '') {
-    return menu({ ...s, s: 'tzip' }, pre + 'Type the 5 digit ZIP code where you want to be picked up. I will remember it. Star goes back.', ZIP5);
+    return menu({ ...s, s: 'tzip' }, pre + 'Type the 5 digit ZIP code where you want to be picked up. I will remember it. To go back, press star.', ZIP5);
   }
   async function taxiZipKey(s, k) {
     if (k === '*') return carMenu(s);
@@ -656,7 +656,7 @@ function createIvr(deps) {
     const show = list.slice(page * 6, page * 6 + 6);
     const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : t.web ? ', found on the web' : ''}.`).join(' ');
     const more = list.length > (page + 1) * 6 ? ' For more, press 9.' : page ? ' To start the list again, press 9.' : '';
-    return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => (t.website ? { name: t.name, number: t.number, website: t.website } : { name: t.name, number: t.number })) }, `${pre}${page ? '' : `Taxis and car services near ${area.name}, from Google Maps${list.some((t) => t.web) ? ' and the web' : ''}. `}${lines} To call one, press its number.${more} For a different ZIP code, 8. Star goes back.`);
+    return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => (t.website ? { name: t.name, number: t.number, website: t.website } : { name: t.name, number: t.number })) }, `${pre}${page ? '' : `Taxis and car services near ${area.name}, from Google Maps${list.some((t) => t.web) ? ' and the web' : ''}. `}${lines} To call one, press its number.${more} For a different ZIP code, press 8. To go back, press star.`);
   }
   function taxiKey(s, k, from) {
     if (k === '*') return carMenu({ ...s, tp: undefined });
@@ -673,16 +673,16 @@ function createIvr(deps) {
     const CARS = await getCars();
     const chosen = picked || CARS[Number(k) - 1];
     if (chosen && chosen.website && canBook() && !s.bh) {
-      return menu({ ...s, s: 'carhow', ct: chosen, cr: undefined }, `${chosen.name}. To call them, press 1. To book on their website, press 2. Star goes back.`);
+      return menu({ ...s, s: 'carhow', ct: chosen, cr: undefined }, `${chosen.name}. To call them, press 1. To book on their website, press 2. To go back, press star.`);
     }
     if (picked) {
       if (!PLACES.length) return carCall(s, picked, null, from);
-      return menu({ ...s, s: 'carat', cr: undefined, ct: picked }, `Where should ${picked.name} pick you up? ` + PLACES.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Somewhere else, 9. Star goes back.');
+      return menu({ ...s, s: 'carat', cr: undefined, ct: picked }, `Where should ${picked.name} pick you up? ` + PLACES.map((p, i) => `For ${p.name}, press ${i + 1}.`).join(' ') + ' For somewhere else, press 9. To go back, press star.');
     }
     const c = CARS[Number(k) - 1];
     if (!c) return carMenu(s, 'That key is not an option. ');
     if (!PLACES.length) return carCall(s, c, null, from);
-    return menu({ ...s, s: 'carat', cr: Number(k) - 1 }, `Where should ${c.name} pick you up? ` + PLACES.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Somewhere else, 9. Star goes back.');
+    return menu({ ...s, s: 'carat', cr: Number(k) - 1 }, `Where should ${c.name} pick you up? ` + PLACES.map((p, i) => `For ${p.name}, press ${i + 1}.`).join(' ') + ' For somewhere else, press 9. To go back, press star.');
   }
   async function carAtKey(s, k, from) {
     if (k === '*') return carMenu(s);
@@ -706,7 +706,7 @@ function createIvr(deps) {
     if (k === '*' || !c) return carMenu({ ...s, ct: undefined });
     if (k === '1') return carKey({ ...s, s: 'car', bh: 1 }, '1', from, c);
     if (k === '3') return agentMenu({ ...s, ct: undefined });
-    if (k !== '2') return menu(s, `To call ${c.name}, press 1. To book on their website, press 2. Star goes back.`);
+    if (k !== '2') return menu(s, `To call ${c.name}, press 1. To book on their website, press 2. To go back, press star.`);
     let me = {};
     try { me = ((await deps.store.get('list')) || {}).address || {}; } catch { me = {}; }
     const pre = {
@@ -732,7 +732,7 @@ function createIvr(deps) {
     }
     if (k === '5') return chatWait({ ...s, s: 'wcw', wo: s.wl || 0 });
     if (k === '9' || k === '*') return chatEnd(s, 'Canceled. Nothing was booked. ');
-    return menu(s, 'To book it, press 1. To hear it again, 5. To cancel, 9.');
+    return menu(s, 'To book it, press 1. To hear it again, press 5. To cancel, press 9.');
   }
 
   // ---------- agents: a person who helps by phone (key 3, then 4) ----------
@@ -750,8 +750,8 @@ function createIvr(deps) {
   async function agentMenu(s, pre = '') {
     if (!cfg.connect) return errMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
     const list = await getAgents();
-    const say = list.length ? 'Get help from an agent. ' + list.map((c, i) => `${c.name}, ${i + 1}.`).join(' ') : 'Get help from an agent. No agents are saved yet.';
-    return menu({ ...s, s: 'agt' }, pre + say + ' To add an agent, press 8. Star goes back.');
+    const say = list.length ? 'Get help from an agent. ' + list.map((c, i) => `For ${c.name}, press ${i + 1}.`).join(' ') : 'Get help from an agent. No agents are saved yet.';
+    return menu({ ...s, s: 'agt' }, pre + say + ' To add an agent, press 8. To go back, press star.');
   }
   async function agentKey(s, k) {
     if (k === '*') return errMenu(s);
@@ -830,7 +830,7 @@ function createIvr(deps) {
     if (!canMailIt() && !canEmailIt() && !canFaxIt() && (deps.postMail || (deps.gmail && deps.gmail.send) || deps.fax)) return addHere(s, '', 'Sending a letter needs someone to send to. ', 'mail');
     if (!canMailIt() && !canEmailIt() && !canFaxIt()) return errMenu(s, 'Sending letters needs someone to send to. To add a mailing address, an email address or a fax number by phone, go to the main menu and press 4, then 4, for your address book. ');
     const pdfOk = canMailIt() && deps.gmail && deps.gmail.attachment;
-    return menu({ ...s, s: 'mlm', lm: undefined, mq: undefined, mp: undefined, mt: undefined }, pre + `Write and send a letter. To say a new letter, press 1.${pdfOk ? ' To mail a P D F from your email, press 2.' : ''} Star goes back.`);
+    return menu({ ...s, s: 'mlm', lm: undefined, mq: undefined, mp: undefined, mt: undefined }, pre + `Write and send a letter. To say a new letter, press 1.${pdfOk ? ' To mail a P D F from your email, press 2.' : ''} To go back, press star.`);
   }
   async function mailMenuKey(s, k) {
     if (k === '*') return errMenu(s);
@@ -851,7 +851,7 @@ function createIvr(deps) {
     const d = await getDraft(s);
     await putDraft(s, { said: ((d.said || '') + ' ' + speech).trim().slice(0, 6000) });
     log('letter', { step: 'heard' });
-    return menu({ ...s, s: 'mlmore' }, 'Saved. To add more, press 1. To hear your letter, press 2. To start over, press 3. Star cancels.');
+    return menu({ ...s, s: 'mlmore' }, 'Saved. To add more, press 1. To hear your letter, press 2. To start over, press 3. To cancel, press star.');
   }
   async function letterMoreKey(s, k) {
     if (k === '*') { await putDraft(s, {}); return mailMenu(s, 'Cancelled. '); }
@@ -872,7 +872,7 @@ function createIvr(deps) {
   async function letterRead(s, pre = '') {
     const d = await getDraft(s);
     if (!d.text) return mailMenu(s, 'Your letter is gone. Please say it again. ');
-    return menu({ ...s, s: 'mlread', lm: undefined, mt: undefined }, `${pre}Here is your letter. ${d.text} ${sendChoices()} To hear it again, 4. To change it, 5. Star cancels.`, { timeout: 8 });
+    return menu({ ...s, s: 'mlread', lm: undefined, mt: undefined }, `${pre}Here is your letter. ${d.text} ${sendChoices()} To hear it again, press 4. To change it, press 5. To cancel, press star.`, { timeout: 8 });
   }
   const METHOD = { 1: 'm', 2: 'e', 3: 'f' };
   const toList = (lm) => (lm === 'm' ? MAIL_TO : lm === 'e' ? FWD_TO : FAX_TO);
@@ -886,8 +886,8 @@ function createIvr(deps) {
     return letterToMenu({ ...s, lm });
   }
   function letterToMenu(s, pre = '') {
-    const verb = s.lm === 'm' ? 'Mail' : s.lm === 'e' ? 'Email' : 'Fax';
-    return menu({ ...s, s: 'lto' }, pre + `${verb} it to: ` + toList(s.lm).map((a, i) => `${a.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+    const verb = s.lm === 'm' ? 'mail' : s.lm === 'e' ? 'email' : 'fax';
+    return menu({ ...s, s: 'lto' }, pre + `Who should I ${verb} it to? ` + toList(s.lm).map((a, i) => `For ${a.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
   }
   async function letterToKey(s, k) {
     if (k === '*') return letterRead(s);
@@ -898,11 +898,11 @@ function createIvr(deps) {
       if ((await lettersUsed()) >= MAIL_LIMIT) return letterRead(s, `You already mailed ${MAIL_LIMIT} letters this month, your limit. `);
       if (!(await returnAddress())) return letterRead(s, 'To mail it, I need your own address for the return address. Add it on your website, on the Orders page. ');
       const practice = deps.postMail.live ? '' : ' This is practice mode, so nothing is really mailed.';
-      return menu(t, `Mail it to ${to.name}, ${to.line1}, ${to.city}, by U S P S first class, for about 1 to 2 dollars?${practice} To send it, press 1. Star cancels.`);
+      return menu(t, `Mail it to ${to.name}, ${to.line1}, ${to.city}, by U S P S first class, for about 1 to 2 dollars?${practice} To send it, press 1. To cancel, press star.`);
     }
-    if (s.lm === 'e') return menu(t, `Email it to ${to.name}, at ${spellEmail(to.email)}? To send it, press 1. Star cancels.`);
+    if (s.lm === 'e') return menu(t, `Email it to ${to.name}, at ${spellEmail(to.email)}? To send it, press 1. To cancel, press star.`);
     if ((await faxesUsed()) >= FAX_LIMIT) return letterRead(s, `You already sent ${FAX_LIMIT} faxes this month, your limit. `);
-    return menu(t, `Fax it to ${to.name}, at ${sayDigits(to.number)}? It costs about 2 cents. To send it, press 1. Star cancels.`);
+    return menu(t, `Fax it to ${to.name}, at ${sayDigits(to.number)}? It costs about 2 cents. To send it, press 1. To cancel, press star.`);
   }
   async function letterOkKey(s, k) {
     if (k !== '1') return letterRead(s, 'Not sent. ');
@@ -960,10 +960,10 @@ function createIvr(deps) {
     } catch (e) { log('postmail', { step: 'list', kind: e.kind || 'internal' }); return errMenu(s, 'I could not read your email right now. '); }
     if (!found.length) return errMenu(s, 'I did not find any emails with a P D F document in the last two months. ');
     const lines = found.map((f, i) => `${i + 1}. From ${f.from}, ${dayWord(f.date, now())}. ${f.sub}.`).join(' ');
-    return menu({ ...s, s: 'ml', mq: found.map((f) => ({ id: f.id, n: f.n })), mt: undefined }, `${pre}Mail a document by U S P S. These emails have a P D F. ${lines} To mail one, press its number. Star goes back.`);
+    return menu({ ...s, s: 'ml', mq: found.map((f) => ({ id: f.id, n: f.n })), mt: undefined }, `${pre}Mail a document by U S P S. These emails have a P D F. ${lines} To mail one, press its number. To go back, press star.`);
   }
   function mailToMenu(s, pre = '') {
-    return menu({ ...s, s: 'mlto' }, pre + 'Mail it to: ' + MAIL_TO.map((a, i) => `${a.name}, in ${a.city}, ${i + 1}.`).join(' ') + ' Star goes back.');
+    return menu({ ...s, s: 'mlto' }, pre + 'Where should it be mailed? ' + MAIL_TO.map((a, i) => `For ${a.name}, in ${a.city}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
   }
   function mailPickKey(s, k) {
     if (k === '*') return errMenu({ ...s, mq: undefined });
@@ -978,7 +978,7 @@ function createIvr(deps) {
     const from = await returnAddress();
     if (!from) return errMenu({ ...s, mq: undefined }, 'I need your own address for the return address. Add it on your website, on the Orders page. ');
     const practice = deps.postMail.live ? '' : ' This is practice mode, so nothing is really mailed.';
-    return menu({ ...s, s: 'mlok', mt: Number(k) - 1 }, `Mail this document to ${to.name}, ${to.line1}, ${to.city}, by U S P S first class? It costs about 1 to 2 dollars, on your PostGrid account.${practice} To mail it, press 1. Star cancels.`);
+    return menu({ ...s, s: 'mlok', mt: Number(k) - 1 }, `Mail this document to ${to.name}, ${to.line1}, ${to.city}, by U S P S first class? It costs about 1 to 2 dollars, on your PostGrid account.${practice} To mail it, press 1. To cancel, press star.`);
   }
   async function mailOkKey(s, k) {
     const pick = (s.mq || [])[s.mp];
@@ -1030,9 +1030,9 @@ function createIvr(deps) {
     if (kind === 'me') {
       // It is sent to you: save your own email address under Me.
       await deps.store.set(AB_NEW(base), { name: 'Me' }, 900);
-      return menu({ ...base, s: 'abmail', abr: 1, abk: '2' }, why + 'Let us add your own email address now. Say it, like john dot smith at gmail dot com. Star goes back.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+      return menu({ ...base, s: 'abmail', abr: 1, abk: '2' }, why + 'Let us add your own email address now. Say it, like john dot smith at gmail dot com. To go back, press star.', { input: 'speech', timeout: 8, speechTimeout: 3 });
     }
-    const ask = kind === '2' ? 'Let us add one now. Say the name of the person, like Mom, or say Me for yourself. Star goes back.' : 'Let us add someone now. Say the name of the person or place, like Mom. Star goes back.';
+    const ask = kind === '2' ? 'Let us add one now. Say the name of the person, like Mom, or say Me for yourself. To go back, press star.' : 'Let us add someone now. Say the name of the person or place, like Mom. To go back, press star.';
     return menu({ ...base, s: 'abname', abr: 1, abk: kind || undefined }, why + ask, ASK_SAY);
   }
   async function backHere(s, pre = '') {
@@ -1044,7 +1044,7 @@ function createIvr(deps) {
     // Anywhere else: say it, then pick up that menu again.
     return goOn(x.s, (pre || 'OK.').trim());
   }
-  const AB_PROMPT = 'Address book. To add a person or place, press 1. To hear your contacts and call or remove one, press 2. Star goes back.';
+  const AB_PROMPT = 'Address book. To add a person or place, press 1. To hear your contacts and call or remove one, press 2. To go back, press star.';
   function bookMenu(s, pre = '') {
     if (!deps.store) return askMenu(s, 'The address book is not set up on this line. ');
     return menu({ ...s, s: 'ab', ai: undefined }, pre + AB_PROMPT);
@@ -1069,7 +1069,7 @@ function createIvr(deps) {
     return bookKind({ ...s, s: 'abkind' }, `${name}. `);
   }
   function bookKind(s, pre = '') {
-    return menu({ ...s, s: 'abkind' }, pre + 'What do you want to save? A mailing address, press 1. An email address, 2. A fax number, 3. A phone number, 4. Star cancels.');
+    return menu({ ...s, s: 'abkind' }, pre + 'What do you want to save? For a mailing address, press 1. For an email address, press 2. For a fax number, press 3. For a phone number, press 4. To cancel, press star.');
   }
   async function bookKindKey(s, k) {
     if (k === '*' && s.abr) return backHere(s, s.sv ? '' : 'Nothing was saved. ');
@@ -1088,7 +1088,7 @@ function createIvr(deps) {
     if (!a) return menu(s, 'I could not find that address. Say it again, with the house number, the street, the town and the state.', { input: 'speech', timeout: 8, speechTimeout: 3 });
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
     await deps.store.set(AB_NEW(s), { ...d, pend: { line1: a.line1, city: a.city, state: a.state, zip: a.zip } }, 900);
-    return menu({ ...s, s: 'abok' }, `I found ${a.line1}, ${a.city}, ${a.state}, ${sayDigits(a.zip)}. To save it, press 1. To say it again, 2. Star cancels.`);
+    return menu({ ...s, s: 'abok' }, `I found ${a.line1}, ${a.city}, ${a.state}, ${sayDigits(a.zip)}. To save it, press 1. To say it again, press 2. To cancel, press star.`);
   }
   async function bookMail(s, speech, k) {
     if (k === '*') return s.abk === '2' ? backHere(s, 'Nothing was saved. ') : bookKind(s);
@@ -1096,7 +1096,7 @@ function createIvr(deps) {
     if (!e) return menu(s, 'That did not sound like an email address. Say it again, like john dot smith at gmail dot com.', { input: 'speech', timeout: 8, speechTimeout: 3 });
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
     await deps.store.set(AB_NEW(s), { ...d, pend: { email: e } }, 900);
-    return menu({ ...s, s: 'abok' }, `I heard ${spellEmail(e)}. To save it, press 1. To say it again, 2. Star cancels.`);
+    return menu({ ...s, s: 'abok' }, `I heard ${spellEmail(e)}. To save it, press 1. To say it again, press 2. To cancel, press star.`);
   }
   async function bookNum(s, k) {
     if (k === '*') return bookKind(s);
@@ -1104,7 +1104,7 @@ function createIvr(deps) {
     if (!/^\d{10}$/.test(n)) return menu(s, 'A number has 10 digits. Type it again.', { numDigits: 10, timeout: 12 });
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
     await deps.store.set(AB_NEW(s), { ...d, pend: { [s.ak]: n } }, 900);
-    return menu({ ...s, s: 'abok' }, `The ${s.ak} number is ${sayPhoneNum(n)}. To save it, press 1. To type it again, 2. Star cancels.`);
+    return menu({ ...s, s: 'abok' }, `The ${s.ak} number is ${sayPhoneNum(n)}. To save it, press 1. To type it again, press 2. To cancel, press star.`);
   }
   async function bookOk(s, k) {
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
@@ -1131,7 +1131,7 @@ function createIvr(deps) {
     const page = Math.max(0, s.ap || 0);
     const show = book.slice(page * 8, page * 8 + 8);
     const more = book.length > (page + 1) * 8 ? ' For more, press 9.' : '';
-    return menu({ ...s, s: 'abl', ap: page }, `${pre}Your contacts. ` + show.map((x, i) => `${x.name}, ${i + 1}.`).join(' ') + `${more} Star goes back.`);
+    return menu({ ...s, s: 'abl', ap: page }, `${pre}Your contacts. ` + show.map((x, i) => `For ${x.name}, press ${i + 1}.`).join(' ') + `${more} To go back, press star.`);
   }
   async function bookListKey(s, k) {
     if (k === '*') return bookMenu({ ...s, ap: undefined });
@@ -1145,7 +1145,7 @@ function createIvr(deps) {
   function bookOne(s, x, pre = '') {
     const parts = [x.line1 ? `Address: ${x.line1}, ${x.city}.` : '', x.email ? `Email: ${spellEmail(x.email)}.` : '', x.phone ? `Phone: ${sayPhoneNum(x.phone)}.` : '', x.fax ? `Fax: ${sayPhoneNum(x.fax)}.` : ''].filter(Boolean).join(' ');
     const call = x.phone && cfg.connect ? ' To call them, press 1.' : '';
-    return menu(s, `${pre}${x.name}. ${parts}${call} To add or change something, 2. To remove ${x.name}, 3. Star goes back.`);
+    return menu(s, `${pre}${x.name}. ${parts}${call} To add or change something, press 2. To remove ${x.name}, press 3. To go back, press star.`);
   }
   async function bookOneKey(s, k) {
     const book = await getBook();
@@ -1153,7 +1153,7 @@ function createIvr(deps) {
     if (!x || k === '*') return bookList({ ...s, ai: undefined });
     if (k === '1' && x.phone && cfg.connect) return connect({ ...s }, x.phone, x.name) || bookOne(s, x, 'I cannot call that number from here. ');
     if (k === '2') { await deps.store.set(AB_NEW(s), { ...x }, 900); return bookKind({ ...s, s: 'abkind' }, `${x.name}. `); }
-    if (k === '3') return menu({ ...s, s: 'abdel' }, `Remove ${x.name} from your address book? To remove, press 1. Star keeps it.`);
+    if (k === '3') return menu({ ...s, s: 'abdel' }, `Remove ${x.name} from your address book? To remove, press 1. To keep it, press star.`);
     return bookOne(s, x, 'That key is not an option. ');
   }
   async function bookDelKey(s, k) {
@@ -1174,13 +1174,13 @@ function createIvr(deps) {
     const [{ ids, more }, rp] = await Promise.all([deps.gmail.list(NEW_MAIL), resumePoint()]);
     const n = ids.length;
     const count = n ? `You have ${more ? 'more than ' : ''}${n} new email${n === 1 ? '' : 's'}. To hear ${n === 1 ? 'it' : 'them'}, press 1. ` : 'You have no new emails. ';
-    const text = `${pre}${count}${rp ? 'To continue where you left off, press 2. ' : ''}For folders, press 3. To find emails from someone, press 4. Your packages, 5. Star goes back.`;
+    const text = `${pre}${count}${rp ? 'To continue where you left off, press 2. ' : ''}For folders, press 3. To find emails from someone, press 4. For your packages, press 5. To go back, press star.`;
     return menu({ ...s, s: 'emenu', ids: undefined, i: undefined, k: undefined }, text);
   }
   // Folders from the website (Email page) when set, else the standard ones.
   const FOLDER_LIST = (Array.isArray(cfg.mailFolders) && cfg.mailFolders.filter((x) => x && x.name && x.q).length ? cfg.mailFolders.filter((x) => x && x.name && x.q) : SECTIONS)
     .slice(0, 9).map((x, i) => ({ key: i + 1, name: String(x.name).slice(0, 40), q: String(x.q).slice(0, 400) }));
-  const FOLDERS = FOLDER_LIST.map((x) => `${x.name}, ${x.key}.`).join(' ') + ' Star goes back.';
+  const FOLDERS = FOLDER_LIST.map((x) => `For ${x.name}, press ${x.key}.`).join(' ') + ' To go back, press star.';
 
   async function emailMenuKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -1227,7 +1227,7 @@ function createIvr(deps) {
     const ms = await Promise.all(ids.map((id) => deps.gmail.get(id).catch(() => null)));
     const lines = ms.map((m, j) => m ? `${j + 1}. ${niceFrom(m.from)}, ${dayWord(m.date, now())}. ${niceSubject(m.subject, 14)}.` : `${j + 1}. This one could not load.`).join(' ');
     const last = from + ids.length >= s.ids.length;
-    const keys = `To open one, press its number.${pg > 0 ? ' For newer ones, 7.' : ''}${last ? '' : ' For older ones, 8.'} To hear them one after another, 9. Star goes back.`;
+    const keys = `To open one, press its number.${pg > 0 ? ' For newer ones, press 7.' : ''}${last ? '' : ' For older ones, press 8.'} To hear them one after another, press 9. To go back, press star.`;
     return menu({ ...s, s: 'elist', pg, i: undefined, k: undefined }, `${intro}${lines} ${keys}`);
   }
 
@@ -1252,7 +1252,7 @@ function createIvr(deps) {
     return menu({ ...s, ai: undefined }, text);
   }
 
-  const msgPrompt = () => `Summary, 1. Hear it all, 2. Next, 3. Previous, 4. Repeat, 5.${canReply() ? ' Reply, 6.' : ''}${canForward() ? ' Forward, 8.' : ''} Star goes back.`;
+  const msgPrompt = () => `For a summary, press 1. To hear it all, press 2. For the next message, press 3. For the previous one, press 4. To repeat, press 5.${canReply() ? ' To reply, press 6.' : ''}${canForward() ? ' To forward, press 8.' : ''} To go back, press star.`;
 
   // ---------- reply by voice (sent only after the caller presses 1) ----------
   const LISTEN = { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto' };
@@ -1261,7 +1261,7 @@ function createIvr(deps) {
     const text = String(said || '').replace(/\s+/g, ' ').trim().slice(0, 600);
     if (!text) return menu(s, 'I did not hear anything. Say your reply now, or press star to cancel.', LISTEN);
     log('email-reply', { step: 'heard' });
-    return menu({ ...s, s: 'rconf', d: text }, `Your reply: ${text}. To send it, press 1. To say it again, 2. Star cancels.`);
+    return menu({ ...s, s: 'rconf', d: text }, `Your reply: ${text}. To send it, press 1. To say it again, press 2. To cancel, press star.`);
   }
   async function replyConfirm(s, k) {
     if (k === '2') return menu({ ...s, s: 'reply', d: undefined }, 'Say your reply now.', LISTEN);
@@ -1291,7 +1291,7 @@ function createIvr(deps) {
       case '6': {
         if (!canReply()) return menu(s, 'Replying needs the email script from your website. ' + msgPrompt());
         const m = await deps.gmail.get(s.ids[s.i]);
-        return menu({ ...s, s: 'reply' }, `Reply to ${m.from}. Say your reply after the tone, then stop talking. Star cancels.`, LISTEN);
+        return menu({ ...s, s: 'reply' }, `Reply to ${m.from}. Say your reply after the tone, then stop talking. To cancel, press star.`, LISTEN);
       }
       case '7': {
         const m = await deps.gmail.get(s.ids[s.i]);
@@ -1342,10 +1342,10 @@ function createIvr(deps) {
     const favs = (cfg.favoriteSenders || []).slice(0, 8);
     const favText = favs.map((f, i) => `${f.name}: press ${i + 1}.`).join(' ');
     if (cfg.speech) {
-      return menu({ ...s, s: 'search' }, `Address book. ${favs.length ? favText + ' Or say' : 'Say'} a sender's name after the tone. Star goes back.`, { input: 'dtmf speech', timeout: 6 });
+      return menu({ ...s, s: 'search' }, `Address book. ${favs.length ? favText + ' Or say' : 'Say'} a sender's name after the tone. To go back, press star.`, { input: 'dtmf speech', timeout: 6 });
     }
     if (!favs.length) return emailHome(s, 'Your address book is empty. Add people on your website, under Settings. ');
-    return menu({ ...s, s: 'search' }, `Address book. ${favText} Star goes back.`);
+    return menu({ ...s, s: 'search' }, `Address book. ${favText} To go back, press star.`);
   }
 
   async function searchKey(s, k, speech) {
@@ -1368,12 +1368,12 @@ function createIvr(deps) {
 
   // ---------- weather (National Weather Service, free) ----------
   // Any US ZIP code typed on the keypad; "1" alone means the saved home.
-  const WX_PROMPT = 'For more days, press 1. Earlier, 4. Repeat, 5. A different ZIP code, 7. Star goes back.';
+  const WX_PROMPT = 'For more days, press 1. For earlier days, press 4. To repeat, press 5. For a different ZIP code, press 7. To go back, press star.';
   const ZIP_OPTS = { numDigits: 5, finishOnKey: '#', timeout: 10 };
 
   function zipPrompt() {
     const home = deps.weather && deps.weather.home;
-    return 'Enter a 5 digit ZIP code.' + (home ? ` For ${home.name}, press 1 then pound.` : '') + ' Star goes back.';
+    return 'Enter a 5 digit ZIP code.' + (home ? ` For ${home.name}, press 1 then pound.` : '') + ' To go back, press star.';
   }
 
   function startWeather(s, pre = 'Weather. ') {
@@ -1439,7 +1439,7 @@ function createIvr(deps) {
   const ASK_TURNS = 7;
   const ASK_REMEMBER = ASK_TURNS - 1;
   const ASK_LISTEN = { input: 'dtmf speech', timeout: 8, speechTimeout: 'auto' };
-  const ASK_KEYS = 'Just ask your next question. One conversation is up to 7 questions, then a new one starts. To hear the answer again, press 5. To find a phone number, 2. Star goes back.';
+  const ASK_KEYS = 'Just ask your next question. One conversation is up to 7 questions, then a new one starts. To hear the answer again, press 5. To find a phone number, press 2. To go back, press star.';
   const askForget = (s) => (deps.store && deps.store.del ? deps.store.del(ASK_KEY(s)).catch(() => {}) : null);
   // ---------- contact a company without logging in (src/support.js) ----------
   const support = require('./support').createSupport({ log });
@@ -1457,7 +1457,7 @@ function createIvr(deps) {
     today: () => new Date(now()).toISOString().slice(0, 10),
   };
   function askMenu(s, pre = '') {
-    return menu({ ...s, s: 'ask' }, pre + 'Ask and call. To ask a question out loud, press 1. To find a phone number and call it, 2. To reach a company by chat, phone or email, without logging in, 3. Your address book, 4. Speed dial, to call someone saved, 5. Star goes back.');
+    return menu({ ...s, s: 'ask' }, pre + 'Ask and call. To ask a question out loud, press 1. To find a phone number and call it, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. For speed dial, to call someone you saved, press 5. To go back, press star.');
   }
   async function askMenuKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -1493,11 +1493,11 @@ function createIvr(deps) {
     const n = (d.n || 0) + 1;
     if (n >= ASK_TURNS) {
       await deps.store.set(ASK_KEY(s), { hist: [], n: 0, a: r.text }, 600);
-      return menu({ ...s, s: 'askans' }, r.text + ' That was question 7, so this conversation is complete. Your next question starts a new conversation. Star goes back.', ASK_LISTEN);
+      return menu({ ...s, s: 'askans' }, r.text + ' That was question 7, so this conversation is complete. Your next question starts a new conversation. To go back, press star.', ASK_LISTEN);
     }
     const hist = (r.ok && !r.blocked ? [...(d.hist || []), { q: d.q, a: r.text }] : (d.hist || [])).slice(-ASK_REMEMBER);
     await deps.store.set(ASK_KEY(s), { hist, n, a: r.text }, 600);
-    return menu({ ...s, s: 'askans' }, r.text + (n === 1 ? ' To continue, just ask your next question. Star goes back.' : ''), ASK_LISTEN);
+    return menu({ ...s, s: 'askans' }, r.text + (n === 1 ? ' To continue, just ask your next question. To go back, press star.' : ''), ASK_LISTEN);
   }
   async function askAnswerKey(s, k, speech = '') {
     if (k === '*') { await askForget(s); return askMenu(s); }
@@ -1510,7 +1510,7 @@ function createIvr(deps) {
     if (k === '3') { await askForget(s); return askSay(s, 'New question. '); }
     if (k === '2') { await askForget(s); return phoneSay(s); }
     const d = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
-    if (k === '5') return menu(s, (d.a || 'I do not have an answer to repeat.') + ' Just ask your next question. Star goes back.', ASK_LISTEN);
+    if (k === '5') return menu(s, (d.a || 'I do not have an answer to repeat.') + ' Just ask your next question. To go back, press star.', ASK_LISTEN);
     if (!k) return menu(s, 'Please ask your next question, or press star to go back.', ASK_LISTEN);
     return menu(s, 'That key is not an option. ' + ASK_KEYS, ASK_LISTEN);
   }
@@ -1519,7 +1519,7 @@ function createIvr(deps) {
   // store). What the caller said stays in Sync for this call only.
   const PF_KEY = (s) => 'pfq:' + s.c;
   function phoneSay(s, pre = '') {
-    if (!deps.directions || !deps.directions.lookup) return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Finding a phone number by name needs Google Maps, on your website, on the Connect page. To call a number you know, type it now, 10 digits. Star goes back.', { numDigits: 10, timeout: 10 });
+    if (!deps.directions || !deps.directions.lookup) return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Finding a phone number by name needs Google Maps, on your website, on the Connect page. To call a number you know, type it now, 10 digits. To go back, press star.', { numDigits: 10, timeout: 10 });
     return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name. Or, to call a number you know, type it now, 10 digits.', { ...ASK_SAY, input: 'dtmf speech', numDigits: 10 });
   }
   async function phoneHeard(s, speech, k) {
@@ -1569,7 +1569,7 @@ function createIvr(deps) {
   function phoneList(s, pre = '') {
     const say = (f, i) => `${i + 1}. ${f.n}, ${f.w}${f.m !== undefined ? `, ${f.m} miles away` : ''}. ${f.o === true ? 'Open now. ' : f.o === false ? 'Closed now. ' : ''}Phone: ${sayPhoneNum(f.p)}.`;
     const call = cfg.connect ? ' To call one, press its number.' : '';
-    return menu(s, `${pre}I found ${s.pn.length}. ${s.pn.map(say).join(' ')}${call} To hear them again, 9. To find another, 8. Star goes back.`);
+    return menu(s, `${pre}I found ${s.pn.length}. ${s.pn.map(say).join(' ')}${call} To hear them again, press 9. To find another, press 8. To go back, press star.`);
   }
   function phoneKey(s, k) {
     if (k === '*') return askMenu({ ...s, pn: undefined });
@@ -1584,7 +1584,7 @@ function createIvr(deps) {
   const WC = require('./webchat');
   const WCQ = (s) => 'wcq:' + s.c;
   const WC_MAX_MS = 45 * 60000;
-  const WC_KEYS = 'To answer, press 1 and speak. To hear the last message again, 5. To end the chat, 9.';
+  const WC_KEYS = 'To answer, press 1 and speak. To hear the last message again, press 5. To end the chat, press 9.';
   function chatAsk(s, pre = '') {
     if (!deps.webchat || !deps.ask || !deps.store) return askMenu(s, 'Website chat is not set up yet. It is turned on from your website, on the Connect page. ');
     return menu({ ...s, s: 'wc' }, pre + 'Say the company you want to chat with, like Verizon, Amazon, or your bank. It works only for chats that do not need you to log in.', ASK_SAY);
@@ -1612,15 +1612,15 @@ function createIvr(deps) {
     if (!u) {
       // No chat page: offer their phone number from the web instead.
       const sq = String(d.q).replace(/[^\w &'.-]/g, '').slice(0, 60);
-      return menu({ ...s, s: 'sru', sq }, `I could not find a chat page for ${sq} that works without logging in. To find their phone number on the web, press 2. To say another name, 3. Star goes back.`);
+      return menu({ ...s, s: 'sru', sq }, `I could not find a chat page for ${sq} that works without logging in. To find their phone number on the web, press 2. To say another name, press 3. To go back, press star.`);
     }
     await deps.store.set(WCQ(s), { ...d, url: u }, 900);
-    return menu({ ...s, s: 'wcok' }, `I found a chat page on ${WC.site(u).replace(/\./g, ' dot ')}. To start the chat, press 1. It takes about a minute to open, and agents often take a few minutes to answer. To try another name, 2. Star goes back.`);
+    return menu({ ...s, s: 'wcok' }, `I found a chat page on ${WC.site(u).replace(/\./g, ' dot ')}. To start the chat, press 1. It takes about a minute to open, and agents often take a few minutes to answer. To try another name, press 2. To go back, press star.`);
   }
   async function chatOkKey(s, k) {
     if (k === '*') return askMenu(s);
     if (k === '2') return chatAsk(s);
-    if (k !== '1') return menu(s, 'To start the chat, press 1. To try another name, 2. Star goes back.');
+    if (k !== '1') return menu(s, 'To start the chat, press 1. To try another name, press 2. To go back, press star.');
     const d = (await deps.store.get(WCQ(s)).catch(() => null)) || {};
     if (!d.url) return chatAsk(s);
     const chat = WC.newChat(d.url, d.q, now());
@@ -1643,7 +1643,7 @@ function createIvr(deps) {
       const c = s.ct || {};
       const clean = { ...s, wb: undefined, wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined, fi: undefined };
       if (!c.name) return carMenu(clean, text);
-      return menu({ ...clean, s: 'carhow', bh: 1 }, `${text}To call ${c.name}, press 1. To get help from one of your agents, 3. Star goes back.`);
+      return menu({ ...clean, s: 'carhow', bh: 1 }, `${text}To call ${c.name}, press 1. To get help from one of your agents, press 3. To go back, press star.`);
     }
     return askMenu({ ...s, wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined }, text);
   }
@@ -1667,7 +1667,7 @@ function createIvr(deps) {
     if ((s.wq || 0) % 5 === 0) deps.store.set('chatping:' + s.wi, t, WC.TTL).catch(() => {});
     if (o.st === 'failed' && !s.wb && deps.ask) {
       log('webchat', { step: 'failed', why: o.why || 'error' });
-      return menu({ ...s, s: 'wcfail', wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined }, `${WHY[o.why] || WHY.error} Many big companies, like Amazon, only chat after you log in. To call their customer service instead, press 1. To try another company, 2. Star goes back.`);
+      return menu({ ...s, s: 'wcfail', wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined }, `${WHY[o.why] || WHY.error} Many big companies, like Amazon, only chat after you log in. To call their customer service instead, press 1. To try another company, press 2. To go back, press star.`);
     }
     if (o.st === 'failed') return chatEnd(s, (WHY[o.why] || WHY.error) + ' ');
     if (t - (s.wt || t) > WC_MAX_MS) return chatEnd(s, 'The chat has gone on for 45 minutes, so I ended it. ');
@@ -1675,7 +1675,7 @@ function createIvr(deps) {
     const fresh = out.slice(s.wo || 0);
     if (s.wb) {
       if (o.st === 'review' && fresh.length) {
-        return menu({ ...s, s: 'bkok', wo: out.length, wl: out.length - fresh.length, wq: 0 }, `Here is the booking, as filled in on the website: ${fresh.join(' ').slice(0, 900)} Payment: you pay the driver. To book it, press 1. To hear it again, 5. To cancel, 9.`);
+        return menu({ ...s, s: 'bkok', wo: out.length, wl: out.length - fresh.length, wq: 0 }, `Here is the booking, as filled in on the website: ${fresh.join(' ').slice(0, 900)} Payment: you pay the driver. To book it, press 1. To hear it again, press 5. To cancel, press 9.`);
       }
       if (o.st === 'closed') {
         const said = fresh.join(' ').slice(0, 900);
@@ -1698,7 +1698,7 @@ function createIvr(deps) {
     }
     // Ready: wait quietly, and let the caller press a key any time.
     const q = (s.wq || 0) + 1;
-    return menu({ ...s, s: 'wcs', wq: q }, q % 6 === 0 ? 'Still waiting for the agent. To speak, press 1. To end the chat, 9.' : ' ', { timeout: 5 });
+    return menu({ ...s, s: 'wcs', wq: q }, q % 6 === 0 ? 'Still waiting for the agent. To speak, press 1. To end the chat, press 9.' : ' ', { timeout: 5 });
   }
   async function chatKey(s, k) {
     if (k === '9' || k === '*') return chatEnd(s, 'The chat is ended. ');
@@ -1737,16 +1737,16 @@ function createIvr(deps) {
       return chatPause({ ...s, s: 'wcw' }, pre + (s.wb ? 'Thank you. Filling it in.' : 'Thank you. Starting the chat.'));
     }
     const l = fLabel(f);
-    if (!s.wb) return menu({ ...s, s: 'wcf' }, `${pre}The chat asks for: ${l}. Say it after the tone. To skip it, press 2. To end the chat, 9.`, ASK_SAY);
+    if (!s.wb) return menu({ ...s, s: 'wcf' }, `${pre}The chat asks for: ${l}. Say it after the tone. To skip it, press 2. To end the chat, press 9.`, ASK_SAY);
     const t = (f && f.t) || 'text';
     const opts = Array.isArray(f && f.o) ? f.o.slice(0, 9) : [];
-    if (t === 'select' && opts.length) return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks: ${l}. ` + opts.map((x, i) => `${x}, ${i + 1}.`).join(' ') + ' To cancel the booking, press star.', { numDigits: 1, timeout: 10 });
+    if (t === 'select' && opts.length) return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks: ${l}. ` + opts.map((x, i) => `For ${x}, press ${i + 1}.`).join(' ') + ' To cancel the booking, press star.', { numDigits: 1, timeout: 10 });
     const KEYS4 = { ...ASK_SAY, input: 'dtmf speech', numDigits: 4 };
     if (t === 'date') return menu({ ...s, s: 'wcf', tk: undefined }, `${pre}The booking form asks for the day: ${l}. Say the day, like today, tomorrow, Sunday, or December 20. Or type the month and day, 4 digits: for December 20, 1 2 2 0. To cancel, press star.`, KEYS4);
     if (t === 'time') return menu({ ...s, s: 'wcf', tk: undefined }, `${pre}The booking form asks for the time: ${l}. Say the time, like 3 30 P M. Or type it, 4 digits: for 3 30, 0 3 3 0. To cancel, press star.`, KEYS4);
     let home = '';
     if (isPickup(f)) { const chat = await deps.store.get('chat:' + s.wi).catch(() => null); home = (chat && chat.pre && chat.pre.home) || ''; }
-    return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks for: ${l}. ${home ? 'For your home address, press 1, or say' : 'Say'} it after the tone. To skip it, press 2. To cancel, star.`, ASK_SAY);
+    return menu({ ...s, s: 'wcf' }, `${pre}The booking form asks for: ${l}. ${home ? 'For your home address, press 1, or say' : 'Say'} it after the tone. To skip it, press 2. To cancel, press star.`, ASK_SAY);
   }
   async function chatFormSaid(s, speech, k) {
     if (k === '*' || (k === '9' && !s.wb)) return chatEnd(s, s.wb ? 'Canceled. Nothing was booked. ' : 'The chat is ended. ');
@@ -1771,7 +1771,7 @@ function createIvr(deps) {
     } else if (s.wb && t === 'time' && /^\d{4}$/.test(k)) {
       const h = Number(k.slice(0, 2)); const mi = Number(k.slice(2));
       if (h < 1 || h > 12 || mi > 59) return chatFormAsk(s, 'That is not a time. ');
-      return menu({ ...s, s: 'wcf', tk: k }, `${h} ${k.slice(2) === '00' ? 'o clock' : k.slice(2)}. A M, press 1. P M, 2.`, { numDigits: 1, timeout: 8 });
+      return menu({ ...s, s: 'wcf', tk: k }, `${h} ${k.slice(2) === '00' ? 'o clock' : k.slice(2)}. For A M, press 1. For P M, press 2.`, { numDigits: 1, timeout: 8 });
     } else if (s.wb && t === 'date' && /^\d{4}$/.test(k)) {
       v = require('./flights').parseDay(k, now());
       if (!v) return chatFormAsk(s, 'That is not a date I can use. ');
@@ -1810,17 +1810,17 @@ function createIvr(deps) {
   // Every shipping email from the last 30 days is checked at once, then the
   // caller hears a short list and picks one. The list is kept for this call
   // only (10 minutes), so moving around it does not read the emails again.
-  const PKG_PROMPT = 'Next package, press 3. Previous, 4. Repeat, 5. Where it is right now, 2. To call the carrier, 6. The full tracking number, 7. To hear the email, 1. Back to the list, 9. Star goes back.';
+  const PKG_PROMPT = 'For the next package, press 3. For the previous one, press 4. To repeat, press 5. To hear where it is right now, press 2. To call the carrier, press 6. For the full tracking number, press 7. To hear the email, press 1. To go back to the list, press 9. To go back, press star.';
   const CARRIER_SAY = { ups: 'U P S', usps: 'the post office', fedex: 'FedEx', dhl: 'D H L', amazon: 'Amazon', ontrac: 'OnTrac' };
   const tracker = deps.tracker || null;
   const PKQ = (s) => 'pkq:' + s.c;
   // The keys that apply to this package only.
   function pkgPrompt(p) {
-    const a = ['Next package, press 3. Previous, 4. Repeat, 5.'];
-    if (p && p.trk) a.push('Where it is right now, 2.');
-    if (p && CARRIER_PHONES[p.cid] && cfg.connect) a.push(`To call ${CARRIER_SAY[p.cid]}, 6.`);
-    if (p && p.trk) a.push('The full tracking number, 7.');
-    a.push('To hear the email, 1. Back to the list, 9. Star goes back.');
+    const a = ['For the next package, press 3. For the previous one, press 4. To repeat, press 5.'];
+    if (p && p.trk) a.push('To hear where it is right now, press 2.');
+    if (p && CARRIER_PHONES[p.cid] && cfg.connect) a.push(`To call ${CARRIER_SAY[p.cid]}, press 6.`);
+    if (p && p.trk) a.push('For the full tracking number, press 7.');
+    a.push('To hear the email, press 1. To go back to the list, press 9. To go back, press star.');
     return a.join(' ');
   }
   // "1 Z 9 9, 9 A A 1, ..." in groups of 4, so it can be typed.
@@ -1855,9 +1855,9 @@ function createIvr(deps) {
     return menu(back, `${text} ${keys}`);
   }
   // Any tracking number, typed (list, then 7).
-  const PKTL_PROMPT = (cid) => `${CARRIER_PHONES[cid] && cfg.connect ? `To call ${CARRIER_SAY[cid]}, press 6. ` : ''}${tracker ? 'To check again, 2. ' : ''}To type another number, 7. Star goes back.`;
+  const PKTL_PROMPT = (cid) => `${CARRIER_PHONES[cid] && cfg.connect ? `To call ${CARRIER_SAY[cid]}, press 6. ` : ''}${tracker ? 'To check again, press 2. ' : ''}To type another number, press 7. To go back, press star.`;
   function pkgTypeAsk(s, pre = '') {
-    return menu({ ...s, s: 'pktype' }, `${pre}Type the tracking number, then pound. U P S numbers that start with 1 Z have letters, so for those, choose the package from your email list instead. Star goes back.`, { numDigits: 34, finishOnKey: '#', timeout: 15 });
+    return menu({ ...s, s: 'pktype' }, `${pre}Type the tracking number, then pound. U P S numbers that start with 1 Z have letters, so for those, choose the package from your email list instead. To go back, press star.`, { numDigits: 34, finishOnKey: '#', timeout: 15 });
   }
   async function pkgTyped(s, d) {
     if (/\*/.test(d)) return deps.gmail ? pkgList({ ...s, s: 'pkgl' }, null, ' ') : render({ ...s, s: 'main' });
@@ -1896,11 +1896,11 @@ function createIvr(deps) {
   }
 
   async function startPackages(s) {
-    if (!deps.gmail) return menu({ ...s, s: 'pkgl', ids: [], dl: 0 }, 'Your packages are found in your shipping emails, and your email is not connected yet. Connect it on your website, on the Connect page. To check a tracking number you have, press 7. Star goes back.');
+    if (!deps.gmail) return menu({ ...s, s: 'pkgl', ids: [], dl: 0 }, 'Your packages are found in your shipping emails, and your email is not connected yet. Connect it on your website, on the Connect page. To check a tracking number you have, press 7. To go back, press star.');
     if (deps.store && deps.store.del) { try { await deps.store.del(PKG_KEY(s)); } catch { /* read fresh anyway */ } }
     const pk = await pkgAll(s);
     log('packages', { count: pk.length });
-    if (!pk.length) return menu({ ...s, s: 'pkgl', ids: [], dl: 0, nf: 1 }, 'Track your packages. I looked in your email for shipping and delivery emails from the last 30 days, and I found none. For orders you placed with Dialdesk shopping, go to Shopping, then press 4. To check a tracking number you have, press 7. Star goes back.');
+    if (!pk.length) return menu({ ...s, s: 'pkgl', ids: [], dl: 0, nf: 1 }, 'Track your packages. I looked in your email for shipping and delivery emails from the last 30 days, and I found none. For orders you placed with Dialdesk shopping, go to Shopping, then press 4. To check a tracking number you have, press 7. To go back, press star.');
     return pkgList({ ...s, s: 'pkgl', dl: 0 }, pk);
   }
 
@@ -1915,8 +1915,8 @@ function createIvr(deps) {
     if (!show.length) text += s.dl ? 'No delivered packages. ' : 'Nothing is on the way right now. ';
     else text += (s.dl ? 'Delivered: ' : 'On the way: ') + show.map((p, i) => `${i + 1}. ${shortPackage(p)}`).join(' ') + ' To hear one, press its number. ';
     text += s.dl ? (open.length ? 'For packages on the way, press 8. ' : '') : (done.length ? 'For delivered packages, press 8. ' : '');
-    text += 'To check any tracking number, 7. ';
-    return menu({ ...s, s: 'pkgl', ids: show.map((p) => p.id), i: undefined }, text + 'Star goes back.');
+    text += 'To check any tracking number, press 7. ';
+    return menu({ ...s, s: 'pkgl', ids: show.map((p) => p.id), i: undefined }, text + 'To go back, press star.');
   }
 
   async function pkgListKey(s, k) {
@@ -2098,8 +2098,8 @@ function createIvr(deps) {
   async function callAsk(s, pre = '') {
     const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
     if (!d || !Array.isArray(d.list) || !d.list.length) return render({ ...s, s: 'main' });
-    if (d.list.length === 1) return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list[0].name}, from your address book? To call, press 1. If not, press 2 and I will look up ${d.said}. Star goes back.`);
-    return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list.map((x, i) => (i === 0 ? `${x.name}? Press 1.` : `${x.name}, press ${i + 1}.`)).join(' ')} Star goes back.`);
+    if (d.list.length === 1) return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list[0].name}, from your address book? To call, press 1. If not, press 2 and I will look up ${d.said}. To go back, press star.`);
+    return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list.map((x, i) => (i === 0 ? `${x.name}? Press 1.` : `${x.name}, press ${i + 1}.`)).join(' ')} To go back, press star.`);
   }
   async function callPick(s, digits) {
     const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
@@ -2115,7 +2115,7 @@ function createIvr(deps) {
     if (!cfg.connect) return askMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
     const list = await savedPhones();
     if (!list.length) return askMenu(s, `${pre}No one is saved with a phone number yet. To save someone, press 4, then 1. `);
-    return menu({ ...s, s: 'sd' }, `${pre}Speed dial. ` + list.map((x, i) => `${x.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+    return menu({ ...s, s: 'sd' }, `${pre}Speed dial. ` + list.map((x, i) => `For ${x.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
   }
   async function speedKey(s, k) {
     if (k === '*') return askMenu(s);
@@ -2126,7 +2126,7 @@ function createIvr(deps) {
   }
 
   // ---------- Today (main menu 5): weather, markets (src/today.js) ----------
-  const TODAY_PROMPT = 'Weather, 1. Markets and dollar rates, 2. Star goes back.';
+  const TODAY_PROMPT = 'For the weather, press 1. For the markets and dollar rates, press 2. To go back, press star.';
   function todayLine() {
     try {
       const Z = require('./zmanim');
@@ -2151,12 +2151,12 @@ function createIvr(deps) {
   async function marketsSay(s, pre = '') {
     if (!deps.today) return todayMenu(s, 'That is not available right now. ');
     const m = await deps.today.markets(Array.isArray(cfg.stocks) ? cfg.stocks : []);
-    return menu({ ...s, s: 'tdm' }, `${pre}${require('./today').speakMarkets(m)} Stock prices can be 15 minutes behind. ${STOCK_KEYS()}To hear it again, 5. Star goes back.`);
+    return menu({ ...s, s: 'tdm' }, `${pre}${require('./today').speakMarkets(m)} Stock prices can be 15 minutes behind. ${STOCK_KEYS()}To hear it again, press 5. To go back, press star.`);
   }
   const STOCK_KEYS = () => `To hear any stock, press 1 and say the company. ${cfg.investPhone ? 'To invest by phone, press 2. ' : ''}`;
   const STOCK_HINTS = 'Meta, Amazon, Apple, Google, Microsoft, Tesla, Nvidia, Netflix, Walmart, Costco, Berkshire Hathaway, S and P 500, Dow Jones, Nasdaq, gold, bitcoin';
   function stockAsk(s, pre = '') {
-    return menu({ ...s, s: 'tdsq' }, `${pre}Say the company, like Meta or Amazon. Star goes back.`, { input: 'speech', timeout: 6, speechTimeout: 'auto', hints: STOCK_HINTS });
+    return menu({ ...s, s: 'tdsq' }, `${pre}Say the company, like Meta or Amazon. To go back, press star.`, { input: 'speech', timeout: 6, speechTimeout: 'auto', hints: STOCK_HINTS });
   }
   async function stockHeard(s, k, speech) {
     if (k === '*') return marketsSay(s);
@@ -2165,7 +2165,7 @@ function createIvr(deps) {
     if (!deps.today || !deps.today.stock) return todayMenu(s, 'That is not available right now. ');
     const q = await deps.today.stock(said).catch(() => null);
     log('stock', { found: !!q });
-    const again = `To hear another stock, 1. ${cfg.investPhone ? 'To invest by phone, 2. ' : ''}For all the markets, 5. Star goes back.`;
+    const again = `To hear another stock, press 1. ${cfg.investPhone ? 'To invest by phone, press 2. ' : ''}For all the markets, press 5. To go back, press star.`;
     if (!q) return menu({ ...s, s: 'tdm' }, `I could not find a stock for ${said.replace(/[^\w&' .-]/g, '').slice(0, 40)}. ${again}`);
     return menu({ ...s, s: 'tdm' }, `${require('./today').speakQuote(q)} Prices can be 15 minutes behind. ${again}`);
   }
@@ -2187,7 +2187,7 @@ function createIvr(deps) {
   async function heardAsk(s, pre = '') {
     const d = deps.store ? await deps.store.get('hdm:' + s.c).catch(() => null) : null;
     if (!d || !d.back) return render({ ...s, s: 'main' });
-    return menu({ ...s, s: 'hdm' }, `${pre}Did you mean ${d.pair[1]}? Press 1. Or ${d.pair[0]}, press 2. To say it again, press 3. Star goes back.`);
+    return menu({ ...s, s: 'hdm' }, `${pre}Did you mean ${d.pair[1]}? Press 1. Or ${d.pair[0]}, press 2. To say it again, press 3. To go back, press star.`);
   }
   async function heardPick(s, digits) {
     const d = deps.store ? await deps.store.get('hdm:' + s.c).catch(() => null) : null;
@@ -2214,7 +2214,7 @@ function createIvr(deps) {
       case 'reply':
         return menu(s, 'Say your reply now, or press star to cancel.', LISTEN);
       case 'rconf':
-        return menu(s, `Your reply: ${s.d}. To send it, press 1. To say it again, 2. Star cancels.`);
+        return menu(s, `Your reply: ${s.d}. To send it, press 1. To say it again, press 2. To cancel, press star.`);
       case 'elist':
         return listPage(s, s.pg || 0, opt.help ? 'Help. Press a number to open that email. ' : '');
       case 'msg':
@@ -2243,7 +2243,7 @@ function createIvr(deps) {
       case 'tdsq': return stockAsk(s, opt.help ? 'Help. Say the name of a company or fund, and hear its stock price. ' : '');
       case 'sd': return speedList(s, opt.help ? 'Help. Press a number to call that person. To save people, go to your address book: press 4, then 4. ' : '');
       case 'pkgl':
-        if (!deps.gmail || s.nf) return menu(s, (opt.help ? 'Help. ' : '') + 'To check a tracking number you have, press 7. Star goes back.');
+        if (!deps.gmail || s.nf) return menu(s, (opt.help ? 'Help. ' : '') + 'To check a tracking number you have, press 7. To go back, press star.');
         return opt.help ? pkgList(s, null, 'Help. Press a number to hear that package. I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. ') : pkgList(s, null, ' ');
       case 'pkg':
         return opt.help ? menu(s, 'Help. ' + PKG_PROMPT + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.') : packageSay(s);
@@ -2264,7 +2264,7 @@ function createIvr(deps) {
       case 'mlsay':
         return letterSay(s, opt.help ? 'Help. Just talk, the way you would tell someone what to write. ' : '');
       case 'mlmore':
-        return menu(s, 'To add more, press 1. To hear your letter, press 2. To start over, press 3. Star cancels.');
+        return menu(s, 'To add more, press 1. To hear your letter, press 2. To start over, press 3. To cancel, press star.');
       case 'mlread':
         return letterRead(s, opt.help ? 'Help. Nothing is sent until you press 1. Add mailing addresses, email addresses and fax numbers on your website. ' : '');
       case 'lto':
@@ -2301,7 +2301,7 @@ function createIvr(deps) {
       case 'agt': return agentMenu(s, opt.help ? 'Help. These are services with a real person, like Shopasgo or ProClick, or your bank. When something needs a card number or a log-in, I connect you and you type it to them. I only connect the call; I do not record it or keep what you type. ' : '');
       case 'carhow': return carMenu(s);
       case 'bkok': return chatWait({ ...s, s: 'wcw' });
-      case 'wcok': return menu(s, 'To start the chat, press 1. To try another name, 2. Star goes back.');
+      case 'wcok': return menu(s, 'To start the chat, press 1. To try another name, press 2. To go back, press star.');
       case 'wcw': case 'wcs': return opt.help && s.wb ? chatPause({ ...s, s: 'wcw' }, 'Help. I am filling in the booking form on the website. Please hold. To cancel, press 9.') : opt.help ? menu({ ...s, s: 'wcs', wq: 0 }, 'Help. ' + WC_KEYS, { timeout: 8 }) : chatWait(s);
       case 'wcsay': return menu(s, WC_SAY_TEXT, WC_SAY);
       case 'wcf': return chatFormAsk(s, opt.help ? 'Help. ' : '');
@@ -2312,7 +2312,7 @@ function createIvr(deps) {
       case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': case 'srdm': return support.render(s, sctx, opt);
       case 'hdm': return heardAsk(s);
       case 'cbn': return callAsk(s);
-      case 'wcfail': return menu(s, (opt.help ? 'Help. ' : '') + 'To call their customer service instead, press 1. To try another company, 2. Star goes back.');
+      case 'wcfail': return menu(s, (opt.help ? 'Help. ' : '') + 'To call their customer service instead, press 1. To try another company, press 2. To go back, press star.');
       case 'pfweb':
         return phoneWeb(s);
       case 'ab': case 'abname': case 'abkind': case 'abaddr': case 'abmail': case 'abnum': case 'abok': case 'abdel':

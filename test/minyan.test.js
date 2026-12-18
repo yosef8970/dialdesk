@@ -101,7 +101,7 @@ test('next minyan: Maps, web search and websites together, soonest first, with w
   assert.ok(r.said.some((t) => /I found 3 shuls and minyanim\. Now I am reading their websites/.test(t)));
   // 4:17 PM Mincha (15 before shkia) from the shul website comes first.
   assert.match(res.t, /1 place list a minyan still coming up today/);
-  assert.match(res.t, /1 of \d+\. Bais Medrash Ohr Chaim, 0\.3 miles away, 12 Main St, Lakewood\. ohrchaim\.example lists Mincha at 4:\d\d P M, in 1\d\d minutes|ohrchaim\.example lists Mincha at 4:\d\d P M/);
+  assert.match(res.t, /1 of \d+\. For Bais Medrash Ohr Chaim, press 0\.3 miles away, 12 Main St, Lakewood\. ohrchaim\.example lists Mincha at 4:\d\d P M, in 1\d\d minutes|ohrchaim\.example lists Mincha at 4:\d\d P M/);
   assert.match(res.t, /15 minutes before shkia/);
   assert.match(res.t, /To call the number on ohrchaim\.example, press 4/);
   assert.doesNotMatch(res.t, /Pizza|Reform/);
@@ -180,9 +180,9 @@ test('main menu 6 opens the minyan finder', async () => {
     c.classic = false;
     await c.dial();
     assert.match((await c.press(PIN)).text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\?/);
-    assert.match((await c.press('6')).text, /Find a shul or minyan\. Near home, press 1/);
+    assert.match((await c.press('6')).text, /Find a shul or minyan\. To search near home, press 1/);
     assert.match((await c.press('1')).text, /Which shul are you looking for in Lakewood\? Say its name\. Or press 1 to hear a list of shuls there\./);
-    assert.match((await c.press('2')).text, /The next minyan, press 1/);
+    assert.match((await c.press('2')).text, /For the next minyan, press 1/);
     assert.match((await c.press('5')).text, /Zmanim for Lakewood/);
   } finally { await srv.close(); }
 });
@@ -196,7 +196,7 @@ test('flow 1: one clear match for a shul name speaks its minyan times, address, 
   assert.equal(c.s.s, 'mns');
   assert.match(c.t, /^Young Israel of Lawrence-Cedarhurst\. 8 Spruce St, Cedarhurst, NY 11516\. Phone: 5 1 6, 5 5 5, 0 1 0 8\. Its website says Nusach Ashkenaz\. Minyan times: From yil\.example\. Shacharis: 6:30 A M, 7:30 A M\. Maariv on weekdays: 8:15 P M/);
   assert.match(c.t, /10 minutes before shkia/);
-  assert.match(c.t, /For today's zmanim there, press 1\. The address and phone number slowly, 2\. Directions, 3\. To call the shul, 4\./);
+  assert.match(c.t, /For today's zmanim there, press 1\. For the address and phone number slowly, press 2\. For directions, press 3\. To call the shul, press 4\./);
   assert.match((await r.run('1')).t, /Today in Cedarhurst, New York: Shacharis from .* until .*\. Mincha from .*\. Maariv from nightfall, at /);
   assert.match((await r.run('2')).t, /The phone number is 5 1 6, 5 5 5, 0 1 0 8\. Again/);
   assert.match((await r.run('3')).t, /^DIRECTIONS PL_yil Young Israel of Lawrence-Cedarhurst/);

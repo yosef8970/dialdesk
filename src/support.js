@@ -89,10 +89,10 @@ function createSupport({ log = () => {} } = {}) {
   function choices(c, ctx) {
     const out = [];
     if (c.guest_chat_url && ctx.canChat()) out.push('To chat with them without logging in, press 1.');
-    if (c.direct_phone) out.push(ctx.canCall() ? 'To call their support line, 2.' : 'Their phone number is on key 5.');
-    if (c.support_email && ctx.canEmail()) out.push('To email them from your Gmail, 3.');
-    if (c.callback) out.push('To hear how to ask for a callback, 4.');
-    out.push('Their number and email, slowly, 5. Another company, 7. Star goes back.');
+    if (c.direct_phone) out.push(ctx.canCall() ? 'To call their support line, press 2.' : 'Their phone number is on key 5.');
+    if (c.support_email && ctx.canEmail()) out.push('To email them from your Gmail, press 3.');
+    if (c.callback) out.push('To hear how to ask for a callback, press 4.');
+    out.push('For their number and email, slowly, press 5. For another company, press 7. To go back, press star.');
     return out.join(' ');
   }
 
@@ -111,7 +111,7 @@ function createSupport({ log = () => {} } = {}) {
     log('support', { step: 'heard', known: !!c });
     if (!c) {
       const near = closeCompany(speech);
-      if (near) return ctx.menu({ ...s, s: 'srdm', si: near.id, sq: String(speech).replace(/[^\w &'.-]/g, '').slice(0, 60) }, `Did you mean ${near.name}? Yes, 1. No, 2. To say it again, 3. Star goes back.`);
+      if (near) return ctx.menu({ ...s, s: 'srdm', si: near.id, sq: String(speech).replace(/[^\w &'.-]/g, '').slice(0, 60) }, `Did you mean ${near.name}? If yes, press 1. If no, press 2. To say it again, press 3. To go back, press star.`);
     }
     if (c && hasRoute(c, ctx)) return options({ ...s, si: c.id }, ctx);
     // Known name but nothing checked yet: say any checked note, then search the web.
@@ -119,7 +119,7 @@ function createSupport({ log = () => {} } = {}) {
     // Not on the checked list at all: look on the web right away.
     if (!c && sq && ctx.canChat && ctx.canChat()) { log('support', { step: 'web' }); return ctx.webChat({ ...s, sq }, sq); }
     const note = c && c.notes && c.src ? `${c.name}. ${c.notes}. ` : '';
-    return ctx.menu({ ...s, s: 'sru', sq }, `${note}I do not have checked routes for ${sq} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, 2. To say another name, 3. Star goes back.`);
+    return ctx.menu({ ...s, s: 'sru', sq }, `${note}I do not have checked routes for ${sq} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, press 2. To say another name, press 3. To go back, press star.`);
   }
 
   async function unknownKey(s, ctx, k) {
@@ -127,7 +127,7 @@ function createSupport({ log = () => {} } = {}) {
     if (k === '1') return ctx.webChat(s, s.sq || '');
     if (k === '2') return ctx.webPhone(s, s.sq || '');
     if (k === '3') return ask(s, ctx);
-    return ctx.menu(s, 'That key is not an option. To look for a chat page, press 1. To find their phone number, 2. Another name, 3. Star goes back.');
+    return ctx.menu(s, 'That key is not an option. To look for a chat page, press 1. To find their phone number, press 2. To say another name, press 3. To go back, press star.');
   }
 
   async function optionKey(s, ctx, k) {
@@ -156,14 +156,14 @@ function createSupport({ log = () => {} } = {}) {
     if (!speech) return ctx.menu(s, 'I did not hear a message. Say it after the tone, or press star to cancel.', MSG);
     if (BLOCKED.test(speech)) { log('support', { step: 'blocked' }); return ctx.menu(s, 'For your safety, I do not send passwords, PINs, codes, or card or account numbers. Nothing was sent. Please say it again without them, or press star to cancel.', MSG); }
     await ctx.store.set(msgKey(s), { t: String(speech).slice(0, 1500) }, 900);
-    return ctx.menu({ ...s, s: 'srmok' }, `Your message to ${byId(s.si).name}: ${String(speech).slice(0, 1500)}. To send it from your Gmail, press 1. To say it again, 2. Star cancels.`, { timeout: 8 });
+    return ctx.menu({ ...s, s: 'srmok' }, `Your message to ${byId(s.si).name}: ${String(speech).slice(0, 1500)}. To send it from your Gmail, press 1. To say it again, press 2. To cancel, press star.`, { timeout: 8 });
   }
 
   async function messageKey(s, ctx, k) {
     const c = byId(s.si);
     if (!c || k === '*') return c ? options(s, ctx, 'Nothing was sent. ') : ctx.back(s);
     if (k === '2') return ctx.menu({ ...s, s: 'srmsg' }, 'Say your message after the tone.', MSG);
-    if (k !== '1') return ctx.menu(s, 'To send it, press 1. To say it again, 2. Star cancels.');
+    if (k !== '1') return ctx.menu(s, 'To send it, press 1. To say it again, press 2. To cancel, press star.');
     const m = (await ctx.store.get(msgKey(s)).catch(() => null)) || {};
     if (!m.t) return options(s, ctx, 'I lost the message. Nothing was sent. ');
     try {
@@ -178,7 +178,7 @@ function createSupport({ log = () => {} } = {}) {
   }
 
   // After the call to the company: did it work?
-  const FB = 'Did you reach a person? Yes, press 1. No, 2. To type a better number for them, 3. Star skips.';
+  const FB = 'Did you reach a person? If yes, press 1. If no, press 2. To type a better number for them, press 3. To skip, press star.';
   function feedback(s, ctx, pre = '') {
     const c = byId(s.si);
     return ctx.menu({ ...s, s: 'srfb' }, `${pre}Back from ${c ? c.name : 'the call'}. ${FB}`, { timeout: 8 });
@@ -193,7 +193,7 @@ function createSupport({ log = () => {} } = {}) {
       log('support', { step: 'feedback', ok: k === '1' });
       return options(s, ctx, 'Thank you. ');
     }
-    if (k === '3') return ctx.menu({ ...s, s: 'srtip' }, `Type the better number for ${c.name}, 10 digits. Star goes back.`, { numDigits: 10, timeout: 12 });
+    if (k === '3') return ctx.menu({ ...s, s: 'srtip' }, `Type the better number for ${c.name}, 10 digits. To go back, press star.`, { numDigits: 10, timeout: 12 });
     return feedback(s, ctx, 'That key is not an option. ');
   }
   async function tipKey(s, ctx, k) {
@@ -221,9 +221,9 @@ function createSupport({ log = () => {} } = {}) {
         if (digits === '*') return ctx.back(s);
         if (digits === '3') return ask(s, ctx);
         const c = byId(s.si);
-        if (digits === '1' && c) return hasRoute(c, ctx) ? options({ ...s, si: c.id }, ctx) : ctx.menu({ ...s, s: 'sru', sq: c.name }, `I do not have checked routes for ${c.name} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, 2. To say another name, 3. Star goes back.`);
-        if (digits === '2') return ctx.menu({ ...s, s: 'sru' }, `I do not have ${s.sq || 'that name'} on my list. To look for a chat page that works without logging in, press 1. To find their phone number on the web, 2. To say another name, 3. Star goes back.`);
-        return ctx.menu(s, `Did you mean ${c ? c.name : 'that'}? Yes, 1. No, 2. To say it again, 3. Star goes back.`);
+        if (digits === '1' && c) return hasRoute(c, ctx) ? options({ ...s, si: c.id }, ctx) : ctx.menu({ ...s, s: 'sru', sq: c.name }, `I do not have checked routes for ${c.name} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, press 2. To say another name, press 3. To go back, press star.`);
+        if (digits === '2') return ctx.menu({ ...s, s: 'sru' }, `I do not have ${s.sq || 'that name'} on my list. To look for a chat page that works without logging in, press 1. To find their phone number on the web, press 2. To say another name, press 3. To go back, press star.`);
+        return ctx.menu(s, `Did you mean ${c ? c.name : 'that'}? If yes, press 1. If no, press 2. To say it again, press 3. To go back, press star.`);
       }
       default: return ask(s, ctx);
     }
@@ -231,11 +231,11 @@ function createSupport({ log = () => {} } = {}) {
   function render(s, ctx, opt = {}) {
     const pre = opt.help ? 'Help. Dialdesk gives you the ways a company can be reached without logging in: its chat, its own support line, its support email, or a callback. ' : '';
     switch (s.s) {
-      case 'sro': case 'sru': return s.s === 'sro' ? options(s, ctx, pre) : ctx.menu(s, pre + 'To look for a chat page, press 1. To find their phone number, 2. Another name, 3. Star goes back.');
+      case 'sro': case 'sru': return s.s === 'sro' ? options(s, ctx, pre) : ctx.menu(s, pre + 'To look for a chat page, press 1. To find their phone number, press 2. To say another name, press 3. To go back, press star.');
       case 'srfb': return feedback(s, ctx, pre);
       case 'srmok': return messageKey(s, ctx, '');
       case 'srmsg': return ctx.menu(s, pre + 'Say your message after the tone, or press star to cancel.', MSG);
-      case 'srtip': return ctx.menu(s, pre + 'Type the better number, 10 digits. Star goes back.', { numDigits: 10, timeout: 12 });
+      case 'srtip': return ctx.menu(s, pre + 'Type the better number, 10 digits. To go back, press star.', { numDigits: 10, timeout: 12 });
       case 'srdm': return key(s, ctx, '', '');
       default: return ask(s, ctx, pre);
     }

@@ -256,11 +256,11 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     let home = null;
     if (ctx.store) home = await ctx.store.get(HOME).catch(() => null);
     const st = { ...clean(s), s: 'flfrom' };
-    return ctx.menu(st, `${pre}Flights. Where do you fly from? Say the city or airport, like Newark.${home && home.code ? ` To fly from ${home.name} again, press 1.` : ''} To type the airport code on the keypad instead, press 2. Star goes back.`, SAYH());
+    return ctx.menu(st, `${pre}Flights. Where do you fly from? Say the city or airport, like Newark.${home && home.code ? ` To fly from ${home.name} again, press 1.` : ''} To type the airport code on the keypad instead, press 2. To go back, press star.`, SAYH());
   }
-  function askTo(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flto' }, `${pre}Where to? Say the city or airport. To type the airport code on the keypad instead, press 2. Star goes back.`, SAYH()); }
-  function askCode(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flcode' }, `${pre}Type the 3 letter airport code with the letters on your keys. For Newark, E W R, press 3 9 7. Star goes back.`, CODE); }
-  function askStops(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flstop' }, `${pre}Nonstop flights only, press 1. All flights, also with stops, press 2. Star goes back.`); }
+  function askTo(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flto' }, `${pre}Where to? Say the city or airport. To type the airport code on the keypad instead, press 2. To go back, press star.`, SAYH()); }
+  function askCode(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flcode' }, `${pre}Type the 3 letter airport code with the letters on your keys. For Newark, E W R, press 3 9 7. To go back, press star.`, CODE); }
+  function askStops(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flstop' }, `${pre}Nonstop flights only, press 1. All flights, also with stops, press 2. To go back, press star.`); }
   // A place was picked: from, or to.
   function picked(s, ctx, a) {
     if (s.ft === 'to') {
@@ -269,9 +269,9 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     }
     return askTo({ ...s, fa: a.code, fan: a.name, ft: undefined, fc: undefined }, ctx, `From ${a.name}. If that is wrong, press star. `);
   }
-  function askDate(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'fldate' }, `${pre}What day do you leave? Type the month and the day, 4 digits. For March 15, type 0 3 1 5. Star goes back.`, DATE); }
-  function askBack(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flret' }, `${pre}For one way, press 1. For a round trip, type the day you come back, the same way. Star goes back.`, DATE); }
-  function askPax(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flpax' }, `${pre}How many people are flying? Press 1 to 9. Star goes back.`); }
+  function askDate(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'fldate' }, `${pre}What day do you leave? Type the month and the day, 4 digits. For March 15, type 0 3 1 5. To go back, press star.`, DATE); }
+  function askBack(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flret' }, `${pre}For one way, press 1. For a round trip, type the day you come back, the same way. To go back, press star.`, DATE); }
+  function askPax(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flpax' }, `${pre}How many people are flying? Press 1 to 9. To go back, press star.`); }
 
   async function placeFrom(said, ctx) {
     const a = findAirport(said);
@@ -306,7 +306,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
         const list = airportsByKeys(k);
         if (!list.length) return askCode(s, ctx, 'I do not know an airport with that code. Try again, or press star to say it. ');
         if (list.length === 1) return picked(s, ctx, list[0]);
-        return ctx.menu({ ...s, s: 'flpick', fc: k }, 'Which one? ' + list.slice(0, 8).map((a, i) => `${a.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+        return ctx.menu({ ...s, s: 'flpick', fc: k }, 'Which one? ' + list.slice(0, 8).map((a, i) => `For ${a.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
       }
       case 'flpick': {
         if (k === '*') return askCode(s, ctx);
@@ -374,12 +374,12 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       ctx.log('flights', { step: 'search', kind: e.kind || 'internal' });
       if (e.kind === 'key') return ctx.menu({ ...s, s: 'info' }, 'Serp A P I did not accept your key. Check it on your website, on the Connect page. Press star for the main menu.');
       if (e.kind === 'quota') return ctx.menu({ ...s, s: 'info' }, 'Your free flight searches at Serp A P I are used up for this month. They come back next month. More searches need a paid plan, which can only be set up online, at serpapi.com, on a computer. Dialdesk never takes card numbers by phone. Press star for the main menu.');
-      return ctx.menu({ ...s, s: 'flpax' }, 'Sorry, the flight search is slow right now. To try again, press the number of people again. Star goes back.');
+      return ctx.menu({ ...s, s: 'flpax' }, 'Sorry, the flight search is slow right now. To try again, press the number of people again. To go back, press star.');
     }
     await flights.count();
     ctx.log('flights', { step: 'search', found: r.list.length });
     if (ctx.store) await ctx.store.set(HOME, { code: s.fa, name: s.fan || s.fa }, 365 * 24 * 3600).catch(() => {});
-    if (!r.list.length && s.fn) return ctx.menu({ ...s, s: 'flstop', fz: 1 }, 'There are no nonstop flights that day. To hear flights with stops, press 2. To pick another day, 1. Star goes back.');
+    if (!r.list.length && s.fn) return ctx.menu({ ...s, s: 'flstop', fz: 1 }, 'There are no nonstop flights that day. To hear flights with stops, press 2. To pick another day, press 1. To go back, press star.');
     if (!r.list.length) return askDate(s, ctx, 'I found no flights for that day. Try another day. ');
     if (ctx.store) await ctx.store.set(KEY(s), r, TTL).catch(() => {});
     let deal = '';
@@ -400,7 +400,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     const items = r.list.slice(from, from + PAGE);
     const more = from + PAGE < r.list.length;
     const total = s.fr ? `Prices are round trip${people(s)}.` : `Prices are${people(s) || ' per person'}.`;
-    return ctx.menu(s, `${pre}${total} ${items.map((f, i) => short(f, from + i).replace(/^\d+/, String(i + 1))).join(' ')} Press a number to hear more and book.${more ? ' For more flights, 8.' : ''}${s.pg ? ' Back a page, 7.' : ''} To search again, 9. Star goes back.`);
+    return ctx.menu(s, `${pre}${total} ${items.map((f, i) => short(f, from + i).replace(/^\d+/, String(i + 1))).join(' ')} Press a number to hear more and book.${more ? ' For more flights, press 8.' : ''}${s.pg ? ' To go back a page, press 7.' : ''} To search again, press 9. To go back, press star.`);
   }
   async function listKey(s, k, ctx) {
     if (k === '*') return ctx.back(s);
@@ -421,7 +421,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   function one(s, ctx, r, pre = '') {
     const f = r.list[s.j];
     const phone = airlinePhone(f.a.split(' and ')[0]);
-    const keys = `${phone && ctx.connect ? ` To call ${f.a.split(' and ')[0]} and book it, press 1.` : ''}${ctx.emailTo().length || ctx.addEmail ? ' To email the details and a booking link, press 2.' : ''}${ctx.connect && ctx.agents ? ' To have one of your agents book it for you, 3.' : ''} To hear it again, 5. Star goes back to the list.`;
+    const keys = `${phone && ctx.connect ? ` To call ${f.a.split(' and ')[0]} and book it, press 1.` : ''}${ctx.emailTo().length || ctx.addEmail ? ' To email the details and a booking link, press 2.' : ''}${ctx.connect && ctx.agents ? ' To have one of your agents book it for you, press 3.' : ''} To hear it again, press 5. To go back to the list, press star.`;
     return ctx.menu(s, `${pre}${details(f, s)}${keys}`);
   }
   async function oneKey(s, k, ctx) {
@@ -441,12 +441,12 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       const list = await ctx.agents();
       if (!list.length) return one(s, ctx, r, 'No agents are saved yet. To add one, from the main menu press 3, then 4, then 8. ');
       if (list.length === 1) return toAgent(s, ctx, r, list[0]);
-      return ctx.menu({ ...s, s: 'flagt' }, 'Which agent? ' + list.map((a, i) => `${a.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+      return ctx.menu({ ...s, s: 'flagt' }, 'Which agent? ' + list.map((a, i) => `For ${a.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
     }
     if (k === '2') {
       const to = ctx.emailTo();
       if (!to.length) return ctx.addEmail ? ctx.addEmail(s, 'No one with an email address is in your address book yet. ') : one(s, ctx, r, 'No one with an email address is in your address book yet. ');
-      return ctx.menu({ ...s, s: 'flmail' }, 'Email it to: ' + to.map((p, i) => `${p.name}, ${i + 1}.`).join(' ') + ' Star goes back.');
+      return ctx.menu({ ...s, s: 'flmail' }, 'Who should get the email? ' + to.map((p, i) => `For ${p.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
     }
     return one(s, ctx, r, 'That key is not an option. ');
   }
