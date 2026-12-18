@@ -1,0 +1,93 @@
+'use strict';
+// What the phone's speech recognizer often hears wrong, for Jewish words,
+// and a "sounds like" test for names (Lutzk, Lutsk and Lutz are one name
+// to the ear). Used wherever a caller says a shul, a prayer or a name.
+const { distance } = require('./shop/spell');
+
+// Always safe to fix: these misheard forms are not real requests.
+const FIXES = [
+  [/\b(minions?|mignons?|min yawn|min yan|minyon|minyans)\b/gi, 'minyan'],
+  [/\b(shool|shule|schul|schule)\b/gi, 'shul'],
+  [/\b(mink a|minka|minchah|minha|minchas)\b/gi, 'mincha'],
+  [/\b(my reeve|ma reeve|mariv|marriv|maarive|ma'ariv)\b/gi, 'maariv'],
+  [/\b(shacharit|shachris|shah harris|shaharit|shacharith)\b/gi, 'shacharis'],
+  [/\b(dovening|davining|davenning|the vening)\b/gi, 'davening'],
+  [/\b(base|bays|bayis|bes|beit|beth) (medrash|midrash|medresh|med rash|mid rash)\b/gi, 'beis medrash'],
+  [/\b(habad|cha bad|chabbad|ha bad)\b/gi, 'Chabad'],
+  [/\b(collel|co lel|kolel)\b/gi, 'kollel'],
+  [/\b(z manim|zemanim|zmonim|the manim)\b/gi, 'zmanim'],
+];
+// "school" for "shul": only where a shul is what is being asked for.
+function fixHeard(text, { shulContext = false } = {}) {
+  let t = String(text || '');
+  for (const [re, w] of FIXES) t = t.replace(re, w);
+  if (shulContext) t = t.replace(/\bschools?\b/gi, 'shul');
+  return t.replace(/\s+/g, ' ').trim();
+}
+
+// A word as it sounds: spellings that sound the same become the same.
+function sound(w) {
+  return String(w || '').toLowerCase().replace(/[^a-z]/g, '')
+    .replace(/sch/g, 'sh').replace(/ph/g, 'f').replace(/(tz|ts|z)/g, 's')
+    .replace(/ck|q/g, 'k').replace(/c(?=[aou]|$)/g, 'k').replace(/kh|ch/g, 'h').replace(/w/g, 'v')
+    .replace(/(ee|ea|ie)/g, 'i').replace(/y/g, 'i').replace(/(oo|ou)/g, 'u')
+    .replace(/(.)\1+/g, '$1').replace(/h$/, '');
+}
+// Do two words sound alike? Same sound, or one sound off in a longer word.
+function soundsLike(a, b) {
+  const x = sound(a); const y = sound(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const short = Math.min(x.length, y.length);
+  if (short < 3) return false;
+  return distance(x, y) <= (short >= 7 ? 2 : 1);
+}
+
+// Each section's own words. In that section only, a word the phone often
+// mishears becomes the word that belongs there. [what was heard, meant].
+// The first time, the section's word is used. If the caller says the same
+// thing again, they are asked which one they meant.
+const SECTION_WORDS = {
+  minyan: [
+    [/\bschools?\b/gi, 'shul'], [/\b(shool|shule|schul|schule)\b/gi, 'shul'],
+    [/\b(minions?|mignons?|minyon)\b/gi, 'minyan'], [/\b(mink a|minka|minha)\b/gi, 'mincha'],
+    [/\b(my reeve|ma reeve|mariv|marriv)\b/gi, 'maariv'], [/\b(shah harris|shacharit|shachris)\b/gi, 'shacharis'],
+    [/\b(base|bays|beit|beth) (medrash|midrash)\b/gi, 'beis medrash'], [/\b(habad|cha bad)\b/gi, 'Chabad'],
+    [/\b(collel|kolel)\b/gi, 'kollel'],
+  ],
+  flights: [
+    [/\bnew work\b/gi, 'Newark'], [/\b(j f k|jay eff kay|jay f k)\b/gi, 'JFK'],
+    [/\b(la guard ya|la gordia|la guardia)\b/gi, 'LaGuardia'], [/\b(tell of eve|tel of eve|tel avi)\b/gi, 'Tel Aviv'],
+    [/\b(ben gorion|ben gurian)\b/gi, 'Ben Gurion'], [/\b(oh hair|o hair)\b/gi, "O'Hare"],
+  ],
+  places: [
+    [/\b(say for him|sfarim|sforim)\b/gi, 'seforim'], [/\b(shy tell|shaytel|sheitl)\b/gi, 'sheitel'],
+    [/\b(mick va|mikva|mick vah)\b/gi, 'mikvah'], [/\b(cosher|kosha)\b/gi, 'kosher'],
+    [/\b(ge mach|gamach|g mock)\b/gi, 'gemach'], [/\b(judy ca)\b/gi, 'Judaica'],
+    [/\b(habad|cha bad)\b/gi, 'Chabad'], [/\b(shool|shule|schul)\b/gi, 'shul'],
+  ],
+};
+function sectionOf(state) {
+  const st = String(state || '');
+  if (/^mn(say|city|nc)$/.test(st)) return 'minyan';
+  if (/^fl(from|to)$/.test(st)) return 'flights';
+  if (/^(pfsay|dir)$/.test(st)) return 'places';
+  return '';
+}
+// { text: with the section's words, pairs: [[heard, meant], ...] }
+function sectionFix(section, text) {
+  let t = String(text || '');
+  const pairs = [];
+  for (const [re, w] of SECTION_WORDS[section] || []) {
+    t = t.replace(re, (m) => { if (m.toLowerCase() !== w.toLowerCase()) pairs.push([m, w]); return w; });
+  }
+  return { text: t.replace(/\s+/g, ' ').trim(), pairs };
+}
+// The same words again (as they sound)?
+function sameSaid(a, b) {
+  const x = String(a || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const y = String(b || '').toLowerCase().split(/\s+/).filter(Boolean);
+  return x.length > 0 && x.length === y.length && x.every((w, i) => soundsLike(w, y[i]) || w === y[i]);
+}
+
+module.exports = { fixHeard, sound, soundsLike, sectionOf, sectionFix, sameSaid, SECTION_WORDS };

@@ -1,4 +1,5 @@
 'use strict';
+const { sectionOf, sectionFix, sameSaid, soundsLike } = require('./heard');
 const { hasCard, CARD_SAY } = require('./cardcheck');
 // Dialdesk call flow. One webhook, POST /voice?t=<signed session token>.
 // handle() turns one Twilio request into one TwiML document.
@@ -123,11 +124,27 @@ function createIvr(deps) {
       }
       return render({ ...st, n }, { reprompt: true });
     }
-    const s = { ...st, n: 0 };
+    let s = { ...st, n: 0 };
     // A card number is never taken: not stored, not sent, not repeated.
     if (speech && hasCard(speech)) {
       log('card-refused', {});
       return goOn({ ...s, go: 1, kq: undefined }, CARD_SAY);
+    }
+    // Each section's own words (src/heard.js): the first time, a word the
+    // phone often mishears becomes that section's word ("school" is "shul"
+    // in the minyan section). Said the same way again, the caller is asked.
+    if (speech) {
+      const raw1 = s.hr; s = { ...s, hr: undefined };
+      const sec = sectionOf(s.s);
+      if (sec && raw1) s = { ...s, hr: 1, lh: undefined };
+      else if (sec) {
+        const f = sectionFix(sec, speech);
+        if (!f.pairs.length) s = { ...s, lh: undefined };
+        else if (s.lh && sameSaid(speech, s.lh) && deps.store) {
+          await deps.store.set('hdm:' + s.c, { back: { ...s, lh: undefined }, fix: f.text, raw: speech, pair: f.pairs[0] }, 600).catch(() => {});
+          return heardAsk({ ...s, s: 'hdm', lh: undefined });
+        } else { s = { ...s, lh: speech.slice(0, 80) }; speech = f.text; }
+      }
     }
     if (deps.store && BOOK_STATES.test(s.s || '')) { try { await loadBook(); } catch { /* website lists only */ } }
     if (digits === '0') return render(s, { help: true });
@@ -183,6 +200,8 @@ function createIvr(deps) {
       case 'carnum': return carAddNum(s, digits);
       case 'ask': return askMenuKey(s, digits);
       case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': case 'srdm': return support.key(s, sctx, digits, speech);
+      case 'hdm': return heardPick(s, digits);
+      case 'cbn': return callPick(s, digits);
       case 'wc': return chatHeard(s, speech, digits);
       case 'wcok': return chatOkKey(s, digits);
       case 'wcs': return chatKey(s, digits);
@@ -1305,9 +1324,15 @@ function createIvr(deps) {
     const favs = cfg.favoriteSenders || [];
     let who = null;
     if (k && favs[Number(k) - 1]) who = favs[Number(k) - 1];
-    else if (speech && (cfg.speech || s.sk)) who = { name: speech.slice(0, 60), q: speech.replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) };
+    else if (speech && (cfg.speech || s.sk)) {
+      // Someone you know whose name sounds like it: search their address.
+      const said = speech.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
+      const known = [...favs, ...(await getBook().catch(() => [])).filter((x) => x.email)];
+      const like = known.filter((x) => x.email && String(x.name || '').toLowerCase().split(/\s+/).some((w) => w.length >= 3 && said.some((v) => soundsLike(v, w))));
+      who = like.length === 1 ? { name: like[0].name, email: like[0].email } : { name: speech.slice(0, 60), q: speech.replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) };
+    }
     if (!who) return startSearch(s);
-    const q = `from:(${who.q || who.email || who.name})`;
+    const q = `from:(${who.email || who.q || who.name})`;
     log('email-search', { kind: k ? 'favorite' : 'speech' });
     return openList({ ...s, s: 'emenu' }, q, `Messages from ${who.name}`);
   }
@@ -1897,7 +1922,7 @@ function createIvr(deps) {
     const st = { ...mainOf(s), kq: keys };
     return said ? T.response(speak(st, said), T.redirect(url(st))) : T.response(T.redirect(url(st)));
   }
-  const SAY_HINTS = 'things to do, family outing, Chol HaMoed trip, Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, Meta stock, Amazon stock, invest, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
+  const SAY_HINTS = 'shul, things to do, family outing, Chol HaMoed trip, Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, Meta stock, Amazon stock, invest, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
   function sayWhat(s, pre = '') {
     return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The weather. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: SAY_HINTS });
   }
@@ -1949,6 +1974,11 @@ function createIvr(deps) {
       case 'shop': return play(m, ['3', '1'], 'Shopping.');
       case 'book': return play(m, ['4', '4'], 'Your address book.');
       case 'minyan': {
+        // A shul by name: say its name into the minyan search.
+        if (it.shul && deps.store && deps.directions) {
+          await deps.store.set(SAY_KEY(m), { t: (/\bshul\b/.test(it.shul) ? it.shul : `${it.shul} shul`).slice(0, 80) }, 300).catch(() => {});
+          return play(m, ['6', '2', '~'], '');
+        }
         const p = PRAY[it.prayer] || PRAY.n;
         const keys = await placeKeys(it.place, p[0]);
         return play(m, keys, keys.length > 1 ? `${p[1]}, ${it.place === 'home' ? 'near home' : 'near ' + it.place}.` : 'Find a minyan.');
@@ -1995,7 +2025,29 @@ function createIvr(deps) {
       log('say', { step: 'call-saved' });
       return connect({ ...m }, hit.phone, hit.name) || menu(m, 'I cannot call that number from here. ' + MAIN_PROMPT);
     }
+    // A saved name that sounds like it ("Shloimy" for "Shloimie"): ask first.
+    const like = list.filter((x) => normName(x.name).split(' ').some((w) => w.length >= 3 && want.split(' ').some((v) => soundsLike(v, w))));
+    if (like.length === 1 && deps.store) {
+      await deps.store.set('cbn:' + m.c, { name: like[0].name, phone: like[0].phone, said: String(name).slice(0, 60) }, 600).catch(() => {});
+      return callAsk({ ...m, s: 'cbn' });
+    }
     return phoneHeard({ ...m, s: 'pfsay' }, name, '');
+  }
+  async function callAsk(s, pre = '') {
+    const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
+    if (!d) return render({ ...s, s: 'main' });
+    return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.name}, from your address book? To call, press 1. If not, press 2 and I will look up ${d.said}. Star goes back.`);
+  }
+  async function callPick(s, digits) {
+    const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
+    if (!d || digits === '*') return render({ ...s, s: 'main' });
+    if (digits === '1') {
+      if (!cfg.connect) return menu({ ...s, s: 'main' }, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_PROMPT);
+      log('say', { step: 'call-saved' });
+      return connect({ ...s, s: 'main' }, d.phone, d.name) || menu({ ...s, s: 'main' }, 'I cannot call that number from here. ' + MAIN_PROMPT);
+    }
+    if (digits === '2') return phoneHeard({ ...s, s: 'pfsay' }, d.said, '');
+    return callAsk(s, 'That key is not an option. ');
   }
   async function speedList(s, pre = '') {
     if (!cfg.connect) return askMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
@@ -2069,6 +2121,22 @@ function createIvr(deps) {
   }
 
   // ---------- rendering the current state ----------
+  // "Did you mean shul or school?" after the same thing was said twice.
+  async function heardAsk(s, pre = '') {
+    const d = deps.store ? await deps.store.get('hdm:' + s.c).catch(() => null) : null;
+    if (!d || !d.back) return render({ ...s, s: 'main' });
+    return menu({ ...s, s: 'hdm' }, `${pre}Did you mean ${d.pair[1]}? Press 1. Or ${d.pair[0]}, press 2. To say it again, press 3. Star goes back.`);
+  }
+  async function heardPick(s, digits) {
+    const d = deps.store ? await deps.store.get('hdm:' + s.c).catch(() => null) : null;
+    if (!d || !d.back) return render({ ...s, s: 'main' });
+    const back = { ...d.back, c: s.c };
+    if (digits === '*' || digits === '3') return render(back);
+    if (digits !== '1' && digits !== '2') return heardAsk(s, 'That key is not an option. ');
+    await deps.store.set(SAY_KEY(back), { t: digits === '1' ? d.fix : d.raw }, 300).catch(() => {});
+    return T.response(T.redirect(url({ ...back, kq: ['~'], hr: digits === '2' ? 1 : undefined })));
+  }
+
   async function render(s, opt = {}) {
     const pre = opt.wrong ? 'That key is not an option. ' : opt.reprompt ? '' : '';
     switch (s.s) {
@@ -2179,6 +2247,8 @@ function createIvr(deps) {
       case 'pfsay':
         return phoneSay(s);
       case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': case 'srdm': return support.render(s, sctx, opt);
+      case 'hdm': return heardAsk(s);
+      case 'cbn': return callAsk(s);
       case 'wcfail': return menu(s, (opt.help ? 'Help. ' : '') + 'To call their customer service instead, press 1. To try another company, 2. Star goes back.');
       case 'pfweb':
         return phoneWeb(s);

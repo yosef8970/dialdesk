@@ -20,6 +20,21 @@ function placeAfter(t) {
   return HOME.test(p) && p.split(/\s+/).length <= 3 ? 'home' : p;
 }
 
+// A shul named in the sentence: "Lutzk shul", "the Satmar shul in
+// Monsey", "Young Israel of Lawrence", "Bais Medrash Ohr Chaim".
+const GENERIC = /^(a|the|my|our|any|nearest|closest|local|nearby|next|minyan|mincha|shacharis|maariv|find|find a|find the|is there a|where is the|where's the|the nearest|a nearby)$/;
+function shulName(t) {
+  if (/^(please )?(call|phone|dial|ring|connect me)\b/.test(t)) return '';
+  const lead = t.match(/\b((?:beis medrash|bais medrash|young israel|chabad|khal|kehilas|agudas yisroel|agudah|congregation|bnei|ohr|ahavas|anshei|tiferes)\b(?: (?!in\b|near\b|at\b)[a-z'-]+){0,4})/);
+  if (lead && lead[1].split(' ').length >= 2) return lead[1];
+  const m = t.match(/(?:^|\b(?:at|to|in|find|the)\s+)((?:[a-z'-]+ ){0,3}[a-z'-]+)\s+(?:shul|synagogue)\b/);
+  if (!m) return '';
+  const after = t.match(/\b(?:shul|synagogue)\s+(in|near)\s+(.{2,40})$/);
+  const name = m[1].replace(/^(the|a|find|please)\s+/, '').trim();
+  const ok = name && !GENERIC.test(name) && !/\b(mincha|shacharis|maariv|minyan|daven|davening|near|nearest|closest)\b/.test(name);
+  return ok ? name + (after && !/^(me|here|home|my )/.test(after[2]) ? ` shul ${after[1]} ${after[2]}` : '') : '';
+}
+
 // Returns { do: <intent>, ...details }.
 function rules(speech) {
   const raw = String(speech || '').trim();
@@ -30,8 +45,10 @@ function rules(speech) {
   if (/^(help|what can (you|i) do|menu|options)$/.test(t)) return { do: 'help' };
 
   if (/\b(things to do|day trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
-  if (/\b(minyan|minyanim|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davening|shul|synagogue|beis medrash|kollel)\b/.test(t)) {
+  if (!/^(?:please )?(?:call|phone|dial|ring|connect me)\b/.test(t) && (shulName(t) || /\b(minyan|minyanim|minion|minions|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davening|shul|synagogue|beis medrash|kollel)\b/.test(t))) {
     const p = PRAYER.find(([, re]) => re.test(t));
+    const shul = shulName(t);
+    if (shul) return { do: 'minyan', prayer: p ? p[0] : 'n', shul };
     return { do: 'minyan', prayer: p ? p[0] : 'n', place: placeAfter(t) || 'home' };
   }
   if (/\b(zmanim|zman|shkia|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) return { do: 'zmanim', place: placeAfter(t) || 'home' };
@@ -84,7 +101,7 @@ async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutM
     const body = {
       model: 'claude-haiku-5-5', max_tokens: 120,
       thinking: { type: 'disabled' },
-      system: `A caller on a phone menu said one sentence. Pick what they want. Reply with JSON only: {"do": one of ${JSON.stringify(KINDS)}, "place": "...", "name": "...", "prayer": "s|m|a|n"}. "call" is a person or business to phone; "find" is looking up a phone number; "ask" is any question to answer from the web. Leave out fields that do not apply.`,
+      system: `A caller on a phone menu said one sentence. Pick what they want. Reply with JSON only: {"do": one of ${JSON.stringify(KINDS)}, "place": "...", "name": "...", "prayer": "s|m|a|n"}. "call" is a person or business to phone; "find" is looking up a phone number; "ask" is any question to answer from the web. For "minyan", "name" is the shul's name if one was said (speech may hear "shul" as "school"). Leave out fields that do not apply.`,
       messages: [{ role: 'user', content: String(speech).slice(0, 300) }],
     };
     const post = (b) => fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(b) });
@@ -107,9 +124,10 @@ async function understand(speech, opts = {}) {
   const ai = await aiIntent(speech, opts);
   if (ai && ai.do !== 'ask') {
     if (ai.do === 'minyan' || ai.do === 'zmanim') ai.place = ai.place && !HOME.test(ai.place.toLowerCase()) ? ai.place : 'home';
+    if (ai.do === 'minyan' && ai.name) ai.shul = ai.name;
     return ai;
   }
   return { do: 'ask', q: r.q };
 }
 
-module.exports = { rules, understand, aiIntent, KINDS };
+module.exports = { rules, understand, aiIntent, KINDS, shulName };

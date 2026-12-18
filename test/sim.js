@@ -247,6 +247,8 @@ const PLACES = {
   PLACE_pub_00001: { name: 'Brew Pub Fun', kind: 'Bar', short: '3 Rt 9, Lakewood', addr: '3 Rt 9, Lakewood, NJ 08701, USA', lat: 40.08, lng: -74.21, phone: '(732) 555-0303', rating: 4.0, ratings: 90, web: '', open: true },
   PLACE_kgr_00001: { name: 'Kosher Grill', kind: 'Restaurant', short: '5 Clifton Ave, Lakewood', addr: '5 Clifton Ave, Lakewood, NJ 08701, USA', lat: 40.095, lng: -74.205, phone: '(732) 555-0304', rating: 4.5, ratings: 200, web: '', open: true },
   PLACE_shl_00001: { name: 'Bais Medrash Test', kind: 'Synagogue', short: '7 Forest Ave, Lakewood', addr: '7 Forest Ave, Lakewood, NJ 08701, USA', lat: 40.098, lng: -74.202, phone: '(732) 555-0305', rating: 4.9, ratings: 50, web: '', open: true },
+  PLACE_lutzk_001: { name: 'Bais Medrash Lutzk', kind: 'Synagogue', short: '520 New Egypt Rd, Lakewood', addr: '520 New Egypt Rd, Lakewood, NJ 08701, USA', lat: 40.07, lng: -74.24, phone: '(732) 555-0320', rating: 4.8, ratings: 60, web: '', open: true },
+  PLACE_lutsk_ua1: { name: 'Lutsk', kind: 'City', short: 'Lutsk, Ukraine', addr: 'Lutsk, Volyn Oblast, Ukraine', lat: 50.747, lng: 25.325, phone: '', rating: null, web: '', open: null },
   PLACE_lon_city1: { name: 'London', kind: 'City', short: 'London, UK', addr: 'London, UK', lat: 51.507, lng: -0.1278, phone: '', rating: null, web: '', open: null },
   PLACE_lon_zoo01: { name: 'Regents Test Zoo', kind: 'Zoo', short: 'Outer Circle, London', addr: 'Outer Circle, London NW1 4RY, UK', lat: 51.535, lng: -0.1534, phone: '020 7946 0000', rating: 4.5, ratings: 9000, web: '', open: true },
   PLACE_shoe_0005: { name: 'Shoe Town', kind: 'Shoe store', short: '2 Ave M, Brooklyn', addr: '2 Ave M, Brooklyn, NY 11230, USA', lat: 40.6180, lng: -73.9600, phone: '(718) 555-4444', rating: 4.0, open: true },
@@ -274,6 +276,7 @@ function fakeMaps(u, init, calls) {
     else if (q === 'grocery store') ids = ['PLACE_big_00012', 'PLACE_kos_00010', ...Array.from({ length: 8 }, (_, i) => `PLACE_gro_0002${i}`)];
     else if (q.includes('evergreen')) ids = ['PLACE_kos_00010'];
     else if (q === 'london') ids = ['PLACE_lon_city1'];
+    else if (/\blut(s|z|zk|sk)\b/.test(q)) ids = /synagogue/.test(q) ? ['PLACE_lutzk_001'] : ['PLACE_lutsk_ua1'];
     else if (/zoo/.test(q)) ids = (b.locationBias && b.locationBias.circle.center.latitude > 45) ? ['PLACE_lon_zoo01'] : ['PLACE_zoo_00001'];
     else if (q === 'trampoline park' || q === 'indoor playground') ids = (b.locationBias && b.locationBias.circle.center.latitude > 45) ? [] : ['PLACE_jump_0001'];
     else if (q === 'family fun center') ids = ['PLACE_pub_00001'];

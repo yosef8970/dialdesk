@@ -21,6 +21,7 @@ let zm = null;
 const Z = new Proxy({}, { get: (_, k) => (zm || (zm = require('./zmanim')))[k] });
 const { lookupZip, sayDigits } = require('./zips');
 const decency = require('./decency');
+const { fixHeard, soundsLike } = require('./heard');
 
 const LAST = 'mn-last';
 // MyZmanim's free zmanim line, from myzmanim.com/infoline (Dec 2026).
@@ -43,19 +44,21 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); 
 // Beit; Yisroel and Israel... For telling whether a found shul is the one
 // the caller named.
 const SPELL = [[/\b(beis|bais|beth|beit|bet|bes)\b/g, 'bais'], [/\b(yisroel|yisrael|yisrael|israel)\b/g, 'israel'], [/\b(midrash|medresh|medrash|midrosh)\b/g, 'medrash'], [/\b(agudas|agudath|agudah|agudat|aguda)\b/g, 'aguda'], [/\b(ahavas|ahavath|ahavat|ahavath)\b/g, 'ahava'], [/\b(anshei|anshe|anshi)\b/g, 'anshe'], [/\b(kehilas|kehillat|kehilath|kehillas|kehilat)\b/g, 'kehila'], [/\b(tiferes|tifereth|tiferet)\b/g, 'tifere'], [/\b(sfard|sefard|sephard|sephardic|sefardi|sephardi)\b/g, 'sefard'], [/\b(ohr|or)\b/g, 'ohr'], [/\b(b'nai|bnai|bnei|b nai)\b/g, 'bnei'], [/\b(khal|kahal|kehal)\b/g, 'khal'], [/\b(mt|mount)\b/g, 'mount'], [/\b(st|saint)\b/g, 'st']];
-const FILLER = /\b(congregation|cong|synagogue|synagog|shul|the|of|in|at|a|an|for|minyan|times|zmanim|davening|please|find|i|want|looking|called|named|is|on)\b/g;
+const FILLER = /\b(congregation|cong|synagogue|synagog|shul|shuls|school|schools|the|of|in|at|a|an|for|minyan|times|zmanim|davening|please|find|i|want|looking|called|named|is|on)\b/g;
 function words(t) {
   let x = ` ${String(t || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ')} `;
   for (const [re, w] of SPELL) x = x.replace(re, w);
   return x;
 }
 const nameWords = (t) => words(t).replace(FILLER, ' ').split(/\s+/).filter((w) => w.length > 1);
-// Every word the caller said is in the shul's name (spellings forgiven).
+// Every word the caller said is in the shul's name (spellings forgiven,
+// and words that sound alike: Lutzk, Lutsk, Lutz).
 function nameMatches(said, name) {
-  const w = nameWords(said);
+  const w = nameWords(String(said || '').replace(/\b(in|near|by)\s+[a-z' -]{2,30}$/i, ''));
   if (!w.length) return false;
   const n = ` ${words(name).replace(/\s+/g, ' ')} `;
-  return w.every((x) => n.includes(` ${x} `) || (x.length >= 5 && n.includes(` ${x.slice(0, 5)}`)));
+  const nw = n.trim().split(' ').filter(Boolean);
+  return w.every((x) => n.includes(` ${x} `) || (x.length >= 5 && n.includes(` ${x.slice(0, 5)}`)) || nw.some((y) => soundsLike(x, y)));
 }
 // The town of an address: "12 Main St, Lawrence, NY 11559, USA" -> "Lawrence, New York".
 const ST = { NY: 'New York', NJ: 'New Jersey', CT: 'Connecticut', PA: 'Pennsylvania', FL: 'Florida', CA: 'California', MD: 'Maryland', IL: 'Illinois', OH: 'Ohio', MA: 'Massachusetts', MI: 'Michigan', TX: 'Texas', GA: 'Georgia' };
@@ -106,7 +109,7 @@ function createMinyanPhone(deps = {}) {
   const now = deps.now || (() => Date.now());
   const store = deps.store || null;
   const maps = deps.directions || null;
-  const SAYP = { input: 'dtmf speech', numDigits: 1, timeout: 7, speechTimeout: 'auto', hints: 'Young Israel, Chabad, Agudah, Bais Medrash, Congregation, Lakewood, Boro Park, Flatbush, Monsey, Brooklyn, Jerusalem, London, Miami' };
+  const SAYP = { input: 'dtmf speech', numDigits: 1, timeout: 7, speechTimeout: 'auto', hints: 'shul, Young Israel, Chabad, Agudah, Bais Medrash, Khal, Congregation, Lakewood, Boro Park, Flatbush, Monsey, Brooklyn, Jerusalem, London, Miami' };
   const ZIP = { numDigits: 5, timeout: 4, finishOnKey: '#' };
   const RES = (s) => 'mnr:' + s.c;
   const AREA = (s) => `mnarea:${Number(s.mla).toFixed(3)},${Number(s.mlo).toFixed(3)}${s.mk ? 'k' : ''}`;
@@ -139,19 +142,30 @@ function createMinyanPhone(deps = {}) {
   }
   async function heard(s, speech, k, ctx) {
     if (k === '*') return start(s, ctx);
+    if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return ctx.menu({ ...s, s: 'mnsay' }, 'I did not hear a place. Say it again, or press star.', SAYP);
     if (!maps || !maps.findPlace) return start(s, ctx, 'Finding a place by name needs Google Maps, on your website, on the Connect page. You can type a ZIP code instead. ');
     // A shul's name, or a place? Shul words ("Young Israel", "Chabad of",
-    // "Congregation"), or a place Google says is a synagogue, mean a name.
+    // "shul"), or a place Google says is a synagogue, mean a name.
     const shulWord = SHUL.test(speech) && !/\b(hospital|airport|university|college|hotel|street|avenue|road)\b/i.test(speech);
+    const named = { ...s, kq: undefined };
     if (shulWord && maps.shulsNamed) {
       const found = await namedShuls(speech, ctx);
-      if (found.length) return gotNamed(s, ctx, found, speech);
+      if (found.length) return gotNamed(named, ctx, found, speech);
     }
-    const p = await maps.findPlace(speech, home(ctx) || {}).catch(() => null);
+    // No shul word: a place, unless it is far away and a shul near home
+    // has that name ("Lutzk" is a shul in Lakewood and a city in Ukraine).
+    const h = home(ctx);
+    const p = await maps.findPlace(speech, h || {}).catch(() => null);
+    const placeFar = !p || (h && hav(h.lat, h.lng, p.lat, p.lng) > 30);
+    const placeWord = /\b(airport|hospital|medical|university|college|hotel|station|street|avenue|road|park|city|town|county|state)\b/i.test(speech);
+    if (!shulWord && !s.hr && placeFar && h && !placeWord && maps.shulsNamed && speech.split(' ').length <= 5) {
+      const close = (await namedShuls(speech, ctx).catch(() => [])).filter((x) => x.miles != null && x.miles <= 30);
+      if (close.length) return gotNamed(named, ctx, close, speech);
+    }
     if (p && maps.shulsNamed && /synagogue|place of worship|religious/i.test(p.kind || '') && !shulWord) {
       const found = await namedShuls(speech, ctx);
-      if (found.length) return gotNamed(s, ctx, found, speech);
+      if (found.length) return gotNamed(named, ctx, found, speech);
     }
     if (!p) return ctx.menu({ ...s, s: 'mnsay' }, 'I could not find that shul or place. Say it another way, with the city, or press star.', SAYP);
     ctx.log('minyan', { step: 'place' });
@@ -177,6 +191,7 @@ function createMinyanPhone(deps = {}) {
       if (cached && cached.done) return ctx.goOn({ ...st, s: 'mnlist' }, 'One moment.');
       return ctx.goOn({ ...st, s: 'mnload' }, 'One moment. I am searching Google Maps and the web for every shul and minyan there.');
     }
+    if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return cityAsk(s, ctx, k ? 'That key is not an option. ' : 'I did not hear you. ');
     if (!maps || !maps.shulsNamed) return cityAsk(s, ctx, 'Finding a shul by name needs Google Maps, on the Connect page of your website. ');
     const found = (await namedShuls(speech, ctx, { lat: s.mla, lng: s.mlo, radius: 20000 }))

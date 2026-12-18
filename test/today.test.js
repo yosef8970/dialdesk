@@ -230,3 +230,58 @@ test('without an invest line, key 2 is not offered', () => withServer(async (srv
   const r = await c.press('2');
   assert.match(r.text, /To hear any stock, press 1 and say the company\. To hear it again, 5\./);
 }, {}, { now: () => NOW }));
+
+test('minyan: "school" means "shul" the first time; said again, it asks which one', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('6');
+  let r = await c.press('2');
+  assert.match(r.text, /Say a shul's name/);
+  r = await c.sayWords('Lutsk school');
+  assert.match(r.text, /^Bais Medrash Lutzk\. 520 New Egypt Rd, Lakewood/);
+  r = await c.press('*');
+  assert.match(r.text, /Find a shul or minyan/);
+  await c.press('2');
+  r = await c.sayWords('Lutsk school');
+  assert.match(r.text, /^Did you mean shul\? Press 1\. Or school, press 2\. To say it again, press 3\./);
+  r = await c.press('1');
+  assert.match(r.text, /Bais Medrash Lutzk\./);
+  r = await c.press('*');
+  assert.match(r.text, /Find a shul or minyan/);
+  await c.press('2');
+  await c.sayWords('Lutsk school');
+  await c.press('*'); await c.press('2');
+  r = await c.sayWords('Lutsk school');
+  assert.match(r.text, /^Did you mean shul\?/);
+  r = await c.press('2');                                  // they really meant "school"
+  assert.doesNotMatch(r.text, /Bais Medrash Lutzk/);
+  assert.match(r.text, /Lutsk/);
+}, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_WEATHER_LAT: '40.0954', DIALDESK_WEATHER_LON: '-74.2221', DIALDESK_WEATHER_PLACE: 'Lakewood' }));
+
+test('section words stay in their section: "school" is not changed outside the minyan section', () => {
+  const { sectionOf, sectionFix } = require('../src/heard');
+  assert.equal(sectionOf('mnsay'), 'minyan');
+  assert.equal(sectionFix('minyan', 'Lutsk school').text, 'Lutsk shul');
+  assert.equal(sectionOf('pfsay'), 'places');
+  assert.equal(sectionFix('places', 'driving school').text, 'driving school');
+  assert.equal(sectionFix('flights', 'new work').text, 'Newark');
+  assert.equal(sectionOf('say'), '');
+  assert.equal(require('../src/intent').rules('school supplies').do, 'ask');
+});
+
+test('call a saved name the phone heard a little wrong: it asks first, then calls', () => withServer(async (srv) => {
+  await srv.store.set('book', [{ name: 'Shloimie Katz', phone: '7325550166' }, { name: 'Mom', phone: '7325550188' }]);
+  const c = await login(srv);
+  await c.press('8');
+  let r = await c.sayWords('call Shloimy');
+  assert.match(r.text, /^Did you mean Shloimie Katz, from your address book\? To call, press 1\. If not, press 2/);
+  assert.doesNotMatch(r.xml, /<Dial/);
+  r = await c.press('1');
+  assert.match(r.xml, /<Number>\+17325550166<\/Number>/);
+}, { DIALDESK_CONNECT: 'on' }));
+
+test('say what you want: "Lutzk shul" goes straight to that shul', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('8');
+  const r = await c.sayWords('Lutzk shul');
+  assert.match(r.text, /Bais Medrash Lutzk\. 520 New Egypt Rd, Lakewood/);
+}, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_WEATHER_LAT: '40.0954', DIALDESK_WEATHER_LON: '-74.2221', DIALDESK_WEATHER_PLACE: 'Lakewood' }));

@@ -62,6 +62,12 @@ const PAGES = {
 <li>The main menu opens. Press 1 for email and packages, 2 for getting around (directions, a car or flights), 3 for shopping, money and letters, 4 to ask, call or chat, 5 for today's weather and markets, and 6 for minyan and zmanim. Press 8 to just say what you want, 9 to hang up, and 0 for help. Star goes back.</li>
 <li>Dialdesk speaks the answer: your newest emails, directions with live traffic, the weather, where a package is, or a short answer to a question you asked out loud.</li>
 </ol>
+<h2>Built for how people really talk</h2>
+<ul>
+<li><b>Each menu knows its own words.</b> In the minyan menu, "school" is heard as "shul" and "minion" as "minyan". Names are matched by how they sound, so Lutzk, Lutsk or Lutz all find the same shul.</li>
+<li><b>It asks when it isn't sure.</b> Say the same thing twice and Dialdesk asks which word you meant. A misspelled shopping item, or a name that only sounds like someone in your address book, gets "Did you mean ...?" before anything happens.</li>
+<li><b>Kosher food only.</b> Shopping shows checked Jewish kosher brands first, then products whose store listing says kosher. Always check the hechsher on the package.</li>
+</ul>
 <h2>Private by design</h2>
 <ul>
 <li><b>A PIN on every call.</b> Caller ID alone is never enough. The PIN is stored only as a scrypt hash, and 3 wrong tries end the call.</li>
@@ -70,6 +76,7 @@ const PAGES = {
 <li><b>Read-only email.</b> Dialdesk connects to Gmail with read-only access. Email content is treated as untrusted: it can't trigger actions, and the AI that summarizes it has no tools.</li>
 <li><b>You approve every order.</b> Orders, letters and faxes only go out after Dialdesk reads you the details and you press 1. Orders are limited to $150 each and $300 a month, and AI spending stops at $20 a month. You can change these limits.</li>
 <li><b>Small logs.</b> Logs keep event names and counts only: no PINs, phone numbers, email addresses or message text.</li>
+<li><b>No card numbers.</b> If a card number is said or typed, Dialdesk refuses it and saves nothing.</li>
 </ul>
 <h2>What it costs</h2>
 <p>About $2 a month for the phone line: $1.15 a month for the Twilio number, plus less than 1 cent a minute for calls. Weather, zmanim, minyan times, email and markets are free. Optional features, like asking questions, orders, letters and faxes, cost a little only when you use them. See the <a href="/#cost">full cost chart</a>.</p>

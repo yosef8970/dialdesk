@@ -19,6 +19,7 @@ const NAMED = [
   { id: 'PL_yif', name: 'Young Israel of Flatbush', address: '1012 Ave I, Brooklyn, NY 11230, USA', short: '1012 Ave I, Brooklyn', phone: '(718) 555-0109', website: '', lat: 40.625, lng: -73.965, kind: 'Synagogue' },
   { id: 'PL_yip', name: 'Young Israel of Passaic-Clifton', address: '200 Brook Ave, Passaic, NJ 07055, USA', short: '200 Brook Ave, Passaic', phone: '(973) 555-0110', website: '', lat: 40.86, lng: -74.13, kind: 'Synagogue' },
   { id: 'PL_ohr', name: 'Bais Medrash Ohr Chaim', address: '12 Main St, Lakewood, NJ 08701, USA', short: '12 Main St, Lakewood', phone: '', website: 'https://ohrchaim.example/', lat: 40.087, lng: -74.2097, kind: 'Synagogue' },
+  { id: 'PL_lutzk', name: 'Bais Medrash Lutzk', address: '520 New Egypt Rd, Lakewood, NJ 08701, USA', short: '520 New Egypt Rd, Lakewood', phone: '(732) 555-0120', website: '', lat: 40.07, lng: -74.24, kind: 'Synagogue' },
   { id: 'PL_tbe', name: 'Temple Beth El', address: '1 Elm St, Lakewood, NJ, USA', short: '1 Elm St', phone: '(732) 555-0111', website: '', lat: 40.09, lng: -74.21, kind: 'Reform synagogue' },
 ];
 
@@ -28,6 +29,7 @@ function rig(nowMs, opts = {}) {
   const searched = [];
   const maps = {
     findPlace: async (t) => (/kennedy|jfk/i.test(t) ? { name: 'JFK Airport', label: 'Kennedy Airport, Queens, NY', lat: 40.6413, lng: -73.7781, kind: 'International airport' }
+      : /lut[sz]/i.test(t) ? { name: 'Lutsk', label: 'Lutsk, Volyn Oblast, Ukraine', lat: 50.747, lng: 25.325, kind: 'Locality' }
       : /mcmurdo/i.test(t) ? { name: 'McMurdo', label: 'McMurdo Station', lat: -77.85, lng: 166.67, kind: '' } : null),
     nearby: async (qs, lat) => { searched.push(qs); return lat < 0 ? [] : [
       { name: 'Bais Medrash Ohr Chaim', short: '12 Main St, Lakewood', phone: '', website: 'https://ohrchaim.example/', kind: 'Synagogue', lat: lat + 0.005, lng: LKW.lng },
@@ -261,4 +263,24 @@ test('shul names: spellings forgiven, other names kept out; towns read well', ()
   assert.ok(!nameMatches('the shul', 'Anything'));
   assert.equal(townOf('8 Spruce St, Cedarhurst, NY 11516, USA'), 'Cedarhurst, New York');
   assert.equal(townOf('Rehov Strauss 5, Jerusalem, Israel'), 'Jerusalem, Israel');
+});
+
+test('a shul name the phone hears wrong: "Lutsk school", "Lutz", "Lutzk" all find Bais Medrash Lutzk, not the city in Ukraine', async () => {
+  for (const said of ['Lutsk school', 'Lutzk shul', 'Lutz shool', 'Lutzk']) {
+    const r = rig(Date.parse('2026-12-17T19:00:00Z'));
+    await r.begin(); await r.run('2');
+    const t = (await r.run('', said)).t;
+    assert.match(t, /^Bais Medrash Lutzk\. 520 New Egypt Rd, Lakewood/, said);
+    assert.doesNotMatch(t, /Ukraine/, said);
+  }
+  // After picking a city, a name said there is matched the same way.
+  const r = rig(Date.parse('2026-12-17T19:00:00Z'));
+  await r.begin(); await r.run('1');
+  assert.match((await r.run('', 'Lutsk school')).t, /^Bais Medrash Lutzk\./);
+});
+
+test('a far city with no shul of that name near home is still the city', async () => {
+  const r = rig(Date.parse('2026-12-17T19:00:00Z'));
+  await r.begin(); await r.run('2');
+  assert.match((await r.run('', 'Kennedy airport')).t, /^Kennedy Airport, Queens, NY\. If that is wrong/);
 });
