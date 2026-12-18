@@ -14,7 +14,7 @@ async function login(srv) {
   const c = new Call(srv);
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk/);
   return c;
 }
 
@@ -48,7 +48,7 @@ test('reconnecting after a hang-up requires a fresh PIN; the old call token is d
   // A correct PIN on the new call works.
   r = await again.post(`${BASE}/voice`, {});
   r = await again.press(PIN);
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk/);
 }));
 
 test('reading every section and message leaves unread mail unread (no write calls)', () => withServer(async (srv) => {
@@ -146,7 +146,7 @@ test('weather with no home saved still works by ZIP; outage returns to the main 
     await c.press('6');
     const r = await c.press('11230');
     assert.match(r.text, /slow to answer|something went wrong/);
-    assert.match(r.text, /Email and packages, 1\. Getting around/);
+    assert.match(r.text, /For email and packages, press 1\. For directions/);
   }, WX);
 });
 
@@ -191,7 +191,7 @@ test('packages: one list of everything found, choose one, not delivered first', 
   assert.match(r.text, /Message 1 of 1\. From/);
   r = await c.press('*');
   r = await c.press('*');
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk/);
   const logs = srv.logs.join('\n');
   for (const bad of ['1Z999', 'Desk lamp', 'Target', '9400111']) assert.ok(!logs.includes(bad), `log leaked ${bad}`);
 }, {}, { mailbox: pkgMailbox() }));

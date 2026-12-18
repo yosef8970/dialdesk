@@ -179,7 +179,7 @@ test('main menu 6 opens the minyan finder', async () => {
     const c = new Call(srv);
     c.classic = false;
     await c.dial();
-    assert.match((await c.press(PIN)).text, /^Main menu\. Say what you want/);
+    assert.match((await c.press(PIN)).text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\?/);
     assert.match((await c.press('6')).text, /Find a shul or minyan\. Near home, press 1/);
     assert.match((await c.press('1')).text, /Which shul are you looking for in Lakewood\? Say its name\. Or press 1 to hear a list of shuls there\./);
     assert.match((await c.press('2')).text, /The next minyan, press 1/);

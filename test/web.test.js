@@ -315,7 +315,7 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(ll.body, /href="\/">See the free guide</);
   // The keys on the page are the real main menu keys.
   const { MAIN_PROMPT } = { MAIN_PROMPT: require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8').match(/const MAIN_PROMPT = '([^']+)'/)[1] };
-  assert.match(MAIN_PROMPT, /Email and packages, 1\. Getting around.*, 2\..*weather and markets, 5\. Minyan and zmanim, 6\./);
+  assert.match(MAIN_PROMPT, /For email and packages, press 1\. For directions.*press 2\..*weather and markets today, press 5\. For minyanim and zmanim, press 6\./);
   assert.match(ll.body, /<b>5<\/b> Today: the weather/);
   const sm = (await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body;
   assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/gmail-on-a-kosher-phone<\/loc>/);
@@ -332,7 +332,7 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(hw.body, /<meta name="description" content="How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private\.">/);
   assert.match(hw.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/how-it-works">/);
   assert.match(hw.body, /<a href="\/">Dialdesk home<\/a> · <a href="\/gmail-on-a-kosher-phone">/);
-  assert.match(MAIN_PROMPT, /Ask, call or chat, 4\..*press 8\. Hang up, 9\. Help, 0\./);
+  assert.match(MAIN_PROMPT, /chat with a company, press 4\..*To speak your request, press 8\. To end the call, press 9\. For help, press 0\./);
   const ivrSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
   assert.match(ivrSrc, /const MAX_PIN_TRIES = 3;/);
   const sess = require('../src/session');

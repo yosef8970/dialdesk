@@ -18,7 +18,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Main menu\. Say what you want, like Mincha near home, or call Mom\. Or press a key\. To hear the choices, press 0\./);
+  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\? Please tell me what you need, for example, Mincha near home, or call Mom\. For the full list of options, press 0\./);
   assert.match(r.xml, /input="dtmf speech"/);
   return c;
 }

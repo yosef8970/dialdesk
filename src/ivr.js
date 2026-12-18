@@ -179,7 +179,7 @@ function createIvr(deps) {
       if (deps.directions && deps.directions.tripStart && deps.store) {
         try { const t = await deps.directions.tripStart(home, ctx); if (t) return t; } catch { /* main menu */ }
       }
-      return menu(home, 'Main menu. ' + MAIN_SAY, { input: 'dtmf speech', speechTimeout: 'auto', hints: SAY_HINTS });
+      return menu(home, `${greeting()} ${MAIN_SAY}`, { input: 'dtmf speech', speechTimeout: 'auto', hints: SAY_HINTS });
     }
     const a = (st.a || 0) + 1;
     log('auth-fail', { attempt: a });
@@ -421,11 +421,16 @@ function createIvr(deps) {
   // ---------- main menu ----------
   // Five groups, so the main menu is short. Old keys 6, 7 and 8 still work
   // quietly (weather, packages, ask), for people who learned them.
-  const MAIN_PROMPT = 'Email and packages, 1. Getting around: directions, a car or flights, 2. Shopping, money and letters, 3. Ask, call or chat, 4. Today: weather and markets, 5. Minyan and zmanim, 6. Trips, outings and vacations, 7. Or, to just say what you want, press 8. Hang up, 9. Help, 0.';
+  const MAIN_PROMPT = 'For email and packages, press 1. For directions, a car or flights, press 2. For shopping, money and letters, press 3. To ask a question, make a call or chat with a company, press 4. For the weather and markets today, press 5. For minyanim and zmanim, press 6. For trips, outings and vacations, press 7. To speak your request, press 8. To end the call, press 9. For help, press 0.';
   // The way in: say what you want first. Speech is on only here, once a
   // call (each listen costs about 2 cents), and keys still work.
-  const MAIN_SAY = 'Say what you want, like Mincha near home, or call Mom. Or press a key. To hear the choices, press 0.';
-  const MAIN_SHORT = 'Press a key. To say what you want, press 8. To hear the choices, press 0.';
+  const MAIN_SAY = 'How may I help you? Please tell me what you need, for example, Mincha near home, or call Mom. For the full list of options, press 0.';
+  const MAIN_SHORT = 'How may I help you? To speak your request, press 8. For the full list of options, press 0.';
+  // Good morning, afternoon or evening, by the time at home (Eastern).
+  function greeting() {
+    const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(now())));
+    return `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, and welcome to Dialdesk.`;
+  }
   const MAIN_HELP = 'On every menu, 0 is help and star goes back. To say what you want instead of pressing keys, press 8.';
   // Key 7: trips, outings and vacations (Chol HaMoed, Bein Hazmanim, a day off).
   function tripsMenu(s, pre = '') {
@@ -2198,7 +2203,7 @@ function createIvr(deps) {
     const pre = opt.wrong ? 'That key is not an option. ' : opt.reprompt ? '' : '';
     switch (s.s) {
       case 'main':
-        return menu(s, opt.help ? 'Here are the choices. ' + MAIN_PROMPT + ' ' + MAIN_HELP : opt.reprompt || opt.wrong ? MAIN_PROMPT : 'Main menu. ' + MAIN_SHORT);
+        return menu(s, opt.help ? 'Help. Here are your options. ' + MAIN_PROMPT + ' ' + MAIN_HELP : opt.reprompt || opt.wrong ? 'Here are your options. ' + MAIN_PROMPT : 'Main menu. ' + MAIN_SHORT);
       case 'trips': return tripsMenu(s, opt.help ? 'Help. Family trips, outings and things to do, with prices and notes from frum guides. ' : '');
       case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, a taxi or car service, or the cheapest flights. ' : '');
       case 'g3': return errMenu(s, opt.help ? 'Help. Your shopping list and orders, sending money with Gelt or your bank, letters by mail, email or fax, and 4 connects you to an agent like Shopasgo, who can help with things that need a card or a log-in. ' : '');

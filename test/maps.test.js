@@ -18,7 +18,7 @@ async function login(srv) {
   const c = new Call(srv);
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk/);
   return c;
 }
 
@@ -81,7 +81,7 @@ test('maps menu, then directions between two ZIP codes with a short summary', ()
   r = await c.press('*');
   assert.match(r.text, /^Maps\./);
   r = await c.press('*');
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk/);
 }));
 
 test('find nearby: pharmacies closest first, phone, hours, next, directions there', () => withServer(async (srv) => {
@@ -180,7 +180,7 @@ test('keypad-only callers can do it all by keys: press 1 for the list; only "wha
   await c.press('1');
   const r = await c.press('6');
   assert.match(r.text, /urgent care, pharmacies and essentials near ZIP code 1 1 2 3 0/);
-  for (const h of c.history) if (!/What are you looking for|^Main menu\. Say what you want/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
+  for (const h of c.history) if (!/What are you looking for|welcome to Dialdesk/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
   assert.ok(!srv.logs.some((l) => l.includes('speech-used')));
 }));
 
@@ -212,7 +212,7 @@ test('saved places, bad ZIP, wrong keys, and a maps outage', async () => {
     await c.press('11230');
     const r = await c.sayWords('pharmacy');
     assert.match(r.text, /slow to answer|something went wrong/);
-    assert.match(r.text, /Email and packages, 1\. Getting around/);
+    assert.match(r.text, /For email and packages, press 1\. For directions/);
   });
 });
 
@@ -314,7 +314,7 @@ test('saved trip: next direction on every call, press 1 saves your place, choose
   r = await c.press('1');
   assert.match(r.text, /^Saved\. Step 2 of 3\. Turn right onto Avenue J/);
   r = await c.press('*');
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk/);
   // A new call starts with the next direction.
   c = new Call(srv);
   await c.dial();
@@ -334,7 +334,7 @@ test('saved trip: next direction on every call, press 1 saves your place, choose
   c = new Call(srv);
   await c.dial();
   r = await c.press(PIN);
-  assert.match(r.text, /Main menu/, 'finished trip is gone');
+  assert.match(r.text, /welcome to Dialdesk/, 'finished trip is gone');
   r = await c.press('2');
   r = await c.press('4');
   assert.match(r.text, /You have no saved trip/);

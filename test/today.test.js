@@ -19,7 +19,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Main menu\. Say what you want/);
+  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\?/);
   return c;
 }
 const NOW = Date.parse('2026-12-17T15:00:00Z');
@@ -47,7 +47,7 @@ test('Today menu: the date, the weather and the markets; no news', () => withSer
   r = await c.press('*');
   assert.match(r.text, /Weather, 1\./);
   r = await c.press('*');
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk/);
   assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 0, 'no news is read');
 }, { DIALDESK_STOCKS: '["AAPL"]' }, { now: () => NOW }));
 
@@ -105,9 +105,9 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   // The same keys a caller would press.
   const say = async (words) => { const k = await login(srv); await k.press('8'); return k.sayWords(words); };
   r = await say('main menu');
-  assert.match(r.text, /^Main menu\. Press a key\./);
+  assert.match(r.text, /^Main menu\. How may I help you\?/);
   r = await say('go back');
-  assert.match(r.text, /^Main menu\. Press a key\./);
+  assert.match(r.text, /^Main menu\. How may I help you\?/);
   r = await say('what is the Hebrew date');
   assert.match(r.text, /^Today\..*Weather, 1\. Markets and dollar rates, 2\./);
   r = await say('check my mail');
@@ -349,16 +349,16 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   assert.match(r.text, /^Today\./);
   c = await login(srv);
   r = await c.silence();
-  assert.match(r.text, /^Email and packages, 1\..*Trips, outings and vacations, 7\./);
+  assert.match(r.text, /^Here are your options\. For email and packages, press 1\..*For trips, outings and vacations, press 7\./);
   assert.doesNotMatch(r.xml, /input="dtmf speech"/, 'only the first main menu of a call listens');
   c = await login(srv);
   r = await c.press('0');
-  assert.match(r.text, /^Here are the choices\. Email and packages, 1\./);
+  assert.match(r.text, /^Help\. Here are your options\. For email and packages, press 1\./);
   c = await login(srv);
   r = await c.press('5');
   assert.match(r.text, /Weather, 1\. Markets and dollar rates, 2\./);
   r = await c.press('*');
-  assert.match(r.text, /^Main menu\. Press a key\. To say what you want, press 8\. To hear the choices, press 0\./);
+  assert.match(r.text, /^Main menu\. How may I help you\? To speak your request, press 8\. For the full list of options, press 0\./);
 }));
 
 test('key 7: trips, outings and vacations, near home or somewhere else', () => withServer(async (srv) => {

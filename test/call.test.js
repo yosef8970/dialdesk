@@ -13,7 +13,7 @@ async function login(srv) {
   const c = new Call(srv);
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk/);
   return c;
 }
 
@@ -305,7 +305,7 @@ test('email with no sign-in token returns to the main menu, says it is not conne
   const c = await login(srv);
   const r = await c.press('1');
   assert.match(r.text, /Email is not connected yet\./);
-  assert.match(r.text, /Email and packages, 1\. Getting around/);
+  assert.match(r.text, /For email and packages, press 1\. For directions/);
 }, { GMAIL_REFRESH_TOKEN: '' }));
 
 test('email list: pick by number, star returns to the list, bad key', () => withServer(async (srv) => {
@@ -475,7 +475,7 @@ test('fresh line with email not connected: email and packages say so, never "slo
   let c = await login(srv);
   let r = await c.press('1');
   assert.doesNotMatch(r.text, /slow to answer|went wrong/);
-  assert.match(r.text, /is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connect page\. Back at the main menu\. Email and packages, 1\./);
+  assert.match(r.text, /is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connect page\. Back at the main menu\. For email and packages, press 1\./);
   c = await login(srv);
   c.classic = false;
   await c.press('8');
