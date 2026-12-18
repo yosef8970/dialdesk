@@ -11,6 +11,7 @@ const session = require('../session');
 const { money, storeName, STORES, cleanDomain } = require('./plan');
 const { validAddress, label } = require('./shop');
 const { fixItem } = require('./spell');
+const { hasCard, CARD_TYPE } = require('../cardcheck');
 const kosher = require('./kosher');
 const settingsLib = require('../settings');
 
@@ -118,6 +119,11 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
     return page(loginForm('That PIN is not right.'));
   }
   async function act(a, p) {
+    // A card number typed into any shopping form is never saved or sent.
+    if (['add', 'item', 'kosher'].includes(a) && ['name', 'brand', 'brand2', 'details', 'details2', 'mine'].some((f) => hasCard(p[f]))) {
+      log('card-refused', {});
+      return CARD_TYPE;
+    }
     switch (a) {
       case 'add': {
         // Spelling: ask "Did you mean ...?" before using a misspelled name.
@@ -673,7 +679,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
     const mailOn = !!(env.GMAIL_REFRESH_TOKEN || env.DIALDESK_MAIL_URL || secretsLib.valid('mailUrl', sec.mailUrl));
     const dev = await store.get('zinc-device');
     const pending = dev && dev.until > now();
-    const ai = aiOn ? '<p class="on">✓ The AI is connected.</p>' : `<ol><li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com/settings/keys</a> and sign in.</li><li>Click <b>Create Key</b>, name it <b>Dialdesk</b>, click <b>Add</b>, then click <b>Copy</b>.</li><li>Click in the box below, paste (Ctrl+V), and click <b>Connect the AI</b>.</li></ol>${f('aikey', '<input name="aikey" type="password" autocomplete="off" placeholder="sk-ant-..." class="md" data-go> <button>Connect the AI</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`;
+    const ai = aiOn ? '<p class="on">✓ The AI is connected.</p>' : `<ol><li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">console.anthropic.com/settings/keys</a> and sign in.</li><li>Click <b>Create Key</b>, name it <b>Dialdesk</b>, click <b>Add</b>, then click <b>Copy</b>.</li><li>Click in the box below, paste (Ctrl+V), and click <b>Connect the AI</b>.</li></ol>${f('aikey', '<input name="aikey" type="password" autocomplete="new-password" placeholder="sk-ant-..." class="md" data-go> <button>Connect the AI</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`;
     const orders = liveOn ? '<p class="on">✓ Real orders are connected. Each order still needs your OK.</p>'
       : pending ? `<ol><li>Open this link: <a href="${esc(dev.link)}" target="_blank" rel="noreferrer"><b>${esc(dev.link)}</b></a></li><li>Sign in (Google is easiest) and click <b>Allow</b>. The code shown should be <b>${esc(dev.code)}</b>.</li><li>Come back here and click:</li></ol>${f('zinc-check', '<button class="big">I clicked Allow</button>')}`
         : `<p>Right now shopping is in practice mode. To buy for real, connect a free Zinc account (it places the orders at the stores). You add money there only when you want to order.</p>${f('zinc-start', '<button class="big">Connect real orders</button>')}`;
@@ -690,7 +696,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
 <li>Click in the box below, press <b>Ctrl+A</b>, <b>Ctrl+C</b>; go back and press <b>Ctrl+V</b>. Click save 💾.</li>
 <li>Click <b>Deploy</b> → <b>Manage deployments</b> → the pencil ✏️ → under Version choose <b>New version</b> → <b>Deploy</b>. If Google asks, click <b>Authorize access</b> and <b>Allow</b>.</li>
 <li>Come back and refresh this page. This box disappears when it worked.</li></ol>
-<textarea readonly rows="6" class="code">${esc(code)}</textarea></div>` : '';
+<textarea readonly rows="6" class="code" aria-label="Email script code to copy">${esc(code)}</textarea></div>` : '';
     const mail = mailOn ? '<p class="on">✓ Email is connected.</p>' + update : `<ol>
 <li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noreferrer">script.google.com/home/projects/create</a>, signed in to the Gmail you want to hear.</li>
 <li>Click inside the big code box there, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
@@ -698,7 +704,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
 <li>Click the blue <b>Deploy</b> button → <b>New deployment</b> → the gear ⚙ → <b>Web app</b>. Set <b>Who has access</b> to <b>Anyone</b>. Click <b>Deploy</b>.</li>
 <li>Click <b>Authorize access</b>, choose your Gmail, click <b>Advanced</b> → <b>Go to Untitled project (unsafe)</b> → <b>Allow</b>. (It is your own script. It reads your email, and sends a reply only when you press 1 on the phone.)</li>
 <li>Under <b>Web app</b>, click <b>Copy</b>. Paste it in the box below and click <b>Connect email</b>.</li></ol>
-<textarea readonly rows="6" class="code">${esc(code)}</textarea>
+<textarea readonly rows="6" class="code" aria-label="Email script code to copy">${esc(code)}</textarea>
 ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec" class="md" data-go> <button>Connect email</button>')}`;
     const faxOn = !!env.TELNYX_API_KEY || secretsLib.valid('telnyxKey', sec.telnyxKey);
     const flOn = !!env.SERPAPI_API_KEY || secretsLib.valid('serpKey', sec.serpKey);
@@ -706,7 +712,7 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
     const chatOn = !!env.DIALDESK_GITHUB_TOKEN || (secretsLib.valid('githubToken', sec.githubToken) && secretsLib.valid('chatRepo', sec.chatRepo));
     const pgOn = !!env.POSTGRID_API_KEY || secretsLib.valid('postgridKey', sec.postgridKey);
     const pgLive = /^live_/.test(env.POSTGRID_API_KEY || sec.postgridKey || '');
-    const pgForm = f('pgkey', '<input name="pgkey" type="password" autocomplete="off" placeholder="live_sk_..." class="md" data-go> <button>Connect mailing</button>');
+    const pgForm = f('pgkey', '<input name="pgkey" type="password" autocomplete="new-password" placeholder="live_sk_..." class="md" data-go> <button>Connect mailing</button>');
     const pg = pgOn ? `<p class="on">✓ Mailing is connected${pgLive ? '' : ' in practice mode (nothing is really mailed)'}.</p>${pgLive ? '' : `<p>When you are ready for real letters, paste your <b>live</b> key (it starts with live_sk_):</p>${pgForm}`}`
       : `<ol><li>Open <a href="https://www.postgrid.com/sign-up/" target="_blank" rel="noreferrer">postgrid.com/sign-up</a> and make a free account (choose <b>Print &amp; Mail</b>).</li><li>Add a payment card there (letters are paid on your PostGrid account).</li><li>Click <b>Settings</b> → <b>API Keys</b>, then copy the <b>live</b> key (live_sk_...). A test key (test_sk_...) is practice: nothing is mailed.</li><li>Paste it below and click <b>Connect mailing</b>.</li></ol>${pgForm}<p class="muted">The key is kept with your phone line and is never shown again.</p>`;
     const st = (x) => (x ? '<span class="on">✓ On</span>' : '<span class="off">Not yet</span>');
@@ -719,13 +725,13 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <li>Click <b>Add new app</b>, name it <b>Dialdesk</b>. For <b>Webhook URL</b> type your website address (for example https://mydialdesk.com/shop). Click <b>Next</b> through the steps and <b>Save</b>.</li>
 <li>Click <b>Numbers</b> → <b>Search &amp; Buy</b>, buy one US number (about $1 a month), and in its settings choose the <b>Dialdesk</b> fax app.</li>
 <li>Open <a href="https://portal.telnyx.com/#/api-keys" target="_blank" rel="noreferrer">portal.telnyx.com/#/api-keys</a>, click <b>Create API Key</b>, and copy it (it starts with KEY).</li>
-<li>Paste it below and click <b>Connect fax</b>. This page checks the app and number for you.</li></ol>${f('faxkey', '<input name="faxkey" type="password" autocomplete="off" placeholder="KEY..." class="md" data-go> <button>Connect fax</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
+<li>Paste it below and click <b>Connect fax</b>. This page checks the app and number for you.</li></ol>${f('faxkey', '<input name="faxkey" type="password" autocomplete="new-password" placeholder="KEY..." class="md" data-go> <button>Connect fax</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
 <section class="card"><h2>6. Website chat by phone ${st(chatOn)}</h2><p class="muted">Optional. Chat with a company's live agent on its website, by phone (press 4, then 3). Needs the AI (box 1) too. A hidden browser runs for free on your own GitHub account. Only chats that need no log-in.</p>${chatOn ? '<p class="on">✓ Website chat is connected.</p>' : `<ol><li>Your private repository with the chat files must be ready (Claude sets it up for you).</li>
 <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">github.com/settings/personal-access-tokens/new</a>. Name it <b>Dialdesk chat</b>. Expiration: <b>1 year</b>.</li>
 <li>Under <b>Repository access</b> choose <b>Only select repositories</b>, and pick your chat repository.</li>
 <li>Under <b>Permissions</b> → <b>Repository permissions</b>, set <b>Actions</b> to <b>Read and write</b>.</li>
 <li>Click <b>Generate token</b>, then copy it (it starts with github_pat_).</li>
-<li>Paste it below with the repository name, and click <b>Connect chat</b>.</li></ol>${f('ghchat', '<input name="ghrepo" autocomplete="off" placeholder="yourname/dialdesk-chat" class="md"> <input name="ghkey" type="password" autocomplete="off" placeholder="github_pat_..." class="md" data-go> <button>Connect chat</button>')}<p class="muted">The key is kept with your phone line and is never shown again. It can only start the chat browser in that one repository.</p>`}</section>
+<li>Paste it below with the repository name, and click <b>Connect chat</b>.</li></ol>${f('ghchat', '<input name="ghrepo" autocomplete="off" placeholder="yourname/dialdesk-chat" class="md"> <input name="ghkey" type="password" autocomplete="new-password" placeholder="github_pat_..." class="md" data-go> <button>Connect chat</button>')}<p class="muted">The key is kept with your phone line and is never shown again. It can only start the chat browser in that one repository.</p>`}</section>
 <section class="card"><h2>7. Your own web address (optional)</h2><p class="muted">Open this website at your own address, like mydialdesk.com, with a free Cloudflare Worker. Your phone line does not change.</p><ol>
 <li>Open <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages/create" target="_blank" rel="noreferrer">dash.cloudflare.com → Workers &amp; Pages → Create</a> and sign in.</li>
 <li>Click <b>Start with Hello World!</b> (or <b>Create Worker</b>). Name it <b>mydialdesk</b>. Click <b>Deploy</b>.</li>
@@ -733,14 +739,14 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <li>Click <b>Copy the code</b> under the box below; go back and press <b>Ctrl+V</b>. Click <b>Deploy</b> (top right).</li>
 <li>Go back to the Worker (the arrow at the top left) → <b>Settings</b> → <b>Domains &amp; Routes</b> → <b>+ Add</b> → <b>Custom domain</b>. Type your domain (like <b>mydialdesk.com</b>) and click <b>Add domain</b>.</li>
 <li>Wait about 5 minutes, then open your domain. You should see the sign-in page. Bookmark it.</li></ol>
-<textarea readonly rows="6" class="code">${base ? esc(workerCode(base)).split(esc(base)).join(esc(base).replace(/\./g, '&#46;')) : esc(workerCode(base))}</textarea><p class="muted">It is free (up to 100,000 visits a day). It only passes pages back and forth; it keeps nothing.</p></section>
+<textarea readonly rows="6" class="code" aria-label="Cloudflare Worker code to copy">${base ? esc(workerCode(base)).split(esc(base)).join(esc(base).replace(/\./g, '&#46;')) : esc(workerCode(base))}</textarea><p class="muted">It is free (up to 100,000 visits a day). It only passes pages back and forth; it keeps nothing.</p></section>
 <section class="card"><h2>8. Flights ${st(flOn)}</h2><p class="muted">Optional. Hear the cheapest flights and deals by phone (press 2, then 3), then be connected to the airline to book, or email yourself the details. Free with SerpApi's free plan. Dialdesk does at most 80 flight searches a month. Ask a question also uses some of these free searches for live facts.</p>${flOn ? '<p class="on">✓ Flights are connected.</p>' : `<ol><li>Open <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noreferrer">serpapi.com/users/sign_up</a> and make a free account (choose the <b>Free</b> plan). Confirm your email.</li>
 <li>Open <a href="https://serpapi.com/manage-api-key" target="_blank" rel="noreferrer">serpapi.com/manage-api-key</a> and copy your <b>API key</b>.</li>
-<li>Paste it below and click <b>Connect flights</b>.</li></ol>${f('serpkey', '<input name="serpkey" type="password" autocomplete="off" placeholder="SerpApi key" class="md" data-go> <button>Connect flights</button>')}<p class="muted">To email a flight to yourself, add your own email in your address book.</p>`}</section>
+<li>Paste it below and click <b>Connect flights</b>.</li></ol>${f('serpkey', '<input name="serpkey" type="password" autocomplete="new-password" placeholder="SerpApi key" class="md" data-go> <button>Connect flights</button>')}<p class="muted">To email a flight to yourself, add your own email in your address book.</p>`}</section>
 <section class="card"><h2>9. Live package tracking ${st(trOn)}</h2><p class="muted">Optional. Dialdesk already finds your packages in your shipping emails and can connect you to the carrier's own phone line. With this free key it also asks the carrier (U P S, the post office, FedEx, D H L, Amazon and 1,500 more) where each package is right now. Ship24's free plan covers 10 packages a month; Dialdesk stops at 10 so it never costs anything.</p>${trOn ? '<p class="on">✓ Live tracking is connected.</p>' : `<ol><li>Open <a href="https://dashboard.ship24.com/" target="_blank" rel="noreferrer">dashboard.ship24.com</a> and make a free account (no card).</li>
 <li>Open <a href="https://dashboard.ship24.com/general/subscriptions?subscriptionModal=true&amp;subStep=1&amp;subProductId=s24-prod-track-api-shipment" target="_blank" rel="noreferrer">the free Tracking API plan</a>. Leave it on <b>10 shipments</b>, click <b>Get started</b> under <b>FREE</b>, check it says <b>Due now $0.00</b>, then click <b>Confirm and start free</b>. (The "All-in-One" plan has no key; it must be the <b>Tracking API &amp; Webhook (Per-shipment)</b> plan.)</li>
 <li>Open <a href="https://dashboard.ship24.com/integrations/api-keys" target="_blank" rel="noreferrer">API Keys</a> and click <b>Copy</b> next to your key.</li>
-<li>Paste it below and click <b>Connect tracking</b>.</li></ol>${f('ship24key', '<input name="ship24key" type="password" autocomplete="off" placeholder="apik_..." class="md" data-go> <button>Connect tracking</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
+<li>Paste it below and click <b>Connect tracking</b>.</li></ol>${f('ship24key', '<input name="ship24key" type="password" autocomplete="new-password" placeholder="apik_..." class="md" data-go> <button>Connect tracking</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
 <section class="card"><h2>Other parts</h2><p>Phone line and PIN ${st(true)} · Maps and directions (Google Maps key, set up by Claude) ${st(!!env.GOOGLE_MAPS_KEY)} · Calling out (taxis, businesses, airlines, Gelt, your bank) ${st(env.DIALDESK_CONNECT === 'on')}</p></section>`;
   }
 

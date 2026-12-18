@@ -42,6 +42,26 @@ test('nothing personal is said before the PIN; three wrong PINs hang up', () => 
   assert.ok(!srv.calls.some((x) => x.url.includes('gmail')), 'gmail never touched before auth');
 }));
 
+test('silence at the PIN three times says "I did not hear anything"', () => withServer(async (srv) => {
+  const c = new Call(srv);
+  await c.dial();
+  await c.silence();
+  await c.silence();
+  const r = await c.silence();
+  assert.ok(r.hangup);
+  assert.match(r.text, /I did not hear anything\. Goodbye\./);
+  assert.doesNotMatch(r.text, /not correct/);
+}));
+
+test('Hebrew text is read by the Hebrew voice, never by the English one', () => {
+  const T = require('../src/twiml');
+  const x = T.say('Subject: שבת שלום לכולם. From Moshe.', { rate: 2 });
+  assert.match(x, /<Say voice="Polly\.Joanna-Neural">Subject: <\/Say><Say voice="Google\.he-IL-Wavenet-A" language="he-IL">שבת שלום לכולם\.<\/Say><Say voice="Polly\.Joanna-Neural">From Moshe\.<\/Say>/);
+  const off = T.say('Subject: שבת שלום', { hebrewVoice: 'off' });
+  assert.equal(off, '<Say voice="Polly.Joanna-Neural">Subject: This part is in Hebrew.</Say>');
+  assert.equal(T.say('Plain English.'), '<Say voice="Polly.Joanna-Neural">Plain English.</Say>');
+});
+
 test('caller ID alone is not enough: same phone number, no PIN, gets nothing', () => withServer(async (srv) => {
   const c = new Call(srv);
   await c.dial();
@@ -717,3 +737,41 @@ test('address book: a contact added by phone can get an emailed letter', () => w
   r = await c.press('2');
   assert.match(r.text, /Email it to: .*Dovid, \d\./);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32) }));
+
+test('card numbers: never stored, sent anywhere or repeated (shopping, ask, phone finder)', () => withServer(async (srv) => {
+  const { hasCard } = require('../src/cardcheck');
+  assert.ok(hasCard('my card number is 4111 1111 1111 1111'));
+  assert.ok(hasCard('4111-1111-1111-1111'));
+  assert.ok(hasCard('four one one one one one one one one one one one one one one one'));
+  assert.ok(!hasCard('call 845 555 0110'));
+  assert.ok(!hasCard('4111 1111 1111 1112'), 'fails the Luhn check');
+  assert.ok(!hasCard('two gallons of milk'));
+  const c = await login(srv);
+  await c.press('3');
+  await c.press('2');
+  await c.press('8');
+  const before = JSON.stringify(await srv.store.get('list'));
+  let r = await c.sayWords('my card number is 4111 1111 1111 1111');
+  assert.match(r.text, /For your safety, Dialdesk never takes card numbers\. Please don't say them on the phone\./);
+  assert.doesNotMatch(r.text, /4111|4 1 1 1/);
+  assert.equal(JSON.stringify(await srv.store.get('list')), before, 'nothing added');
+  // Ask: nothing goes to the answer service.
+  const c2 = await login(srv);
+  await c2.press('8');
+  await c2.press('1');
+  const asks = (srv.calls.asks || []).length;
+  r = await c2.sayWords('my card number is 4111 1111 1111 1111');
+  assert.match(r.text, /never takes card numbers/);
+  assert.match(r.text, /Say your question/);
+  assert.equal((srv.calls.asks || []).length, asks);
+  // Phone finder: nothing goes to Google.
+  const c3 = await login(srv);
+  await c3.press('8');
+  await c3.press('2');
+  const places = JSON.stringify(srv.calls).length;
+  r = await c3.sayWords('4111 1111 1111 1111');
+  assert.match(r.text, /never takes card numbers/);
+  assert.equal(JSON.stringify(srv.calls).length, places);
+  const dump = JSON.stringify(srv.store.dump ? srv.store.dump() : {}) + JSON.stringify(srv.logs || []);
+  assert.doesNotMatch(dump, /4111/);
+}, { ANTHROPIC_API_KEY: 'sk-test', DIALDESK_SHOP_SPEECH: 'on' }));

@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const { makePlan, alternatives, blocked, DEFAULT_STORES, STORES, isStore, matchStore } = require('./plan');
 const { normalizeUpc } = require('./upc');
 const { kosherRows, isFood } = require('./kosher');
+const { hasCard } = require('../cardcheck');
 
 const FRESH_MS = 12 * 60 * 60 * 1000;
 const MAX_ITEMS = 30;
@@ -45,6 +46,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
   const cleanExtra = (v, n) => cleanName(v).slice(0, n);
 
   async function addItem(name, qty = 1, extra = {}) {
+    if ([name, extra.brand, extra.details].some(hasCard)) return { ok: false, why: 'card' };
     const n = cleanName(name);
     if (!n) return { ok: false, why: 'empty' };
     const brand = cleanExtra(extra.brand, 30);
@@ -80,6 +82,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     const i = l.items.findIndex((x) => x.id === id);
     if (i < 0) return null;
     const it = l.items[i];
+    if ([change.name, change.brand, change.details].some((v) => typeof v === 'string' && hasCard(v))) return it;
     if (change.remove) l.items.splice(i, 1);
     if (change.qty !== undefined) it.qty = Math.max(1, Math.min(99, Math.round(Number(change.qty) || 1)));
     if (change.skip !== undefined) it.skip = !!change.skip;
@@ -171,6 +174,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
   // drop-down menus. Popular brands first; byBrand has each brand's sizes.
   // Cached for 3 days per name.
   async function suggest(name) {
+    if (hasCard(name)) return { name: '', brands: [], sizes: [], byBrand: {} };
     const n = cleanName(name);
     if (!n || blocked(n)) return { name: n, brands: [], sizes: [], byBrand: {} };
     const l = await getList();

@@ -76,6 +76,12 @@ test('say what you want: words go straight to the right place', () => {
   };
   for (const [said, want] of Object.entries(cases)) assert.deepEqual(rules(said), want, said);
   assert.equal(rules('who is the mayor of Lakewood').do, 'ask');
+  // When the AI is off or fails, these still go to the right place.
+  const more = { 'check my mail': 'email', 'emails from Jane': 'mailfrom', 'did my Amazon order ship': 'packages', 'what is the best price for paper towels': 'bestprice', 'what is today': 'today', 'what is the Hebrew date': 'today', 'go back': 'main', 'main menu': 'main' };
+  for (const [said, want] of Object.entries(more)) assert.equal(rules(said).do, want, said);
+  assert.equal(rules('emails from Jane').name, 'Jane');
+  assert.equal(rules('what is the date of Purim').do, 'ask');
+  assert.equal(rules('help').do, 'help');
 });
 
 test('say what you want on the phone: no news, weather at home, call a saved person, a question', () => withServer(async (srv) => {
@@ -96,6 +102,22 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   assert.match(r.text, /Connecting you to Mom\./);
   assert.match(r.xml, /\+17325550188/);
   assert.ok(!srv.logs.some((l) => /mother|7325550188/.test(l)), 'what was said and the number stay out of the logs');
+  // The same keys a caller would press.
+  const say = async (words) => { const k = await login(srv); await k.press('8'); return k.sayWords(words); };
+  r = await say('main menu');
+  assert.match(r.text, /^Main menu\. Email and packages, 1\./);
+  r = await say('go back');
+  assert.match(r.text, /^Main menu\. Email and packages, 1\./);
+  r = await say('what is the Hebrew date');
+  assert.match(r.text, /^Today\..*Weather, 1\. Markets and dollar rates, 2\./);
+  r = await say('check my mail');
+  assert.match(r.text, /^Your email\./);
+  r = await say('emails from Jane');
+  assert.match(r.text, /^Emails from Jane\./);
+  r = await say('did my Amazon order ship');
+  assert.match(r.text, /^Your packages\./);
+  r = await say('what is the best price for paper towels');
+  assert.match(r.text, /^Best price for your shopping list\./);
 }, { DIALDESK_WEATHER_LAT: '40.7128', DIALDESK_WEATHER_LON: '-74.0060', DIALDESK_WEATHER_PLACE: 'Home', DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
 
 test('speed dial: 4, then 5, lists saved phone numbers; one key connects', () => withServer(async (srv) => {

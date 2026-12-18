@@ -25,6 +25,7 @@ function configFromEnv(env) {
     sessionSecret: env.DIALDESK_SESSION_SECRET || '',
     pinHash: env.DIALDESK_PIN_HASH || '',
     voice: env.DIALDESK_VOICE || 'Polly.Joanna-Neural',
+    hebrewVoice: env.DIALDESK_HEBREW_VOICE || undefined,
     defaultRate: Number(env.DIALDESK_RATE ?? 2),
     speech: env.DIALDESK_SPEECH === 'on', // paid Twilio feature: off unless approved
     favoriteSenders: parseJson(env.DIALDESK_FAVORITE_SENDERS, []),

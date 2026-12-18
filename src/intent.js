@@ -26,7 +26,8 @@ function rules(speech) {
   const t = raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ');
   if (!t) return { do: '' };
   if (/^(hang up|goodbye|good bye|bye|i'?m done|that'?s all)$/.test(t)) return { do: 'hangup' };
-  if (/^(help|what can (you|i) do|menu|main menu|options)$/.test(t)) return { do: 'help' };
+  if (/^(?:please )?(main menu|go back|back|go to the main menu|start over|go home)(?: please)?$/.test(t)) return { do: 'main' };
+  if (/^(help|what can (you|i) do|menu|options)$/.test(t)) return { do: 'help' };
 
   if (/\b(things to do|day trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
   if (/\b(minyan|minyanim|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davening|shul|synagogue|beis medrash|kollel)\b/.test(t)) {
@@ -39,9 +40,16 @@ function rules(speech) {
   const call = t.match(/^(?:please )?(?:call|phone|dial|ring|connect me (?:to|with)|get me)\s+(?:to\s+)?(.{2,60})$/);
   if (call && !/\b(taxi|cab|car service|uber|lyft|ride|car)\b/.test(call[1])) return { do: 'call', name: call[1].replace(/\b(please|now|for me)\b/g, '').trim() };
 
+  const from = t.match(/\b(?:e ?mails?|mails?|messages?|letters?) from\s+(.{2,60})$/);
+  if (from) {
+    const orig = (raw.match(/\bfrom\s+(.{2,60})$/i) || [])[1] || from[1];
+    return { do: 'mailfrom', name: orig.replace(/[.!?,]+$/g, '').replace(/\b(please|today|now)\b/gi, '').trim() };
+  }
+  if (/\b(did|has|have|is|when will) (my|the) .{0,30}\b(orders?|packages?|box) (ship|shipped|arrive|arrived|come|coming|been shipped|been delivered|delivered)\b/.test(t) || /\bdid my .{0,30}\b(ship|arrive|come)\b/.test(t)) return { do: 'packages' };
   if (/\b(packages?|parcels?|deliver(y|ies)|tracking|track my|shipment|shipping)\b/.test(t) || /\bwhere(?:'s| is) my (order|stuff|box)\b/.test(t)) return { do: 'packages' };
   if (/\b(weather|forecast|rain|raining|snow|snowing|temperature|how (hot|cold)|umbrella)\b/.test(t)) return { do: 'weather' };
   if (/\b(news|headlines|what'?s happening)\b/.test(t)) return { do: 'news' };
+  if (/\b(?:(?:the |today'?s )?(?:hebrew|jewish) date|what(?:'s| is) (?:the |today'?s )?date|today'?s date|what day is (?:it|today)|what(?:'s| is) today)(?: (?:today|now|please))?$/.test(t)) return { do: 'today' };
   if (/\b(invest|investing|investment line|buy (the )?(s ?(and|&) ?p|index fund))\b/.test(t)) return { do: 'invest' };
   // One stock: "where is Meta holding", "how is Amazon stock", "price of Tesla shares".
   if (/\b(holding|trading|stock|stocks|shares?|share price|stock price)\b/.test(t) && !/\b(stock market|the market|markets)\b/.test(t)) {
@@ -56,15 +64,16 @@ function rules(speech) {
   if (/\b(send money|pay (someone|somebody|my)|zelle|gelt|transfer money|my bank)\b/.test(t)) return { do: 'money' };
   if (/\b(letter|fax)\b/.test(t)) return { do: 'letter' };
   if (/\b(agent|shopasgo|shop as go|proclick|a person to help)\b/.test(t)) return { do: 'agent' };
+  if (/\b(best price|cheapest|lowest price|best deal)\b/.test(t) && !/\b(flights?|fly|tickets?|airfare)\b/.test(t)) return { do: 'bestprice' };
   if (/\b(shop|shopping|buy|groceries|grocery|shopping list|reorder)\b/.test(t)) return { do: 'shop' };
   const chat = t.match(/\b(?:chat|live chat|live agent)\b(?:\s+(?:with|to))?\s*(.{0,50})$/);
   if (chat) return { do: 'chat', name: chat[1] || '' };
   if (/\b(address book|contacts?)\b/.test(t)) return { do: 'book' };
-  if (/\b(new emails?|my emails?|my e ?mails?|read (my )?(e ?)?mail|inbox|messages)\b/.test(t) || /^(e ?mail|mail)$/.test(t)) return { do: 'email' };
+  if (/\b(new emails?|my emails?|my e ?mails?|my mail|read (my )?(e ?)?mail|check (my |the )?(e ?)?mail|any (e ?)?mail|inbox|messages)\b/.test(t) || /^(e ?mails?|mail)$/.test(t)) return { do: 'email' };
   return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
 }
 
-const KINDS = ['minyan', 'zmanim', 'call', 'packages', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {

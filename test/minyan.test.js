@@ -140,7 +140,14 @@ test('zero minyan: zmanim in local time, tips, the zmanim line', async () => {
   assert.equal(none.s.s, 'mnnone');
   assert.match(none.t, /I did not find a shul or a minyan near McMurdo Station, on Google Maps or on the web/);
   assert.match(none.t, /local time there/);
-  assert.match((await r.run('1')).t, /Call the nearest Chabad house/);
+  const t1 = await r.run('1');
+  assert.match(t1.t, /Tip 1 of 6\. Call the nearest Chabad house.*For the next tip, press 1/);
+  assert.ok(t1.t.split(' ').length < 45, 'each tip is short');
+  assert.match((await r.run('1')).t, /Tip 2 of 6\. In a hospital/);
+  assert.match((await r.run('2')).t, /Tip 2 of 6/);
+  for (let i = 0; i < 4; i++) await r.run('1');
+  assert.match((await r.run('1')).t, /Tip 6 of 6.*That was the last tip/);
+  assert.equal((await r.run('*')).s.s, 'mnnone');
   assert.match((await r.run('5')).t, /Zmanim for McMurdo Station/);
   assert.match((await r.run('7')).t, /CONNECT the MyZmanim zmanim line/);
   assert.deepEqual(r.calls, ['5167962646']);

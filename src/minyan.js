@@ -533,9 +533,27 @@ function createMinyanPhone(deps = {}) {
     } catch { span = ''; }
     return ctx.menu({ ...s, s: 'mnnone' }, `${pre}I did not find a shul or a minyan near ${s.mln}, on Google Maps or on the web. ${span}${local}For tips on finding one, press 1. To hear all the zmanim, 5. Star goes back.`);
   }
-  const TIPS = 'Tips. Call the nearest Chabad house: they almost always know of a minyan, even an informal one. In a hospital, ask for the Jewish chaplain or Bikur Cholim. At an airport, ask for the chapel or the interfaith prayer room. In a hotel, ask the front desk if there is a Jewish group staying. A kosher restaurant or grocery nearby usually knows too. To find a phone number by name, go to Ask, call or chat, then 2. ';
+  const TIPS = [
+    'Call the nearest Chabad house: they almost always know of a minyan, even an informal one.',
+    'In a hospital, ask for the Jewish chaplain or Bikur Cholim.',
+    'At an airport, ask for the chapel or the interfaith prayer room.',
+    'In a hotel, ask the front desk if there is a Jewish group staying.',
+    'A kosher restaurant or grocery nearby usually knows too.',
+    'To find a phone number by name, go to Ask, call or chat, then 2.',
+  ];
+  // One short tip at a time, so no message runs long.
+  function tip(s, ctx, pre = '') {
+    const i = Math.min(Math.max(0, s.mti | 0), TIPS.length - 1);
+    const last = i === TIPS.length - 1;
+    return ctx.menu({ ...s, s: 'mntip', mti: i }, `${pre}${i === 0 ? 'Tips. ' : ''}Tip ${i + 1} of ${TIPS.length}. ${TIPS[i]} ${last ? 'That was the last tip.' : 'For the next tip, press 1.'} To hear it again, 2. Star goes back.`);
+  }
+  function tipKey(s, k, ctx) {
+    if (k === '1' && (s.mti | 0) < TIPS.length - 1) return tip({ ...s, mti: (s.mti | 0) + 1 }, ctx);
+    if (k === '2' || k === '1') return tip(s, ctx);
+    return none({ ...s, mti: undefined }, ctx);
+  }
   function noneKey(s, k, ctx) {
-    if (k === '1') return none(s, ctx, TIPS);
+    if (k === '1') return tip({ ...s, mti: 0 }, ctx);
     if (k === '5') return zmanim(s, ctx);
     return prayerMenu(s, ctx);
   }
@@ -549,6 +567,7 @@ function createMinyanPhone(deps = {}) {
       case 'mnz': return zmanimKey(s, k, ctx);
       case 'mnr': return resultKey(s, k, ctx);
       case 'mnnone': return noneKey(s, k, ctx);
+      case 'mntip': return tipKey(s, k, ctx);
       case 'mncity': return cityKey(s, k, speech, ctx);
       case 'mnnc': return namedCityKey(s, k, speech, ctx);
       case 'mnncl': return namedPickKey(s, k, ctx);
@@ -567,6 +586,7 @@ function createMinyanPhone(deps = {}) {
       case 'mnz': return zmanim(s, ctx, help);
       case 'mnr': { const r = await getRes(s); return r && r.items[s.mi] ? one(s, ctx, r, opt && opt.help ? ALL_KEYS : '') : prayerMenu(s, ctx, help); }
       case 'mnnone': return none(s, ctx, help);
+      case 'mntip': return tip(s, ctx, help);
       case 'mnshl': return shulLoad(s, ctx);
       case 'mncity': return cityAsk(s, ctx, help);
       case 'mns': { const shul = store ? await store.get(SHULK(s)).catch(() => null) : null; return shul ? shulCard(s, ctx, shul, help) : start(s, ctx, help); }

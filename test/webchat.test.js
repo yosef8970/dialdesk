@@ -162,7 +162,7 @@ test('book a ride on a car service website: fills the form, pays the driver, boo
     r = await c.silence();
     assert.match(r.text, /The booking form asks for: Pickup address\./);
     r = await c.sayWords('my card number is 4111 1111 1111 1111');
-    assert.match(r.text, /For your safety, I do not type/);
+    assert.match(r.text, /For your safety, (I do not type|Dialdesk never takes card numbers)/);
     r = await c.sayWords('5 Oak Street Lakewood');
     assert.match(r.text, /asks for the day/);
     assert.match(r.text, /Or type the month and day, 4 digits/);

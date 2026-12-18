@@ -1,4 +1,5 @@
 'use strict';
+const { hasCard, CARD_SAY } = require('./cardcheck');
 // Dialdesk call flow. One webhook, POST /voice?t=<signed session token>.
 // handle() turns one Twilio request into one TwiML document.
 //
@@ -25,7 +26,7 @@ function createIvr(deps) {
   const now = deps.now || (() => Date.now());
 
   const url = (state) => `${cfg.baseUrl}/voice?t=${encodeURIComponent(session.encode(cfg.sessionSecret, state, now()))}`;
-  const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2 });
+  const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice });
 
   // A prompt the caller can interrupt with one key. Silence comes back to
   // us too (actionOnEmptyResult) so it can be counted.
@@ -100,7 +101,7 @@ function createIvr(deps) {
     else if (!digits && !speech && st.kq && st.kq.length) {
       const [k1, ...rest] = st.kq;
       st = { ...st, kq: rest.length ? rest : undefined };
-      if (k1 === '~') speech = String(((deps.store && await deps.store.get(SAY_KEY(st)).catch(() => null)) || {}).t || '');
+      if (k1 === '~') { speech = String(((deps.store && await deps.store.get(SAY_KEY(st)).catch(() => null)) || {}).t || ''); st = { ...st, sk: 1 }; }
       else digits = k1;
       if (!digits && !speech) st = { ...st, kq: undefined };
     }
@@ -123,6 +124,11 @@ function createIvr(deps) {
       return render({ ...st, n }, { reprompt: true });
     }
     const s = { ...st, n: 0 };
+    // A card number is never taken: not stored, not sent, not repeated.
+    if (speech && hasCard(speech)) {
+      log('card-refused', {});
+      return goOn({ ...s, go: 1, kq: undefined }, CARD_SAY);
+    }
     if (deps.store && BOOK_STATES.test(s.s || '')) { try { await loadBook(); } catch { /* website lists only */ } }
     if (digits === '0') return render(s, { help: true });
 
@@ -155,7 +161,7 @@ function createIvr(deps) {
     }
     const a = (st.a || 0) + 1;
     log('auth-fail', { attempt: a });
-    if (a >= MAX_PIN_TRIES) return goodbye(st, 'That PIN is not correct. Goodbye.');
+    if (a >= MAX_PIN_TRIES) return goodbye(st, digits ? 'That PIN is not correct. Goodbye.' : 'I did not hear anything. Goodbye.');
     const how = cfg.pinLength ? 'Enter your PIN.' : 'Enter your PIN, then press pound.';
     return menu({ ...st, a }, digits ? 'That PIN is not correct. ' + how : 'Please ' + how.charAt(0).toLowerCase() + how.slice(1), { numDigits: cfg.pinLength || 12, finishOnKey: '#', timeout: 10 });
   }
@@ -1299,7 +1305,7 @@ function createIvr(deps) {
     const favs = cfg.favoriteSenders || [];
     let who = null;
     if (k && favs[Number(k) - 1]) who = favs[Number(k) - 1];
-    else if (speech && cfg.speech) who = { name: speech.slice(0, 60), q: speech.replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) };
+    else if (speech && (cfg.speech || s.sk)) who = { name: speech.slice(0, 60), q: speech.replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 60) };
     if (!who) return startSearch(s);
     const q = `from:(${who.q || who.email || who.name})`;
     log('email-search', { kind: k ? 'favorite' : 'speech' });
@@ -1915,7 +1921,15 @@ function createIvr(deps) {
     switch (it.do) {
       case 'hangup': log('hangup', { reason: 'caller' }); return goodbye(m);
       case 'help': return render(m, { help: true });
+      case 'main': return render(m);
       case 'email': return play(m, ['1'], 'Your email.');
+      case 'mailfrom': {
+        if (!it.name || !deps.store) return play(m, ['1', '4'], 'Emails from someone.');
+        await deps.store.set(SAY_KEY(m), { t: it.name.slice(0, 60) }, 300).catch(() => {});
+        return play(m, ['1', '4', '~'], `Emails from ${it.name}.`);
+      }
+      case 'today': return play(m, ['5'], 'Today.');
+      case 'bestprice': return play(m, ['3', '1', '1'], 'Best price for your shopping list.');
       case 'packages': return play(m, ['7'], 'Your packages.');
       case 'weather': return play(m, deps.weather && deps.weather.home ? ['5', '1', '1'] : ['5', '1'], 'Weather.');
       case 'news': return todayMenu(m, 'Dialdesk does not read the news. ');

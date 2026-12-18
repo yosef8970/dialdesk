@@ -226,7 +226,7 @@ test('website: Connect page gives the Cloudflare Worker code for an own web addr
   // The copied code keeps the real Twilio address even after the Worker on
   // the owner's own domain swaps that address for its own in the page.
   const viaWorker = r.body.split('https://dd.example').join('https://mydialdesk.com');
-  const box = [...viaWorker.matchAll(/<textarea readonly rows="6" class="code">([\s\S]*?)<\/textarea>/g)].map((m) => m[1]).find((x) => x.includes('const SITE'))
+  const box = [...viaWorker.matchAll(/<textarea readonly rows="6" class="code"[^>]*>([\s\S]*?)<\/textarea>/g)].map((m) => m[1]).find((x) => x.includes('const SITE'))
     .replace(/&#46;/g, '.').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   assert.match(box, /const SITE = 'https:\/\/dd\.example';/);
   assert.doesNotMatch(box, /mydialdesk\.com/);
@@ -365,7 +365,7 @@ test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word fo
   }
   const png = require('fs').readFileSync(require('path').join(__dirname, '..', 'guide', 'og-image.png'));
   assert.equal(png.readUInt32BE(16), 1200); assert.equal(png.readUInt32BE(20), 630);
-  assert.match(require('../src/worker-code').workerCode('https://example.twil.io'), /url\.pathname === '\/og-image\.png'/);
+  assert.match(require('../src/worker-code').workerCode('https://example.twil.io'), /'\/og-image\.png': 'image\/png'/);
 });
 
 test('the setup prompt sends every new builder to LESSONS.md, and the lessons file is there', () => {
@@ -397,4 +397,75 @@ test('website: tips from Contact a company calls are listed under Services, and 
   r = await post({ a: 'srclear', k: r.k, p: 'services' });
   assert.match(r.body, /Tips cleared\./);
   assert.deepEqual((await store.get('srtips')).tips, []);
+});
+
+test('website: a card number typed in the shopping list is never saved', async () => {
+  const { post, store } = setup();
+  let r = await post({ a: 'login', pin: PIN });
+  r = await post({ a: 'add', k: r.k, name: 'my card 4111 1111 1111 1111', qty: '1' });
+  assert.match(r.body, /For your safety, Dialdesk never takes card numbers\. Nothing was saved\./);
+  assert.doesNotMatch(r.body, /4111/);
+  assert.equal(await store.get('list'), null);
+  assert.equal(await store.get('spell-ask'), null);
+  r = await post({ a: 'add', k: r.k, name: 'milk', brand: '4111-1111-1111-1111', qty: '1' });
+  assert.equal(await store.get('list'), null);
+});
+
+test('worker: unknown paths get a friendly 404 page, noindex', async () => {
+  const code = require('../src/worker-code').workerCode('https://example.twil.io');
+  const mod = {};
+  new Function('module', code.replace('export default', 'module.exports ='))(mod);
+  const r = await mod.exports.fetch(new Request('https://mydialdesk.com/nope'));
+  assert.equal(r.status, 404);
+  assert.equal(r.headers.get('x-robots-tag'), 'noindex');
+  const html = await r.text();
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  assert.match(html, /This page doesn&#39;t exist/);
+  assert.match(html, /href="\/"/);
+  assert.match(html, /href="\/how-it-works"/);
+  assert.match(html, /href="\/#steps"/);
+});
+
+test('homepage: cost section links are readable (contrast 4.5 or more); copy boxes have labels; ask wording', () => {
+  const g = require('fs').readFileSync(require('path').join(__dirname, '..', 'guide', 'index.html'), 'utf8');
+  assert.match(g, /\.cost a\{color:light-dark\(#7db3ff,#1f5fbf\)\}/);
+  assert.match(g, /as many follow-up questions as you like/);
+  assert.doesNotMatch(g, /up to 4 follow-up/);
+  assert.doesNotMatch(require('../src/shop/seo.js').toString ? require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'shop', 'seo.js'), 'utf8') : '', /up to 4 follow-up/);
+  const w = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'shop', 'web.js'), 'utf8');
+  for (const m of w.matchAll(/<textarea[^>]*class="code"[^>]*>/g)) assert.match(m[0], /aria-label="[^"]+"/);
+});
+
+test('site icon: all 4 public pages link it; the worker passes the icon files with the right types', async () => {
+  const fs = require('fs'); const path = require('path');
+  const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: createMemoryStore() });
+  for (const p of [undefined, 'gmail', 'landline', 'how']) {
+    const b = (await web.handle({ params: p ? { p } : {}, cookie: '' })).body;
+    assert.match(b, /<link rel="icon" href="\/favicon\.ico" sizes="any">/, String(p));
+    assert.match(b, /<link rel="icon" href="\/favicon\.svg" type="image\/svg\+xml">/, String(p));
+    assert.match(b, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/, String(p));
+  }
+  for (const f of ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png']) assert.ok(fs.statSync(path.join(__dirname, '..', 'guide', f)).size > 100, f);
+  const png = fs.readFileSync(path.join(__dirname, '..', 'guide', 'apple-touch-icon.png'));
+  assert.equal(png.readUInt32BE(16), 180); assert.equal(png.readUInt32BE(20), 180);
+  const code = require('../src/worker-code').workerCode('https://example.twil.io');
+  const mod = {};
+  new Function('module', code.replace('export default', 'module.exports ='))(mod);
+  const seen = [];
+  const real = global.fetch;
+  global.fetch = async (u) => { seen.push(String(u)); return new Response('x', { status: 200 }); };
+  try {
+    for (const [p, t] of [['/favicon.ico', 'image/x-icon'], ['/favicon.svg', 'image/svg+xml'], ['/apple-touch-icon.png', 'image/png'], ['/og-image.png', 'image/png']]) {
+      const r = await mod.exports.fetch(new Request('https://mydialdesk.com' + p));
+      assert.equal(r.status, 200, p);
+      assert.equal(r.headers.get('content-type'), t, p);
+    }
+  } finally { global.fetch = real; }
+  assert.deepEqual(seen, ['https://example.twil.io/site-icon.ico', 'https://example.twil.io/favicon.svg', 'https://example.twil.io/apple-touch-icon.png', 'https://example.twil.io/og-image.png']);
+});
+
+test('website: key boxes do not get filled by the browser password saver', () => {
+  const w = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'shop', 'web.js'), 'utf8');
+  assert.doesNotMatch(w, /type="password" autocomplete="off"/);
+  assert.equal((w.match(/type="password" autocomplete="new-password"/g) || []).length, 6);
 });

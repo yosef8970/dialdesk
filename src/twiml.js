@@ -24,11 +24,30 @@ function attrs(obj) {
 // rate: 'slow' | 'medium' | 'fast' ... mapped to SSML prosody percentages.
 const RATES = { 0: '75%', 1: '90%', 2: '100%', 3: '115%' };
 
+// Hebrew letters can't be read by the English voice. Parts in Hebrew are
+// read by Twilio's Hebrew voice (Google, he-IL, from Twilio's voice list),
+// or, with hebrewVoice 'off', replaced by "This part is in Hebrew."
+const HEB_RUN = /[\u0590-\u05FF][\u0590-\u05FF\s\d.,:;!?'"()\-\u05F3\u05F4]*/g;
 function say(text, opts = {}) {
   const voice = opts.voice || 'Polly.Joanna-Neural';
   const rate = RATES[opts.rate ?? 2] || '100%';
-  const body = rate === '100%' ? esc(text) : `<prosody rate="${rate}">${esc(text)}</prosody>`;
-  return `<Say${attrs({ voice })}>${body}</Say>`;
+  const one = (t) => (rate === '100%' ? esc(t) : `<prosody rate="${rate}">${esc(t)}</prosody>`);
+  const t = String(text ?? '');
+  if (!/[\u0590-\u05FF]/.test(t)) return `<Say${attrs({ voice })}>${one(t)}</Say>`;
+  const heb = opts.hebrewVoice === undefined ? 'Google.he-IL-Wavenet-A' : opts.hebrewVoice;
+  const parts = [];
+  let at = 0;
+  for (const m of t.matchAll(HEB_RUN)) {
+    if (m.index > at) parts.push({ en: t.slice(at, m.index) });
+    parts.push({ he: m[0].trim() });
+    at = m.index + m[0].length;
+  }
+  if (at < t.length) parts.push({ en: t.slice(at) });
+  if (!heb || heb === 'off') {
+    const joined = parts.map((p) => (p.he ? ' This part is in Hebrew. ' : p.en)).join('').replace(/(This part is in Hebrew\.\s*)+/g, 'This part is in Hebrew. ').replace(/\s+/g, ' ').trim();
+    return `<Say${attrs({ voice })}>${one(joined)}</Say>`;
+  }
+  return parts.filter((p) => (p.he || p.en || '').trim()).map((p) => (p.he ? `<Say${attrs({ voice: heb, language: 'he-IL' })}>${esc(p.he)}</Say>` : `<Say${attrs({ voice })}>${one(p.en)}</Say>`)).join('');
 }
 
 function pause(seconds = 1) {

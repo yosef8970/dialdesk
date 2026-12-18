@@ -96,6 +96,9 @@ function render(key) {
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.desc)}">
 <link rel="canonical" href="${url}">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#b3121c">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Dialdesk">
@@ -113,10 +116,12 @@ ${style}
 <header class="hero band"><div class="wrap"><div>
 ${p.body.split('</p>')[0]}</p>
 <a class="btn" href="/">${esc(p.button)}</a>
-</div></header>
+</div></div></header>
+<main>
 <section class="band"><div class="wrap">
 ${p.body.split('</p>').slice(1).join('</p>')}
 </div></section>
+</main>
 <footer class="band"><div class="wrap">
 <p><a href="/">Dialdesk home</a>${Object.entries(PAGES).filter(([k]) => k !== key).map(([, o]) => ` · <a href="${o.path}">${o.link}</a>`).join('')}</p>
 </div></footer>
