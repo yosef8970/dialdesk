@@ -490,3 +490,12 @@ test('public text: no claim of a monthly question limit; landline sign-up tip; r
   assert.ok(ratio('#5f5f63', '#f3f4f6') >= 4.5);
   assert.ok(ratio('#a3a3aa', '#1f1f23') >= 4.5);
 });
+
+test('site icon is allowed by the security rule (img-src self), on every page the /shop function serves', () => {
+  const { CSP } = require('../src/shop/web');
+  assert.match(CSP, /(^|; )img-src 'self'(;|$)/);
+  assert.match(CSP, /default-src 'none'/);
+  const fn = require('fs').readFileSync(require('path').join(__dirname, '..', 'functions', 'shop.js'), 'utf8');
+  assert.match(fn, /web\.CSP \|\|/);
+  assert.match(fn, /img-src 'self'/);
+});

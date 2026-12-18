@@ -15,7 +15,7 @@ exports.handler = async function (context, event, callback) {
       const { createLiveWebApp } = require(Runtime.getAssets()['/dialdesk.js'].path);
       web = createLiveWebApp(context);
     }
-    res.appendHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; script-src ${web.PAGE_JS_HASH}; form-action 'self'; base-uri 'none'`);
+    res.appendHeader('Content-Security-Policy', web.CSP || `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${web.PAGE_JS_HASH}; form-action 'self'; base-uri 'none'`);
     const req = event.request || {};
     const params = { ...event };
     delete params.request;

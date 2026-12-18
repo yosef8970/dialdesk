@@ -138,3 +138,6 @@ so a new setup, or a new feature, doesn't bring them back.
   phone numbers and email addresses. Private data never goes in the public
   code.
 - Keep separate projects separate: different numbers, keys and code.
+- A strict security rule (Content-Security-Policy default-src 'none') also
+  blocks the site icon. Add img-src 'self', or the tab icon shows and then
+  disappears.
