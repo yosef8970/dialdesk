@@ -476,6 +476,9 @@ test('public text: no claim of a monthly question limit; landline sign-up tip; r
   const seo = fs.readFileSync(path.join(__dirname, '..', 'src', 'shop', 'seo.js'), 'utf8');
   for (const t of [g, seo]) assert.doesNotMatch(t, /questions have monthly limits|limit on questions|questions a month/i);
   assert.match(seo, /Orders, letters and faxes have monthly limits\./);
+  assert.doesNotMatch(g, /Monthly limits keep costs small/);
+  assert.match(g, /Orders, letters and faxes have monthly limits\. Asking questions has no limit\./);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'shop', 'pages.js'), 'utf8'), /and AI spending stops/);
   assert.match(g, /No phone that gets texts\? Use a family member's cell, just for this code\./);
   assert.match(g, /<span class="vh">Key \$\{k\[0\]\}: <\/span>\$\{k\[1\]\}<\/h3>/);
   assert.match(g, /\.vh\{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset\(50%\)/);

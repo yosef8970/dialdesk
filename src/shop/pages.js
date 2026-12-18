@@ -74,7 +74,7 @@ const PAGES = {
 <li><b>Only real calls get in.</b> Twilio checks its signature on every request, so nobody else can fake a call to your service.</li>
 <li><b>Short sessions.</b> Each session is tied to one call. It ends after 10 minutes without a key press, or after 60 minutes in all.</li>
 <li><b>Read-only email.</b> Dialdesk connects to Gmail with read-only access. Email content is treated as untrusted: it can't trigger actions, and the AI that summarizes it has no tools.</li>
-<li><b>You approve every order.</b> Orders, letters and faxes only go out after Dialdesk reads you the details and you press 1. Orders are limited to $150 each and $300 a month, and AI spending stops at $20 a month. You can change these limits.</li>
+<li><b>You approve every order.</b> Orders, letters and faxes only go out after Dialdesk reads you the details and you press 1. Orders are limited to $150 each and $300 a month, and the shopping assistant's AI stops at $20 a month. You can change these limits. Asking questions has no limit.</li>
 <li><b>Small logs.</b> Logs keep event names and counts only: no PINs, phone numbers, email addresses or message text.</li>
 <li><b>No card numbers.</b> If a card number is said or typed, Dialdesk refuses it and saves nothing.</li>
 </ul>

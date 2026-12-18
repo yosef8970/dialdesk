@@ -372,7 +372,7 @@ const rows=[['Phone number (Twilio)',1.15,'$1.15 a month'],['Calls you make to D
 document.getElementById('rows').innerHTML=rows.map(r=>`<div class="row"><span>${r[0]}</span><div class="bar"><i style="width:${Math.max(r[1]/1.2*100,r[1]?6:0)}%"></i></div><span>${r[2]}</span></div>`).join('');
 
 
-const safe=[['8-digit PIN','Only someone with your PIN gets in. Wrong guesses end the call.'],['You press 1 for everything','Nothing is bought, mailed or faxed until you hear it and press 1. Monthly limits keep costs small.'],['No bank passwords or cards','Dialdesk never moves money and never asks for bank passwords, PINs, codes or card numbers. Flights are booked with the airline.'],['Secrets stay secret','Keys are typed in secure boxes, never in a chat, and never written to logs.']];
+const safe=[['8-digit PIN','Only someone with your PIN gets in. Wrong guesses end the call.'],['You press 1 for everything','Nothing is bought, mailed or faxed until you hear it and press 1. Orders, letters and faxes have monthly limits. Asking questions has no limit.'],['No bank passwords or cards','Dialdesk never moves money and never asks for bank passwords, PINs, codes or card numbers. Flights are booked with the airline.'],['Secrets stay secret','Keys are typed in secure boxes, never in a chat, and never written to logs.']];
 document.getElementById('safe').innerHTML=safe.map(s=>`<div><h3>${s[0]}</h3><p>${s[1]}</p></div>`).join('');
 
 
