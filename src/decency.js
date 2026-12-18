@@ -41,7 +41,10 @@ function badText(text) { return BAD_TEXT.test(norm(text)); }
 // Phone numbers that are never dialed: premium (900, 976), emergency (911),
 // and North American codes outside the US that cost a lot to call (the
 // Caribbean, Canada's premium lines) and are used by phone scams.
-const NOT_US = /^(242|246|264|268|284|345|441|473|649|658|664|721|758|767|784|809|829|849|868|869|876)/;
+// +1 numbers outside Twilio's US price list (the Caribbean, Bermuda, and the
+// Pacific territories: 670 Northern Mariana Islands, 671 Guam, 684 American
+// Samoa) cost international rates, so they are never dialed.
+const NOT_US = /^(242|246|264|268|284|345|441|473|649|658|664|670|671|684|721|758|767|784|809|829|849|868|869|876)/;
 function badNumber(d10) {
   const d = String(d10 || '');
   return !/^[2-9]\d{2}[2-9]\d{6}$/.test(d) || /^(900|976|911|555)/.test(d) || /^\d{3}976/.test(d) || NOT_US.test(d) || /^[2-9]11/.test(d);

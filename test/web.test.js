@@ -469,3 +469,21 @@ test('website: key boxes do not get filled by the browser password saver', () =>
   assert.doesNotMatch(w, /type="password" autocomplete="off"/);
   assert.equal((w.match(/type="password" autocomplete="new-password"/g) || []).length, 6);
 });
+
+test('public text: no claim of a monthly question limit; landline sign-up tip; readable key numbers; pending setup steps have enough contrast', () => {
+  const fs = require('fs'); const path = require('path');
+  const g = fs.readFileSync(path.join(__dirname, '..', 'guide', 'index.html'), 'utf8');
+  const seo = fs.readFileSync(path.join(__dirname, '..', 'src', 'shop', 'seo.js'), 'utf8');
+  for (const t of [g, seo]) assert.doesNotMatch(t, /questions have monthly limits|limit on questions|questions a month/i);
+  assert.match(seo, /Orders, letters and faxes have monthly limits\./);
+  assert.match(g, /No phone that gets texts\? Use a family member's cell, just for this code\./);
+  assert.match(g, /<span class="vh">Key \$\{k\[0\]\}: <\/span>\$\{k\[1\]\}<\/h3>/);
+  assert.match(g, /\.vh\{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset\(50%\)/);
+  assert.match(g, /\.qs>li\{color:light-dark\(#5f5f63,#a3a3aa\)\}/);
+  assert.doesNotMatch(g, /\.qs>li\{opacity/);
+  // #5f5f63 on the light panel #f3f4f6, and #a3a3aa on the dark panel #1f1f23: 4.5 or more.
+  const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  assert.ok(ratio('#5f5f63', '#f3f4f6') >= 4.5);
+  assert.ok(ratio('#a3a3aa', '#1f1f23') >= 4.5);
+});

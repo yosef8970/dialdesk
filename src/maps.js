@@ -482,7 +482,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     if (!r || !r.steps.length) return start(s, ctx);
     const j = Math.max(0, Math.min(s.j || 0, r.steps.length - 1));
     const last = j === r.steps.length - 1 ? ' That is the last step.' : '';
-    return ctx.menu({ ...s, j }, `${pre}Step ${j + 1} of ${r.steps.length}. ${clean(r.steps[j])}${last} ${STEP_KEYS}`);
+    return ctx.menu({ ...s, j }, `${pre}Step ${j + 1} of ${r.steps.length}. ${clean(r.steps[j]).trim().replace(/[.!?]?$/, '.')}${last} ${STEP_KEYS}`);
   }
 
   async function stepKey(s, k, ctx) {
@@ -558,7 +558,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     }
     const n = Math.max(1, Math.min(9, trip.n || 1));
     const part = trip.steps.slice(j, j + n);
-    const said = part.map((x, i) => `Step ${j + i + 1} of ${trip.steps.length}. ${x}`).join(' ');
+    const said = part.map((x, i) => `Step ${j + i + 1} of ${trip.steps.length}. ${String(x).trim().replace(/[.!?]?$/, '.')}`).join(' ');
     const last = j + part.length >= trip.steps.length ? ' That is the last step.' : '';
     const nw = trip.ph ? await ctx.store.get(TRIP_NEW).catch(() => null) : null;
     const offer = nw && Array.isArray(nw.steps) && nw.steps.length ? `Traffic changed. New directions from about where you should be now are ready. To switch to them, press 7. ` : '';

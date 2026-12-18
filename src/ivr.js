@@ -295,7 +295,9 @@ function createIvr(deps) {
     const d = String(number).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     if (decency.badNumber(d) || decency.badName(name)) { log('decency', { what: 'dial' }); return null; }
     log('connect', { kind: back.s });
-    const text = `${before}Connecting you to ${name}. This costs about 1 cent a minute. When they hang up, you come back here.`;
+    // Alaska (907) costs Twilio about 9.5 cents a minute, not about 1 cent: say so.
+    const cost = /^907/.test(d) ? 'This is a call to Alaska, so it costs about 10 cents a minute.' : 'This costs about 1 cent a minute.';
+    const text = `${before}Connecting you to ${name}. ${cost} When they hang up, you come back here.`;
     return T.response(speak(back, text), T.dial('+1' + d, { action: url({ ...back, n: 0, kq: undefined }), timeLimit: 1800, callerId: cfg.callerId }));
   }
 

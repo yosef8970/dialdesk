@@ -775,3 +775,11 @@ test('card numbers: never stored, sent anywhere or repeated (shopping, ask, phon
   const dump = JSON.stringify(srv.store.dump ? srv.store.dump() : {}) + JSON.stringify(srv.logs || []);
   assert.doesNotMatch(dump, /4111/);
 }, { ANTHROPIC_API_KEY: 'sk-test', DIALDESK_SHOP_SPEECH: 'on' }));
+
+test('costly +1 numbers: Guam, Northern Mariana Islands and American Samoa are never dialed; Alaska says its real cost', () => {
+  const { badNumber } = require('../src/decency');
+  for (const n of ['6705551234', '6715551234', '6845551234', '8765551234']) assert.ok(badNumber(n), n);
+  for (const n of ['7325551234', '9075551234', '2125551234']) assert.ok(!badNumber(n), n);
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
+  assert.match(src, /\/\^907\/\.test\(d\) \? 'This is a call to Alaska, so it costs about 10 cents a minute\.'/);
+});
