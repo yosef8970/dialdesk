@@ -337,6 +337,9 @@ async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, sto
     GMAIL_CLIENT_ID: 'cid', GMAIL_CLIENT_SECRET: 'csec', GMAIL_REFRESH_TOKEN: 'rt',
     ANTHROPIC_API_KEY: 'fake-key',
     DIALDESK_FAVORITE_SENDERS: JSON.stringify([{ name: 'Jane', q: 'jane@example.com' }]),
+    // Older tests cover the bank, Gelt, agent and carrier calls: on here.
+    // The real default is off (test/phase1.test.js checks that).
+    DIALDESK_LIVE_AGENTS: 'on',
     ...extraEnv,
   };
   const shopStore = store || createMemoryStore();
@@ -375,7 +378,7 @@ class Call {
   }
 
   async post(fullUrl, params, { sign = true } = {}) {
-    const p = { CallSid: this.callSid, From: '+15550001111', To: '+15550002222', ...params };
+    const p = { CallSid: this.callSid, From: this.from || '+15550001111', To: '+15550002222', ...params };
     const u = new URL(fullUrl);
     const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
     if (sign) headers['X-Twilio-Signature'] = computeSignature(this.authToken, fullUrl, p);
@@ -425,7 +428,13 @@ class Call {
     if (atMain && digits === '3') return this.post(this.next, { Digits: '3' });
     const two = atMain && { 2: ['2', '1'], 4: ['7', '2'], 7: ['1', '4'] }[digits];
     if (two) { await this.post(this.next, { Digits: two[0] }); return this.post(this.next, { Digits: two[1] }); }
-    return this.post(this.next, { Digits: digits });
+    const r = await this.post(this.next, { Digits: digits });
+    // Sending or ordering asks for the confirmation PIN (src/security.js).
+    // Older tests enter it here; set call.autoStepUp = false to test it.
+    if (this.autoStepUp !== false && /enter your confirmation PIN/.test(r.text || '')) {
+      return this.post(this.next, { Digits: PIN });
+    }
+    return r;
   }
   silence() { return this.post(this.next, {}); }
   sayWords(text) { return this.post(this.next, { SpeechResult: text }); }

@@ -46,19 +46,28 @@ function decode(secret, token, callSid, now = Date.now()) {
   return { ok: true, state };
 }
 
-// PIN hashing: scrypt with a per-install salt. Stored as "salt:hash" (hex).
+// PIN hashing: scrypt with a per-install salt. Stored as "n15:salt:hash"
+// (hex; cost N = 2^15). The older "salt:hash" form (Node's default cost,
+// N = 2^14) is still accepted, so an existing PIN keeps working.
+const PIN_N = 1 << 15;
+const scryptOpts = (n) => ({ N: n, r: 8, p: 1, maxmem: 128 * n * 8 * 2 });
 function hashPin(pin, salt = crypto.randomBytes(16).toString('hex')) {
-  const h = crypto.scryptSync(String(pin), salt, 32).toString('hex');
-  return `${salt}:${h}`;
+  const h = crypto.scryptSync(String(pin), salt, 32, scryptOpts(PIN_N)).toString('hex');
+  return `n15:${salt}:${h}`;
+}
+
+function parsePinHash(stored) {
+  const m = /^(?:n(1[4-7]):)?([0-9a-f]{32}):([0-9a-f]{64})$/.exec(String(stored || ''));
+  return m ? { n: 1 << Number(m[1] || 14), salt: m[2], h: m[3] } : null;
 }
 
 function checkPin(pin, stored) {
-  if (!stored || !/^\d{6,12}$/.test(String(pin || ''))) return false;
-  const [salt, h] = String(stored).split(':');
-  if (!salt || !h) return false;
-  const got = crypto.scryptSync(String(pin), salt, 32);
-  const want = Buffer.from(h, 'hex');
+  if (!/^\d{6,12}$/.test(String(pin || ''))) return false;
+  const p = parsePinHash(stored);
+  if (!p) return false;
+  const got = crypto.scryptSync(String(pin), p.salt, 32, scryptOpts(p.n));
+  const want = Buffer.from(p.h, 'hex');
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
 
-module.exports = { encode, decode, hashPin, checkPin, IDLE_MS, ABSOLUTE_MS };
+module.exports = { encode, decode, hashPin, checkPin, parsePinHash, IDLE_MS, ABSOLUTE_MS };

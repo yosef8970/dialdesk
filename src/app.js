@@ -57,11 +57,19 @@ function configFromEnv(env) {
     // PIN entry ends by itself after this many digits (pound still works).
     pinLength: /^(6|7|8|9|10|11|12)$/.test(String(env.DIALDESK_PIN_LENGTH || '')) ? Number(env.DIALDESK_PIN_LENGTH) : undefined,
     callerId: /^\+1\d{10}$/.test(String(env.DIALDESK_CALLER_ID || '')) ? env.DIALDESK_CALLER_ID : undefined,
+    // Security (src/security.js): the kill switch, the caller allowlist and a
+    // separate confirmation PIN (if not set, the main PIN confirms).
+    kill: /^(1|on|true|yes)$/i.test(String(env.DIALDESK_KILL || '')),
+    allowCallers: require('./security').parseAllow(env.DIALDESK_ALLOWED_CALLERS || ''),
+    stepUpHash: require('./session').parsePinHash(env.DIALDESK_STEPUP_HASH) ? env.DIALDESK_STEPUP_HASH : '',
+    // Live people: company support lines, banks, Gelt, payment lines, agents,
+    // carriers and the invest line are not connected unless this is "on".
+    liveAgents: env.DIALDESK_LIVE_AGENTS === 'on',
   };
   const problems = [];
   if (!/^https:\/\//.test(cfg.baseUrl)) problems.push('DIALDESK_BASE_URL must be an https URL');
   if (cfg.sessionSecret.length < 32) problems.push('DIALDESK_SESSION_SECRET must be at least 32 characters');
-  if (!/^[0-9a-f]{32}:[0-9a-f]{64}$/.test(cfg.pinHash)) problems.push('DIALDESK_PIN_HASH missing or malformed (use scripts/hash-pin.js)');
+  if (!require('./session').parsePinHash(cfg.pinHash)) problems.push('DIALDESK_PIN_HASH missing or malformed (use scripts/hash-pin.js)');
   return { cfg, problems };
 }
 
@@ -139,7 +147,7 @@ function createShopping(env, { fetchImpl = fetch, log = defaultLog, now, store =
 function createLiveApp(env, opts = {}) {
   const { applySettings } = require('./settings');
   const { applySecrets } = require('./secrets');
-  const store = opts.store || createSyncStore({ accountSid: env.ACCOUNT_SID, authToken: env.AUTH_TOKEN, service: env.DIALDESK_SYNC_SERVICE || 'default', fetchImpl: opts.fetchImpl || fetch });
+  const store = vaultStore(env, opts.store || createSyncStore({ accountSid: env.ACCOUNT_SID, authToken: env.AUTH_TOKEN, service: env.DIALDESK_SYNC_SERVICE || 'default', fetchImpl: opts.fetchImpl || fetch }));
   const now = opts.now || (() => Date.now());
   let app = null, key = null, checked = -Infinity, saved = null, sec = null;
   return {
@@ -149,7 +157,7 @@ function createLiveApp(env, opts = {}) {
         checked = now();
       }
       const k = JSON.stringify([saved || null, sec || null]);
-      if (!app || k !== key) { app = createApp(applySecrets(applySettings(env, saved), sec), { ...opts, store: opts.store || store }); key = k; }
+      if (!app || k !== key) { app = createApp(applySecrets(applySettings(env, saved), sec), { ...opts, store }); key = k; }
       return app.handle(params);
     },
   };
@@ -169,7 +177,7 @@ function createWebApp(env, opts = {}) {
 function createLiveWebApp(env, opts = {}) {
   const { applySecrets } = require('./secrets');
   const { COOKIE, SESSION_MS, PAGE_JS_HASH, CSP } = require('./shop/web');
-  const store = opts.store || createSyncStore({ accountSid: env.ACCOUNT_SID, authToken: env.AUTH_TOKEN, service: env.DIALDESK_SYNC_SERVICE || 'default', fetchImpl: opts.fetchImpl || fetch });
+  const store = vaultStore(env, opts.store || createSyncStore({ accountSid: env.ACCOUNT_SID, authToken: env.AUTH_TOKEN, service: env.DIALDESK_SYNC_SERVICE || 'default', fetchImpl: opts.fetchImpl || fetch }));
   let web = null, key = null;
   return {
     COOKIE, SESSION_MS, PAGE_JS_HASH, CSP,
@@ -194,6 +202,16 @@ function createLiveWebApp(env, opts = {}) {
       return web.handle(req);
     },
   };
+}
+
+// Keys connected on the website ("secrets") are kept encrypted when
+// DIALDESK_MASTER_KEY is set (src/connectors/vault.js). Without it, as before.
+function vaultStore(env, store) {
+  const { localKeyring, sealedStore } = require('./connectors/vault');
+  const ring = localKeyring(env.DIALDESK_MASTER_KEY);
+  if (!store || !ring) return store;
+  // Not audited per read: the phone line reloads keys every 15 seconds.
+  return sealedStore(store, ring, { sealedKeys: ['secrets'] });
 }
 
 function clampCents(v, fallback) {

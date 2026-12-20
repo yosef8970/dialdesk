@@ -136,7 +136,7 @@ test('davening words: daven, shtiebel, kaddish, tefillah, vasikin all mean the m
 
 test('emails: codes, phone, order and tracking numbers digit by digit; amounts and years as numbers', () => {
   const { speakNumbers } = require('../src/clean');
-  assert.equal(speakNumbers('Your verification code is 482917.'), 'Your verification code is 4 8 2 9 1 7.');
+  assert.equal(speakNumbers('Your verification code is 482917.'), 'Your verification code (not read).');
   assert.equal(speakNumbers('Call us at (732) 555-0101.'), 'Call us at 7 3 2, 5 5 5, 0 1 0 1.');
   assert.equal(speakNumbers('Order #112-3456789-1234567 shipped'), 'Order number 1 1 2, 3 4 5 6 7 8 9, 1 2 3 4 5 6 7 shipped');
   assert.equal(speakNumbers('Card ending in 3829.'), 'Card ending in 3 8 2 9.');

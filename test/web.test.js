@@ -132,7 +132,7 @@ test('website: email folders and people to pay, kept apart from other settings',
   let r = await post({ a: 'login', pin: PIN });
   r = await post({ a: 'folders', k: r.k, p: 'email', f_banking: 'on', f_codes: 'on', f_bills: 'on', cn0: 'Kids school', cw0: 'school, PTA, teacher@school.org' });
   assert.match(r.body, /Folders saved/);
-  assert.match(r.body, /1 Bills · 2 Banking · 3 Security codes · 4 Kids school/);
+  assert.match(r.body, /1 Bills · 2 Banking · 3 Kids school/);
   r = await post({ a: 'folders', k: r.k, cn0: 'Half', cw0: '' , f_all: 'on' });
   assert.match(r.body, /needs a name and some words/);
   const ten = Object.fromEntries(require('../src/settings').FOLDER_PRESETS.slice(0, 10).map((x) => ['f_' + x.id, 'on']));
@@ -147,8 +147,8 @@ test('website: email folders and people to pay, kept apart from other settings',
   assert.equal(env.DIALDESK_PAY_LIMIT, '200');
   assert.deepEqual(JSON.parse(env.DIALDESK_PAYEES), [{ name: 'Mom', to: '2125550199', via: 'gelt' }, { name: 'Sam', to: 'sam.lee@gmail.com', via: 'bank' }]);
   const fl = JSON.parse(env.DIALDESK_MAIL_FOLDERS);
-  assert.deepEqual(fl.map((x) => x.name), ['Bills', 'Banking', 'Security codes', 'Kids school']);
-  assert.equal(fl[3].q, 'in:inbox {school PTA from:teacher@school.org}');
+  assert.deepEqual(fl.map((x) => x.name), ['Bills', 'Banking', 'Kids school']);
+  assert.equal(fl[2].q, 'in:inbox {school PTA from:teacher@school.org}');
   assert.equal(env.DIALDESK_VOICE, 'Polly.Matthew-Neural', 'settings page saved too');
   r = await post({ k: r.k, p: 'money' });
   assert.match(r.body, /never asks for or keeps a bank password/);
@@ -316,7 +316,7 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(ll.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/landline">/);
   assert.match(ll.body, /href="\/">See the free guide</);
   // The keys on the page are the real main menu keys.
-  const { MAIN_PROMPT } = { MAIN_PROMPT: require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8').match(/const MAIN_PROMPT = '([^']+)'/)[1] };
+  const { MAIN_PROMPT } = { MAIN_PROMPT: require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8').match(/const MAIN_PROMPT = [`'](.+?)[`'];/)[1] };
   assert.match(MAIN_PROMPT, /For email and packages, press 1\. For directions.*press 2\..*weather and markets today, press 5\. For minyanim and zmanim, press 6\./);
   assert.match(ll.body, /<b>5<\/b> Today: the weather/);
   const sm = (await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body;

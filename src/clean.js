@@ -1,4 +1,5 @@
 'use strict';
+const { redactSecrets } = require('./connectors/redact');
 // Turn an email body into plain text that is pleasant to hear on a phone.
 // Removes HTML, tracking links, quoted replies, signatures and footers.
 
@@ -79,8 +80,11 @@ function cleanText(text) {
 const spell = (x) => String(x).replace(/[^0-9A-Za-z]/g, '').toUpperCase().split('').join(' ');
 const ID_WORDS = '(?:code|codes|otp|passcode|pin|verification|confirmation|confirm|order|orders|tracking|track|reference|ref|account|acct|invoice|receipt|ticket|case|claim|member|membership|policy|booking|reservation|flight|zip|zip code|extension|ext|serial|model|item|sku|id|number|no\\.|#|ending in|ends in|last 4|last four|digits)';
 const ID_AFTER = new RegExp(`\\b(${ID_WORDS})(\\s*(?:number|no\\.?|#|is|:|-)?\\s*(?:is|:)?\\s*)(#?\\s?)([A-Za-z]{0,4}\\d[\\dA-Za-z-]{2,30})\\b`, 'gi');
+// Security codes, passwords, SSNs and card numbers are never read out
+// (src/connectors/redact.js): "Your code is 482913" is read as
+// "Your code (not read)".
 function speakNumbers(text) {
-  return String(text)
+  return redactSecrets(String(text))
     .replace(/(^|\s)#\s?(?=[A-Za-z]{0,4}\d)/g, '$1number ')
     // Phone numbers: (732) 555-0101, 732-555-0101, 732.555.0101, +1 732 555 0101.
     .replace(/(?:\+?1[\s.-]?)?\(?\b([2-9]\d{2})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b/g, (m, a, b, c) => `${spell(a)}, ${spell(b)}, ${spell(c)}`)

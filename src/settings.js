@@ -30,7 +30,7 @@ const FOLDER_PRESETS = [
   { id: 'orders', name: 'Orders and deliveries', q: 'in:inbox (category:purchases OR order OR shipped OR delivery OR tracking) newer_than:60d', on: true },
   { id: 'offers', name: 'Offers and promotions', q: 'category:promotions', on: true },
   { id: 'banking', name: 'Banking', q: 'in:inbox (bank OR zelle OR deposit OR withdrawal OR "credit card" OR "account alert" OR "transaction") newer_than:60d', on: false },
-  { id: 'codes', name: 'Security codes', q: 'in:inbox ("verification code" OR "security code" OR "one-time" OR passcode OR OTP OR "sign-in code") newer_than:2d', on: false },
+  // No "Security codes" folder: Dialdesk never reads 2FA codes out loud.
   { id: 'health', name: 'Doctors and health', q: 'in:inbox (doctor OR appointment OR pharmacy OR prescription OR "lab results" OR clinic) newer_than:90d', on: false },
   { id: 'travel', name: 'Travel', q: 'in:inbox (flight OR "boarding pass" OR hotel OR reservation OR itinerary OR booking) newer_than:90d', on: false },
   { id: 'gov', name: 'Government and taxes', q: 'in:inbox (IRS OR tax OR DMV OR "social security" OR medicare OR medicaid OR county OR court) newer_than:90d', on: false },
