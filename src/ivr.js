@@ -30,11 +30,14 @@ const MAX_SILENCE = 3;
 function createIvr(deps) {
   const cfg = deps.config;
   const log = deps.log || (() => {});
-  // Live people on (DIALDESK_LIVE_AGENTS=on): banks, Gelt, agents, carriers.
-  const DESK = !!cfg.liveAgents;
+  // Banks, Gelt, payments, carriers and company support lines: on, unless
+  // the owner sets DIALDESK_LIVE_AGENTS=off. Concierge and errand agents
+  // (like Shopasgo) are a separate switch, off unless DIALDESK_CONCIERGE=on.
+  const DESK = cfg.liveAgents !== false;
+  const AGENTS = DESK && !!cfg.concierge;
   const LETTERS = DESK ? 'Letters and money' : 'Letters';
   // Website chat with a company's own customer support stays on (the
-  // owner wants it). Only concierge and errand agents are behind DESK.
+  // owner wants it). Only concierge and errand agents are behind AGENTS.
   const CHAT_ON = () => !!(deps.webchat && deps.ask && deps.store);
   const now = deps.now || (() => Date.now());
   // Security trail and the PIN guard (src/security.js).
@@ -545,7 +548,7 @@ function createIvr(deps) {
   const PAY_WORDS = /payment|billing|balance|insufficient|funds|credit|card|quota|limit|plan|upgrade|exhausted|run out|402/i;
   const needsPay = (e) => !!e && (e.status === 402 || PAY_WORDS.test(`${e.code || ''} ${e.why || ''} ${e.message || ''}`));
   function onlineOnly(what, where) {
-    return `${what} needs a payment method or more money on its account. That can only be done online, at ${where}, on a computer. Dialdesk never takes card numbers by phone.${DESK ? ' If you need help, one of your agents can do it with you: from the main menu press 7, then 3.' : ''} `;
+    return `${what} needs a payment method or more money on its account. That can only be done online, at ${where}, on a computer. Dialdesk never takes card numbers by phone.${AGENTS ? ' If you need help, one of your agents can do it with you: from the main menu press 7, then 3.' : ''} `;
   }
   ctx.onlineOnly = onlineOnly;
   ctx.needsPay = needsPay;
@@ -705,7 +708,7 @@ function createIvr(deps) {
   const INDEX = [
     'Where to find things. The next minyan near home: 6, then 1. Shacharis, Mincha or Maariv: 6, then 2, 3 or 4. Zmanim: 6, then 5. Every shul nearby: 6, then 6. The weather: 5, then 1. Stocks and dollar rates: 5, then 2. Your emails: 1. Your packages: 1, then 4.',
     'Directions: 2, then 1. Places nearby, like kosher food, a shul or a pharmacy: 2, 1, then 2. A taxi or car service: 2, then 2. Flights: 2, then 3. Trips and Chol HaMoed outings: 2, then 4.',
-    'The best price for your shopping list: 3, then 1. Your list: 3, then 2. Your orders: 3, then 4. A letter, an email letter or a fax: 7, then 1. Paying someone through Gelt or your bank: 7, then 2. An agent like Shopasgo: 7, then 3.',
+    `The best price for your shopping list: 3, then 1. Your list: 3, then 2. Your orders: 3, then 4. A letter, an email letter or a fax: 7, then 1. Paying someone through Gelt or your bank: 7, then 2.${AGENTS ? ' An agent like Shopasgo: 7, then 3.' : ''}`,
     'Ask any question: 4, then 1. Find a phone number: 4, then 2. Reach a company without logging in: 4, then 3. Your address book: 4, then 4. Speed dial: 4, then 5. Or press 8 and just say what you want.',
   ];
   function indexPage(s, pre = '') {
@@ -758,10 +761,11 @@ function createIvr(deps) {
   // Live people (company support lines, banks, Gelt, agents, carriers, the
   // invest line) are connected only if the owner turned that on
   // (DIALDESK_LIVE_AGENTS=on). Otherwise Dialdesk answers by itself.
-  const NO_DESK = 'Dialdesk does not connect you to banks, payment services, agents or company support lines. ';
+  const NO_DESK = 'Dialdesk does not connect you to banks, payment services or company support lines. ';
+  const NO_AGENTS = 'Concierge and errand agents, like Shopasgo, are turned off in Dialdesk. ';
   const NO_MONEY = 'Dialdesk does not move money and does not connect you to Gelt or your bank. To pay someone, use Gelt or your bank on their own app, website or phone line. ';
   const ERR_PROMPT = DESK
-    ? 'Letters and money. To write a letter to mail, email or fax, press 1. To pay someone through Gelt or your bank, press 2. For help from an agent, like Shopasgo, press 3. To go back, press star.'
+    ? `Letters and money. To write a letter to mail, email or fax, press 1. To pay someone through Gelt or your bank, press 2. ${AGENTS ? 'For help from an agent, like Shopasgo, press 3. ' : ''}To go back, press star.`
     : 'Letters. To write a letter to mail, email or fax, press 1. To go back, press star.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
   function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
@@ -780,12 +784,12 @@ function createIvr(deps) {
     if (k === '*') return render({ ...s, s: 'main' });
     if (k === '1') return mailMenu(s);
     if (k === '2') return DESK ? payMenu(s) : errMenu(s, NO_MONEY);
-    if (k === '3') return DESK ? agentMenu(s) : errMenu(s, NO_DESK);
+    if (k === '3') return AGENTS ? agentMenu(s) : errMenu(s, NO_AGENTS);
     return errMenu(s, 'That key is not an option. ');
   }
   const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
   const fctx = {
-    ...ctx, goOn, ask: deps.ask || null, back: (s) => goMenu(s), agents: () => getAgents(),
+    ...ctx, goOn, ask: deps.ask || null, back: (s) => goMenu(s), agents: AGENTS ? () => getAgents() : null,
     emailTo: () => (canEmailIt() ? FWD_TO : []),
     sendEmail: (to, subject, text) => deps.gmail.send(to, subject, text),
     // No one to email yet: add a person's email right here, then come back.
@@ -1068,7 +1072,7 @@ function createIvr(deps) {
     const c = s.ct;
     if (k === '*' || !c) return carMenu({ ...s, ct: undefined });
     if (k === '1') return carKey({ ...s, s: 'car', bh: 1 }, '1', from, c);
-    if (k === '3' && DESK) return agentMenu({ ...s, ct: undefined });
+    if (k === '3' && AGENTS) return agentMenu({ ...s, ct: undefined });
     if (k !== '2') return menu(s, `To call ${c.name}, press 1. To book on their website, press 2. To go back, press star.`);
     let me = {};
     try { me = ((await deps.store.get('list')) || {}).address || {}; } catch { me = {}; }
@@ -1111,7 +1115,7 @@ function createIvr(deps) {
     return all.slice(0, 7);
   }
   async function agentMenu(s, pre = '') {
-    if (!DESK) return errMenu(s, pre + NO_DESK);
+    if (!AGENTS) return errMenu(s, pre + NO_AGENTS);
     if (!cfg.connect) return errMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
     const list = await getAgents();
     const say = list.length ? 'Get help from an agent. ' + list.map((c, i) => `For ${c.name}, press ${i + 1}.`).join(' ') : 'Get help from an agent. No agents are saved yet.';
@@ -1119,7 +1123,7 @@ function createIvr(deps) {
   }
   async function agentKey(s, k) {
     if (k === '*') return errMenu(s);
-    if (!DESK) return errMenu(s, NO_DESK);
+    if (!AGENTS) return errMenu(s, NO_AGENTS);
     if (k === '8') return menu({ ...s, s: 'agtadd', cn: undefined }, 'Say the name of the agent service, like Shopasgo.', { input: 'speech', timeout: 6, speechTimeout: 'auto' });
     const a = (await getAgents())[Number(k) - 1];
     if (!a) return agentMenu(s, 'That key is not an option. ');
@@ -2035,7 +2039,7 @@ function createIvr(deps) {
       const c = s.ct || {};
       const clean = { ...s, wb: undefined, wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined, fi: undefined };
       if (!c.name) return carMenu(clean, text);
-      return menu({ ...clean, s: 'carhow', bh: 1 }, `${text}To call ${c.name}, press 1. ${DESK ? 'To get help from one of your agents, press 3. ' : ''}To go back, press star.`);
+      return menu({ ...clean, s: 'carhow', bh: 1 }, `${text}To call ${c.name}, press 1. ${AGENTS ? 'To get help from one of your agents, press 3. ' : ''}To go back, press star.`);
     }
     return askMenu({ ...s, wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined }, text);
   }
@@ -2373,7 +2377,7 @@ function createIvr(deps) {
   // Names the caller uses: the address book, car services, agents and
   // people on the website. "Call Shloimie" is then heard right.
   async function myNames() {
-    const [book, cars, agents] = await Promise.all([getBook().catch(() => []), getCars().catch(() => []), getAgents().catch(() => [])]);
+    const [book, cars, agents] = await Promise.all([getBook().catch(() => []), getCars().catch(() => []), AGENTS ? getAgents().catch(() => []) : []]);
     const all = [...book, ...cars, ...agents, ...(cfg.favoriteSenders || [])].map((x) => String((x && x.name) || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').trim()).filter((x) => x && x.length <= 40);
     return [...new Set(all)].slice(0, 40);
   }

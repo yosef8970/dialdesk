@@ -64,7 +64,8 @@ function configFromEnv(env) {
     stepUpHash: require('./session').parsePinHash(env.DIALDESK_STEPUP_HASH) ? env.DIALDESK_STEPUP_HASH : '',
     // Live people: company support lines, banks, Gelt, payment lines, agents,
     // carriers and the invest line are not connected unless this is "on".
-    liveAgents: env.DIALDESK_LIVE_AGENTS === 'on',
+    liveAgents: env.DIALDESK_LIVE_AGENTS !== 'off',
+    concierge: env.DIALDESK_CONCIERGE === 'on',
   };
   const problems = [];
   if (!/^https:\/\//.test(cfg.baseUrl)) problems.push('DIALDESK_BASE_URL must be an https URL');

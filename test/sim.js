@@ -340,6 +340,7 @@ async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, sto
     // Older tests cover the bank, Gelt, agent and carrier calls: on here.
     // The real default is off (test/phase1.test.js checks that).
     DIALDESK_LIVE_AGENTS: 'on',
+    DIALDESK_CONCIERGE: 'on', // older tests cover the agent menus; the live default is off
     ...extraEnv,
   };
   const shopStore = store || createMemoryStore();

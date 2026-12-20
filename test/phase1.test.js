@@ -178,20 +178,31 @@ test('a separate confirmation PIN, when set, is the one that confirms', () => wi
   assert.match(r.text, /^Your reply was sent\./);
 }, { ...SCRIPT_MAIL, DIALDESK_STEPUP_HASH: session.hashPin('7654321') }));
 
-test('by default: no calls to banks, Gelt, agents, carriers or the invest line', () => withServer(async (srv) => {
+test('by default: banks, Gelt and payments on; concierge agents like Shopasgo off', () => withServer(async (srv) => {
+  const c = new Call(srv);
+  c.classic = false;
+  await c.dial();
+  await c.press(PIN);
+  let r = await c.press('7');
+  assert.match(r.text, /^Letters and money\. To write a letter to mail, email or fax, press 1\. To pay someone through Gelt or your bank, press 2\. To go back, press star\./);
+  assert.doesNotMatch(r.text, /agent|Shopasgo/i);
+  r = await c.press('3');
+  assert.match(r.text, /Concierge and errand agents, like Shopasgo, are turned off in Dialdesk\./);
+  assert.ok(!r.xml || !/<Dial/.test(r.xml));
+  r = await c.press('2');
+  assert.doesNotMatch(r.text, /does not move money/);
+}, { DIALDESK_LIVE_AGENTS: '', DIALDESK_CONCIERGE: '', DIALDESK_CONNECT: 'on', DIALDESK_AGENTS: JSON.stringify([{ name: 'Shopasgo', number: '7325550100' }]) }));
+
+test('the owner can still turn banks, Gelt and support lines off', () => withServer(async (srv) => {
   const c = new Call(srv);
   c.classic = false;
   await c.dial();
   await c.press(PIN);
   let r = await c.press('7');
   assert.match(r.text, /^Letters\. To write a letter to mail, email or fax, press 1\. To go back, press star\./);
-  assert.doesNotMatch(r.text, /Gelt|agent|bank/i);
   r = await c.press('2');
   assert.match(r.text, /does not move money and does not connect you to Gelt or your bank/);
-  r = await c.press('3');
-  assert.match(r.text, /does not connect you to banks, payment services, agents or company support lines/);
-  assert.ok(!r.xml || !/<Dial/.test(r.xml));
-}, { DIALDESK_LIVE_AGENTS: '', DIALDESK_CONNECT: 'on', DIALDESK_AGENTS: JSON.stringify([{ name: 'Shopasgo', number: '7325550100' }]) }));
+}, { DIALDESK_LIVE_AGENTS: 'off', DIALDESK_CONCIERGE: '', DIALDESK_CONNECT: 'on' }));
 
 test('security codes, passwords, SSNs and card numbers are never read out', () => {
   assert.equal(speakNumbers('Your verification code is 482913.'), 'Your verification code (not read).');
