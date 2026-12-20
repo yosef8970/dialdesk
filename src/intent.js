@@ -95,6 +95,10 @@ function rules(speech) {
   const call = t.match(/^(?:please )?(?:call|phone|dial|ring|connect me (?:to|with)|get me|(?:i (?:want|would like|need) to |let me |can i )?(?:talk|speak) (?:to|with))\s+(?:to\s+)?(.{2,60})$/);
   if (call && !/\b(taxi|cab|car service|uber|lyft|ride|car)\b/.test(call[1]) && !/^(a |an |the )?(person|someone|somebody|human|agent|operator|assistant|shopping assistant|representative)\b/.test(call[1])) return { do: 'call', name: call[1].replace(/\b(please|now|for me)\b/g, '').trim() };
 
+  // Account alerts read from email (src/connectors/alerts): "did I get a
+  // Zelle", "bank alerts", "my balance", "autopay", "flight update".
+  const al = alertKind(t);
+  if (al) return { do: 'alerts', kind: al };
   // "send 500 dollars to Jane": money requests go to the money menu, never to a question.
   if (/\b(send|wire|pay|transfer|give|zelle)\b.{0,30}(\bdollars?\b|\bbucks\b|\bmoney\b|\$\s?\d)/.test(t)) return { do: 'money', said: 1 };
   // "did Jane write me", "has Jane emailed me".
@@ -176,7 +180,17 @@ function rules(speech) {
   return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
 }
 
-const KINDS = ['orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+function alertKind(t) {
+  if (/\b(did i (get|receive)|have i (got|gotten|received)|any|new|my|check|hear) (a |any |my )?zelle\b|\bzelle (alerts?|payments? (i )?(got|received|came)|deposits?|received)\b/.test(t)) return 'zelle';
+  if (/\b(bank|card|credit card|debit card) (alerts?|charges?|transactions?)\b|\baccount (charges?|transactions?)\b|\bmy (bank )?balance\b|\b(any|recent) (charges|transactions|deposits)\b/.test(t)) return 'bank';
+  if (/\b(bill|bills|utility|utilities) alerts?\b|\bautopay\b|\bauto pay\b|\bwhat bills are due\b/.test(t)) return 'bills';
+  if (/\b(flight|travel|trip) (updates?|status|alerts?|changes?)\b|\bis my flight (delayed|on time|cancell?ed)\b/.test(t)) return 'travel';
+  if (/\b(shipping|order|delivery) alerts?\b/.test(t)) return 'orders';
+  if (/\b(account|money) alerts?\b|^alerts?$|\bmy alerts\b/.test(t)) return 'all';
+  return null;
+}
+
+const KINDS = ['alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {

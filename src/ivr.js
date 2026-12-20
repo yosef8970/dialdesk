@@ -21,6 +21,8 @@ const { lookupZip, sayDigits } = require('./zips');
 const decency = require('./decency');
 const { createGuard, stepUpFresh } = require('./security');
 const { createAudit } = require('./connectors/audit');
+const alertsLib = require('./connectors/alerts');
+const { createRegistry } = require('./connectors');
 
 const MAX_PIN_TRIES = 3;
 const MAX_SILENCE = 3;
@@ -31,6 +33,9 @@ function createIvr(deps) {
   // Live people on (DIALDESK_LIVE_AGENTS=on): banks, Gelt, agents, carriers.
   const DESK = !!cfg.liveAgents;
   const LETTERS = DESK ? 'Letters and money' : 'Letters';
+  // Website chat with a company's own customer support stays on (the
+  // owner wants it). Only concierge and errand agents are behind DESK.
+  const CHAT_ON = () => !!(deps.webchat && deps.ask && deps.store);
   const now = deps.now || (() => Date.now());
   // Security trail and the PIN guard (src/security.js).
   const auditLog = deps.audit || createAudit({ store: deps.store, now });
@@ -58,7 +63,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|search|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(alload|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|search|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   const BACK_DROP = ['bs', 'kq', 'sd', 'n', 'c', 'st', 'auth', 'r', 'go', 'gr', 'rt', 'rtd', 'fs', 'hl', 'hr', 'lh', 'sk'];
   function snapOf(st) {
     if (!st || !st.s || NO_BACK.test(st.s)) return null;
@@ -319,7 +324,7 @@ function createIvr(deps) {
     if (digits && session.checkPin(digits, stepUpHash)) {
       audit('stepup-ok', {});
       await deps.store.set(SU_KEY(s), {}, 60).catch(() => {});
-      return route({ ...back, su: now(), n: 0 }, '1', '', from);
+      return route({ ...back, su: now(), n: 0 }, saved.k || '1', '', from);
     }
     const sa = (s.sa || 0) + 1;
     log('stepup-fail', { attempt: sa });
@@ -330,6 +335,72 @@ function createIvr(deps) {
       return menu({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'main' }, 'Not confirmed, so nothing was sent. Main menu. ' + MAIN_KEYS);
     }
     return stepUpAsk({ ...s, sa }, 'That PIN is not correct. ');
+  }
+
+  // ---------- account alerts (Tier 1C, src/connectors/alerts) ----------
+  // Fixed keys: Zelle 1, bank and card 2, bills 3, orders 4, travel 5.
+  // Only the kinds turned on (website, Accounts page) are offered.
+  async function alertRegistry() {
+    const a = await alertsLib.accountSettings(deps.store);
+    const env = {
+      DIALDESK_KILL: cfg.kill ? '1' : '',
+      DIALDESK_ACCOUNTS_OFF: a.off ? '1' : '',
+      DIALDESK_CONNECTORS: JSON.stringify(a.on.map((k) => 'alerts.' + k)),
+    };
+    return createRegistry({ env, connectors: alertsLib.alertConnectors(), ctx: { store: deps.store }, now, log, audit });
+  }
+  const AL_BACK = (s) => (s.ab === 'main' ? render({ ...s, s: 'main', ab: undefined }) : emailHome({ ...s, ab: undefined }));
+  async function alertsMenu(s, pre = '') {
+    const reg = await alertRegistry();
+    if (reg.off) return menu({ ...s, s: 'main' }, pre + 'Account alerts are turned off on your website. ' + MAIN_KEYS);
+    const on = reg.enabled();
+    if (!on.length) return menu({ ...s, s: 'emenu' }, pre + 'Account alerts are not turned on yet. To choose them, open your Dialdesk website and go to the Accounts page. To go back, press star.');
+    const saved = await alertsLib.savedAlerts(deps.store);
+    if (!saved.t && deps.gmail) return goOn({ ...s, s: 'alload', go: 1 }, `${pre}One moment, I am checking your email for alerts.`);
+    const keys = on.map((c) => `${c.title}, press ${alertsLib.KINDS.indexOf(c.kind) + 1}.`).join(' ');
+    return menu({ ...s, s: 'al', ak: undefined, ai: undefined }, `${pre}Account alerts. ${keys} To check your email for new alerts, press 9. To go back, press star.`);
+  }
+  async function alertsLoad(s) {
+    try {
+      const r = await alertsLib.refreshAlerts({ gmail: deps.gmail, store: deps.store, now, deadline: Date.now() + 6500, log });
+      return alertsMenu({ ...s, s: 'al' }, r.ok ? 'Checked. ' : '');
+    } catch (e) {
+      if (e.kind === 'not-connected') return menu({ ...s, s: 'main' }, notConnected('emenu') + MAIN_KEYS);
+      return menu({ ...s, s: 'al' }, 'Email is slow right now, so I could not check for new alerts. To hear the alerts I already have, press a number. To go back, press star.');
+    }
+  }
+  async function alertsKey(s, k) {
+    if (k === '*') return AL_BACK(s);
+    if (k === '9') return goOn({ ...s, s: 'alload', go: 1 }, 'One moment, I am checking your email for alerts.');
+    const kind = alertsLib.KINDS[Number(k) - 1];
+    if (!kind) return alertsMenu(s, 'That key is not an option. ');
+    const reg = await alertRegistry();
+    const out = await reg.list('alerts.' + kind, s);
+    if (out.stepUp) {
+      await deps.store.set(SU_KEY(s), { back: { ...s, s: 'al', bs: undefined }, k }, 600);
+      return stepUpAsk({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'su', sa: 0 }, 'Money alerts are private. ');
+    }
+    if (!out.ok) return alertsMenu(s, (out.say || '') + ' ');
+    return alertOne({ ...s, s: 'ali', ak: kind, ai: 0, su: s.su }, out.items, true);
+  }
+  function alertOne(s, items, first = false) {
+    const name = alertsLib.KIND_SAY[s.ak];
+    if (!items.length) return menu({ ...s, s: 'al' }, `${name}: no alerts in your email from the last 2 weeks. To check again, press 9. To go back, press star.`);
+    const i = Math.max(0, Math.min(items.length - 1, s.ai || 0));
+    const head = first ? `${name}. ${items.length} alert${items.length === 1 ? '' : 's'}. ` : '';
+    const nav = `${i + 1 < items.length ? 'For the next one, press 2. ' : ''}${i > 0 ? 'For the previous one, press 4. ' : ''}To repeat, press 5. To go back, press star.`;
+    return menu({ ...s, ai: i }, `${head}Alert ${i + 1} of ${items.length}. ${items[i].say} ${nav}`);
+  }
+  async function alertItemKey(s, k) {
+    if (k === '*') return alertsMenu({ ...s, ak: undefined, ai: undefined });
+    const reg = await alertRegistry();
+    const out = await reg.list('alerts.' + s.ak, s);
+    if (out.stepUp || !out.ok) return alertsMenu(s, out.say ? out.say + ' ' : '');
+    const i = s.ai || 0;
+    if (k === '2') return alertOne(i + 1 < out.items.length ? { ...s, ai: i + 1 } : s, out.items);
+    if (k === '4') return alertOne({ ...s, ai: Math.max(0, i - 1) }, out.items);
+    if (k === '5') return alertOne(s, out.items);
+    return menu(s, 'That key is not an option. ' + (i + 1 < out.items.length ? 'For the next one, press 2. ' : '') + 'To repeat, press 5. To go back, press star.');
   }
 
   // ---------- PIN ----------
@@ -369,6 +440,8 @@ function createIvr(deps) {
   async function route(s, digits, speech, from = '', line = '') {
     switch (s.s) {
       case 'su': return stepUpKey(s, digits, from);
+      case 'al': return alertsKey(s, digits);
+      case 'ali': return alertItemKey(s, digits);
       case 'svc': return servicesKey(s, digits);
       case 'car': return carKey(s, digits, from);
       case 'mycar': return myCarKey(s, digits, from);
@@ -1467,7 +1540,8 @@ function createIvr(deps) {
     const [{ ids, more }, rp] = await Promise.all([deps.gmail.list(NEW_MAIL), resumePoint()]);
     const n = ids.length;
     const count = n ? `You have ${more ? 'more than ' : ''}${n} new email${n === 1 ? '' : 's'}. To hear ${n === 1 ? 'it' : 'them'}, press 1. ` : 'You have no new emails. ';
-    const text = `${pre}${count}For folders, press 2. To find emails from someone, press 3. For your packages, press 4.${rp ? ' To continue where you left off, press 5.' : ''} To go back, press star.`;
+    const al = (await alertsLib.accountSettings(deps.store)).on.length > 0;
+    const text = `${pre}${count}For folders, press 2. To find emails from someone, press 3. For your packages, press 4.${rp ? ' To continue where you left off, press 5.' : ''}${al ? ' For account alerts, press 6.' : ''} To go back, press star.`;
     return menu({ ...s, s: 'emenu', ids: undefined, i: undefined, k: undefined }, text);
   }
   // Folders from the website (Email page) when set, else the standard ones.
@@ -1489,6 +1563,7 @@ function createIvr(deps) {
     if (k === '2') return menu({ ...s, s: 'efold' }, 'Folders. ' + FOLDERS);
     if (k === '3') return startSearch(s);
     if (k === '4') return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
+    if (k === '6') return alertsMenu(s);
     return emailHome(s, 'That key is not an option. ');
   }
 
@@ -1762,17 +1837,17 @@ function createIvr(deps) {
     menu, connect,
     store: deps.store,
     sendEmail: (to, subject, text) => deps.gmail.send(to, subject, text),
-    canChat: () => !!(deps.webchat && deps.ask && deps.store),
+    canChat: CHAT_ON,
     canCall: () => !!cfg.connect && DESK,
     canEmail: () => !!(deps.gmail && deps.gmail.send && deps.store),
     openChat: async (s, name, url) => { await deps.store.set(WCQ(s), { q: name, url }, 900); return chatOkKey({ ...s, s: 'wcok' }, '1'); },
-    webChat: (s, name) => (deps.webchat && deps.ask && deps.store ? chatHeard({ ...s, s: 'wc' }, name, '') : askMenu(s, 'Website chat is not set up yet. ')),
+    webChat: (s, name) => (CHAT_ON() ? chatHeard({ ...s, s: 'wc' }, name, '') : askMenu(s, 'Website chat is not set up yet. ')),
     webPhone: (s, name) => phoneHeard({ ...s, s: 'pfsay' }, name, ''),
     back: (s) => askMenu(s),
     today: () => new Date(now()).toISOString().slice(0, 10),
   };
   function askMenu(s, pre = '') {
-    return menu({ ...s, s: 'ask' }, pre + 'Ask and call. To ask a question out loud, press 1. To find a phone number and call it, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. For speed dial, to call someone you saved, press 5. To go back, press star.');
+    return menu({ ...s, s: 'ask' }, pre + `Ask and call. To ask a question out loud, press 1. To find a phone number and call it, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. For speed dial, to call someone you saved, press 5. To go back, press star.`);
   }
   async function askMenuKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -2453,6 +2528,11 @@ function createIvr(deps) {
       }
       case 'car': return play(m, it.jewish ? ['2', '2', '1'] : ['2', '2']);
       case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1', '1'], 'Directions.');
+      case 'alerts': {
+        const kk = alertsLib.KINDS.indexOf(it.kind);
+        const base = { ...m, s: 'al', ab: 'main' };
+        return kk >= 0 ? alertsKey(base, String(kk + 1)) : alertsMenu(base);
+      }
       case 'money': if (!DESK) return menu({ ...m, s: 'main' }, NO_MONEY + MAIN_KEYS);
         return it.said ? menu({ ...m, s: 'pay' }, 'Dialdesk never sends money itself. To be connected to Gelt or your bank\'s phone line, press 1. To go back, press star.') : play(m, ['7', '2']);
       case 'letter': return play(m, ['7', '1']);
@@ -2699,6 +2779,12 @@ function createIvr(deps) {
         return menu({ ...s, fs: undefined }, opt.reprompt || opt.wrong ? pre + 'Here are your choices. ' + MAIN_BRIEF : 'Main menu. ' + MAIN_SHORT);
       case 'idx': return indexPage(s);
       case 'su': return stepUpAsk(s);
+      case 'al': return alertsMenu(s, opt.help ? 'Help. Short alerts found in your email: money you got or sent with Zelle, bank and card alerts, bills and autopay, orders and shipping, and flight changes. Codes and account numbers are never read. ' : '');
+      case 'alload': return alertsLoad(s);
+      case 'ali': {
+        const out = await (await alertRegistry()).list('alerts.' + s.ak, s);
+        return out.ok ? alertOne(s, out.items) : alertsMenu(s);
+      }
       case 'tripat': return tripPlaceAsk(s, opt.help ? 'Help. Trips and outings in a place you choose. ' : '');
       case 'trips': return tripsMenu(s, opt.help ? 'Help. Family trips, outings and things to do, with prices and notes from frum guides. ' : '');
       case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, places nearby, a taxi or car service, the cheapest flights, and family trips and outings. ' : '');

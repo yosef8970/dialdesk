@@ -15,8 +15,8 @@ const { hasCard, CARD_TYPE } = require('../cardcheck');
 const kosher = require('./kosher');
 const settingsLib = require('../settings');
 
-const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', accounts: 'Accounts', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
+const AFTER = { accounts: 'accounts', alertsnow: 'accounts', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -39,7 +39,7 @@ function addShowMe(html) {
   }).join('<section class="card"><h2>');
 }
 
-const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 your folders, 3 find emails from someone, 4 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 5 continue where you left off. In an email: 1 hear it all, 2 next, 3 reply by voice, 0 more choices (4 previous, 5 repeat, 6 summary, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, 2 email the details, or 3 have one of your agents book it with you)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it, 4 get help from an agent like Shopasgo or ProClick (Dialdesk only connects the call; you type your card or codes to them)'], ['4', 'Ask and call: 1 ask a question out loud (talk back and forth like a chat, with no key to press; up to 7 questions make one conversation, then a new one starts; it is erased when you go back, or within 10 minutes after you hang up; information only), 2 find a phone number and call it (or type any number to call it), 3 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip on this page, under Services), 4 your address book, 5 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Trips, outings and vacations: 1 things to do near home, 2 somewhere else (say the place, like the Catskills, or type a ZIP code)'], ['8', 'Just say what you want, like "Mincha near home", "call Mom", "where is my package", "the weather", or any question'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
+const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 your folders, 3 find emails from someone, 4 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 5 continue where you left off, 6 account alerts (Zelle, bank and card, bills and autopay, orders, travel; choose them on the Accounts page). In an email: 1 hear it all, 2 next, 3 reply by voice, 0 more choices (4 previous, 5 repeat, 6 summary, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, 2 email the details, or 3 have one of your agents book it with you)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 3 write a letter and mail, email or fax it. Send money and agents like Shopasgo are turned off'], ['4', 'Ask and call: 1 ask a question out loud (talk back and forth like a chat, with no key to press; up to 7 questions make one conversation, then a new one starts; it is erased when you go back, or within 10 minutes after you hang up; information only), 2 find a phone number and call it (or type any number to call it), 3 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip on this page, under Services), 4 your address book, 5 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Trips, outings and vacations: 1 things to do near home, 2 somewhere else (say the place, like the Catskills, or type a ZIP code)'], ['8', 'Just say what you want, like "Mincha near home", "call Mom", "where is my package", "the weather", or any question'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -62,6 +62,12 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
   const secretsLib = require('../secrets');
   const postmailLib = require('../postmail');
   const { workerCode } = require('../worker-code');
+  const alertsLib = require('../connectors/alerts');
+  const auditLog = require('../connectors/audit').createAudit({ store, now });
+  // The email connection the phone uses (read-only here).
+  const mailClient = () => (env.GMAIL_CLIENT_ID && env.GMAIL_REFRESH_TOKEN
+    ? require('../gmail').makeGmail({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: env.GMAIL_REFRESH_TOKEN, fetchImpl })
+    : env.DIALDESK_MAIL_URL && env.DIALDESK_MAIL_SECRET ? require('../mailscript').makeScriptMail({ url: env.DIALDESK_MAIL_URL, secret: env.DIALDESK_MAIL_SECRET, fetchImpl }) : null);
   const getSecrets = async () => (await store.get('secrets')) || {};
   const putSecret = async (k, v) => { const s0 = await getSecrets(); s0[k] = v; await store.set('secrets', s0); };
   const timed = async (url, init = {}, ms = 6000) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { return await fetchImpl(url, { ...init, signal: c.signal }); } finally { clearTimeout(t); } };
@@ -128,6 +134,28 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
       return CARD_TYPE;
     }
     switch (a) {
+      case 'accounts': {
+        // One-time setup: which account alerts the phone reads, and the
+        // off switch for all account features (src/connectors).
+        const on = alertsLib.KINDS.filter((x) => p['al_' + x] === 'on');
+        const off = p.alloff === 'on';
+        const old = (await store.get('accounts')) || {};
+        await store.set('accounts', { on, off, setupAt: old.setupAt || now() });
+        auditLog.record('accounts-saved', { n: on.length, off });
+        log('web-settings', { what: 'accounts', n: on.length });
+        if (off) return 'Saved. All account features are turned off on the phone.';
+        return on.length ? 'Saved. On your next call press 1, then 6, or just say "did I get a Zelle".' : 'Saved. No account alerts are turned on.';
+      }
+      case 'alertsnow': {
+        const gm = mailClient();
+        if (!gm) return 'Connect your email first (Connect page, box 2).';
+        try {
+          const r = await alertsLib.refreshAlerts({ gmail: gm, store, now, deadline: Date.now() + 7000, log });
+          return `Checked ${r.read} new email${r.read === 1 ? '' : 's'}. ${r.found} alert${r.found === 1 ? '' : 's'} saved in all.`;
+        } catch (e) {
+          return 'Email was slow to answer. Please try again in a minute.';
+        }
+      }
       case 'add': {
         // Spelling: ask "Did you mean ...?" before using a misspelled name.
         const typed = String(p.name || '').trim();
@@ -435,9 +463,37 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
     else if (pg === 'email') body = await foldersPage(f);
     else if (pg === 'money') body = await moneyPage(f);
     else if (pg === 'services') body = await servicesPage(f);
+    else if (pg === 'accounts') body = await accountsPage(f, on);
     else if (pg === 'settings') body = await settingsSection(f);
     else if (pg === 'connect') body = addShowMe(await connectSection(f, sec, on));
     return `<header><h1>My Dialdesk</h1>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header>${nav}${msg ? `<p class="msg">${esc(msg)}</p>` : ''}${banner}${body}`;
+  }
+
+  // ---------- Accounts: one-time setup, then everything by phone ----------
+  const EVENT_SAY = { 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Accounts page saved' };
+  const etTime = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  async function accountsPage(f, on) {
+    const a = await alertsLib.accountSettings(store);
+    const saved = await alertsLib.savedAlerts(store);
+    const count = (k) => saved.items.filter((x) => x.k === k).length;
+    const boxes = alertsLib.KINDS.map((k) => `<label class="sw"><input type="checkbox" name="al_${k}"${a.on.includes(k) ? ' checked' : ''}> <b>${alertsLib.KIND_SAY[k]}</b> <span class="muted">${({ zelle: 'money you got or sent with Zelle (asks your PIN again first)', bank: 'charges, deposits, withdrawals and balance alerts (asks your PIN again first)', bills: 'bills ready, amounts due, autopay and payments received', orders: 'shipped, out for delivery, delivered', travel: 'flight delays, cancellations, gate changes, check-in' })[k]}</span></label>`).join('');
+    const events = (await auditLog.list()).slice(0, 15);
+    const stepUp = env.DIALDESK_STEPUP_HASH ? 'a separate confirmation PIN' : 'your main PIN, entered again';
+    const allow = String(env.DIALDESK_ALLOWED_CALLERS || '').trim() ? 'on' : 'off (any number can try the PIN)';
+    return `<section class="card"><h2>Accounts and alerts: one-time setup</h2>
+<p>Set this up once here. After that, everything is by phone: press <b>1</b> (Email), then <b>6</b> (Account alerts), or just say <i>"did I get a Zelle"</i>, <i>"bank alerts"</i>, <i>"autopay"</i> or <i>"is my flight delayed"</i>.</p>
+<p class="muted">Dialdesk reads the alert emails you already get, using the email connection you set up. It keeps only one short sentence per alert, like "You received 40 dollars from Sarah with Zelle", for 30 days. It never keeps the email, never reads security codes, passwords or full account numbers (only the last 4 digits), never signs in to your bank, and never moves money.</p>
+${on.mail ? '' : '<p class="warn">Connect your email first (Connect page, box 2).</p>'}
+${f('accounts', `${boxes}<hr><label class="sw"><input type="checkbox" name="alloff"${a.off ? ' checked' : ''}> <b>Turn off all account features</b> <span class="muted">(the off switch: nothing about accounts is read on the phone)</span></label><button class="big">Save</button>`)}
+</section>
+<section class="card"><h2>Alerts found</h2><p>${alertsLib.KINDS.map((k) => `${alertsLib.KIND_SAY[k]}: ${count(k)}`).join(' · ')}</p><p class="muted">Last checked: ${saved.t ? etTime(saved.t) : 'not yet'}. Dialdesk checks again when you ask on the phone (press 9 there).</p>${f('alertsnow', '<button class="ghost">Check my email for alerts now</button>')}</section>
+<section class="card"><h2>Phone line safety</h2><ul>
+<li>PIN: 3 wrong tries end the call and lock the line for 1, then 5, 15 and 60 minutes.</li>
+<li>Before anything is sent or ordered, and before money alerts, Dialdesk asks for ${stepUp}.</li>
+<li>Saved keys are ${env.DIALDESK_MASTER_KEY ? '<b>encrypted</b>' : '<b>not encrypted yet</b>'}.</li>
+<li>Caller list: ${allow}.</li>
+<li>Concierge and errand agents, banks, Gelt and payment lines are not connected.</li></ul></section>
+<section class="card"><h2>Recent security events</h2>${events.length ? `<table>${events.map((e) => `<tr><td>${esc(etTime(e.t))}</td><td>${esc(EVENT_SAY[e.e] || e.e)}</td></tr>`).join('')}</table>` : '<p class="muted">None yet.</p>'}</section>`;
   }
 
   async function homePage(l, on, go) {
@@ -452,6 +508,7 @@ ${tile('orders', '📦', 'Orders and delivery', 'Address, stores, limits')}
 ${tile('email', '📧', 'Email folders', 'Banking, bills, orders and more')}
 ${tile('money', '💸', 'Pay someone', 'People you pay through Gelt or your bank, and a limit')}
 ${tile('services', '🚕', 'More services', 'Taxis and car services')}
+${tile('accounts', '🔒', 'Accounts and alerts', 'Zelle, bank, bills, orders and travel alerts by phone')}
 ${tile('settings', '⚙️', 'Settings', 'Voice, speed, bank, limits')}
 ${tile('connect', '🔌', 'Connect', `${3 - todo.length} of 3 main parts connected`)}
 </div>
