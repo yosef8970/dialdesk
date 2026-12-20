@@ -61,6 +61,7 @@ function configFromEnv(env) {
     // separate confirmation PIN (if not set, the main PIN confirms).
     kill: /^(1|on|true|yes)$/i.test(String(env.DIALDESK_KILL || '')),
     allowCallers: require('./security').parseAllow(env.DIALDESK_ALLOWED_CALLERS || ''),
+    trustedCallers: require('./security').parseAllow(env.DIALDESK_TRUSTED_CALLERS || ''),
     stepUpHash: require('./session').parsePinHash(env.DIALDESK_STEPUP_HASH) ? env.DIALDESK_STEPUP_HASH : '',
     // Live people: company support lines, banks, Gelt, payment lines, agents,
     // carriers and the invest line are not connected unless this is "on".
@@ -215,7 +216,13 @@ function vaultStore(env, store) {
   const ring = localKeyring(env.DIALDESK_MASTER_KEY);
   if (!store || !ring) return store;
   // Not audited per read: the phone line reloads keys every 15 seconds.
-  return sealedStore(store, ring, { sealedKeys: ['secrets', 'banks'] });
+  return sealedStore(store, ring, {
+    sealedKeys: ['secrets', 'banks'],
+    onUnreadable: (k, kind) => {
+      defaultLog('secret-unreadable', { key: k, kind });
+      require('./connectors/audit').createAudit({ store }).record('secret-unreadable', { key: k }).catch(() => {});
+    },
+  });
 }
 
 function clampCents(v, fallback) {

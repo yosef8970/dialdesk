@@ -10,6 +10,11 @@
 //    Wrong PINs from all numbers together (10 in an hour) lock the PIN
 //    prompt for everyone for 15 minutes, so changing caller ID does not help.
 //    A correct PIN clears the caller's lock level.
+//    Trusted numbers (DIALDESK_TRUSTED_CALLERS, or Settings on the website:
+//    the owner's home and cell) skip that everyone-lock, so strangers can't
+//    lock the owner out; they still need the PIN, and their own wrong PINs
+//    still lock their own number. Wrong confirmation PINs (already signed
+//    in) never count toward the everyone-lock.
 //  - Step-up: sensitive actions (sending, ordering, calling out) ask for the
 //    confirmation PIN again unless it was entered in the last 5 minutes.
 
@@ -30,13 +35,23 @@ const callerKey = (secret, from) => 'pinlock:' + crypto.createHmac('sha256', Str
 
 function parseAllow(v) {
   let list = v;
-  if (typeof v === 'string') { try { list = JSON.parse(v); } catch { list = v.split(/[\s,]+/); } }
+  // "(732) 555-0123, 7325550188": commas, semicolons or lines between
+  // numbers; spaces only when a piece holds more than one number.
+  if (typeof v === 'string') { try { list = JSON.parse(v); } catch { list = v.split(/[\n,;]+/).flatMap((p) => (p.replace(/\D/g, '').length > 11 ? p.trim().split(/\s+/) : [p])); } }
   return (Array.isArray(list) ? list : []).map(norm).filter(Boolean);
 }
 
-function createGuard({ store, secret, now = () => Date.now(), allow = [], audit = null } = {}) {
+function createGuard({ store, secret, now = () => Date.now(), allow = [], trusted = [], audit = null } = {}) {
   const rec = (e, m) => { if (audit) audit(e, m); };
   const allowed = parseAllow(allow);
+  // trusted: a list, or a function giving one (it may read the store).
+  async function isTrusted(from) {
+    const n = norm(from);
+    if (!n) return false;
+    let list = trusted;
+    if (typeof trusted === 'function') { try { list = await trusted(); } catch { list = []; } }
+    return parseAllow(list || []).includes(n);
+  }
 
   function callerAllowed(from) {
     if (!allowed.length) return true;
@@ -47,25 +62,21 @@ function createGuard({ store, secret, now = () => Date.now(), allow = [], audit 
   async function lockState(from) {
     if (!store) return { locked: false };
     const t = now();
-    const [mine, all] = await Promise.all([
+    const [mine, all, trust] = await Promise.all([
       store.get(callerKey(secret, from)).catch(() => null),
       store.get('pinlock:all').catch(() => null),
+      isTrusted(from),
     ]);
+    if (trust) return Number(mine && mine.u) > t ? { locked: true, minutes: Math.max(1, Math.ceil((mine.u - t) / 60000)) } : { locked: false };
     const until = Math.max(Number(mine && mine.u) || 0, Number(all && all.u) || 0);
     return until > t ? { locked: true, minutes: Math.max(1, Math.ceil((until - t) / 60000)) } : { locked: false };
   }
 
   // One wrong PIN.
-  async function failed(from, endsCall) {
+  async function failed(from, endsCall, { everyone = true } = {}) {
     if (!store) return;
     const t = now();
-    const all = (await store.get('pinlock:all').catch(() => null)) || {};
-    const fails = (Array.isArray(all.f) ? all.f : []).filter((x) => t - x < GLOBAL_WINDOW_MS);
-    fails.push(t);
-    const g = { f: fails.slice(-GLOBAL_FAILS) };
-    if (fails.length >= GLOBAL_FAILS) { g.u = t + GLOBAL_LOCK_MS; g.f = []; rec('lockout-all', { minutes: 15 }); }
-    else if (all.u > t) g.u = all.u;
-    await store.set('pinlock:all', g, 2 * 3600).catch(() => {});
+    if (everyone && !(await isTrusted(from))) await countEveryone(t);
     if (!endsCall) return;
     const k = callerKey(secret, from);
     const mine = (await store.get(k).catch(() => null)) || {};
@@ -74,13 +85,22 @@ function createGuard({ store, secret, now = () => Date.now(), allow = [], audit 
     await store.set(k, { lv, u: t + minutes * 60000 }, 24 * 3600).catch(() => {});
     rec('lockout', { minutes });
   }
+  async function countEveryone(t) {
+    const all = (await store.get('pinlock:all').catch(() => null)) || {};
+    const fails = (Array.isArray(all.f) ? all.f : []).filter((x) => t - x < GLOBAL_WINDOW_MS);
+    fails.push(t);
+    const g = { f: fails.slice(-GLOBAL_FAILS) };
+    if (fails.length >= GLOBAL_FAILS) { g.u = t + GLOBAL_LOCK_MS; g.f = []; rec('lockout-all', { minutes: 15 }); }
+    else if (all.u > t) g.u = all.u;
+    await store.set('pinlock:all', g, 2 * 3600).catch(() => {});
+  }
 
   async function succeeded(from) {
     if (!store) return;
     await store.set(callerKey(secret, from), { lv: -1, u: 0 }, 24 * 3600).catch(() => {});
   }
 
-  return { callerAllowed, lockState, failed, succeeded };
+  return { callerAllowed, lockState, failed, succeeded, isTrusted };
 }
 
 const stepUpFresh = (state, t) => !!state && Number(state.su) > 0 && t - Number(state.su) < STEP_UP_MS && Number(state.su) <= t;

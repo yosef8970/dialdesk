@@ -4,7 +4,7 @@
 // and returns one message. Every request carries a long random secret.
 
 const { bodyToSpeech } = require('./clean');
-const { speakableFrom, GmailError, hideIndecent } = require('./gmail');
+const { speakableFrom, addrOf, GmailError, hideIndecent } = require('./gmail');
 
 function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
   async function call(params, post = false) {
@@ -32,6 +32,8 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
       return hideIndecent({
         id: m.id || id,
         from: speakableFrom(m.from || ''),
+        fromAddr: addrOf(m.from || ''),
+        auth: String(m.auth || '').slice(0, 3000),
         subject: String(m.subject || '').trim() || 'no subject',
         date: Number(m.date) || 0,
         attachments: Array.isArray(m.attachments) ? m.attachments.map(String) : [],
@@ -83,14 +85,16 @@ function doGet(e) {
   var out;
   try {
     if (p.s !== SECRET) out = { error: 'denied' };
-    else if (p.op === 'ping') out = { ok: true, v: 4 };
+    else if (p.op === 'ping') out = { ok: true, v: 5 };
     else if (p.op === 'list') {
       var threads = GmailApp.search(p.q || 'in:inbox', 0, 50);
       var msgs = GmailApp.getMessagesForThreads(threads);
       out = { ids: msgs.map(function (m) { return m[m.length - 1].getId(); }), more: threads.length === 50 };
     } else if (p.op === 'get') {
       var m = GmailApp.getMessageById(p.id);
-      out = { id: m.getId(), from: m.getFrom(), subject: m.getSubject(), date: m.getDate().getTime(), unread: m.isUnread(),
+      var auth = '';
+      try { auth = String(m.getHeader('Authentication-Results') || ''); } catch (err) { auth = ''; }
+      out = { id: m.getId(), from: m.getFrom(), subject: m.getSubject(), date: m.getDate().getTime(), unread: m.isUnread(), auth: auth.slice(0, 3000),
         attachments: m.getAttachments().map(function (a) { return a.getName(); }), plain: m.getPlainBody().slice(0, 20000) };
     } else if (p.op === 'att') {
       var a = GmailApp.getMessageById(p.id).getAttachments()[Number(p.n) || 0];

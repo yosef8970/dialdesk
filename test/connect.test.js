@@ -136,7 +136,7 @@ test('live website gives the cookie name and lifetime to the Twilio function', (
 });
 
 test('connect: an old email script gets an update box; a new one does not', async () => {
-  for (const [v, want] of [[undefined, true], [2, true], [3, true], [4, false]]) {
+  for (const [v, want] of [[undefined, true], [2, true], [3, true], [4, true], [5, false]]) {
     const store = createMemoryStore();
     await store.set('secrets', { mailUrl: MAILURL, mailSecret: 'a'.repeat(32) });
     const fetchImpl = async (url) => { const u = new URL(url); return { ok: true, status: 200, json: async () => (u.host === 'script.google.com' ? { ok: true, v } : {}) }; };

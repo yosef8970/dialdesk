@@ -44,7 +44,7 @@ Every menu: **0** = help, **\*** = back. Type your PIN when you call (3 tries). 
 
 **Bank balances** (7, then 4, or say "what's my balance"): link a bank once on the website's Accounts page, through Plaid's own window (Dialdesk never sees the bank password). Read-only: balances by the last 4 digits and the last 5 charges, cached 15 minutes. The bank link is saved only encrypted (`DIALDESK_MASTER_KEY`). Stages: off without `PLAID_CLIENT_ID` and `PLAID_SECRET`; Plaid's free sandbox by default; real banks only with `PLAID_ENV=production` and `DIALDESK_PLAID_LIVE_OK=yes`.
 
-**Security** (website, Settings): pause the phone line, a caller list (only those numbers can call), and the status of the confirmation PIN and encryption.
+**Security** (website, Settings): pause the phone line, a caller list (only those numbers can call), trusted numbers, and the status of the confirmation PIN and encryption. Add your own home and cell numbers as trusted numbers (or in `DIALDESK_TRUSTED_CALLERS`): if strangers make many wrong-PIN calls and Dialdesk locks everyone out for 15 minutes, trusted numbers can still call in. A wrong confirmation PIN (the second PIN, for Zelle and bank details) counts only against your own number, never toward locking everyone out.
 
 **Packages** (1, then 4): found in your shipping emails, with the tracking number (also from the carrier's tracking link) and where the email says it was last. On a package: **2** where it is right now (from the carrier, with a free Ship24 key), **6** call the carrier's own line (the tracking number is read to you first), **7** the full tracking number, **1** the email. In the list, **7** checks any tracking number you type.
 
@@ -67,7 +67,9 @@ Read [LESSONS.md](LESSONS.md) first: every problem we hit while building the fir
 2. Gmail read-only: create an OAuth client with scope `https://www.googleapis.com/auth/gmail.readonly` and get a refresh token. This gives `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`.
 3. `node scripts/build-twilio.js`, then deploy `functions/voice.protected.js` as `/voice` (Protected) and `assets/dialdesk.private.js` as a Private asset to a Twilio Functions service.
 4. Set these environment variables: `DIALDESK_BASE_URL` (the service's https URL), `DIALDESK_SESSION_SECRET` (64 random hex characters), `DIALDESK_PIN_HASH`, the Gmail variables, and optionally `ANTHROPIC_API_KEY`, `DIALDESK_FAVORITE_SENDERS`, `DIALDESK_SAVED_PLACES`, `DIALDESK_BANK_NAME`, and for weather `DIALDESK_WEATHER_LAT`, `DIALDESK_WEATHER_LON` and `DIALDESK_WEATHER_PLACE` (free, no key).
-5. Only after checking the number's current inbound setting: set the number's "A call comes in" webhook to `POST <service>/voice`, and keep the old setting written down as the rollback.
+5. Set `DIALDESK_MASTER_KEY` (64 random hex characters) to keep saved keys encrypted. **Keep a copy of it somewhere safe.** If it is lost or changed, saved keys and bank links can't be opened: Dialdesk treats them as missing and the website asks you to enter them again on the Connect page.
+6. On the website's Settings page, add your home and cell numbers as trusted numbers.
+7. Only after checking the number's current inbound setting: set the number's "A call comes in" webhook to `POST <service>/voice`, and keep the old setting written down as the rollback.
 
 Optional, paid, off until approved: `DIALDESK_SPEECH=on` (Twilio speech recognition) and `GOOGLE_MAPS_KEY` (Google Maps Platform).
 

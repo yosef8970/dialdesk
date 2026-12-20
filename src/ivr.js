@@ -12,6 +12,7 @@ const T = require('./twiml');
 const session = require('./session');
 const { SECTIONS, NEW_MAIL } = require('./gmail');
 const { chunk, speakNumbers } = require('./clean');
+const { paged } = require('./paged');
 const { findPackages, detect, speakPackage, shortPackage, carrierOf, CARRIER_PHONES } = require('./packages');
 const { speakLive } = require('./track');
 const intent = require('./intent');
@@ -43,7 +44,13 @@ function createIvr(deps) {
   // Security trail and the PIN guard (src/security.js).
   const auditLog = deps.audit || createAudit({ store: deps.store, now });
   const audit = (e, m) => { auditLog.record(e, m); };
-  const guard = createGuard({ store: deps.store, secret: cfg.sessionSecret, now, allow: cfg.allowCallers || [], audit });
+  const guard = createGuard({
+    store: deps.store, secret: cfg.sessionSecret, now, allow: cfg.allowCallers || [], audit,
+    trusted: async () => {
+      const sec = deps.store ? await deps.store.get('security').catch(() => null) : null;
+      return [...(cfg.trustedCallers || []), ...(sec && Array.isArray(sec.trusted) ? sec.trusted : [])];
+    },
+  });
   // Actions that send, order, or move something: "1" on these screens asks
   // for the confirmation PIN, unless it was entered in the last 5 minutes.
   const STEP_UP = /^(lok|mlok|fwdok|rconf|shc|payok|srmok)$/;
@@ -337,7 +344,7 @@ function createIvr(deps) {
     const sa = (s.sa || 0) + 1;
     log('stepup-fail', { attempt: sa });
     audit('stepup-fail', { attempt: sa });
-    await guard.failed(from, false);
+    await guard.failed(from, false, { everyone: false });
     if (sa >= 2) {
       await deps.store.set(SU_KEY(s), {}, 60).catch(() => {});
       return menu({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'main' }, 'Not confirmed, so nothing was sent. Main menu. ' + MAIN_KEYS);
@@ -393,7 +400,7 @@ function createIvr(deps) {
   }
   function alertOne(s, items, first = false) {
     const name = alertsLib.KIND_SAY[s.ak];
-    if (!items.length) return menu({ ...s, s: 'al' }, `${name}: no alerts in your email from the last 2 weeks. To check again, press 9. To go back, press star.`);
+    if (!items.length) return menu({ ...s, s: 'ali', ai: 0 }, `${name}: no alerts in your email from the last 2 weeks. To check again, press 9. To go back, press star.`);
     const i = Math.max(0, Math.min(items.length - 1, s.ai || 0));
     const head = first ? `${name}. ${items.length} alert${items.length === 1 ? '' : 's'}. ` : '';
     const nav = `${i + 1 < items.length ? 'For the next one, press 2. ' : ''}${i > 0 ? 'For the previous one, press 4. ' : ''}To repeat, press 5. To go back, press star.`;
@@ -401,6 +408,7 @@ function createIvr(deps) {
   }
   async function alertItemKey(s, k) {
     if (k === '*') return alertsMenu({ ...s, ak: undefined, ai: undefined });
+    if (k === '9') return goOn({ ...s, s: 'alload', go: 1, ak: undefined, ai: undefined }, 'One moment, I am checking your email for alerts.');
     const reg = await alertRegistry();
     const out = await reg.list('alerts.' + s.ak, s);
     if (out.stepUp || !out.ok) return alertsMenu(s, out.say ? out.say + ' ' : '');
@@ -596,8 +604,8 @@ function createIvr(deps) {
     if (!cfg.connect) return menu({ ...s, s: 'info' }, pre + payInfo() + ' Press star for the main menu.');
     return menu({ ...s, s: 'pay', pp: undefined, amt: undefined }, pre + 'Pay someone. Dialdesk never sends money itself. ' + PAY_PROMPT);
   }
-  function bankMenu(s, pre = '') {
-    return menu({ ...s, s: 'bank' }, pre + BANKS.map((b, i) => `For ${b.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
+  function bankMenu(s, pre = '', page = 0) {
+    return menu({ ...s, s: 'bank', pg: page }, paged(pre + BANKS.map((b, i) => `For ${b.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.', page));
   }
   function payKey(s, k) {
     if (k === '*') return errMenu(s);
@@ -610,6 +618,7 @@ function createIvr(deps) {
   function bankKey(s, k) {
     if (k === '*') return payMenu(s);
     if (!DESK) return errMenu(s, NO_MONEY);
+    if (k === '9') return bankMenu(s, '', s.pg ? 0 : 1);
     const b = BANKS[Number(k) - 1];
     if (!b) return bankMenu(s, 'That key is not an option. ');
     return connect({ ...s, s: 'pay' }, b.number, b.name) || bankMenu(s, 'I cannot call that bank from here. ');
@@ -708,7 +717,7 @@ function createIvr(deps) {
     return `Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 17 ? 'afternoon' : 'evening'}${short ? '.' : ', and welcome to Dialdesk.'}`;
   }
   const SPEED_HINT = 'To call someone on your speed dial, press pound, then their number. ';
-  const MAIN_HELP = 'On every menu, press 0 for help, or star to go back. To hear where to find each thing, press 0 again.';
+  const MAIN_HELP = 'On every menu, star goes back. To hear where to find each thing, press 0 again.';
   // Where to find each thing, by what people look for (0, 0, 0 at the
   // main menu). Short pages; the first key of any line goes there.
   const INDEX = [
@@ -964,15 +973,16 @@ function createIvr(deps) {
   // Call a car or taxi: the same four keys every time.
   // 1 Jewish car services near you, 2 every taxi and car service near you,
   // 3 the caller's saved car services, 4 Uber, 8 add one.
-  const CAR_PROMPT = 'For Jewish car services near you, press 1. For all taxis and car services near you, press 2. For your saved car services, press 3. For Uber, press 4. To add a car service, press 8. To go back, press star.';
+  const CAR_PROMPT = 'For Jewish car services near you, press 1. For all taxis and car services near you, press 2. For your saved car services, press 3. For Uber, press 4. To add a car service, press 8. For more choices, press 0. To go back, press star.';
   async function carMenu(s, pre = '') {
     if (!cfg.connect) return goMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
-    return menu({ ...s, s: 'car', tx: undefined, tp: undefined, tj: undefined, bh: undefined, ct: undefined, wb: undefined }, pre + 'Call a car or taxi. ' + CAR_PROMPT);
+    const keys = /^Help\. /.test(pre) ? CAR_PROMPT.replace(' For more choices, press 0.', '') : CAR_PROMPT;
+    return menu({ ...s, s: 'car', tx: undefined, tp: undefined, tj: undefined, bh: undefined, ct: undefined, wb: undefined }, pre + 'Call a car or taxi. ' + keys);
   }
   // The caller's own car services (website and added by phone).
   async function myCarsMenu(s, pre = '') {
     const mine = (await getCars()).filter((c) => !c.uber);
-    if (!mine.length) return carMenu(s, 'You have no saved car services yet. To add one, press 8 on this menu. ');
+    if (!mine.length) return carMenu(s, 'You have no saved car services yet. ');
     return menu({ ...s, s: 'mycar' }, `${pre}Your saved car services. ${mine.map((c, i) => `For ${c.name}, press ${i + 1}.`).join(' ')} To add one, press 8. To go back, press star.`);
   }
   async function myCarKey(s, k, from) {
@@ -1606,7 +1616,7 @@ function createIvr(deps) {
   }
   // Folders from the website (Email page) when set, else the standard ones.
   const FOLDER_LIST = (Array.isArray(cfg.mailFolders) && cfg.mailFolders.filter((x) => x && x.name && x.q).length ? cfg.mailFolders.filter((x) => x && x.name && x.q) : SECTIONS)
-    .slice(0, 9).map((x, i) => ({ key: i + 1, name: String(x.name).slice(0, 40), q: String(x.q).slice(0, 400) }));
+    .slice(0, 8).map((x, i) => ({ key: i + 1, name: String(x.name).slice(0, 40), q: String(x.q).slice(0, 400) }));
   const FOLDERS = FOLDER_LIST.map((x) => `For ${x.name}, press ${x.key}.`).join(' ') + ' To go back, press star.';
 
   async function emailMenuKey(s, k) {
@@ -1620,7 +1630,7 @@ function createIvr(deps) {
       const at = ids.indexOf(rp.id);
       return messageHeader({ ...s, s: 'msg', ids, i: Math.max(0, at), nm: rp.nm, q: rp.q }, at < 0 ? 'That email moved, so here is the newest one. ' : 'Continuing. ');
     }
-    if (k === '2') return menu({ ...s, s: 'efold' }, 'Folders. ' + FOLDERS);
+    if (k === '2') return menu({ ...s, s: 'efold', pg: 0 }, paged('Folders. ' + FOLDERS));
     if (k === '3') return startSearch(s);
     if (k === '4') return goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
     if (k === '6') return alertsMenu(s);
@@ -1629,8 +1639,9 @@ function createIvr(deps) {
 
   async function folderKey(s, k) {
     if (k === '*') return emailHome(s);
+    if (k === '9') return menu({ ...s, pg: s.pg ? 0 : 1 }, paged('Folders. ' + FOLDERS, s.pg ? 0 : 1));
     const sec = FOLDER_LIST.find((x) => String(x.key) === k);
-    if (!sec) return menu(s, 'That key is not an option. ' + FOLDERS);
+    if (!sec) return menu({ ...s, pg: 0 }, paged('That key is not an option. Folders. ' + FOLDERS));
     return openList({ ...s, s: 'efold' }, sec.q, sec.name);
   }
 
@@ -1678,7 +1689,8 @@ function createIvr(deps) {
     const canAtt = m.attachments.length && deps.gmail.attachment;
     const att = m.attachments.length ? ` It has ${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'}: ${m.attachments.slice(0, 3).map(fileLabel).join(', ')}.${canAtt ? ' To hear it, press 8.' : ''}` : '';
     if (deps.store && s.q) deps.store.set('mail-resume', { q: s.q, nm: s.nm, id: s.ids[s.i] }, 30 * 24 * 3600).catch(() => {});
-    const text = `${intro}Message ${s.i + 1} of ${s.ids.length}. From ${niceFrom(m.from)}, ${dayWord(m.date, now(), true)}. ${niceSubject(m.subject)}.${att} ` + msgPrompt();
+    const gate = require('./connectors/redact').hasGateCode(m.text) ? ' This email has a gate code. To hear it, press 1.' : '';
+    const text = `${intro}Message ${s.i + 1} of ${s.ids.length}. From ${niceFrom(m.from)}, ${dayWord(m.date, now(), true)}. ${niceSubject(m.subject)}.${att}${gate} ` + msgPrompt();
     return menu({ ...s, ai: undefined }, text);
   }
 
@@ -1753,7 +1765,7 @@ function createIvr(deps) {
 
   async function readPart(s) {
     const m = await deps.gmail.get(s.ids[s.i]);
-    const parts = chunk(speakNumbers(m.text));
+    const parts = chunk(speakNumbers(m.text, { gate: true }));
     if (s.k >= parts.length) {
       return menu({ ...s, s: 'msg', k: undefined }, 'End of message. ' + msgPrompt());
     }
@@ -1810,7 +1822,8 @@ function createIvr(deps) {
 
   // ---------- weather (National Weather Service, free) ----------
   // Any US ZIP code typed on the keypad; "1" alone means the saved home.
-  const WX_PROMPT = 'For more days, press 1. For earlier days, press 4. To repeat, press 5. For a different ZIP code, press 7. To go back, press star.';
+  const WX_PROMPT = 'For more days, press 1. For earlier days, press 4. To repeat, press 5. For a different ZIP code, press 7. For more choices, press 0. To go back, press star.';
+  const WX_ALL = 'All choices. For more days, press 1. For the markets and dollar rates, press 2. For earlier days, press 4. To repeat, press 5. For a different ZIP code, press 7. To go back, press star.';
   const ZIP_OPTS = { numDigits: 5, finishOnKey: '#', timeout: 10 };
 
   function zipPrompt() {
@@ -1867,6 +1880,7 @@ function createIvr(deps) {
     switch (k) {
       case '1': return s.p + 2 < list.length ? weatherPage({ ...s, p: s.p + 2 }) : menu(s, 'That is the last forecast. ' + WX_PROMPT);
       case '4': return s.p > 0 ? weatherPage({ ...s, p: s.p - 2 }) : menu(s, 'This is the first forecast. ' + WX_PROMPT);
+      case '2': return marketsSay({ ...s, p: undefined, z: undefined });
       case '5': return weatherPage(s);
       case '7': return startWeather(s, '');
       case '*': return todayMenu({ ...s, p: undefined, z: undefined });
@@ -2838,7 +2852,7 @@ function createIvr(deps) {
         // 0: the keys in brief. 0 again: each key in detail. 0 a third
         // time: where to find each thing, by what people look for.
         if (opt.help && s.hl === 2) return indexPage({ ...s, s: 'idx', hl: undefined, ip: 0 });
-        if (opt.help) return s.hl ? menu({ ...s, hl: 2 }, 'Here are your options in detail. ' + MAIN_PROMPT + ' ' + SPEED_HINT + MAIN_HELP) : menu({ ...s, hl: 1 }, 'Help. Here are your choices. ' + MAIN_BRIEF + ' ' + SPEED_HINT + 'To go back, press star.');
+        if (opt.help) return s.hl ? menu({ ...s, hl: 2 }, 'Here are your options in detail. ' + MAIN_PROMPT.replace(' For help, press 0.', '') + ' ' + SPEED_HINT + MAIN_HELP) : menu({ ...s, hl: 1 }, 'Help. Here are your choices. ' + MAIN_BRIEF + ' ' + SPEED_HINT + 'To go back, press star.');
         return menu({ ...s, fs: undefined }, opt.reprompt || opt.wrong ? pre + 'Here are your choices. ' + MAIN_BRIEF : 'Main menu. ' + MAIN_SHORT);
       case 'idx': return indexPage(s);
       case 'su': return stepUpAsk(s);
@@ -2857,7 +2871,7 @@ function createIvr(deps) {
       case 'emenu':
         return emailHome(s, opt.help ? 'Help. Press 1 to hear new emails, 2 for folders like Bills or Sent, 3 to find emails from someone, 4 for packages. On an email, 1 reads it all, 2 is the next one, 3 replies by voice, and 0 gives every choice. ' : pre + 'Email. ');
       case 'efold':
-        return menu(s, (opt.help ? 'Help. ' : pre) + 'Folders. ' + FOLDERS);
+        return menu({ ...s, pg: 0 }, paged((opt.help ? 'Help. ' : pre) + 'Folders. ' + FOLDERS));
       case 'reply':
         return menu(s, 'Say your reply now, or press star to cancel.', LISTEN);
       case 'rconf':
@@ -2877,7 +2891,7 @@ function createIvr(deps) {
       case 'wxzip':
         return menu(s, (opt.help ? 'Help. Type the ZIP code of the place you want. ' : '') + zipPrompt(), ZIP_OPTS);
       case 'wx':
-        return opt.help ? menu(s, 'Help. ' + WX_PROMPT) : weatherPage(s);
+        return opt.help ? menu(s, WX_ALL) : weatherPage(s);
       case 'znzip': return zmanZipAsk(s, opt.help ? 'Help. ' : '');
       case 'pkgload': return startPackages(s);
       case 'pklive': return pkgLive(s);
@@ -2928,7 +2942,7 @@ function createIvr(deps) {
       case 'mlok':
         return mailToKey(s, String((s.mt || 0) + 1));
       case 'car':
-        return carMenu(s, opt.help ? 'Help. Dialdesk connects your call to the car service, and you pay the driver. ' : '');
+        return carMenu(s, opt.help ? 'Help. Dialdesk connects your call to the car service, and you pay the driver. Add your own with 8. ' : '');
       case 'mycar':
         return myCarsMenu(s, opt.help ? 'Help. ' : '');
       case 'caradd':

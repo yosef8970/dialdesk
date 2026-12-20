@@ -118,7 +118,10 @@ test('email home says the new-mail count first, then four short choices; folders
   let r = await c.press('1');
   assert.match(r.text, /^One moment\. Email\. You have 4 new emails\. To hear them, press 1\. For folders, press 2\. To find emails from someone, press 3\. For your packages, press 4\. To go back, press star\.$/);
   r = await c.press('2');
-  for (const s of ['For Important, press 1.', 'For Personal, press 2.', 'For Bills, press 3.', 'For Orders and deliveries, press 4.', 'For Promotions, press 5.', 'For All mail, press 6.', 'For Sent, press 7.']) assert.ok(r.text.includes(s), `missing: ${s}`);
+  // 5 at a time (src/paged.js); 9 says the rest.
+  for (const s of ['For Important, press 1.', 'For Personal, press 2.', 'For Bills, press 3.', 'For Orders and deliveries, press 4.', 'For Promotions, press 5.', 'For more, press 9.']) assert.ok(r.text.includes(s), `missing: ${s}`);
+  r = await c.press('9');
+  for (const s of ['For All mail, press 6.', 'For Sent, press 7.']) assert.ok(r.text.includes(s), `missing: ${s}`);
 }));
 
 test('message header: sender, date, subject, attachments; then summary', () => withServer(async (srv) => {
@@ -401,7 +404,7 @@ test('more services: saved car service with a pickup place, local taxis near hom
   let r = await c.press('5');
   assert.match(r.text, /^More services\./);
   r = await c.press('1');
-  assert.match(r.text, /^Call a car or taxi\. For Jewish car services near you, press 1\. For all taxis and car services near you, press 2\. For your saved car services, press 3\. For Uber, press 4\. To add a car service, press 8\. To go back, press star\.$/);
+  assert.match(r.text, /^Call a car or taxi\. For Jewish car services near you, press 1\. For all taxis and car services near you, press 2\. For your saved car services, press 3\. For Uber, press 4\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
   r = await c.press('3');
   assert.match(r.text, /^Your saved car services\. For Town Car, press 1\. To add one, press 8\./);
   r = await c.press('1');

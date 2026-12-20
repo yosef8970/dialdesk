@@ -237,10 +237,10 @@ test('Settings: Security box with ON/OFF, caller-list safety check, pause switch
   assert.match(r.body, /Check the box that says your own landline is in the list/);
   assert.equal(await store.get('security'), null);
   r = await post({ a: 'security', k: r.k, p: 'settings', allow: '(732) 555-0199\n1-848-555-0100', mine: 'on', paused: 'on' });
-  assert.match(r.body, /Saved\. Caller list ON \(2 numbers\)\. Phone line PAUSED\./);
+  assert.match(r.body, /Saved\. Trusted numbers: \d+\. Caller list ON \(2 numbers\)\. Phone line PAUSED\./);
   assert.deepEqual((await store.get('security')).allow, ['7325550199', '8485550100']);
   assert.match(r.body, /Caller list <span class="pill on">ON<\/span>/);
   assert.match(r.body, /<span class="pill off">PAUSED<\/span>/);
   r = await post({ a: 'security', k: r.k, p: 'settings', allow: '' });
-  assert.match(r.body, /Saved\. Caller list OFF\. Phone line ON\./);
+  assert.match(r.body, /Saved\. Trusted numbers: \d+\. Caller list OFF\. Phone line ON\./);
 });

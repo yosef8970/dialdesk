@@ -296,12 +296,18 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (bad.length) return 'Each caller number needs 10 digits, like 7325551234. Nothing was saved.';
         const allow = [...new Set(nums.map((x) => x.replace(/\D/g, '').replace(/^1(\d{10})$/, '$1')))].slice(0, 6);
         if (allow.length && p.mine !== 'on') return 'Nothing was saved. Check the box that says your own landline is in the list, so you do not lock yourself out.';
+        const tRaw = String(p.trusted || '').trim();
+        const tNums = tRaw ? tRaw.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean) : [];
+        const tFix = (x) => x.replace(/\D/g, '').replace(/^1(\d{10})$/, '$1');
+        if (tNums.some((x) => !/^\d{10}$/.test(tFix(x)))) return 'Each trusted number needs 10 digits, like 7325551234. Nothing was saved.';
+        const trusted = [...new Set(tNums.map(tFix))].slice(0, 6);
         const paused = p.paused === 'on';
-        await store.set('security', { allow, paused, t: now() });
+        await store.set('security', { allow, trusted, paused, t: now() });
+        if (String(old.trusted || '') !== String(trusted)) auditLog.record('trusted-saved', { n: trusted.length });
         if (String(old.allow || '') !== String(allow)) auditLog.record('caller-list-saved', { n: allow.length });
         if (!!old.paused !== paused) auditLog.record(paused ? 'line-paused' : 'line-resumed', {});
         log('web-settings', { what: 'security', n: allow.length, paused });
-        return `Saved. Caller list ${allow.length ? `ON (${allow.length} number${allow.length === 1 ? '' : 's'})` : 'OFF'}. Phone line ${paused ? 'PAUSED' : 'ON'}.`;
+        return `Saved. Trusted numbers: ${trusted.length}. Caller list ${allow.length ? `ON (${allow.length} number${allow.length === 1 ? '' : 's'})` : 'OFF'}. Phone line ${paused ? 'PAUSED' : 'ON'}.`;
       }
       case 'folders': {
         const old = settingsLib.clean((await store.get('settings')) || {});
@@ -515,6 +521,9 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
     const f = (a, inner, cls = '') => `<form method="post" action="${base}/shop" class="${cls}"><input type="hidden" name="a" value="${a}"><input type="hidden" name="k" value="${k}"><input type="hidden" name="p" value="${pg}">${inner}</form>`;
     const go = (to, text, cls = '') => `<a href="${base}/shop?p=${to}" class="${cls}">${text}</a>`;
     const sec = await getSecrets();
+    // Read before the page body: the Connect page saves a new email code,
+    // which overwrites the keys that could not be opened.
+    const lost = typeof store.unreadable === 'function' ? store.unreadable() : [];
     const on = {
       ai: !!env.ANTHROPIC_API_KEY || secretsLib.valid('anthropicKey', sec.anthropicKey),
       orders: /^zn_live_/.test(env.ZINC_API_KEY || '') || secretsLib.valid('zincKey', sec.zincKey),
@@ -533,11 +542,12 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
     else if (pg === 'accounts') body = await accountsPage(f, on);
     else if (pg === 'settings') body = await settingsSection(f);
     else if (pg === 'connect') body = addShowMe(await connectSection(f, sec, on));
-    return `<header><h1>My Dialdesk</h1>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header>${nav}${msg ? `<p class="msg">${esc(msg)}</p>` : ''}${banner}${body}`;
+    const lostNote = lost.length ? `<p class="warn">Your saved keys can't be opened, because the master key changed. Please enter them again on the ${go('connect', 'Connect page')}.${lost.includes('banks') ? ' Bank links need to be linked again on the Accounts page.' : ''}</p>` : '';
+    return `<header><h1>My Dialdesk</h1>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header>${nav}${msg ? `<p class="msg">${esc(msg)}</p>` : ''}${lostNote}${banner}${body}`;
   }
 
   // ---------- Accounts: one-time setup, then everything by phone ----------
-  const EVENT_SAY = { 'caller-list-saved': 'Caller list changed', 'line-paused': 'Phone line paused', 'line-resumed': 'Phone line turned back on', 'bank-link-start': 'Bank linking started', 'bank-linked': 'Bank linked', 'bank-unlinked': 'Bank unlinked', 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Accounts page saved' };
+  const EVENT_SAY = { 'secret-unreadable': 'Saved keys could not be opened (the master key changed)', 'trusted-saved': 'Trusted numbers changed', 'caller-list-saved': 'Caller list changed', 'line-paused': 'Phone line paused', 'line-resumed': 'Phone line turned back on', 'bank-link-start': 'Bank linking started', 'bank-linked': 'Bank linked', 'bank-unlinked': 'Bank unlinked', 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Accounts page saved' };
   const etTime = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   async function accountsPage(f, on) {
     const a = await alertsLib.accountSettings(store);
@@ -801,15 +811,18 @@ ${await minyanSection(f)}
   async function securitySection(f) {
     const sec = (await store.get('security')) || {};
     const allow = Array.isArray(sec.allow) ? sec.allow : [];
+    const trusted = Array.isArray(sec.trusted) ? sec.trusted : [];
     const envAllow = String(env.DIALDESK_ALLOWED_CALLERS || '').trim();
     const killed = /^(1|on|true|yes)$/i.test(String(env.DIALDESK_KILL || ''));
     const stepUp = env.DIALDESK_STEPUP_HASH ? 'a separate confirmation PIN' : 'your main PIN, entered again';
     return `<section class="card"><h2>Security</h2>
 <p>Confirmation PIN ${pill(true, 'ACTIVE')} <span class="muted">(${stepUp}, asked before anything is sent, ordered or paid, and before money alerts and bank balances)</span></p>
-<p>Encryption of saved keys and bank links ${pill(!!env.DIALDESK_MASTER_KEY, 'ACTIVE', 'OFF')}</p>
+<p>Encryption of saved keys and bank links ${pill(!!env.DIALDESK_MASTER_KEY, 'ACTIVE', 'OFF')} <span class="muted">(keep a copy of DIALDESK_MASTER_KEY somewhere safe: if it changes, saved keys must be entered again)</span></p>
 <p>PIN lockout ${pill(true, 'ACTIVE')} <span class="muted">(3 wrong tries end the call; the line locks for 1, then 5, 15 and 60 minutes)</span></p>
 ${killed ? `<p>Phone line ${pill(false, 'ON', 'OFF')} <span class="muted">(turned off in Twilio with DIALDESK_KILL; ask Claude to turn it back on)</span></p>` : ''}
 ${f('security', `<label class="sw"><input type="checkbox" name="paused"${sec.paused ? ' checked' : ''}> <b>Pause the phone line</b> ${pill(!sec.paused, 'LINE ON', 'PAUSED')}<span class="muted"> Callers hear "Dialdesk is paused right now" and nothing else works by phone. This website keeps working, so you can turn it back on here.</span></label>
+<label class="f">Your trusted numbers ${pill(trusted.length || String(env.DIALDESK_TRUSTED_CALLERS || '').trim(), 'ON', 'OFF')}: please add your own home and cell numbers (up to 6, one per line). If strangers keep typing wrong PINs, Dialdesk locks the PIN for other callers for 15 minutes, but never for these numbers. They still need the PIN.<textarea name="trusted" rows="2" placeholder="7325551234">${esc(trusted.join('\n'))}</textarea></label>
+${trusted.length ? '' : '<p class="warn">Add your home and cell numbers above, so a stranger can never lock you out.</p>'}
 <label class="f">Caller list ${pill(allow.length || envAllow, 'ON', 'OFF')}: only these phone numbers can use Dialdesk (up to 6, 10 digits each, one per line). Leave empty to allow any number to try the PIN.<textarea name="allow" rows="3" placeholder="7325551234">${esc(allow.join('\n'))}</textarea></label>
 <p class="warn">Careful: if your own landline is not in the list, Dialdesk hangs up on you. If that happens, sign in here and empty the list.</p>
 <label class="sw"><input type="checkbox" name="mine"> <b>My own landline number is in this list</b></label>
@@ -868,7 +881,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
       const j = r && r.ok ? await r.json().catch(() => null) : null;
       mailV = j && j.ok ? (Number(j.v) || 1) : 0;
     }
-    const update = mailOn && mailV >= 1 && mailV < 4 ? `<div class="todo card"><b>Update your email script (one time)</b> so you can reply by voice, hear attachments, forward emails, and email letters you say on the phone:<ol>
+    const update = mailOn && mailV >= 1 && mailV < 5 ? `<div class="todo card"><b>Update your email script (one time)</b> so Dialdesk can check that bank and company alerts really come from them (and so you can reply by voice, hear attachments, forward emails, and email letters you say on the phone):<ol>
 <li>Open <a href="https://script.google.com/home" target="_blank" rel="noreferrer">script.google.com/home</a> and click your Dialdesk project (it may be called Untitled project).</li>
 <li>Click in its code box, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
 <li>Click in the box below, press <b>Ctrl+A</b>, <b>Ctrl+C</b>; go back and press <b>Ctrl+V</b>. Click save 💾.</li>

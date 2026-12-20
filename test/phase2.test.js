@@ -15,7 +15,12 @@ const { hashPin } = require('../src/session');
 const { rules } = require('../src/intent');
 
 const D = Date.parse('2026-12-15T15:00:00Z');
-const mail = (from, subject, text) => ({ from, subject, text, date: D });
+// Real alerts come from the company's own domain and pass Gmail's DKIM check.
+const DOMAINS = { Chase: 'chase.com', 'Bank of America': 'bankofamerica.com', 'Capital One': 'capitalone.com', 'PSE&G': 'pseg.com', Verizon: 'verizon.com', Amazon: 'amazon.com', United: 'united.com', JetBlue: 'jetblue.com' };
+const mail = (from, subject, text) => {
+  const d = DOMAINS[from];
+  return d ? { from: `${from} <alerts@${d}>`, fromAddr: `alerts@${d}`, auth: `mx.google.com; dkim=pass header.i=@${d} header.d=${d}`, subject, text, date: D } : { from, subject, text, date: D };
+};
 
 test('alert parser: one short sentence per alert, codes and account numbers never kept', () => {
   const cases = [
@@ -24,7 +29,7 @@ test('alert parser: one short sentence per alert, codes and account numbers neve
     [mail('Chase', 'Your $12.34 transaction', 'A $12.34 transaction was made at AMAZON MKTPLACE on your card ending in 9876.'), 'bank', /^Chase: a charge of 12 dollars and 34 cents at Amazon Mktplace, on the account or card ending in 9 8 7 6\./],
     [mail('Capital One', 'Low balance alert', 'Your available balance is $45.10 for account 000123456789.'), 'bank', /^Capital One: low balance alert, 45 dollars and 10 cents\./],
     [mail('Chase', 'Direct deposit posted', 'A direct deposit of $1,500.00 posted to account ending in 4122.'), 'bank', /a deposit of 1,500 dollars, on the account or card ending in 4 1 2 2/],
-    [mail('JCP&L', 'Your bill is ready', 'Amount due: $112.40. Due date: Dec 28, 2026. Autopay is off.'), 'bills', /^JCP&L: a bill of 112 dollars and 40 cents, due Dec 28\./],
+    [mail('PSE&G', 'Your bill is ready', 'Amount due: $112.40. Due date: Dec 28, 2026. Autopay is off.'), 'bills', /^PSE&G: a bill of 112 dollars and 40 cents, due Dec 28\./],
     [mail('PSE&G', 'Autopay scheduled', 'Your automatic payment of $88.10 is scheduled for 12/28.'), 'bills', /autopay of 88 dollars and 10 cents, on 12\/28/],
     [mail('Verizon', 'Thank you for your payment', 'We received your payment of $75.00.'), 'bills', /payment received, 75 dollars/],
     [mail('Amazon', 'Out for delivery', 'Your package is out for delivery today.'), 'orders', /^Amazon: your order is out for delivery\./],

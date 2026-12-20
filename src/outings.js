@@ -1,4 +1,5 @@
 'use strict';
+const { paged } = require('./paged');
 // Family Activities & Outings, by phone (Maps, find nearby, 4). Works
 // anywhere on Earth:
 //  1. Checked outings from our own list (src/outings-data.js), with the
@@ -75,11 +76,12 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   function start(s, ctx, c, pre = '') {
     const st = { ...s, s: 'dir', d: 'outf', ola: c.lat, olo: c.lng, oln: String(c.label || 'there').slice(0, 60), of: undefined, oi: undefined };
     ctx.log('outings', { step: 'start' });
-    return ctx.menu(st, `${pre}Family activities and outings near ${st.oln}. ${FILTER_PROMPT}`);
+    return ctx.menu({ ...st, pg: 0 }, paged(`${pre}Family activities and outings near ${st.oln}. ${FILTER_PROMPT}`));
   }
   function filterKey(s, k, ctx, back) {
     if (k === '*') return back(s);
-    if (!FILTERS[k]) return ctx.menu(s, `That key is not an option. ${FILTER_PROMPT}`);
+    if (k === '9') return ctx.menu({ ...s, pg: s.pg ? 0 : 1 }, paged(FILTER_PROMPT, s.pg ? 0 : 1));
+    if (!FILTERS[k]) return ctx.menu({ ...s, pg: 0 }, paged(`That key is not an option. ${FILTER_PROMPT}`));
     return ctx.goOn({ ...s, d: 'outload', of: k, oi: 0, go: 1 }, `One moment. I am looking for ${FILTERS[k].name} near ${s.oln}.`);
   }
 
@@ -117,7 +119,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
       if (ctx.store && items.length) await ctx.store.set(cacheKey(s), list, TTL).catch(() => {});
     }
     log('outings', { step: 'found', n: list.items.length });
-    if (!list.items.length) return ctx.menu({ ...s, d: 'outf' }, `I did not find ${FILTERS[s.of].name} near ${s.oln} on Google Maps. For the frum trip guides for this area, press 8. Or choose another kind. ${FILTER_PROMPT}`);
+    if (!list.items.length) return ctx.menu({ ...s, d: 'outf', pg: 0 }, paged(`I did not find ${FILTERS[s.of].name} near ${s.oln} on Google Maps. For the frum trip guides for this area, press 8. Or choose another kind. ${FILTER_PROMPT}`));
     const tested = list.items.filter((x) => x.src).length;
     const head = `I found ${list.items.length}. ${FILTERS[s.of].free ? 'Many are free, but call to check. ' : ''}`;
     return card({ ...s, d: 'outr', oi: 0 }, ctx, list, head);
@@ -126,7 +128,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
 
   function card(s, ctx, list, pre = '') {
     const it = list.items[s.oi];
-    if (!it) return ctx.menu({ ...s, d: 'outf' }, `That was the last one. ${FILTER_PROMPT}`);
+    if (!it) return ctx.menu({ ...s, d: 'outf', pg: 0 }, paged(`That was the last one. ${FILTER_PROMPT}`));
     const kind = it.kind ? `, ${it.kind}` : '';
     const type = it.type === 'indoor' ? ', indoors' : it.type === 'outdoor' ? ', outdoors' : it.type === 'both' ? ', indoors and outdoors' : '';
     const far = Number.isFinite(it.mi) ? ` ${aboutMi(it.mi).replace(/^./, (x) => x.toUpperCase())} from ${s.oln}, in a straight line.` : '';
@@ -160,7 +162,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
     if (!list || !list.items || !list.items[s.oi]) return start(s, ctx, { lat: s.ola, lng: s.olo, label: s.oln }, 'That list expired. ');
     const it = list.items[s.oi];
     switch (k) {
-      case '4': return s.oi + 1 < list.items.length ? card({ ...s, oi: s.oi + 1 }, ctx, list) : ctx.menu({ ...s, d: 'outf' }, `That was the last one. ${FILTER_PROMPT}`);
+      case '4': return s.oi + 1 < list.items.length ? card({ ...s, oi: s.oi + 1 }, ctx, list) : ctx.menu({ ...s, d: 'outf', pg: 0 }, paged(`That was the last one. ${FILTER_PROMPT}`));
       case '6': return s.oi > 0 ? card({ ...s, oi: s.oi - 1 }, ctx, list) : card(s, ctx, list, 'This is the first one. ');
       case '5': return card(s, ctx, list);
       case '2': return ctx.menu(s, `${it.name}. ${it.address ? it.address.replace(/,?\s*(USA|United States)$/i, '') : 'I do not have its address'}. ${it.phone ? `The phone number is ${slowPhone(it.phone)}. Again: ${slowPhone(it.phone)}.` : 'I do not have a phone number for it.'} ${CARD_SHORT}`, { timeout: 10 });
@@ -182,7 +184,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
         return ctx.connect({ ...s }, num, it.name) || ctx.menu(s, `I cannot call that number from here. ${CARD_KEYS}`);
       }
       case '8': return guides(s, ctx);
-      case '*': return ctx.menu({ ...s, d: 'outf', oi: undefined }, FILTER_PROMPT);
+      case '*': return ctx.menu({ ...s, d: 'outf', oi: undefined, pg: 0 }, paged(FILTER_PROMPT));
       default: return card(s, ctx, list, 'That key is not an option. ');
     }
   }
@@ -206,7 +208,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
       } catch { return guides(s, ctx, 'Sorry, the email did not go through. '); }
     }
     if (Number.isFinite(s.oi)) { const list = await getList(s, ctx); if (list && list.items[s.oi]) return card({ ...s, d: 'outr' }, ctx, list); }
-    return ctx.menu({ ...s, d: 'outf' }, FILTER_PROMPT);
+    return ctx.menu({ ...s, d: 'outf', pg: 0 }, paged(FILTER_PROMPT));
   }
 
   // Routing, for maps.js (s.s === 'dir', s.d starting with 'out').
@@ -221,9 +223,9 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   async function render(s, opt, ctx, back) {
     switch (s.d) {
       case 'outload': return load(s, ctx, back);
-      case 'outr': { const list = await getList(s, ctx); if (opt.help && list && list.items[s.oi]) return ctx.menu(s, `Help. ${CARD_KEYS}`, { timeout: 8 }); return list && list.items[s.oi] ? card(s, ctx, list) : ctx.menu({ ...s, d: 'outf' }, FILTER_PROMPT); }
+      case 'outr': { const list = await getList(s, ctx); if (opt.help && list && list.items[s.oi]) return ctx.menu(s, `Help. ${CARD_KEYS}`, { timeout: 8 }); return list && list.items[s.oi] ? card(s, ctx, list) : ctx.menu({ ...s, d: 'outf', pg: 0 }, paged(FILTER_PROMPT)); }
       case 'outg': return guides(s, ctx, opt.help ? 'Help. ' : '');
-      default: return ctx.menu({ ...s, d: 'outf' }, (opt.help ? 'Help. I find family outings on Google Maps, and frum trip guides for the area. ' : '') + FILTER_PROMPT);
+      default: return ctx.menu({ ...s, d: 'outf', pg: 0 }, paged((opt.help ? 'Help. I find family outings on Google Maps, and frum trip guides for the area. ' : '') + FILTER_PROMPT));
     }
   }
   return { start, key, render };

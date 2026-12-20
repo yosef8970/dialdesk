@@ -234,7 +234,7 @@ test('call a car: Jewish car services on 1, every taxi on 2, saved on 3, Uber on
     let c = await login(srv);
     await c.press('2');
     let r = await c.press('2');
-    assert.match(r.text, /^Call a car or taxi\. For Jewish car services near you, press 1\. For all taxis and car services near you, press 2\. For your saved car services, press 3\. For Uber, press 4\. To add a car service, press 8\. To go back, press star\.$/);
+    assert.match(r.text, /^Call a car or taxi\. For Jewish car services near you, press 1\. For all taxis and car services near you, press 2\. For your saved car services, press 3\. For Uber, press 4\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
     r = await c.press('1');
     assert.match(r.text, /Jewish car services near Lakewood, as Google Maps finds them when I search for Jewish and heimish car services\. Press a number anytime to call one\. 1\. Heimish Car Service/);
     r = await c.press('*');

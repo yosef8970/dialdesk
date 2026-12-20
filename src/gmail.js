@@ -89,6 +89,13 @@ function walk(part, acc) {
   return acc;
 }
 
+// The sender's real address ("jane@example.com"), lower case, or ''.
+function addrOf(from) {
+  const s = String(from || '');
+  const m = /<([^<>\s]+@[^<>\s]+)>/.exec(s) || /([^\s<>"]+@[^\s<>"]+)/.exec(s);
+  return m ? m[1].toLowerCase().replace(/[^a-z0-9@._+-]/g, '') : '';
+}
+
 function speakableFrom(from) {
   // "Jane Doe <jane@example.com>" -> "Jane Doe"; bare address -> "jane at example.com"
   const m = String(from).match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>/);
@@ -109,6 +116,8 @@ function parseMessage(msg) {
   return hideIndecent({
     id: msg.id,
     from: speakableFrom(header(msg, 'From')),
+    fromAddr: addrOf(header(msg, 'From')),
+    auth: (msg.payload?.headers || []).filter((x) => x.name.toLowerCase() === 'authentication-results').map((x) => x.value).join('; ').slice(0, 3000),
     subject: header(msg, 'Subject').trim() || 'no subject',
     date: Number(msg.internalDate) || Date.parse(header(msg, 'Date')) || 0,
     attachments: parts.attachments,
@@ -118,4 +127,4 @@ function parseMessage(msg) {
   });
 }
 
-module.exports = { makeGmail, parseMessage, hideIndecent, speakableFrom, SECTIONS, NEW_MAIL, MAX_LIST, GmailError };
+module.exports = { makeGmail, parseMessage, hideIndecent, speakableFrom, addrOf, SECTIONS, NEW_MAIL, MAX_LIST, GmailError };

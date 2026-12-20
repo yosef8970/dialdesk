@@ -391,8 +391,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   }
 
   async function render(s, opt, ctx) {
-    if (opt.help && s.s === 'sh') return ctx.menu({ ...base(s), s: 'sh' }, `${HOME_ALL} Your list is also on the shopping website. Orders are placed only after you hear the total and press 1.`);
-    if (opt.help) return start(s, ctx, 'Help. Your list is also on the shopping website. Orders are placed only after you hear the total and press 1. ');
+    if (opt.help && s.s === 'sh') return ctx.menu({ ...base(s), s: 'sh' }, `${HOME_ALL} Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it.`);
+    if (opt.help) return start(s, ctx, 'Help. Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it. ');
     switch (s.s) {
       case 'shb': return best(s, ctx);
       case 'shs': return stores(s, ctx);

@@ -62,11 +62,16 @@ const isSealed = (x) => !!x && typeof x === 'object' && x.v === VERSION && typeo
 // back opened. A value saved before sealing was turned on (plain) is still
 // read, and is sealed the next time it is saved. Without a master key the
 // store is returned as it is.
-function sealedStore(store, keyring, { sealedKeys = ['secrets'], audit = null } = {}) {
+function sealedStore(store, keyring, { sealedKeys = ['secrets'], audit = null, onUnreadable = null } = {}) {
   if (!store || !keyring) return store;
   const isSealedKey = (k) => sealedKeys.includes(k);
+  // Keys sealed under another master key can't be opened. They count as
+  // missing (so the website still signs in and the phone still works),
+  // the website asks for them again, and saving overwrites them.
+  const unreadable = new Set();
   return new Proxy(store, {
     get(target, prop) {
+      if (prop === 'unreadable') return () => [...unreadable];
       if (prop === 'get') {
         return async (k, ...rest) => {
           const v = await target.get(k, ...rest);
@@ -75,11 +80,18 @@ function sealedStore(store, keyring, { sealedKeys = ['secrets'], audit = null } 
           if (v != null && !isSealed(v)) { await target.set(k, seal(keyring, v)).catch(() => {}); return v; }
           if (!isSealed(v)) return v;
           if (audit) audit('secret-read', { key: k });
-          return open(keyring, v);
+          try {
+            const out = open(keyring, v);
+            unreadable.delete(k);
+            return out;
+          } catch (e) {
+            if (!unreadable.has(k)) { unreadable.add(k); if (onUnreadable) { try { onUnreadable(k, e.kind || 'error'); } catch { /* never breaks a read */ } } }
+            return null;
+          }
         };
       }
       if (prop === 'set') {
-        return async (k, v, ...rest) => target.set(k, isSealedKey(k) && v != null && !isSealed(v) ? seal(keyring, v) : v, ...rest);
+        return async (k, v, ...rest) => { const r = await target.set(k, isSealedKey(k) && v != null && !isSealed(v) ? seal(keyring, v) : v, ...rest); unreadable.delete(k); return r; };
       }
       const x = target[prop];
       return typeof x === 'function' ? x.bind(target) : x;

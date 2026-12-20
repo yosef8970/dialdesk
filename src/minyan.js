@@ -567,9 +567,9 @@ function createMinyanPhone(deps = {}) {
     if (!s.zf) {
       let tom = null;
       try { tom = Z.dayInfo(s.mla, s.mlo, now(), 1); } catch { tom = null; }
-      return ctx.menu({ ...s, s: 'mnz' }, `${pre}Zmanim for ${s.mln}, ${info.hebrew}.${tz} ${Z.sayNext(info, now(), tom)} For all of today's zmanim, press 1. To hear it again, press 5. To call ${ZMANIM_LINE.name}, press 7. To go back, press star.`, { timeout: 8 });
+      return ctx.menu({ ...s, s: 'mnz' }, `${pre}Zmanim for ${s.mln}, ${info.hebrew}.${tz} ${Z.sayNext(info, now(), tom)} For all of today's zmanim, press 1. To hear it again, press 5. To call ${ZMANIM_LINE.name}, press 7. For more choices, press 0. To go back, press star.`, { timeout: 8 });
     }
-    return ctx.menu({ ...s, s: 'mnz' }, `${pre}All of today's zmanim for ${s.mln}.${tz} ${Z.sayZmanim(info)} To hear it again, press 5. To call ${ZMANIM_LINE.name}, press 7. To go back, press star.`, { timeout: 8 });
+    return ctx.menu({ ...s, s: 'mnz' }, `${pre}All of today's zmanim for ${s.mln}.${tz} ${Z.sayZmanim(info)} To hear it again, press 5. To call ${ZMANIM_LINE.name}, press 7. For more choices, press 0. To go back, press star.`, { timeout: 8 });
   }
   async function zmanimKey(s, k, ctx) {
     if (k === '1') return zmanim({ ...s, zf: 1 }, ctx);
@@ -813,7 +813,7 @@ function createMinyanPhone(deps = {}) {
       case 'mnscan': return scan(s, ctx);
       case 'mnlist': { const a = store ? await store.get(AREA(s)).catch(() => null) : null; return a ? list(s, ctx, a) : load(s, ctx); }
       case 'mnp': return prayerMenu(s, ctx, help);
-      case 'mnz': return zmanim(s, ctx, help);
+      case 'mnz': return opt && opt.help ? prayerMenu({ ...s, s: 'mnp', zf: undefined }, ctx, 'More choices. ') : zmanim(s, ctx, help);
       case 'mnr': { const r = await getRes(s); return r && r.items[s.mi] ? one(s, ctx, r, opt && opt.help ? ALL_KEYS : '') : prayerMenu(s, ctx, help); }
       case 'mnnone': return none(s, ctx, help);
       case 'mntip': return tip(s, ctx, help);

@@ -1,4 +1,5 @@
 'use strict';
+const { paged } = require('./paged');
 // Maps over the phone (main menu key 2), keypad first with an optional
 // voice key. Every answer starts with a short summary; details are one key
 // away. Places are typed as a 5-digit ZIP code, a business's 10-digit phone
@@ -283,14 +284,17 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   }
 
   // ---------- nearby ----------
-  function catPrompt(s, ctx, pre = '') {
-    return ctx.menu({ ...s, s: 'dir', d: 'cat', pp: undefined }, pre + (s.cs ? SHOP_PROMPT : CAT_PROMPT));
+  function catPrompt(s, ctx, pre = '', page = 0) {
+    // The store list is long: 5 at a time (src/paged.js). The places list
+    // uses 9 for "say what you are looking for", so it is said whole.
+    return ctx.menu({ ...s, s: 'dir', d: 'cat', pp: undefined, pg: page }, s.cs ? paged(pre + SHOP_PROMPT, page) : pre + CAT_PROMPT);
   }
 
   async function catKey(s, k, ctx) {
     if (s.cs) {
       if (k === '*') return start(s, ctx);
       if (k === '8') return voicePrompt(s, ctx, 'catv');
+      if (k === '9') return catPrompt(s, ctx, '', s.pg ? 0 : 1);
       if (!SHOP_CATS[k]) return catPrompt(s, ctx, 'That key is not an option. ');
       return findNearby(s, SHOP_CATS[k], ctx);
     }

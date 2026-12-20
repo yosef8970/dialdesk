@@ -83,8 +83,8 @@ const ID_AFTER = new RegExp(`\\b(${ID_WORDS})(\\s*(?:number|no\\.?|#|is|:|-)?\\s
 // Security codes, passwords, SSNs and card numbers are never read out
 // (src/connectors/redact.js): "Your code is 482913" is read as
 // "Your code (not read)".
-function speakNumbers(text) {
-  return redactSecrets(String(text))
+function speakNumbers(text, opts) {
+  return redactSecrets(String(text), opts)
     .replace(/(^|\s)#\s?(?=[A-Za-z]{0,4}\d)/g, '$1number ')
     // Phone numbers: (732) 555-0101, 732-555-0101, 732.555.0101, +1 732 555 0101.
     .replace(/(?:\+?1[\s.-]?)?\(?\b([2-9]\d{2})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b/g, (m, a, b, c) => `${spell(a)}, ${spell(b)}, ${spell(c)}`)
