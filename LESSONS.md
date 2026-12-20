@@ -188,3 +188,12 @@ so a new setup, or a new feature, doesn't bring them back.
 - Many shtieblach are listed only as a "place of worship". Accept those, but
   keep churches and other religions out.
 
+## Organizing the menus (December 20)
+
+- One key, one meaning, everywhere: in the minyan menu 1 is the next
+  minyan, 2 to 4 the prayers, 5 zmanim, 6 every shul, 7 another place,
+  near home and in any city alike.
+- Put the common thing first: "Mincha near home" is 2 keys (6, 3), not 4.
+- Give a map of the whole system on the phone: 0, 0, 0 at the main menu
+  says where each thing is, and its first key goes there.
+

@@ -42,7 +42,7 @@ test('airports, dates and airline lines', () => {
 test('grouped menu: each group is short and star goes back', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('2');
-  assert.match(r.text, /^Getting around\. For directions, press 1\. To call a car or taxi, press 2\. For flights, press 3\. To go back, press star\.$/);
+  assert.match(r.text, /^Getting around\. For directions and places nearby, press 1\. To call a car or taxi, press 2\. For flights, press 3\. To go back, press star\.$/);
   r = await c.press('*');
   assert.match(r.text, /Main menu\./);
   r = await c.press('3');

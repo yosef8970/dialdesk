@@ -240,7 +240,6 @@ test('key 5 after shkia also says tonight\'s Hebrew date; holidays use Ashkenazi
 test('the minyan and car-service help each take under 30 seconds to say', () => withServer(async (srv) => {
   let c = await login(srv);
   await c.press('6');
-  await c.press('1');
   let r = await c.press('0');
   assert.match(r.text, /^Help\. Times come from Google Maps and shul websites/);
   assert.ok(words(r.text) <= 70, `minyan help: ${words(r.text)} words`);
@@ -250,4 +249,33 @@ test('the minyan and car-service help each take under 30 seconds to say', () => 
   r = await c.press('0');
   assert.match(r.text, /^Help\. Your own car services come first, and you always pay the driver\./);
   assert.ok(words(r.text) <= 70, `car help: ${words(r.text)} words`);
+}));
+
+// ---------- December 20: menus organized so anyone finds things ----------
+test('0, 0, 0 at the main menu: where to find each thing, in short pages; a first key goes there', () => withServer(async (srv) => {
+  const c = await login(srv);
+  assert.match((await c.press('0')).text, /For more detail on any key, press 0 again/);
+  assert.match((await c.press('0')).text, /To hear where to find each thing, press 0 again/);
+  let r = await c.press('0');
+  assert.match(r.text, /^Where to find things\. The next minyan near home: 6, then 1\. Shacharis, Mincha or Maariv: 6, then 2, 3 or 4\. Zmanim: 6, then 5/);
+  const seen = [r.text];
+  for (let i = 0; i < 3; i++) { r = await c.press('0'); seen.push(r.text); }
+  for (const t of seen) assert.ok(words(t) <= 75, `page: ${words(t)} words`);
+  assert.match(seen.join(' '), /A taxi or car service: 2, then 2/);
+  assert.match(seen.join(' '), /Find a phone number: 4, then 2/);
+  assert.match((await c.press('0')).text, /^Where to find things/, 'it starts again');
+  assert.match((await c.press('2')).text, /^Getting around\./);
+}));
+
+test('minyan menu: the same keys near home and in any city; 9 types a shul name', () => withServer(async (srv) => {
+  const c = await login(srv);
+  const top = await c.press('6');
+  assert.match(top.text, /^Minyan and zmanim, near home\. .*For the next minyan, press 1\. For Shacharis, Mincha or Maariv, press 2, 3 or 4\. For today's zmanim, press 5\. For a list of every shul, press 6\. To find a shul by name, just say it\. For another city or ZIP code, press 7\./);
+  assert.ok(words(top.text) <= 75, `${words(top.text)} words`);
+  assert.match((await c.press('9')).text, /^Type the shul's name on the keypad/);
+  await c.press('*');
+  await c.press('7');
+  const city = await c.press('11219');
+  assert.match(city.text, /^Brooklyn, NY\. .*For the next minyan, press 1\. For Shacharis, Mincha or Maariv, press 2, 3 or 4\./);
+  assert.match((await c.press('5')).text, /^Zmanim for Brooklyn/);
 }));

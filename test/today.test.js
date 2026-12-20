@@ -236,22 +236,22 @@ test('without an invest line, key 2 is not offered', () => withServer(async (srv
 test('minyan: "school" means "shul" the first time; said again, it asks which one', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('6');
-  let r = await c.press('2');
+  let r = await c.press('7');
   assert.match(r.text, /Say a shul's name/);
   r = await c.sayWords('Lutsk school');
   assert.match(r.text, /^Bais Medrash Lutzk\. 520 New Egypt Rd, Lakewood/);
   r = await c.press('*');
-  assert.match(r.text, /Find a shul or minyan/);
-  await c.press('2');
+  assert.match(r.text, /Minyan and zmanim/);
+  await c.press('7');
   r = await c.sayWords('Lutsk school');
   assert.match(r.text, /^Did you mean shul\? Press 1\. Or school, press 2\. To say it again, press 3\./);
   r = await c.press('1');
   assert.match(r.text, /Bais Medrash Lutzk\./);
   r = await c.press('*');
-  assert.match(r.text, /Find a shul or minyan/);
-  await c.press('2');
+  assert.match(r.text, /Minyan and zmanim/);
+  await c.press('7');
   await c.sayWords('Lutsk school');
-  await c.press('*'); await c.press('2');
+  await c.press('*'); await c.press('7');
   r = await c.sayWords('Lutsk school');
   assert.match(r.text, /^Did you mean shul\?/);
   r = await c.press('2');                                  // they really meant "school"

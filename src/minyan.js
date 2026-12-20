@@ -120,7 +120,6 @@ function createMinyanPhone(deps = {}) {
   const CITYP = { ...SAYP, numDigits: 5, finishOnKey: '#' };
   // A name typed on the keypad.
   const TYPEP = { numDigits: 40, finishOnKey: '#', timeout: 12 };
-  const ZIP = { numDigits: 5, timeout: 4, finishOnKey: '#' };
   const RES = (s) => 'mnr:' + s.c;
   const AREA = (s) => `mnarea:${Number(s.mla).toFixed(3)},${Number(s.mlo).toFixed(3)}${s.mk ? 'k' : ''}`;
   const cap = (p, ms, dflt) => Promise.race([Promise.resolve(p).catch(() => dflt), new Promise((r) => setTimeout(() => r(dflt), ms))]);
@@ -132,26 +131,39 @@ function createMinyanPhone(deps = {}) {
   }
 
   // ---------- where ----------
+  // The minyan menu. The same keys mean the same thing near home and in
+  // any city: 1 the next minyan, 2 Shacharis, 3 Mincha, 4 Maariv, 5 today's
+  // zmanim, 6 every shul, 7 another place; a shul's name can be said any
+  // time. With no home address, it starts by asking where.
+  const START_SAY = { input: 'dtmf speech', numDigits: 5, finishOnKey: '#', timeout: 6, speechTimeout: 'auto', hints: SAYP.hints };
+  async function lastPlace() { const l = store ? await store.get(LAST).catch(() => null) : null; return l && Number.isFinite(l.lat) && l.label ? l : null; }
   async function start(s, ctx, pre = '') {
-    const last = store ? await store.get(LAST).catch(() => null) : null;
     const h = home(ctx);
-    const st = { ...s, s: 'mn', mla: undefined, mlo: undefined, mln: undefined, mp: undefined, mi: undefined, mk: undefined };
-    return ctx.menu(st, `${pre}Find a shul or minyan.${h ? ' To search near home, press 1.' : ''} To say a shul's name, or a city or neighborhood, press 2. Or type a 5 digit ZIP code, then pound.${last && last.label ? ` To search near ${last.label} again, press 3.` : ''} To go back, press star.`, ZIP);
+    const clear = { mp: undefined, mi: undefined, mk: undefined, ml: undefined, pg: undefined, hr: undefined };
+    if (h) return areaMenu({ ...s, ...clear, s: 'mncity', top: 1, mla: h.lat, mlo: h.lng, mln: h.label }, ctx, pre);
+    const last = await lastPlace();
+    return ctx.menu({ ...s, ...clear, s: 'mn', top: undefined, mla: undefined, mlo: undefined, mln: undefined }, `${pre}Minyan and zmanim. Say a shul's name, or a city or neighborhood, like Boro Park. Or type a 5 digit ZIP code, then pound.${last ? ` To search near ${last.label} again, press 8.` : ''} To go back, press star.`, START_SAY);
   }
-  async function where(s, k, ctx) {
+  function sayPrompt(s, ctx, pre = '') {
+    return ctx.menu({ ...s, s: 'mnsay', top: undefined }, `${pre}Say a shul's name, or a city, neighborhood, airport or hospital, like Boro Park or Kennedy Airport. Or type a 5 digit ZIP code, then pound. To go back, press star.`, CITYP);
+  }
+  async function where(s, k, speech, ctx) {
     if (k === '*') return ctx.back(s);
+    if (speech && !k) return heard(s, speech, '', ctx);
     if (k === '1' && home(ctx)) return place(s, ctx, home(ctx));
-    if (k === '2') return ctx.menu({ ...s, s: 'mnsay' }, "Say a shul's name, like Young Israel of Lawrence. Or say a city, neighborhood, airport or hospital, like Boro Park, Kennedy Airport, or Antwerp.", SAYP);
-    if (k === '3' && store) { const l = await store.get(LAST).catch(() => null); if (l && Number.isFinite(l.lat)) return place(s, ctx, l); }
-    if (/^\d{5}$/.test(k)) {
-      const z = lookupZip(k);
-      if (!z) return start(s, ctx, 'I could not find that ZIP code. ');
-      return place(s, ctx, { lat: z.lat, lng: z.lon, label: `${z.city}, ${z.state}` });
-    }
+    if (k === '7' || k === '2') return sayPrompt(s, ctx);
+    if (k === '8' || k === '3') { const l = await lastPlace(); if (l) return place(s, ctx, l); }
+    if (/^\d{5}$/.test(k)) return zipPlace(s, ctx, k);
     return start(s, ctx, 'That key is not an option. ');
+  }
+  function zipPlace(s, ctx, k) {
+    const z = lookupZip(k);
+    if (!z) return sayPrompt(s, ctx, `I could not find ZIP code ${sayDigits(k)}. `);
+    return place(s, ctx, { lat: z.lat, lng: z.lon, label: `${z.city}, ${z.state}` });
   }
   async function heard(s, speech, k, ctx) {
     if (k === '*') return start(s, ctx);
+    if (/^\d{5}$/.test(k)) return zipPlace(s, ctx, k);
     if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return ctx.menu({ ...s, s: 'mnsay' }, 'I did not hear a place. Say it again, or press star.', SAYP);
     if (!maps || !maps.findPlace) return start(s, ctx, 'Finding a place by name needs Google Maps, on your website, on the Connect page. You can type a ZIP code instead. ');
@@ -221,24 +233,37 @@ function createMinyanPhone(deps = {}) {
   }
   async function place(s, ctx, p, pre = '') {
     if (store) store.set(LAST, { lat: p.lat, lng: p.lng, label: p.label }, 365 * 24 * 3600).catch(() => {});
-    return cityAsk({ ...s, mla: p.lat, mlo: p.lng, mln: p.label }, ctx, pre);
+    return cityAsk({ ...s, top: undefined, mla: p.lat, mlo: p.lng, mln: p.label }, ctx, pre);
   }
   // From Maps (find nearby, shuls and minyanim).
   function atPlace(s, ctx, p) { return place({ ...s, s: 'mn', mp: undefined, mi: undefined, mk: undefined }, ctx, p); }
 
   // ---------- a city: which shul there? ----------
-  function cityAsk(s, ctx, pre = '') {
-    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}Which shul are you looking for in ${s.mln}? Say its name. Or press 1 to hear a list of shuls there. For the next minyan, Shacharis, Mincha or Maariv there, press 2. To go back, press star.`, SAYP);
+  function cityAsk(s, ctx, pre = '') { return areaMenu(s, ctx, pre); }
+  function prayerMenu(s, ctx, pre = '') { return areaMenu(s, ctx, pre); }
+  async function areaMenu(s, ctx, pre = '') {
+    let note = '';
+    try { note = Z.sayDayNote(Z.dayInfo(s.mla, s.mlo, now())); } catch { note = ''; }
+    const last = s.top ? await lastPlace() : null;
+    const again = last && keyOf(last.label) !== keyOf(s.mln) ? ` To search near ${last.label} again, press 8.` : '';
+    const head = s.top ? 'Minyan and zmanim, near home.' : String(pre).includes(s.mln) ? '' : `${s.mln}.`;
+    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}${head ? head + ' ' : ''}${note ? note + ' ' : ''}For the next minyan, press 1. For Shacharis, Mincha or Maariv, press 2, 3 or 4. For today's zmanim, press 5. For a list of every shul, press 6. To find a shul by name, just say it. ${s.top ? 'For another city or ZIP code' : 'For another place'}, press 7.${again} To go back, press star.`, SAYP);
   }
   async function cityKey(s, k, speech, ctx) {
-    if (k === '*') return start(s, ctx);
-    if (k === '2') return prayerMenu(s, ctx);
-    if (k === '1') {
+    if (k === '*') return s.top ? ctx.back(s) : start(s, ctx);
+    if (k === '7') return sayPrompt(s, ctx);
+    if (k === '8' && s.top) { const l = await lastPlace(); if (l) return place(s, ctx, l); }
+    if (k === '5') return zmanim(s, ctx);
+    if (k === '9') return typeAsk({ ...s, s: 'mnkey', top: undefined }, ctx);
+    const mp = { 1: 'n', 2: 's', 3: 'm', 4: 'a', 6: 'x' }[k];
+    if (mp) {
       const cached = store ? await store.get(AREA(s)).catch(() => null) : null;
-      const st = { ...s, mp: 'x', mi: 0, ml: 1, pg: 0, go: 1 };
+      const st = { ...s, mp, mi: 0, ml: k === '6' ? 1 : undefined, pg: 0, go: 1 };
       if (cached && cached.done) return ctx.goOn({ ...st, s: 'mnlist' }, 'One moment.');
-      return ctx.goOn({ ...st, s: 'mnload' }, 'One moment. I am searching Google Maps and the web for every shul and minyan there.');
+      return ctx.goOn({ ...st, s: 'mnload' }, 'One moment. I am searching Google Maps, OpenStreetMap and the web for every shul and minyan there.');
     }
+    // Near home, a name said is any shul or place (the full search).
+    if (s.top && speech) return heard({ ...s, top: undefined }, speech, '', ctx);
     if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return cityAsk(s, ctx, k ? 'That key is not an option. ' : 'I did not hear you. ');
     if (!maps || !maps.shulsNamed) return cityAsk(s, ctx, 'Finding a shul by name needs Google Maps, on the Connect page of your website. ');
@@ -528,21 +553,6 @@ function createMinyanPhone(deps = {}) {
     return one({ ...s, s: 'mnr', mi: i }, ctx, r);
   }
 
-  // ---------- which prayer ----------
-  function prayerMenu(s, ctx, pre = '') {
-    let note = '';
-    try { note = Z.sayDayNote(Z.dayInfo(s.mla, s.mlo, now())); } catch { note = ''; }
-    return ctx.menu({ ...s, s: 'mnp', mi: undefined, mp: undefined, ml: undefined, pg: undefined }, `${pre}${note ? note + ' ' : ''}For the next minyan, press 1. For Shacharis, press 2. For Mincha, press 3. For Maariv, press 4. For today's zmanim there, press 5. For every shul and minyan nearby, press 6. To go back, press star.`);
-  }
-  async function prayerKey(s, k, ctx) {
-    if (k === '*') return cityAsk(s, ctx);
-    if (k === '5') return zmanim(s, ctx);
-    const mp = { 1: 'n', 2: 's', 3: 'm', 4: 'a', 6: 'x' }[k];
-    if (!mp) return prayerMenu(s, ctx, 'That key is not an option. ');
-    const cached = store ? await store.get(AREA(s)).catch(() => null) : null;
-    if (cached && cached.done) return ctx.goOn({ ...s, s: 'mnlist', mp, mi: 0, go: 1 }, 'One moment.');
-    return ctx.goOn({ ...s, s: 'mnload', mp, mi: 0, go: 1 }, 'One moment. I am searching Google Maps and the web for every shul and minyan there.');
-  }
   function zmanim(s, ctx, pre = '') {
     let info;
     try { info = Z.dayInfo(s.mla, s.mlo, now()); } catch { return ctx.menu({ ...s, s: 'mnz' }, `${pre}Sorry, I could not work out the zmanim right now. To call ${ZMANIM_LINE.name}, press 7. To go back, press star.`); }
@@ -593,7 +603,7 @@ function createMinyanPhone(deps = {}) {
     if (!area.places.length && !area.pages.length) return none(s, ctx, area.webErr === 'quota' ? 'The web search is out of searches for this month. ' : '');
     const sites = area.places.filter((p) => p.website).length + area.pages.length;
     const n = area.places.length + extra.length;
-    return ctx.goOn({ ...s, s: 'mnscan', go: 1 }, `I found ${n} shul${n === 1 ? '' : 's'} and minyanim. ${sites ? 'Now I am reading their websites for minyan times.' : ''}`);
+    return ctx.goOn({ ...s, s: 'mnscan', go: 1 }, `I found ${n === 1 ? '1 shul or minyan' : `${n} shuls and minyanim`}.${sites ? ' Now I am reading their websites for minyan times.' : ''}`);
   }
   async function scan(s, ctx) {
     const area = store ? await store.get(AREA(s)).catch(() => null) : null;
@@ -762,9 +772,9 @@ function createMinyanPhone(deps = {}) {
   // ---------- routing ----------
   async function key(s, k, speech, ctx) {
     switch (s.s) {
-      case 'mn': return where(s, k, ctx);
+      case 'mn': return where(s, k, speech, ctx);
       case 'mnsay': return heard(s, speech, k, ctx);
-      case 'mnp': return prayerKey(s, k, ctx);
+      case 'mnp': return cityKey(s, k, speech, ctx);
       case 'mnz': return zmanimKey(s, k, ctx);
       case 'mnr': return resultKey(s, k, ctx);
       case 'mnnone': return noneKey(s, k, ctx);
@@ -793,7 +803,7 @@ function createMinyanPhone(deps = {}) {
       case 'mnnone': return none(s, ctx, help);
       case 'mntip': return tip(s, ctx, help);
       case 'mnshl': return shulLoad(s, ctx);
-      case 'mncity': return cityAsk(s, ctx, help);
+      case 'mncity': return opt && opt.help ? ctx.menu(s, `${help}The keys: the next minyan, 1. Shacharis, Mincha or Maariv, 2, 3 or 4. Zmanim, 5. Every shul, 6. Another place, 7. To type a shul's name on the keypad, 9. Or just say a shul's name. To go back, star.`, SAYP) : cityAsk(s, ctx);
       case 'mnch': { const c = store ? await store.get(CHOICE(s)).catch(() => null) : null; return c ? choiceAsk(s, ctx, c.shuls, c.place, help) : start(s, ctx, help); }
       case 'mns': { const shul = store ? await store.get(SHULK(s)).catch(() => null) : null; return shul ? shulCard(s, ctx, shul, help) : start(s, ctx, help); }
       case 'mnsl': { const r = await getRes(s); return r && r.items ? brief(s, ctx, r, help) : cityAsk(s, ctx, help); }

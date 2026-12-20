@@ -174,7 +174,7 @@ function createIvr(deps) {
       }
     }
     if (deps.store && BOOK_STATES.test(s.s || '')) { try { await loadBook(); } catch { /* website lists only */ } }
-    if (digits === '0') return render(s, { help: true });
+    if (digits === '0' && s.s !== 'idx') return render(s, { help: true });
 
     try {
       return await route(s, digits, speech, String(req.From || ''), String(req.To || ''));
@@ -266,6 +266,7 @@ function createIvr(deps) {
       case 'fwdok': return forwardOkKey(s, digits);
       case 'main': return speech && !digits ? sayHeard({ ...s, fs: undefined }, speech, '') : mainKey({ ...s, fs: undefined, hl: digits === '0' ? s.hl : undefined }, digits);
       case 'code': return render({ ...s, s: 'main' });
+      case 'idx': return indexKey(s, digits);
       case 'say': return sayHeard(s, speech, digits);
       case 'td': return todayKey(s, digits);
       case 'tdn': return todayMenu(s);
@@ -461,7 +462,26 @@ function createIvr(deps) {
     // Before 4 AM it is still the night before: "Good evening".
     return `Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 17 ? 'afternoon' : 'evening'}, and welcome to Dialdesk.`;
   }
-  const MAIN_HELP = 'On every menu, press 0 for help, or star to go back. To say what you want instead of pressing keys, press 8.';
+  const MAIN_HELP = 'On every menu, press 0 for help, or star to go back. To hear where to find each thing, press 0 again.';
+  // Where to find each thing, by what people look for (0, 0, 0 at the
+  // main menu). Short pages; the first key of any line goes there.
+  const INDEX = [
+    'Where to find things. The next minyan near home: 6, then 1. Shacharis, Mincha or Maariv: 6, then 2, 3 or 4. Zmanim: 6, then 5. Every shul nearby: 6, then 6. The weather: 5, then 1. Stocks and dollar rates: 5, then 2. Your emails: 1. Your packages: 1, then 5.',
+    'Directions: 2, then 1. Places nearby, like kosher food, a shul or a pharmacy: 2, 1, then 2. A taxi or car service: 2, then 2. Flights: 2, then 3. Trips and Chol HaMoed outings: 7.',
+    'Your shopping list and the best price: 3, then 1. Your orders: 3, 1, then 4. Sending money: 3, then 2. A letter or a fax: 3, then 3. An agent like Shopasgo: 3, then 4.',
+    'Ask any question: 4, then 1. Find a phone number: 4, then 2. Reach a company without logging in: 4, then 3. Your address book: 4, then 4. Speed dial: 4, then 5. Or press 8 and just say what you want.',
+  ];
+  function indexPage(s, pre = '') {
+    const i = Math.min(Math.max(0, s.ip | 0), INDEX.length - 1);
+    const last = i === INDEX.length - 1;
+    return menu({ ...s, s: 'idx', ip: i }, `${pre}${INDEX[i]} To go to one now, press its first key. ${last ? 'To hear this again from the start, press 0.' : 'For more, press 0.'} For the main menu, press star.`);
+  }
+  function indexKey(s, k) {
+    if (k === '0') return indexPage({ ...s, ip: (s.ip | 0) + 1 >= INDEX.length ? 0 : (s.ip | 0) + 1 });
+    if (k === '*') return render({ ...s, s: 'main', ip: undefined });
+    if (/^[1-9]$/.test(k)) return mainKey({ ...s, s: 'main', ip: undefined }, k);
+    return indexPage(s, 'That key is not an option. ');
+  }
   // Key 7: trips, outings and vacations (Chol HaMoed, Bein Hazmanim, a day off).
   function tripsMenu(s, pre = '') {
     if (!deps.directions || !deps.directions.outingsAt) return menu({ ...s, s: 'main' }, 'Trips and outings need Google Maps, on your website, on the Connect page. ' + MAIN_SHORT);
@@ -497,7 +517,7 @@ function createIvr(deps) {
     } else return tripPlaceAsk(s, speech || k ? 'That is not a ZIP code. ' : '');
     return deps.directions.outingsAt({ ...mainOf(s), s: 'dir' }, ctx, c);
   }
-  const GO_PROMPT = 'Getting around. For directions, press 1. To call a car or taxi, press 2. For flights, press 3. To go back, press star.';
+  const GO_PROMPT = 'Getting around. For directions and places nearby, press 1. To call a car or taxi, press 2. For flights, press 3. To go back, press star.';
   const ERR_PROMPT = 'Shopping, money and letters. For shopping, press 1. To send money, press 2. To write a letter to mail, email or fax, press 3. For help from an agent, like Shopasgo, press 4. To go back, press star.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
   function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
@@ -2053,10 +2073,10 @@ function createIvr(deps) {
     try { it = deps.understand ? await deps.understand(speech) : intent.rules(speech); } catch { it = intent.rules(speech); }
     log('say', { do: it.do });
     const placeKeys = async (place, last) => {
-      if (place === 'home' && Number.isFinite(cfg.homeLat)) return ['6', '1', '2', last];
+      if (place === 'home' && Number.isFinite(cfg.homeLat)) return ['6', last];
       if (place && place !== 'home' && deps.store && deps.directions) {
         await deps.store.set(SAY_KEY(s), { t: place.slice(0, 80) }, 300).catch(() => {});
-        return ['6', '2', '~', '2', last];
+        return ['6', '7', '~', last];
       }
       return ['6'];
     };
@@ -2109,7 +2129,7 @@ function createIvr(deps) {
         // A shul by name: say its name into the minyan search.
         if (it.shul && deps.store && deps.directions) {
           await deps.store.set(SAY_KEY(m), { t: (/\bshul\b/.test(it.shul) ? it.shul : `${it.shul} shul`).slice(0, 80) }, 300).catch(() => {});
-          return play(m, ['6', '2', '~'], '');
+          return play(m, ['6', '7', '~'], '');
         }
         const p = PRAY[it.prayer] || PRAY.n;
         const keys = await placeKeys(it.place, p[0]);
@@ -2315,8 +2335,12 @@ function createIvr(deps) {
       case 'main':
         // Quiet after "How may I help you?": one more chance to speak.
         if (opt.reprompt && s.fs) return menu({ ...s, fs: undefined }, 'I am listening. Tell me what you need, like the weather, or call Mom. Or press 0 to hear your choices.', START_OPTS());
-        if (opt.help) return s.hl ? menu({ ...s, hl: undefined }, 'Here are your options in detail. ' + MAIN_PROMPT + ' ' + MAIN_HELP) : menu({ ...s, hl: 1 }, 'Help. Here are your choices. ' + MAIN_BRIEF);
+        // 0: the keys in brief. 0 again: each key in detail. 0 a third
+        // time: where to find each thing, by what people look for.
+        if (opt.help && s.hl === 2) return indexPage({ ...s, s: 'idx', hl: undefined, ip: 0 });
+        if (opt.help) return s.hl ? menu({ ...s, hl: 2 }, 'Here are your options in detail. ' + MAIN_PROMPT + ' ' + MAIN_HELP) : menu({ ...s, hl: 1 }, 'Help. Here are your choices. ' + MAIN_BRIEF);
         return menu({ ...s, fs: undefined }, opt.reprompt || opt.wrong ? pre + 'Here are your choices. ' + MAIN_BRIEF : 'Main menu. ' + MAIN_SHORT);
+      case 'idx': return indexPage(s);
       case 'tripat': return tripPlaceAsk(s, opt.help ? 'Help. Trips and outings in a place you choose. ' : '');
       case 'trips': return tripsMenu(s, opt.help ? 'Help. Family trips, outings and things to do, with prices and notes from frum guides. ' : '');
       case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, a taxi or car service, or the cheapest flights. ' : '');
