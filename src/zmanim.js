@@ -1,4 +1,9 @@
 'use strict';
+// The zmanim library reads dates in the server's own time zone, which
+// shifts sunrise by an hour in Europe on the day US clocks change when the
+// server is not on UTC (Twilio is). Dialdesk always runs on UTC, as Twilio
+// does; every time it says is formatted in the place's own time zone.
+if (process.env.TZ !== 'UTC') process.env.TZ = 'UTC';
 // Zmanim and the Jewish calendar for any place on Earth, computed on the
 // spot (no website, no cost): @hebcal/core (the same math as hebcal.com)
 // and the place's own time zone (@photostructure/tz-lookup, offline), so
@@ -55,6 +60,13 @@ function holidayName(raw) {
   return t;
 }
 
+// Month names the way an Ashkenazi listener says them, for the phone voice.
+function sayMonths(t) {
+  return String(t).replace(/[’']/g, "'")
+    .replace(/\bIyyar\b/g, 'Iyar').replace(/\bSh'vat\b/g, 'Shvat').replace(/\bTamuz\b/g, 'Tammuz')
+    .replace(/\bAdar II\b/g, 'Adar Beis').replace(/\bAdar I\b/g, 'Adar Aleph');
+}
+
 // Everything for one place and one day. dayOffset: 0 today, 1 tomorrow.
 function dayInfo(lat, lng, nowMs, dayOffset = 0) {
   const tz = tzOf(lat, lng);
@@ -71,12 +83,12 @@ function dayInfo(lat, lng, nowMs, dayOffset = 0) {
   const hd = new HDate(date);
   const evs = HebrewCalendar.getHolidaysOnDate(hd, il) || [];
   const has = (f) => evs.some((e) => e.getFlags() & f);
-  const names = evs.filter((e) => !(e.getFlags() & (flags.MODERN_HOLIDAY | flags.USER_EVENT))).map((e) => holidayName(e.render('ashkenazi'))).slice(0, 3);
+  const names = evs.filter((e) => !(e.getFlags() & (flags.MODERN_HOLIDAY | flags.USER_EVENT))).map((e) => sayMonths(holidayName(e.render('ashkenazi')))).slice(0, 3);
   const yomTov = has(flags.CHAG);
   const erev = day.w === 5 || has(flags.EREV) || evs.some((e) => /^Erev /.test(e.getDesc()));
   return {
     tz, day, t, il,
-    hebrew: hd.render('ashkenazi').replace(/’/g, "'"),
+    hebrew: sayMonths(hd.render('ashkenazi')),
     events: names,
     shabbos: day.w === 6,
     yomTov,
@@ -97,6 +109,25 @@ function sayZmanim(info) {
   return parts.join('. ') + '.' + cand;
 }
 
+// The zmanim still coming up today, in order, from nowMs.
+const ZMAN_NAMES = [['alos', 'alos'], ['neitz', 'neitz'], ['shma', 'latest Shema'], ['tfila', 'latest Shacharis'], ['chatzos', 'chatzos'], ['mg', 'earliest Mincha'], ['plag', 'plag hamincha'], ['shkia', 'shkia'], ['tzeis', 'tzeis']];
+function upcoming(info, nowMs) {
+  const list = ZMAN_NAMES.map(([k, name]) => ({ k, name, t: info.t[k] }));
+  if (Number.isFinite(info.candles)) list.push({ k: 'candles', name: 'candle lighting', t: info.candles });
+  return list.filter((z) => Number.isFinite(z.t) && z.t > nowMs).sort((a, b) => a.t - b.t);
+}
+// "It is 1 P M. Next is plag hamincha at 3:36 P M, then shkia, sunset, at 4:34 P M."
+function sayNext(info, nowMs, tomorrow) {
+  const now = `It is ${sayClock(nowMs, info.tz)}.`;
+  const next = upcoming(info, nowMs);
+  if (next.length) {
+    const [a, b] = next;
+    return `${now} Next is ${a.name} at ${sayClock(a.t, info.tz)}${b ? `, then ${b.name} at ${sayClock(b.t, info.tz)}` : ''}.`;
+  }
+  const t = tomorrow && tomorrow.t;
+  return `${now} Today's zmanim are over.${t && Number.isFinite(t.alos) ? ` Tomorrow, alos is at ${sayClock(t.alos, tomorrow.tz)}, and neitz at ${sayClock(t.neitz, tomorrow.tz)}.` : ''}`;
+}
+
 function sayDayNote(info) {
   const bits = [];
   if (info.events.length) bits.push(`Today is ${info.events.join(', and ')}.`);
@@ -113,4 +144,4 @@ function window(info, prayer) {
   return [t.tzeis, NaN];
 }
 
-module.exports = { holidayName, dayInfo, sayZmanim, sayDayNote, sayClock, atClock, localDay, tzOf, window };
+module.exports = { holidayName, sayMonths, dayInfo, sayZmanim, sayNext, upcoming, sayDayNote, sayClock, atClock, localDay, tzOf, window };

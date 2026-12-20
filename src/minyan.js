@@ -546,7 +546,7 @@ function createMinyanPhone(deps = {}) {
     const head = pg === 0 ? `${r.items.length} shul${r.items.length === 1 ? '' : 's'} and minyanim near ${s.mln}, nearest first. ` : '';
     const line = part.map((x, i) => { const hood = String(x.address || '').split(',').slice(1).join(',').trim() || x.address || ''; return `${i + 1}, ${x.name}${hood ? ', ' + hood : ''}.`; }).join(' ');
     const more = r.items.length > (pg + 1) * PAGE ? ` For ${Math.min(PAGE, r.items.length - (pg + 1) * PAGE)} more, press 9.` : '';
-    return ctx.menu({ ...s, s: 'mnsl', pg }, `${pre}${head}${line} To hear one, press its number.${more} To go back, press star.`, { timeout: 8 });
+    return ctx.menu({ ...s, s: 'mnsl', pg }, `${pre}${head}Press a number anytime to hear one. ${line}${more} To go back, press star.`, { timeout: 8 });
   }
   async function briefKey(s, k, ctx) {
     const r = await getRes(s);
@@ -562,11 +562,19 @@ function createMinyanPhone(deps = {}) {
     let info;
     try { info = Z.dayInfo(s.mla, s.mlo, now()); } catch { return ctx.menu({ ...s, s: 'mnz' }, `${pre}Sorry, I could not work out the zmanim right now. To call ${ZMANIM_LINE.name}, press 7. To go back, press star.`); }
     const tz = info.tz !== 'America/New_York' ? ' Times are local time there.' : '';
-    ctx.log('minyan', { step: 'zmanim' });
-    return ctx.menu({ ...s, s: 'mnz' }, `${pre}Zmanim for ${s.mln}, ${info.hebrew}.${tz} ${Z.sayZmanim(info)} To hear it again, press 5. To call ${ZMANIM_LINE.name}, press 7. To go back, press star.`, { timeout: 8 });
+    ctx.log('minyan', { step: s.zf ? 'zmanim-all' : 'zmanim' });
+    // What is coming up next first; the whole day on 1.
+    if (!s.zf) {
+      let tom = null;
+      try { tom = Z.dayInfo(s.mla, s.mlo, now(), 1); } catch { tom = null; }
+      return ctx.menu({ ...s, s: 'mnz' }, `${pre}Zmanim for ${s.mln}, ${info.hebrew}.${tz} ${Z.sayNext(info, now(), tom)} For all of today's zmanim, press 1. To hear it again, press 5. To call ${ZMANIM_LINE.name}, press 7. To go back, press star.`, { timeout: 8 });
+    }
+    return ctx.menu({ ...s, s: 'mnz' }, `${pre}All of today's zmanim for ${s.mln}.${tz} ${Z.sayZmanim(info)} To hear it again, press 5. To call ${ZMANIM_LINE.name}, press 7. To go back, press star.`, { timeout: 8 });
   }
   async function zmanimKey(s, k, ctx) {
+    if (k === '1') return zmanim({ ...s, zf: 1 }, ctx);
     if (k === '5') return zmanim(s, ctx);
+    s = { ...s, zf: undefined };
     if (s.back === 'mns') { const shul = store ? await store.get(SHULK(s)).catch(() => null) : null; if (shul) return shulCard({ ...s, s: 'mns', back: undefined }, ctx, shul); }
     if (k === '7' && ctx.connect) return ctx.connect({ ...s, s: 'mnp' }, ZMANIM_LINE.number, ZMANIM_LINE.name) || prayerMenu(s, ctx);
     return prayerMenu(s, ctx);

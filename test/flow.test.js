@@ -78,7 +78,7 @@ test('spoken requests answer right away: the weather for the day asked, one zman
   assert.match(r.text, /^Main menu\./, 'star goes back to where it was said');
   c = await login(srv);
   r = await c.sayWords('when is shkia');
-  assert.match(r.text, /^Shkia, sunset, today in Lakewood is at \d{1,2}:\d\d P M\. For all of today's zmanim, press 5\./);
+  assert.match(r.text, /^Shkia, sunset, today in Lakewood is at \d{1,2}:\d\d P M\. For all of today's zmanim, press 1\./);
   r = await c.press('5');
   assert.match(r.text, /^Zmanim for Lakewood/);
   c = await login(srv);
@@ -90,7 +90,7 @@ test('spoken requests answer right away: new mail, the shopping list, trips, a c
   await srv.store.set('list', { items: [{ id: 'a', name: 'milk', qty: 2 }, { id: 'b', name: 'paper towels', qty: 1 }], avoid: [] });
   let c = await login(srv);
   let r = await c.sayWords('do I have any new mail');
-  assert.match(r.text, /New emails\. 4 messages\. 1\. Jane Doe/);
+  assert.match(r.text, /New emails\. 4 messages\. Press a number anytime to open one\. 1\. Jane Doe/);
   c = await login(srv);
   r = await c.sayWords('what is on my list');
   assert.match(r.text, /milk/);
@@ -130,7 +130,7 @@ test('shopping by voice: add, remove with undo, read the list, "that\'s all"', (
   assert.equal((await srv.store.get('list')).items.length, 3);
   r = await c.press('8');
   r = await c.sayWords('read my list');
-  assert.match(r.text, /^Your list, 3 items\. 1, 2 gallons of milk\./);
+  assert.match(r.text, /^Your list, 3 items\. Press a number anytime to change an item\. 1, 2 gallons of milk\./);
   r = await c.press('8');
   r = await c.sayWords('remove bananas');
   assert.match(r.text, /^I did not find bananas on your list\./);
@@ -209,7 +209,7 @@ test('Shabbos times: candle lighting Friday and when Shabbos ends, not today\'s 
   await withServer(async (srv) => {
     let c = await login(srv);
     let r = await c.sayWords('when does Shabbos start');
-    assert.match(r.text, /^In Lakewood: Shabbos starts tomorrow, Friday, with candle lighting at 4:\d\d P M, and ends Shabbos night at 5:\d\d P M\. For all of today's zmanim, press 5\./);
+    assert.match(r.text, /^In Lakewood: Shabbos starts tomorrow, Friday, with candle lighting at 4:\d\d P M, and ends Shabbos night at 5:\d\d P M\. For all of today's zmanim, press 1\./);
     c = await login(srv);
     r = await c.sayWords('candle lighting');
     assert.match(r.text, /candle lighting at 4:\d\d P M/);
@@ -236,7 +236,7 @@ test('call a car: Jewish car services on 1, every taxi on 2, saved on 3, Uber on
     let r = await c.press('2');
     assert.match(r.text, /^Call a car or taxi\. For Jewish car services near you, press 1\. For all taxis and car services near you, press 2\. For your saved car services, press 3\. For Uber, press 4\. To add a car service, press 8\. To go back, press star\.$/);
     r = await c.press('1');
-    assert.match(r.text, /Jewish car services near Lakewood, as Google Maps finds them when I search for Jewish and heimish car services\. 1\. Heimish Car Service/);
+    assert.match(r.text, /Jewish car services near Lakewood, as Google Maps finds them when I search for Jewish and heimish car services\. Press a number anytime to call one\. 1\. Heimish Car Service/);
     r = await c.press('*');
     assert.match(r.text, /^Call a car or taxi\./, 'star goes back to the car menu');
     c = await login(srv);

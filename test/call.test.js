@@ -13,7 +13,7 @@ async function login(srv) {
   const c = new Call(srv);
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu|welcome to Dialdesk/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
   return c;
 }
 
@@ -113,11 +113,11 @@ test('wrong keys are explained and the menu repeats; 0 is help everywhere', () =
   assert.match(r.text, /^More services\. To call a car, press 1\./);
 }));
 
-test('email home says the new-mail count first, then four short choices; folders on 3', () => withServer(async (srv) => {
+test('email home says the new-mail count first, then four short choices; folders on 2', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('1');
-  assert.match(r.text, /^One moment\. Email\. You have 4 new emails\. To hear them, press 1\. For folders, press 3\. To find emails from someone, press 4\. For your packages, press 5\. To go back, press star\.$/);
-  r = await c.press('3');
+  assert.match(r.text, /^One moment\. Email\. You have 4 new emails\. To hear them, press 1\. For folders, press 2\. To find emails from someone, press 3\. For your packages, press 4\. To go back, press star\.$/);
+  r = await c.press('2');
   for (const s of ['For Important, press 1.', 'For Personal, press 2.', 'For Bills, press 3.', 'For Orders and deliveries, press 4.', 'For Promotions, press 5.', 'For All mail, press 6.', 'For Sent, press 7.']) assert.ok(r.text.includes(s), `missing: ${s}`);
 }));
 
@@ -125,15 +125,16 @@ test('message header: sender, date, subject, attachments; then summary', () => w
   const c = await login(srv);
   await c.press('1');
   let r = await c.press('1');
-  assert.match(r.text, /New emails\. 4 messages\. 1\. Jane Doe, yesterday\. Dinner Friday\. 2\. Electric Co, yesterday/);
-  assert.match(r.text, /To open one, press its number\. To hear them one after another, press 9\. To go back, press star\.$/);
+  assert.match(r.text, /New emails\. 4 messages\. Press a number anytime to open one\. 1\. Jane Doe, yesterday\. Dinner Friday\. 2\. Electric Co, yesterday/);
+  assert.match(r.text, /To hear them one after another, press 9\. To go back, press star\.$/);
   r = await c.press('1');
   assert.match(r.text, /Message 1 of 4\. From Jane Doe, yesterday at/);
   assert.match(r.text, /yesterday at 10:05 AM/);
   assert.match(r.text, /AM\. Dinner Friday\./);
   assert.match(r.text, /1 attachment: a P D F/);
   assert.doesNotMatch(r.text, /jane@example\.com/);
-  r = await c.press('1');
+  assert.match(r.text, /To hear it all, press 1\. For the next message, press 2\. To reply, press 3\. For more choices, press 0\. To go back, press star\.$/);
+  r = await c.press('6');
   assert.match(r.text, /Summary\. Jane asks whether dinner/);
 }));
 
@@ -143,7 +144,7 @@ test('summary falls back to the first sentences when the AI service fails', () =
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  const r = await c.press('1');
+  const r = await c.press('6');
   assert.match(r.text, /Summary\. Hi Yosef, Are we still on for dinner Friday at 7\?/);
 }));
 
@@ -152,12 +153,12 @@ test('full text strips signatures and quoted replies; next/previous/repeat work'
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  let r = await c.press('2');
+  let r = await c.press('1');
   assert.match(r.text, /Are we still on for dinner Friday at 7/);
   assert.doesNotMatch(r.text, /Sent from my iPhone|old quoted text/);
   r = await c.silence(); // end of a one-part message
   assert.match(r.text, /End of message/);
-  r = await c.press('3');
+  r = await c.press('2');
   assert.match(r.text, /Message 2 of 4\. From Electric Co/);
   r = await c.press('4');
   assert.match(r.text, /Message 1 of 4/);
@@ -170,9 +171,9 @@ test('full text strips signatures and quoted replies; next/previous/repeat work'
 test('HTML email: amounts kept, tracking links, pixels and footers removed', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1');
-  await c.press('3'); // folders
+  await c.press('2'); // folders
   await c.press('3'); // Bills
-  const r = await c.press('2');
+  const r = await c.press('1');
   assert.match(r.text, /Amount due: \$84\.12 by December 20/);
   assert.doesNotMatch(r.text, /track\.example|px\.example|Unsubscribe|Privacy Policy|<p>/);
 }));
@@ -182,10 +183,10 @@ test('long email is read in parts with pause, resume, back, repeat, skip and spe
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  await c.press('3');
-  let r = await c.press('3');
+  await c.press('2');
+  let r = await c.press('2');
   assert.match(r.text, /Long Writer, yesterday at 10:05 AM\. Quarterly plan\./);
-  r = await c.press('2');
+  r = await c.press('1');
   assert.match(r.text, /sentence number 1 /);
   assert.equal(r.gather.timeout, '1');
   r = await c.silence(); // auto-advances
@@ -217,12 +218,12 @@ test('email content cannot inject call commands (escaped as plain words)', () =>
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  await c.press('3');
-  await c.press('3');
-  let r = await c.press('3');
+  await c.press('2');
+  await c.press('2');
+  let r = await c.press('2');
   assert.match(r.text, /From Attacker/);
   assert.doesNotMatch(r.xml, /<Dial>/);
-  r = await c.press('2');
+  r = await c.press('1');
   assert.doesNotMatch(r.xml, /<Dial>/);
   assert.match(r.xml, /&lt;Dial&gt;/);
 }));
@@ -242,7 +243,7 @@ test('mail stays unread: only read-only GET calls reach Gmail', () => withServer
 test('search by favorite sender', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1');
-  let r = await c.press('8');
+  let r = await c.press('3');
   assert.match(r.text, /Jane: press 1/);
   r = await c.press('1');
   assert.match(r.text, /Messages from Jane\. 1 message/);
@@ -252,7 +253,7 @@ test('search by favorite sender', () => withServer(async (srv) => {
 test('speech search only when the paid speech option is on', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1');
-  let r = await c.press('8');
+  let r = await c.press('3');
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('Long Writer');
   assert.match(r.text, /Messages from Long Writer\. 1 message/);
@@ -315,7 +316,7 @@ test('email list: pick by number, star returns to the list, bad key', () => with
   let r = await c.press('2');
   assert.match(r.text, /Message 2 of 4\. From Electric Co/);
   r = await c.press('*');
-  assert.match(r.text, /^1\. Jane Doe, yesterday/);
+  assert.match(r.text, /^Press a number anytime to open one\. 1\. Jane Doe, yesterday/);
   r = await c.press('8');
   assert.match(r.text, /^There are no older ones here\./);
   r = await c.press('5');
@@ -353,7 +354,7 @@ test('send money to a saved person: amount, limit, read-back, then connect with 
 test('email folders chosen on the website are read on the phone in order', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1');
-  let r = await c.press('3');
+  let r = await c.press('2');
   assert.match(r.text, /^Folders\. For Banking, press 1\. For Security codes, press 2\. For Kids school, press 3\. To go back, press star\.$/);
   r = await c.press('4');
   assert.match(r.text, /That key is not an option/);
@@ -410,11 +411,11 @@ test('more services: saved car service with a pickup place, local taxis near hom
   const c2 = await login(srv);
   await c2.press('5'); await c2.press('1');
   r = await c2.press('2');
-  assert.match(r.text, /^One moment, I am finding taxis and car services near you\. Taxis and car services near Lakewood, from Google Maps, Jewish car services first\. 1\. Heimish Car Service, rated 4\.7 by 60 people\. 2\. No Site Taxi, rated 4\.9 by 500 people\. 3\. Lakeview Taxi, rated 4\.8 by 320 people\. 4\. Quick Cab, rated 4\.5 by 40 people\. 5\. Route 9 Taxi/);
+  assert.match(r.text, /^One moment, I am finding taxis and car services near you\. Taxis and car services near Lakewood, from Google Maps, Jewish car services first\. Press a number anytime to call one\. 1\. Heimish Car Service, rated 4\.7 by 60 people\. 2\. No Site Taxi, rated 4\.9 by 500 people\. 3\. Lakeview Taxi, rated 4\.8 by 320 people\. 4\. Quick Cab, rated 4\.5 by 40 people\. 5\. Route 9 Taxi/);
   assert.doesNotMatch(r.text, /Bad Taxi/, 'low rating: left out');
   r = await c2.press('*');
   r = await c2.press('1');
-  assert.match(r.text, /Jewish car services near Lakewood, as Google Maps finds them when I search for Jewish and heimish car services\. 1\. Heimish Car Service, rated 4\.7 by 60 people\. To call one/);
+  assert.match(r.text, /Jewish car services near Lakewood, as Google Maps finds them when I search for Jewish and heimish car services\. Press a number anytime to call one\. 1\. Heimish Car Service, rated 4\.7 by 60 people\./);
   assert.doesNotMatch(r.text, /Route 9 Taxi/, 'a taxi Google returns for a Jewish search is not called Jewish outside a Jewish neighborhood unless its name says so');
   r = await c2.press('*'); r = await c2.press('2');
   r = await c2.press('3');
@@ -437,8 +438,10 @@ test('forward an email with its documents to someone in the address book, only a
   await c.press('1');
   await c.press('1');
   let r = await c.press('1');
-  assert.match(r.text, /To forward, press 8\./);
-  r = await c.press('8');
+  assert.match(r.text, /For more choices, press 0\./);
+  r = await c.press('0');
+  assert.match(r.text, /To forward, press 7\./);
+  r = await c.press('7');
   assert.match(r.text, /^Who should get this email\? For Jane, press 1\. To go back, press star\.$/);
   r = await c.press('1');
   assert.match(r.text, /^Forward the email from Jane Doe, with 1 attachment, to Jane, at j a n e, at e x a m p l e dot com\? To send it, press 1\./);
@@ -451,7 +454,7 @@ test('forward an email with its documents to someone in the address book, only a
 test('forwarding with no one to send to: add their email right there, then back to forwarding', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1'); await c.press('1'); await c.press('1');
-  let r = await c.press('8');
+  let r = await c.press('7');
   assert.match(r.text, /^No one with an email address is in your address book yet\. Let us add one now\. Say the name of the person, like Mom/);
   assert.doesNotMatch(r.text, /website|Settings|main menu/);
   r = await c.sayWords('Mom');
@@ -469,12 +472,12 @@ test('forwarding with no one to send to: add their email right there, then back 
 test('adding someone right there: star goes back with nothing saved', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1'); await c.press('1'); await c.press('1');
-  let r = await c.press('8');
+  let r = await c.press('7');
   assert.match(r.text, /Let us add one now/);
   r = await c.press('*');
   assert.match(r.text, /^Nothing was saved\. /);
   assert.doesNotMatch(r.text, /Let us add/);
-  assert.match(r.text, /To forward, press 8\./);
+  assert.match(r.text, /For more choices, press 0\./);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), DIALDESK_FAVORITE_SENDERS: '[]' }));
 
 test('fresh line with email not connected: email and packages say so, never "slow to answer"', () => withServer(async (srv) => {
@@ -612,7 +615,7 @@ test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local
   assert.match(r.text, /Type the 5 digit ZIP code where you want to be picked up/);
   assert.match(r.xml, /numDigits="5"/);
   r = await c.press('08701');
-  assert.match(r.text, /^One moment, I am finding taxis and car services near Lakewood\. Taxis and car services near Lakewood, from Google Maps, Jewish car services first\. 1\. Heimish Car Service/);
+  assert.match(r.text, /^One moment, I am finding taxis and car services near Lakewood\. Taxis and car services near Lakewood, from Google Maps, Jewish car services first\. Press a number anytime to call one\. 1\. Heimish Car Service/);
   const c2 = await login(srv);
   await c2.press('5'); await c2.press('1');
   r = await c2.press('2');
@@ -676,7 +679,7 @@ test('find a phone number by name and town, then call it', () => withServer(asyn
   let r = await c.press('2');
   assert.match(r.text, /Say the business name\. Add the town if you know it/);
   r = await c.sayWords('evergreen in monsey');
-  assert.match(r.text, /I found 1\. 1\. Evergreen Kosher, Monsey, NY\. Open now\. Phone: 8 4 5, 5 5 5, 0 1 1 0\. To call one, press its number\./);
+  assert.match(r.text, /I found 1\. To call it, press 1\. 1\. Evergreen Kosher, Monsey, NY\. Open now\. Phone: 8 4 5, 5 5 5, 0 1 1 0\./);
   r = await c.press('1');
   assert.match(r.xml, /<Number>\+18455550110<\/Number>/);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));

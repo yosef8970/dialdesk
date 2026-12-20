@@ -1,4 +1,6 @@
 'use strict';
+// Always UTC, as on Twilio: see src/zmanim.js.
+if (process.env.TZ !== 'UTC') process.env.TZ = 'UTC';
 const { timed } = require('./net');
 // Wires configuration into the call flow. Used by both the Twilio Function
 // (functions/voice.protected.js) and the standalone server (server.js).

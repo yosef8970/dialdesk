@@ -409,7 +409,7 @@ class Call {
   // 1 car -> 2 2, 2 letter -> 7 1, 3 address book -> 4 4. Packages
   // were 7: they are now Email (1), then 5.
   async press(digits) {
-    const atMain = this.classic !== false && this.last && /Email and packages, 1\.|Email, 1\. Directions|Email, 1\. Getting around|For email and packages, press 1\.|Main menu\.|welcome to Dialdesk/.test(this.last.text || '');
+    const atMain = this.classic !== false && this.last && /Email and packages, 1\.|Email, 1\. Directions|Email, 1\. Getting around|For email and packages, press 1\.|Main menu\.|welcome to Dialdesk|How may I help\?/.test(this.last.text || '');
     if (this.svc) {
       this.svc = false;
       const map = { 1: ['2', '2'], 2: ['7', '1'], 3: ['4', '4'] }[digits];
@@ -423,7 +423,7 @@ class Call {
     if (atMain && digits === '6') { await this.post(this.next, { Digits: '5' }); return this.post(this.next, { Digits: '1' }); }
     // Shopping is now 3 by itself; money is in Letters and money (7, then 2).
     if (atMain && digits === '3') return this.post(this.next, { Digits: '3' });
-    const two = atMain && { 2: ['2', '1'], 4: ['7', '2'], 7: ['1', '5'] }[digits];
+    const two = atMain && { 2: ['2', '1'], 4: ['7', '2'], 7: ['1', '4'] }[digits];
     if (two) { await this.post(this.next, { Digits: two[0] }); return this.post(this.next, { Digits: two[1] }); }
     return this.post(this.next, { Digits: digits });
   }

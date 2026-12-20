@@ -92,7 +92,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const more = (p + 1) * PAGE < l.items.length ? ' For more items, press 9.' : '';
     const n = l.items.length;
     const intro = p === 0 ? `Your list, ${n} item${n === 1 ? '' : 's'}. ` : '';
-    const text = `${pre}${intro}${parts.join(' ')} To change an item, press its number. To add one, press 8.${more} To go back, press star.`;
+    const text = `${pre}${intro}Press a number anytime to change an item. ${parts.join(' ')} To add one, press 8.${more} To go back, press star.`;
     return ctx.menu({ ...base(s), s: 'shl', pg: p }, text);
   }
 

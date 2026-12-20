@@ -115,7 +115,7 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   const c = await login(srv);
   await c.press('3');
   let r = await c.press('2');
-  assert.match(r.text, /^Your list, 3 items\. 1, paper towels\. 2, 2 AA batteries\. 3, laundry detergent\. To change an item, press its number\./);
+  assert.match(r.text, /^Your list, 3 items\. Press a number anytime to change an item\. 1, paper towels\. 2, 2 AA batteries\. 3, laundry detergent\./);
   r = await c.press('2');
   assert.match(r.text, /^AA batteries, quantity 2\. To remove it, press 1\. To skip it this time, press 2\. To change the amount, press 3\. To choose the store, press 4\. To choose the brand and size, press 5\. To choose only the size, press 6\./);
   r = await c.press('3');

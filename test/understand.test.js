@@ -97,7 +97,8 @@ test('D5: the main help, trip results, minyan help and traffic calls are short (
   const words = (t) => t.split(/\s+/).filter(Boolean).length;
   let c = await login(srv);
   let r = await c.press('0');
-  assert.ok(words(r.text) <= 45, r.text);
+  // About 25 seconds: the keys, speed dial on pound, and star to go back.
+  assert.ok(words(r.text) <= 60, r.text);
   assert.match(r.text, /For more detail on any key, press 0 again\./);
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
   const minyanHelp = src('minyan.js').match(/const ALL_KEYS = '([^']+)'/)[1];

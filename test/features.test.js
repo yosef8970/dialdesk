@@ -14,7 +14,7 @@ async function login(srv) {
   const c = new Call(srv);
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu|welcome to Dialdesk/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
   return c;
 }
 
@@ -48,7 +48,7 @@ test('reconnecting after a hang-up requires a fresh PIN; the old call token is d
   // A correct PIN on the new call works.
   r = await again.post(`${BASE}/voice`, {});
   r = await again.press(PIN);
-  assert.match(r.text, /Main menu|welcome to Dialdesk/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
 }));
 
 test('reading every section and message leaves unread mail unread (no write calls)', () => withServer(async (srv) => {
@@ -69,10 +69,13 @@ test('reading every section and message leaves unread mail unread (no write call
 
 // ---------- weather ----------
 
-test('weather: asks for a ZIP, reads that place, pages, repeats, back', () => withServer(async (srv) => {
+test('weather: home in one step, 7 for a ZIP, reads that place, pages, repeats, back', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('6');
-  assert.match(r.text, /Weather\. Enter a 5 digit ZIP code\. For Home, press 1 then pound/);
+  assert.match(r.text, /^Weather for Home\. Today:/, 'home weather right away, no ZIP question');
+  assert.match(r.text, /For a different ZIP code, press 7\./);
+  r = await c.press('7');
+  assert.match(r.text, /^Enter a 5 digit ZIP code/);
   assert.match(r.xml, /numDigits="5"/);
   assert.match(r.xml, /finishOnKey="#"/);
   r = await c.press('11230');
@@ -94,14 +97,13 @@ test('weather: asks for a ZIP, reads that place, pages, repeats, back', () => wi
   r = await c.press('*');
   assert.match(r.text, /For the markets and dollar rates, press 2\. To go back, press star\./);
   const wx = srv.calls.filter((x) => x.url.includes('api.weather.gov'));
-  assert.equal(wx.length, 2, 'forecast cached: one points call and one forecast call for the whole call');
-  assert.match(wx[0].url, /\/points\/40\.6230,-73\.9650$/, 'Brooklyn coordinates sent, nothing else');
+  assert.equal(wx.length, 4, 'forecast cached: one points call and one forecast call per place for the whole call');
+  assert.match(wx[2].url, /\/points\/40\.6230,-73\.9650$/, 'Brooklyn coordinates sent, nothing else');
 }, WX));
 
 test('weather: 1 means home, 7 picks a different ZIP, each place cached on its own', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('6');
-  let r = await c.press('1');
+  let r = await c.press('6');
   assert.match(r.text, /Weather for Home\. Today:/);
   r = await c.press('7');
   assert.match(r.text, /^Enter a 5 digit ZIP code/);
@@ -120,13 +122,15 @@ test('weather: 1 means home, 7 picks a different ZIP, each place cached on its o
 test('weather: wrong ZIPs are refused without any lookup; star goes back', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('6');
+  await c.press('7');
+  const before = srv.calls.filter((x) => x.url.includes('api.weather.gov')).length;
   let r = await c.press('00000');
   assert.match(r.text, /I could not find ZIP code 0 0 0 0 0\. Enter a 5 digit ZIP code/);
   r = await c.press('123');
   assert.match(r.text, /A ZIP code has 5 digits/);
   r = await c.press('*');
   assert.match(r.text, /For the markets and dollar rates, press 2\. To go back, press star\./);
-  assert.ok(!srv.calls.some((x) => x.url.includes('api.weather.gov')), 'no weather calls for bad ZIPs');
+  assert.equal(srv.calls.filter((x) => x.url.includes('api.weather.gov')).length, before, 'no weather calls for bad ZIPs');
 }, WX));
 
 test('weather with no home saved still works by ZIP; outage returns to the main menu', async () => {
@@ -143,8 +147,7 @@ test('weather with no home saved still works by ZIP; outage returns to the main 
   await withServer(async (srv) => {
     srv.calls.wxFail = true;
     const c = await login(srv);
-    await c.press('6');
-    const r = await c.press('11230');
+    const r = await c.press('6');
     assert.match(r.text, /slow to answer|something went wrong/);
     assert.match(r.text, /Email, 1\. Getting around/);
   }, WX);
@@ -168,7 +171,7 @@ test('packages: one list of everything found, choose one, not delivered first', 
   const c = await login(srv);
   let r = await c.press('7');
   assert.match(r.text, /^One moment, I am checking your email for packages\. I found 3 packages on the way and 1 delivered/);
-  assert.match(r.text, /On the way: 1\. From .*out for delivery, expected today\. 2\. .*3\. .*To hear one, press its number\. For delivered packages, press 8\./);
+  assert.match(r.text, /On the way\. Press a number anytime to hear one\. 1\. From .*out for delivery, expected today\. 2\. .*3\. .*For delivered packages, press 8\./);
   assert.equal((r.text.match(/out for delivery/g) || []).length, 1, 'the lamp appears once, with its newest status');
   r = await c.press('1');
   assert.match(r.text, /Package 1 of 3\. .*Out for delivery\. Expected today\. Carrier U P S, tracking number ending in 6 7 8 4/);
@@ -181,9 +184,9 @@ test('packages: one list of everything found, choose one, not delivered first', 
   r = await c.press('3');
   assert.match(r.text, /That was the last package/);
   r = await c.press('9');
-  assert.match(r.text, /On the way: 1\./);
+  assert.match(r.text, /On the way\. Press a number anytime to hear one\. 1\./);
   r = await c.press('8');
-  assert.match(r.text, /Delivered: 1\. From Target, delivered, delivered Monday, December 14\./);
+  assert.match(r.text, /Delivered\. Press a number anytime to hear one\. 1\. From Target, delivered, delivered Monday, December 14\./);
   r = await c.press('1');
   assert.match(r.text, /Package 1 of 1\. From Target\. Delivered\. Delivered Monday, December 14\. Carrier U S P S, tracking number ending in 1 2 3 4/);
   assert.doesNotMatch(r.xml, /<Dial>/);
@@ -193,9 +196,9 @@ test('packages: one list of everything found, choose one, not delivered first', 
   r = await c.press('*');
   assert.match(r.text, /Package 1 of 1\./);
   r = await c.press('*');
-  assert.match(r.text, /Delivered: 1\./);
+  assert.match(r.text, /Delivered\. Press a number anytime to hear one\. 1\./);
   r = await c.press('*');
-  assert.match(r.text, /Main menu|welcome to Dialdesk|You have 9 new emails/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?|You have 9 new emails/);
   const logs = srv.logs.join('\n');
   for (const bad of ['1Z999', 'Desk lamp', 'Target', '9400111']) assert.ok(!logs.includes(bad), `log leaked ${bad}`);
 }, {}, { mailbox: pkgMailbox() }));
@@ -218,9 +221,9 @@ test('package detection ignores ordinary mail and FedEx-looking numbers without 
 test('very long email (about 40,000 characters) is read in parts without errors', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1');
-  await c.press('3');              // folders
+  await c.press('2');              // folders
   let r = await c.press('6');      // all mail
-  r = await c.press('2');          // full text of message 1
+  r = await c.press('1');          // full text of message 1
   let parts = 0;
   while (!/End of message/.test(r.text) && parts < 400) { r = await c.silence(); parts++; }
   assert.match(r.text, /End of message/);
@@ -243,8 +246,8 @@ test('email: reply by voice is read back and sent only after pressing 1', () => 
   await c.press('1');
   await c.press('1');
   let r = await c.press('9');                 // new emails, message 1 (Jane)
-  assert.match(r.text, /To reply, press 6\./);
-  r = await c.press('6');
+  assert.match(r.text, /To reply, press 3\./);
+  r = await c.press('3');
   assert.match(r.text, /^Reply to Jane Doe\. Say your reply/);
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('yes see you at seven');
@@ -253,27 +256,27 @@ test('email: reply by voice is read back and sent only after pressing 1', () => 
   r = await c.press('1');
   assert.match(r.text, /^Your reply was sent\./);
   assert.deepEqual(srv.calls.replies, [{ id: 'm0000001', text: 'yes see you at seven' }]);
-  r = await c.press('6');
+  r = await c.press('3');
   r = await c.sayWords('never mind');
   r = await c.press('*');
   assert.match(r.text, /^Not sent\./);
   assert.equal(srv.calls.replies.length, 1);
 }, SCRIPT_MAIL));
 
-test('email: attachment opened with 7; continue where you left off', () => withServer(async (srv) => {
+test('email: attachment opened with 8; continue where you left off', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1');
   await c.press('1');
   let r = await c.press('9');
-  assert.match(r.text, /To hear it, press 7\./);
-  r = await c.press('7');
+  assert.match(r.text, /To hear it, press 8\./);
+  r = await c.press('8');
   assert.match(r.text, /^Attachment 1 of 1, /);
-  r = await c.press('3');                     // next message
+  r = await c.press('2');                     // next message
   assert.match(r.text, /Message 2 of/);
   r = await c.press('*');                     // back to the list
-  assert.match(r.text, /To open one, press its number/);
+  assert.match(r.text, /Press a number anytime to open one/);
   r = await c.press('*');                     // back to email home
-  assert.match(r.text, /To continue where you left off, press 2\./);
-  r = await c.press('2');
+  assert.match(r.text, /To continue where you left off, press 5\./);
+  r = await c.press('5');
   assert.match(r.text, /^Continuing\. Message 2 of/);
 }, SCRIPT_MAIL));

@@ -237,8 +237,8 @@ test('flow 3: a city asks which shul first; 1 reads a short list a few at a time
   assert.ok(!r.searched.length, 'nothing is searched or read out before the caller chooses');
   const l = await r.run('6');
   assert.equal(l.s.s, 'mnsl');
-  assert.match(l.t, /shuls and minyanim near Lakewood, nearest first\. 1, Bais Medrash Ohr Chaim, Lakewood\. 2, Chabad of Lakewood/);
-  assert.match(l.t, /To hear one, press its number\./);
+  assert.match(l.t, /shuls and minyanim near Lakewood, nearest first\. Press a number anytime to hear one\. 1, Bais Medrash Ohr Chaim, Lakewood\. 2, Chabad of Lakewood/);
+  assert.match(l.t, /^\d+ shuls and minyanim near Lakewood, nearest first\. Press a number anytime/);
   const one = await r.run('1');
   assert.match(one.t, /1 of \d+\. Bais Medrash Ohr Chaim/);
   assert.match((await r.run('*')).t, /1, Bais Medrash Ohr Chaim/);

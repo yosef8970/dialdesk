@@ -19,7 +19,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\?/);
+  assert.match(r.text, /^Good (morning|afternoon|evening)(, and welcome to Dialdesk\. How may I help you\?|\. How may I help\? For the full list of options, press 0\.$)/);
   return c;
 }
 const NOW = Date.parse('2026-12-17T15:00:00Z');
@@ -47,19 +47,29 @@ test('Today menu: the date, the weather and the markets; no news', () => withSer
   r = await c.press('*');
   assert.match(r.text, /For the weather, press 1\./);
   r = await c.press('*');
-  assert.match(r.text, /Main menu|welcome to Dialdesk/);
+  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
   assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 0, 'no news is read');
 }, { DIALDESK_STOCKS: '["AAPL"]' }, { now: () => NOW }));
 
-test('no shortcuts: pound at the main menu is not an option, and no menu mentions shortcuts', () => withServer(async (srv) => {
-  const c = await login(srv);
-  const r = await c.press('#');
-  assert.match(r.text, /That key is not an option|Main menu/);
-  assert.doesNotMatch(r.text, /Shortcut/i);
+test('speed dial in one step: pound, then the number; the main help says so; no other shortcuts', () => withServer(async (srv) => {
+  await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }]);
+  let c = await login(srv);
   const h = await c.press('0');
-  assert.doesNotMatch(h.text, /shortcut|pound/i);
+  assert.match(h.text, /To call someone on your speed dial, press pound, then their number\./);
+  assert.match(h.text, /To go back, press star\.$/);
+  c = await login(srv);
+  let r = await c.press('#');
+  assert.match(r.text, /^Speed dial number\?$/);
+  assert.equal(r.gather.numDigits, '1');
+  r = await c.press('1');
+  assert.match(r.xml, /<Number>\+17325550188<\/Number>/, 'speed dial 1 is called');
+  c = await login(srv);
+  await c.press('#');
+  r = await c.press('7');
+  assert.match(r.text, /^No one is saved as number 7\. /);
+  assert.doesNotMatch(r.xml, /<Dial/);
   for (const x of c.history) assert.doesNotMatch(x.text, /shortcut/i);
-}, {}, { now: () => NOW }));
+}, { DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
 
 test('say what you want: words go straight to the right place', () => {
   const cases = {
@@ -112,9 +122,9 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   r = await say('what is the Hebrew date');
   assert.match(r.text, /^Today is .*For the weather, press 1\. For the markets and dollar rates, press 2\./);
   r = await say('check my mail');
-  assert.match(r.text, /New emails\. \d+ messages\. 1\. /);
+  assert.match(r.text, /New emails\. \d+ messages\. Press a number anytime to open one\. 1\. /);
   r = await say('emails from Jane');
-  assert.match(r.text, /^Emails from Jane\./);
+  assert.match(r.text, /^Emails from Jane\..*Messages from Jane\. 1 message/, 'the search for Jane runs, not the packages list');
   r = await say('did my Amazon order ship');
   assert.match(r.text, /^One moment, I am checking your email for packages\./);
   r = await say('what is the best price for paper towels');
@@ -167,7 +177,7 @@ test('live tracking: newest scan, the place said plainly, a monthly limit, resul
 test('packages on the phone: live status (2), the carrier line with the number (6), the full number (7), and any typed number', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('1');
-  r = await c.press('5');
+  r = await c.press('4');
   assert.match(r.text, /To check any tracking number, press 7\./);
   r = await c.press('1');
   assert.match(r.text, /To hear where it is right now, press 2\. To call the post office, press 6\. For the full tracking number, press 7\./);
@@ -181,7 +191,7 @@ test('packages on the phone: live status (2), the carrier line with the number (
   // A number from a paper slip, typed in.
   const c2 = await login(srv);
   await c2.press('1');
-  await c2.press('5');
+  await c2.press('4');
   r = await c2.press('7');
   assert.match(r.text, /^Type the tracking number, then pound\./);
   r = await c2.press('9400111899223197428490');
@@ -195,7 +205,7 @@ test('packages on the phone: live status (2), the carrier line with the number (
 test('packages without the Ship24 key say how to get live tracking, and still offer the carrier line', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1');
-  await c.press('5');
+  await c.press('4');
   let r = await c.press('7');
   r = await c.press('123456789012');
   assert.match(r.text, /That looks like a FedEx number\. Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9\. To call FedEx, press 6\./);
