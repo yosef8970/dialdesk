@@ -233,7 +233,7 @@ test('flow 3: a city asks which shul first; 1 reads a short list a few at a time
   const r = rig(Date.parse('2026-12-17T19:00:00Z'));
   const a = await r.begin();
   assert.equal(a.s.s, 'mncity');
-  assert.match(a.t, /^Minyan and zmanim, near home\. For the next minyan, press 1\. For Shacharis, Mincha or Maariv, press 2, 3 or 4\. For today's zmanim, press 5\. For a list of every shul, press 6\. To find a shul by name, just say it\. For another city or ZIP code, press 7\./);
+  assert.match(a.t, /^Minyan and zmanim, near home\. For the next minyan, press 1\. For Shacharis, Mincha or Maariv, press 2, 3 or 4\. For today's zmanim, press 5\. To find a shul by name, just say it\. For more choices, press 0\./);
   assert.ok(!r.searched.length, 'nothing is searched or read out before the caller chooses');
   const l = await r.run('6');
   assert.equal(l.s.s, 'mnsl');

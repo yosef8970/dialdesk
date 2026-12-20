@@ -274,7 +274,7 @@ test('0, 0, 0 at the main menu: where to find each thing, in short pages; a firs
 test('minyan menu: the same keys near home and in any city; 9 types a shul name', () => withServer(async (srv) => {
   const c = await login(srv);
   const top = await c.press('6');
-  assert.match(top.text, /^Minyan and zmanim, near home\. .*For the next minyan, press 1\. For Shacharis, Mincha or Maariv, press 2, 3 or 4\. For today's zmanim, press 5\. For a list of every shul, press 6\. To find a shul by name, just say it\. For another city or ZIP code, press 7\./);
+  assert.match(top.text, /^Minyan and zmanim, near home\. .*For the next minyan, press 1\. For Shacharis, Mincha or Maariv, press 2, 3 or 4\. For today's zmanim, press 5\. To find a shul by name, just say it\. For more choices, press 0\./);
   assert.ok(words(top.text) <= 75, `${words(top.text)} words`);
   assert.match((await c.press('9')).text, /^Type the shul's name on the keypad/);
   await c.press('*');

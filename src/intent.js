@@ -5,6 +5,7 @@
 // for free; only a sentence they do not understand goes to the AI (Claude
 // Haiku, a fraction of a cent), and anything left over is treated as a
 // question for Ask.
+const { fixHeard } = require('./heard');
 
 // One zman by name, as zmanim.js names them.
 const ZMAN = [
@@ -48,11 +49,28 @@ function shulName(t) {
   return ok ? name + (after && !/^(me|here|home|my )/.test(after[2]) ? ` shul ${after[1]} ${after[2]}` : '') : '';
 }
 
+// "Lutsk school", "Lutz": a shul known by that name (shuldb.js), even
+// when the phone hears "shul" as "school".
+const { NICKNAMES } = require('./shuldb');
+const SCHOOL_WORDS = /\b(my|our|the|a|kids?|children'?s?|high|middle|elementary|public|private|day|nursery|music|driving|hebrew|sunday|night|summer|bus|yeshiva|cheder|girls?|boys?)\b/;
+function shulNick(t) {
+  const m = t.match(/^(?:(?:find|where is|where's|take me to)\s+)?(?:the\s+)?((?:[a-z'-]+ ){0,2}[a-z'-]+?)(?:\s+(?:school|schools|shul|synagogue))?$/);
+  if (!m || SCHOOL_WORDS.test(m[1])) return '';
+  const name = m[1].replace(/\s+(schools?|shul|synagogue)$/, '');
+  return NICKNAMES.some((n) => n.said.test(name)) ? `${name} shul` : '';
+}
+
 // Returns { do: <intent>, ...details }.
 function rules(speech) {
   const raw = String(speech || '').trim();
-  const t = raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ');
+  // Misheard Jewish words first ("mint cha", "shabbis", "zemanim"), so they
+  // work even when the AI is slow or down.
+  let t = fixHeard(raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ')).toLowerCase();
   if (!t) return { do: '' };
+  const nick = shulNick(t);
+  if (nick) return { do: 'minyan', prayer: 'n', shul: nick };
+  if (/^(?:(?:the|this week'?s|when is) )?shabbos(?: times| zmanim| candle lighting)?$/.test(t)) return { do: 'zmanim', place: 'home', which: 'shabbos' };
+  t = t.replace(/\b(\S+) schools?$/, (w, a) => (/^(lutzk|lutsk|lutz)$/.test(a) ? `${a} shul` : w));
   if (/^(?:(?:ok(?:ay)?|thanks|thank you),? )?(hang up|goodbye|good bye|bye( bye)?|i'?m done|i am done|i'?m finished|i am finished|that'?s (?:all|it)|that is (?:all|it)|end (?:the |this )?call|end it|nothing else)(?:,? (?:thank you|thanks|goodbye|bye)(?: very much)?)*$/.test(t)) return { do: 'hangup' };
   if (/^(?:please )?(main menu|go back|back|go to the main menu|start over|go home)(?: please)?$/.test(t)) return { do: 'main' };
   if (/^(help|help me|i need help|what can (you|i) do|menu|options|choices|what are (my|the) (choices|options)|what (choices|options) do i have|i'?m confused|i am confused|i don'?t understand|i do not understand)( please)?$/.test(t)) return { do: 'help' };

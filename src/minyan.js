@@ -251,7 +251,7 @@ function createMinyanPhone(deps = {}) {
     const last = s.top ? await lastPlace() : null;
     const again = last && keyOf(last.label) !== keyOf(s.mln) ? ` To search near ${last.label} again, press 8.` : '';
     const head = s.top ? 'Minyan and zmanim, near home.' : String(pre).includes(s.mln) ? '' : `${s.mln}.`;
-    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}${head ? head + ' ' : ''}${note ? note + ' ' : ''}For the next minyan, press 1. For Shacharis, Mincha or Maariv, press 2, 3 or 4. For today's zmanim, press 5. For a list of every shul, press 6. To find a shul by name, just say it. ${s.top ? 'For another city or ZIP code' : 'For another place'}, press 7.${again} To go back, press star.`, SAYP);
+    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}${head ? head + ' ' : ''}${note ? note + ' ' : ''}For the next minyan, press 1. For Shacharis, Mincha or Maariv, press 2, 3 or 4. For today's zmanim, press 5. To find a shul by name, just say it. For more choices, press 0.${again} To go back, press star.`, SAYP);
   }
   async function cityKey(s, k, speech, ctx) {
     if (k === '*') return s.top ? ctx.back(s) : start(s, ctx);
@@ -818,7 +818,7 @@ function createMinyanPhone(deps = {}) {
       case 'mnnone': return none(s, ctx, help);
       case 'mntip': return tip(s, ctx, help);
       case 'mnshl': return shulLoad(s, ctx);
-      case 'mncity': return opt && opt.help ? ctx.menu(s, `${help}The keys: the next minyan, 1. Shacharis, Mincha or Maariv, 2, 3 or 4. Zmanim, 5. Every shul, 6. Another place, 7. To type a shul's name on the keypad, 9. Or just say a shul's name. To go back, star.`, SAYP) : cityAsk(s, ctx);
+      case 'mncity': return opt && opt.help ? ctx.menu(s, `${help}All choices. The next minyan, 1. Shacharis, Mincha or Maariv, 2, 3 or 4. Zmanim, 5. A list of every shul, 6. ${s.top ? 'Another city or ZIP code' : 'Another place'}, 7. To type a shul's name on the keypad, 9. Or just say a shul's name. To go back, star.`, SAYP) : cityAsk(s, ctx);
       case 'mnch': { const c = store ? await store.get(CHOICE(s)).catch(() => null) : null; return c ? choiceAsk(s, ctx, c.shuls, c.place, help) : start(s, ctx, help); }
       case 'mns': { const shul = store ? await store.get(SHULK(s)).catch(() => null) : null; return shul ? shulCard(s, ctx, shul, help) : start(s, ctx, help); }
       case 'mnsl': { const r = await getRes(s); return r && r.items ? brief(s, ctx, r, help) : cityAsk(s, ctx, help); }

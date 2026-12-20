@@ -297,8 +297,9 @@ function createIvr(deps) {
         try { calls = Number(((await deps.store.get('call-count')) || {}).n) || 0; } catch { calls = 0; }
         await deps.store.set('call-count', { n: calls + 1 }).catch(() => {});
       }
-      if (calls >= 5) return menu(home, `${greeting(true)} ${MAIN_SAY_SHORT}`, START_OPTS());
-      return menu(home, `${greeting()} ${MAIN_SAY}`, START_OPTS());
+      const opts = await startOpts();
+      if (calls >= 5) return menu(home, `${greeting(true)} ${MAIN_SAY_SHORT}`, opts);
+      return menu(home, `${greeting()} ${MAIN_SAY}`, opts);
     }
     const a = (st.a || 0) + 1;
     log('auth-fail', { attempt: a });
@@ -1447,6 +1448,7 @@ function createIvr(deps) {
     const ids = s.ids.slice(from, from + PAGE);
     const ms = await Promise.all(ids.map((id) => deps.gmail.get(id).catch(() => null)));
     const lines = ms.map((m, j) => m ? `${j + 1}. ${niceFrom(m.from)}, ${dayWord(m.date, now())}. ${niceSubject(m.subject, 14)}.` : `${j + 1}. This one could not load.`).join(' ');
+    rememberSenders(ms.filter(Boolean).map((m) => niceFrom(m.from)));
     const last = from + ids.length >= s.ids.length;
     const keys = `${pg > 0 ? 'For newer ones, press 7. ' : ''}${last ? '' : 'For older ones, press 8. '}To hear them one after another, press 9. To go back, press star.`;
     // The keys first, so the caller does not wait through the whole list.
@@ -1570,11 +1572,13 @@ function createIvr(deps) {
   }
 
   // ---------- search by sender ----------
-  function startSearch(s) {
+  async function startSearch(s) {
     const favs = (cfg.favoriteSenders || []).slice(0, 8);
     const favText = favs.map((f, i) => `${f.name}: press ${i + 1}.`).join(' ');
     if (cfg.speech) {
-      return menu({ ...s, s: 'search' }, `Address book. ${favs.length ? favText + ' Or say' : 'Say'} a sender's name after the tone. To go back, press star.`, { input: 'dtmf speech', timeout: 6 });
+      // The people who wrote lately and the address book, so names are heard right.
+      const [names, recent] = await Promise.all([myNames().catch(() => []), recentSenders()]);
+      return menu({ ...s, s: 'search' }, `Address book. ${favs.length ? favText + ' Or say' : 'Say'} a sender's name after the tone. To go back, press star.`, { input: 'dtmf speech', timeout: 6, hints: hintsOf(recent, names) || undefined });
     }
     if (!favs.length) return emailHome(s, 'Your address book is empty. Add people on your website, under Settings. ');
     return menu({ ...s, s: 'search' }, `Address book. ${favText} To go back, press star.`);
@@ -1710,7 +1714,7 @@ function createIvr(deps) {
   }
   function askSay(s, pre = '') {
     if (!deps.ask || !deps.store) return askMenu(s, 'Ask anything is not set up yet. ');
-    return menu({ ...s, s: 'asksay' }, pre + 'Say your question after the tone.', ASK_SAY);
+    return menu({ ...s, s: 'asksay' }, pre + 'Say your question after the tone.', { ...ASK_SAY, hints: ASK_HINTS });
   }
   async function askHeard(s, speech, k) {
     if (k === '*') return askMenu(s);
@@ -1760,7 +1764,7 @@ function createIvr(deps) {
   const PF_KEY = (s) => 'pfq:' + s.c;
   function phoneSay(s, pre = '') {
     if (!deps.directions || !deps.directions.lookup) return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Finding a phone number by name needs Google Maps, on your website, on the Connect page. To call a number you know, type it now, 10 digits. To go back, press star.', { numDigits: 10, timeout: 10 });
-    return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name. Or, to call a number you know, type it now, 10 digits.', { ...ASK_SAY, input: 'dtmf speech', numDigits: 10 });
+    return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name. Or, to call a number you know, type it now, 10 digits.', { ...ASK_SAY, input: 'dtmf speech', numDigits: 10, hints: BUSINESS_HINTS });
   }
   async function phoneHeard(s, speech, k) {
     if (k === '*') return askMenu(s);
@@ -2057,13 +2061,17 @@ function createIvr(deps) {
   const tracker = deps.tracker || null;
   const PKQ = (s) => 'pkq:' + s.c;
   // The keys that apply to this package only.
-  function pkgPrompt(p) {
-    const a = ['For the next package, press 3. For the previous one, press 4. To repeat, press 5.'];
+  // The most used are said (at most 5); 0 gives all of them.
+  function pkgPrompt(p, all = false) {
+    const a = [];
     if (p && p.trk) a.push('To hear where it is right now, press 2.');
     if (p && CARRIER_PHONES[p.cid] && cfg.connect) a.push(`To call ${CARRIER_SAY[p.cid]}, press 6.`);
+    a.push('For the next package, press 3.');
+    if (!all) return [...a, 'For more choices, press 0. To go back, press star.'].join(' ');
+    a.push('For the previous one, press 4. To repeat, press 5.');
     if (p && p.trk) a.push('For the full tracking number, press 7.');
     a.push('To hear the email, press 1. To go back to the list, press 9. To go back, press star.');
-    return a.join(' ');
+    return 'All choices. ' + a.join(' ');
   }
   // "1 Z 9 9, 9 A A 1, ..." in groups of 4, so it can be typed.
   const spellTrk = (n) => String(n).match(/.{1,4}/g).map((g) => g.split('').join(' ')).join(', ');
@@ -2214,9 +2222,36 @@ function createIvr(deps) {
   }
   // Words the phone should expect. Zmanim words come first: "shkia" is
   // easy to mishear, and long trip phrases pulled it toward "trip".
+  // ---------- speech hints: words the phone should expect ----------
+  // Names the caller uses: the address book, car services, agents and
+  // people on the website. "Call Shloimie" is then heard right.
+  async function myNames() {
+    const [book, cars, agents] = await Promise.all([getBook().catch(() => []), getCars().catch(() => []), getAgents().catch(() => [])]);
+    const all = [...book, ...cars, ...agents, ...(cfg.favoriteSenders || [])].map((x) => String((x && x.name) || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').trim()).filter((x) => x && x.length <= 40);
+    return [...new Set(all)].slice(0, 40);
+  }
+  const hintsOf = (...parts) => parts.flat().filter(Boolean).join(', ').slice(0, 1800);
+  // The senders of the emails the caller last heard in a list.
+  function rememberSenders(names) {
+    if (!deps.store || !names.length) return;
+    const n = [...new Set(names.map((x) => String(x).slice(0, 40)))].slice(0, 12);
+    deps.store.set('senders', { n }, 30 * 86400).catch(() => {});
+  }
+  async function recentSenders() {
+    if (!deps.store) return [];
+    const r = await deps.store.get('senders').catch(() => null);
+    return r && Array.isArray(r.n) ? r.n : [];
+  }
+  const BUSINESS_HINTS = 'pharmacy, CVS, Walgreens, Rite Aid, ShopRite, Costco, Walmart, Target, Home Depot, post office, urgent care, hospital, doctor, dentist, bank, car service, pizza, bakery, supermarket, kosher restaurant, hardware store, Verizon, Optimum, PSE and G, J C P and L, El Al, United Airlines, Delta, Amazon';
+  const ASK_HINTS = 'zmanim, shkia, Shabbos, candle lighting, Yom Tov, Rosh Chodesh, parsha, Pesach, Sukkos, Chanukah, Purim, kosher, bracha, weather, how far, what time';
+  async function startOpts() {
+    const names = await myNames().catch(() => []);
+    return { ...START_OPTS(), hints: hintsOf(SAY_HINTS, names) };
+  }
   const SAY_HINTS = 'shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, weather, weather tomorrow, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat, speed dial';
-  function sayWhat(s, pre = '') {
-    return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The weather. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: SAY_HINTS });
+  async function sayWhat(s, pre = '') {
+    const names = await myNames().catch(() => []);
+    return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The weather. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: hintsOf(SAY_HINTS, names) });
   }
   // The forecast period for a day said out loud ("tomorrow", "Shabbos").
   function dayIndex(list, day) {
@@ -2634,7 +2669,8 @@ function createIvr(deps) {
         if (!deps.gmail || s.nf) return menu(s, (opt.help ? 'Help. ' : '') + 'To check a tracking number you have, press 7. To go back, press star.');
         return opt.help ? pkgList(s, null, 'Help. Press a number to hear that package. I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. ') : pkgList(s, null, ' ');
       case 'pkg':
-        return opt.help ? menu(s, 'Help. ' + PKG_PROMPT + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.') : packageSay(s);
+        if (opt.help) return menu(s, pkgPrompt(await pkgNow(s).catch(() => null), true) + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.');
+        return packageSay(s);
       case 'pay':
         return payMenu(s, opt.help ? 'Help. Press 1 to pay someone you saved on your website. Press 2 to be connected to Gelt\'s own phone line, or 3 for your bank\'s phone line. Dialdesk never sends money itself. ' : '');
       case 'bank':

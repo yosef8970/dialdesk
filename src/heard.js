@@ -19,7 +19,17 @@ const FIXES = [
   [/\b(base|bays|bayis|bes|beit|beth) (medrash|midrash|medresh|med rash|mid rash)\b/gi, 'beis medrash'],
   [/\b(habad|cha bad|chabbad|ha bad)\b/gi, 'Chabad'],
   [/\b(collel|co lel|kolel)\b/gi, 'kollel'],
-  [/\b(z manim|zemanim|zmonim|the manim)\b/gi, 'zmanim'],
+  [/\b(z manim|zemanim|zmonim|the manim|zmaneem|z maneem|zmanem|zmanin|zmanum)\b/gi, 'zmanim'],
+  // Heard in "say what you want" tests: davening and zmanim words.
+  [/\b(mint cha|meen cha|mean cha|min cha|minch a|mean ha|meen ha|mint ha)\b/gi, 'mincha'],
+  [/\b(maarev|ma arev|ma rev|marev|ma'arev|ma ariv|mah reeve|maa reeve|ma reev)\b/gi, 'maariv'],
+  [/\b(shakaris|shakharis|shacharees|shachrees|sha ha ris|shaka ris)\b/gi, 'shacharis'],
+  [/\b(shkiya|shkeeya|shkee ya|shkee ah|sh key ah|sh kee ah|shkiyah|shkeya)\b/gi, 'shkia'],
+  [/\b(so from shema|sof from shema|sof zman shema|soff zman shema|so zman shema|sof zman krias shema)\b/gi, 'latest shema'],
+  [/\b(shabbis|shabbas|shabes|shabis|shah bis|sha bos|shab bos)\b/gi, 'shabbos'],
+  [/\bmy packets\b/gi, 'my packages'],
+  [/\bpack ages\b/gi, 'packages'],
+  [/\bpack age\b/gi, 'package'],
 ];
 // "school" for "shul": only where a shul is what is being asked for.
 function fixHeard(text, { shulContext = false } = {}) {

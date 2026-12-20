@@ -33,7 +33,9 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const words = rest ? said.join(', ') + rest : said.length > 1 ? said.slice(0, -1).join(', ') + ' and ' + said[said.length - 1] : said[0];
     return `${n} item${n === 1 ? '' : 's'} on your list: ${words}. `;
   }
-  const HOME = 'For the best price, press 1. For your list, press 2. To add an item, press 3. For your orders, press 4. For stores near you, press 5. To talk to the shopping assistant, press 6. To go back, press star.';
+  // At most 5 choices are said; 0 gives all of them.
+  const HOME = 'For the best price, press 1. For your list, press 2. To add an item, press 3. For your orders, press 4. For more choices, press 0. To go back, press star.';
+  const HOME_ALL = 'All choices. For the best price, press 1. For your list, press 2. To add an item, press 3. For your orders, press 4. For stores near you, press 5. To talk to the shopping assistant, press 6. To go back, press star.';
 
   // ---------- best price ----------
   async function best(s, ctx, pre = '') {
@@ -163,11 +165,19 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     return addPrompt({ ...s, id: r.item.id }, ctx, `Added ${r.item.qty > 1 ? `${r.item.qty} ` : ''}${r.item.name}. To pick its brand and size, press 1. Or say the next item, or press star when done. `);
   }
 
-  function addPrompt(s, ctx, pre = '') {
+  // Words the phone should expect: what is on the list, then common groceries.
+  const GROCERIES = ['milk', 'eggs', 'bread', 'challah', 'paper towels', 'toilet paper', 'tissues', 'chicken', 'butter', 'cheese', 'yogurt', 'apples', 'bananas', 'potatoes', 'onions', 'tomatoes', 'cucumbers', 'rice', 'pasta', 'oil', 'sugar', 'flour', 'grape juice', 'water', 'seltzer', 'cereal', 'diapers', 'wipes', 'dish soap', 'laundry detergent', 'aluminum pans', 'foil', 'garbage bags', 'batteries'];
+  async function addHints() {
+    const l = await shop.getList().catch(() => ({ items: [] }));
+    const mine = (l.items || []).map((x) => String(x.name || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').trim()).filter(Boolean);
+    return [...new Set([...mine, ...GROCERIES])].join(', ').slice(0, 1500);
+  }
+  async function addPrompt(s, ctx, pre = '') {
+    const hints = speech ? await addHints() : undefined;
     const text = /when done\. $/.test(pre) ? pre.trim() : pre + (speech
       ? 'Say the item, like, two gallons of milk. To take one off, say remove, and the item. Or type the barcode number. To go back, press star.'
       : 'Type the barcode number. To go back, press star.');
-    return ctx.menu({ ...base(s), s: 'shv', pg: s.pg || 0, id: s.id }, text, { input: speech ? 'dtmf speech' : 'dtmf', numDigits: 14, finishOnKey: '#', timeout: 4, speechTimeout: speech ? 'auto' : undefined });
+    return ctx.menu({ ...base(s), s: 'shv', pg: s.pg || 0, id: s.id }, text, { input: speech ? 'dtmf speech' : 'dtmf', numDigits: 14, finishOnKey: '#', timeout: 4, speechTimeout: speech ? 'auto' : undefined, hints });
   }
 
   // ---------- ordering ----------
@@ -381,6 +391,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   }
 
   async function render(s, opt, ctx) {
+    if (opt.help && s.s === 'sh') return ctx.menu({ ...base(s), s: 'sh' }, `${HOME_ALL} Your list is also on the shopping website. Orders are placed only after you hear the total and press 1.`);
     if (opt.help) return start(s, ctx, 'Help. Your list is also on the shopping website. Orders are placed only after you hear the total and press 1. ');
     switch (s.s) {
       case 'shb': return best(s, ctx);

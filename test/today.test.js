@@ -180,7 +180,9 @@ test('packages on the phone: live status (2), the carrier line with the number (
   r = await c.press('4');
   assert.match(r.text, /To check any tracking number, press 7\./);
   r = await c.press('1');
-  assert.match(r.text, /To hear where it is right now, press 2\. To call the post office, press 6\. For the full tracking number, press 7\./);
+  assert.match(r.text, /To hear where it is right now, press 2\. To call the post office, press 6\. For the next package, press 3\. For more choices, press 0\. To go back, press star\.$/);
+  r = await c.press('0');
+  assert.match(r.text, /^All choices\. .*For the full tracking number, press 7\./);
   r = await c.press('2');
   assert.match(r.text, /One moment, I am asking the post office\. Live from the post office: On its way\..*Last seen in Secaucus, N J/);
   r = await c.press('7');

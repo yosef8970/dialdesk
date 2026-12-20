@@ -289,7 +289,10 @@ test('directions: choose when to leave, the route uses that time', () => withSer
   const c = await login(srv);
   await c.press('2'); await c.press('1'); await c.press('11230'); await c.press('11234');
   let r = await c.press('1');
-  assert.match(r.text, /To choose when you leave, press 7\./);
+  assert.match(r.text, /For more choices, press 0\. To go back, press star\.$/);
+  assert.ok((r.text.match(/press \d/g) || []).length <= 5, 'at most 5 choices are said');
+  r = await c.press('0');
+  assert.match(r.text, /^All choices\. .*To choose when you leave, press 7\./);
   r = await c.press('7');
   assert.match(r.text, /What time do you want to leave\? Type the time, like 8 3 0/);
   r = await c.press('830');

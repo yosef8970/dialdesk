@@ -42,7 +42,9 @@ const SHOP_CATS = { 1: 'grocery store', 2: 'pharmacy', 3: 'Walmart', 4: 'Target'
 const SHOP_PROMPT = 'Which store? For a grocery, press 1. For a pharmacy, press 2. For Walmart, press 3. For Target, press 4. For a dollar store, press 5. For hardware, press 6. For clothing, press 7. To say a store name, press 8. To go back, press star.';
 const MENU_PROMPT = 'Maps. For directions, press 1. To find places nearby, like gas, a pharmacy or food, press 2. To look up a business by its phone number, press 3. For your saved trip, press 4. To go back, press star.';
 const DISCLAIMER = 'These are planned directions. I will not know if you miss a turn.';
-const SUM_KEYS = 'For turn by turn directions, press 1. For another way to travel, press 2. For the return trip, press 3. To repeat, press 5. To choose when you leave, press 7. To save this trip for your next call, press 8. To go back, press star.';
+// At most 5 choices are said; 0 gives all of them.
+const SUM_KEYS = 'For turn by turn directions, press 1. For another way to travel, press 2. To save this trip for your next call, press 8. For more choices, press 0. To go back, press star.';
+const SUM_ALL = 'All choices. For turn by turn directions, press 1. For another way to travel, press 2. For the return trip, press 3. To repeat, press 5. To choose when you leave, press 7. To save this trip for your next call, press 8. To go back, press star.';
 const TRIP_KEYS = 'When you have done this, press 1, and I will save your place for your next call. To hear more or fewer steps at a time, press 2. For the previous step, press 4. To repeat, press 5. To end this trip, press 9. For the main menu, press star.';
 const ALERT_KEY = 'For a phone call if traffic changes on the way, press 3.';
 const ALERT_OFF_KEY = 'To stop traffic calls for this trip, press 3.';
@@ -308,7 +310,8 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     if (k === '*') return start(s, ctx);
     if (k === '1') return catPrompt(s, ctx);
     if (!speech) return whatPrompt(s, ctx, k ? 'That key is not an option. ' : 'I did not catch that. ');
-    const t = speech.slice(0, 80);
+    // "mint cha" is Mincha, not a place called "mint cha".
+    const t = require('./heard').fixHeard(speech.slice(0, 80));
     log('speech-used', {});
     if (/\b(shul|shuls|synagogue|minyan|minyanim|daven|davening|mincha|maariv|shacharis)\b/i.test(t)) return category(s, CATS[3], ctx);
     if (/\b(things to do|outings?|trips?|day trip|activit|attraction|family fun|chol hamoed|bein hazmanim|for the kids|kids|children|museum|amusement|trampoline|bowling|aquarium)\b/i.test(t)) return category(s, CATS[4], ctx);
@@ -712,7 +715,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case 'outf': case 'outr': case 'outg': case 'outload': return outings.render(s, opt, ctx, outBack(ctx));
       case 'biz': return opt.help ? ctx.menu(s, 'Help. ' + bizKeys(s, ctx)) : bizSay(s, ctx);
       case 'mode': return modePrompt(s, ctx, help);
-      case 'sum': return opt.help ? ctx.menu(s, 'Help. ' + SUM_KEYS) : summary(s, ctx);
+      case 'sum': return opt.help ? ctx.menu(s, SUM_ALL) : summary(s, ctx);
       case 'step': return opt.help ? ctx.menu(s, `Help. ${STEP_KEYS}`) : stepSay(s, ctx);
       case 'leave': case 'leaveap': return leavePrompt(s, ctx, help);
       case 'trip': case 'tripn': return tripSay({ ...s, d: 'trip' }, ctx, opt.help ? 'Help. ' : '');
