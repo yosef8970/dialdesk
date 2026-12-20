@@ -109,7 +109,7 @@ function rules(speech) {
     const fr = !ft && !to && t.match(/\bfrom\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
     return ft ? { do: 'flights', from: ft[1].trim(), to: ft[2].trim() } : to ? { do: 'flights', to: to[1].trim() } : fr ? { do: 'flights', from: fr[1].trim() } : { do: 'flights' };
   }
-  if (/\b(taxi|cab|car service|uber|lyft|a ride|car to)\b/.test(t)) return { do: 'car' };
+  if (/\b(taxi|cab|car service|uber|lyft|a ride|car to)\b/.test(t)) return /\b(jewish|heimish|heimishe|haimish|frum|yiddish)\b/.test(t) ? { do: 'car', jewish: 1 } : { do: 'car' };
   const dir = t.match(/\b(?:directions|take me to|how (?:do|can) i get|get to|drive to|bus to|walk to|way to|navigate)\b(?:\s+(?:to|for))?\s*(.{0,60})$/);
   if (dir) return { do: 'directions', place: dir[1] || '' };
   if (/\b(send money|pay (someone|somebody|my)|zelle|gelt|transfer money|my bank)\b/.test(t)) return { do: 'money' };

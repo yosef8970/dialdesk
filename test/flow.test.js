@@ -225,3 +225,22 @@ test('Shabbos times: candle lighting Friday and when Shabbos ends, not today\'s 
     assert.match(r.text, /^In Lakewood: Shabbos started Friday with candle lighting at 4:\d\d P M, and ends Shabbos night at 5:\d\d P M\./);
   }, HOME, { now: () => Date.parse('2026-12-19T18:00:00Z') });
 });
+
+test('call a car: Jewish car services on 1, every taxi on 2, saved on 3, Uber on 4; "a Jewish taxi" goes straight there', async () => {
+  assert.deepEqual(rules('call me a jewish taxi'), { do: 'car', jewish: 1 });
+  assert.deepEqual(rules('i need a heimish car service'), { do: 'car', jewish: 1 });
+  assert.deepEqual(rules('call a taxi'), { do: 'car' });
+  await withServer(async (srv) => {
+    let c = await login(srv);
+    await c.press('2');
+    let r = await c.press('2');
+    assert.match(r.text, /^Call a car or taxi\. For Jewish car services near you, press 1\. For all taxis and car services near you, press 2\. For your saved car services, press 3\. For Uber, press 4\. To add a car service, press 8\. To go back, press star\.$/);
+    r = await c.press('1');
+    assert.match(r.text, /Jewish car services near Lakewood, as Google Maps finds them when I search for Jewish and heimish car services\. 1\. Heimish Car Service/);
+    r = await c.press('*');
+    assert.match(r.text, /^Call a car or taxi\./, 'star goes back to the car menu');
+    c = await login(srv);
+    r = await c.sayWords('call me a Jewish taxi');
+    assert.match(r.text, /Jewish car services near Lakewood/);
+  }, { ...HOME, DIALDESK_CONNECT: 'on' });
+});

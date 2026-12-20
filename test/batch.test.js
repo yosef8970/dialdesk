@@ -251,7 +251,7 @@ test('the minyan and car-service help each take under 30 seconds to say', () => 
   await c.press('2');
   await c.press('2');
   r = await c.press('0');
-  assert.match(r.text, /^Help\. Your own car services come first, and you always pay the driver\./);
+  assert.match(r.text, /^Help\. Dialdesk connects your call to the car service, and you pay the driver\./);
   assert.ok(words(r.text) <= 70, `car help: ${words(r.text)} words`);
 }));
 

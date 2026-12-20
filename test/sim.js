@@ -237,6 +237,9 @@ const PLACES = {
   PLACE_taxi_0001: { name: 'Lakeview Taxi', kind: 'Taxi service', short: '1 Main St', addr: '1 Main St, Lakewood, NJ 08701, USA', lat: 40.09, lng: -74.21, phone: '(732) 555-0101', rating: 4.8, ratings: 320, web: 'https://lakeview.example', open: true },
   PLACE_taxi_0002: { name: 'Quick Cab', kind: 'Taxi service', short: '2 Main St', addr: '2 Main St, Lakewood, NJ 08701, USA', lat: 40.09, lng: -74.21, phone: '(732) 555-0102', rating: 4.5, ratings: 40, web: 'https://quick.example', open: true },
   PLACE_taxi_0003: { name: 'No Site Taxi', kind: 'Taxi service', short: '3 Main St', addr: '3 Main St, Lakewood, NJ 08701, USA', lat: 40.09, lng: -74.21, phone: '(732) 555-0103', rating: 4.9, ratings: 500, web: '', open: true },
+  // A Jewish car service by name, and a taxi Google also returns for a Jewish search (not Jewish by name).
+  PLACE_taxi_0005: { name: 'Heimish Car Service', kind: 'Taxi service', short: '5 Main St', addr: '5 Main St, Lakewood, NJ 08701, USA', lat: 40.09, lng: -74.21, phone: '(732) 555-0105', rating: 4.7, ratings: 60, web: '', open: true },
+  PLACE_taxi_0006: { name: 'Route 9 Taxi', kind: 'Taxi service', short: '6 Main St', addr: '6 Main St, Lakewood, NJ 08701, USA', lat: 40.09, lng: -74.21, phone: '(732) 555-0106', rating: 4.6, ratings: 30, web: '', open: true },
   PLACE_taxi_0004: { name: 'Bad Taxi', kind: 'Taxi service', short: '4 Main St', addr: '4 Main St, Lakewood, NJ 08701, USA', lat: 40.09, lng: -74.21, phone: '(732) 555-0104', rating: 2.9, ratings: 90, web: 'https://bad.example', open: true },
   PLACE_cvs_00001: { name: 'CVS Pharmacy', kind: 'Pharmacy', short: '1600 Avenue J, Brooklyn', addr: '1600 Avenue J, Brooklyn, NY 11230, USA', lat: 40.6250, lng: -73.9610, phone: '(718) 555-1234', rating: 4.1, open: true },
   PLACE_rite_0002: { name: 'Rite Aid <Dial>+15550001</Dial>', kind: 'Pharmacy', short: '1200 Kings Hwy, Brooklyn', addr: '1200 Kings Hwy, Brooklyn, NY 11229, USA', lat: 40.6080, lng: -73.9580, phone: '(718) 555-2222', rating: 3.6, open: false },
@@ -289,6 +292,7 @@ function fakeMaps(u, init, calls) {
     else if (q === 'family fun center') ids = ['PLACE_pub_00001'];
     else if (q === 'kosher restaurant') ids = ['PLACE_kgr_00001'];
     else if (q === 'synagogue') ids = ['PLACE_shl_00001'];
+    else if (/jewish car service|heimish car service|frum taxi/.test(q)) ids = ['PLACE_taxi_0005', 'PLACE_taxi_0006'];
     else if (q.includes('car service')) ids = [];
     else if (q.includes('taxi')) { calls.taxiSearches = (calls.taxiSearches || 0) + 1; ids = ['PLACE_taxi_0003', 'PLACE_taxi_0002', 'PLACE_taxi_0004', 'PLACE_taxi_0001']; }
     return json({ places: ids.slice(0, b.maxResultCount).map((id) => ({ id })) });

@@ -736,15 +736,23 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   }
   async function taxis(lat, lng, max = 18) {
     const qs = ['taxi', 'car service', 'taxi service', 'transportation service'];
-    const jewish = await jewishArea(lat, lng);
-    const pq = jewish ? ['Jewish car service', 'heimish car service', 'frum taxi'] : [];
-    const [found, pref] = await Promise.all([
+    // The Jewish searches always run, for the "Jewish car services" key;
+    // in a Jewish neighborhood their finds also come first in the full list.
+    const pq = ['Jewish car service', 'heimish car service', 'frum taxi'];
+    const [found, pref, jewish] = await Promise.all([
       Promise.all(qs.map((q) => provider.search(q, { lat, lng, radius: 15000, max: 20 }).catch(() => []))),
       Promise.all(pq.map((q) => provider.search(q, { lat, lng, radius: 15000, max: 10 }).catch(() => []))),
+      jewishArea(lat, lng),
     ]);
-    const prefIds = new Set(pref.flat());
+    // Google answers a "Jewish car service" search with any taxi where there
+    // is none, so its finds count as Jewish only in a Jewish neighborhood,
+    // or when the name itself says so.
+    const searched = new Set(pref.flat());
+    const prefIds = { has: (id) => searched.has(id) && (jewish || heimName.has(id)) };
+    const heimName = new Set();
     const ids = [...new Set([...pref.flat(), ...found.flat()])].slice(0, 45);
     const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
+    for (const d of all) if (d && JEWISH_STORE.test(d.name || '')) heimName.add(d.id);
     const score = (d) => (prefIds.has(d.id) ? 100 : 0) + (d.rating || 3.5) * Math.log10((d.ratings || 0) + 2) + (d.website ? 0.3 : 0);
     return all
       .filter((d) => d && !d.closed && d.phone && isRide(d) && !(d.rating && d.rating < 3 && d.ratings >= 10))
