@@ -369,16 +369,34 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   }
 
   // Shuls with a name, anywhere: [{ id, name, address, short, phone, website, lat, lng, kind }].
+  // deep: in one town, also the name alone and as a shul or beis medrash
+  // (many shtieblach are listed as "place of worship", or by name only).
   async function shulsNamed(text, near = {}) {
-    const q = `${String(text || '').slice(0, 80)} synagogue`;
+    const t = String(text || '').slice(0, 80);
+    const q = `${t} synagogue`;
     const hasNear = Number.isFinite(near.lat) && Number.isFinite(near.lng);
-    const [a, b] = await Promise.all([
+    const at = hasNear ? { lat: near.lat, lng: near.lng, radius: near.radius || 50000 } : null;
+    const [a, b, c, d] = await Promise.all([
       provider.search(q, { max: 10 }).catch(() => []),
-      hasNear ? provider.search(q, { lat: near.lat, lng: near.lng, radius: near.radius || 50000, max: 6 }).catch(() => []) : [],
+      at ? provider.search(q, { ...at, max: 6 }).catch(() => []) : [],
+      at && near.deep ? provider.search(`${t} shul`, { ...at, max: 6 }).catch(() => []) : [],
+      at && near.deep ? provider.search(t, { ...at, max: 6 }).catch(() => []) : [],
     ]);
-    const ids = [...new Set([...b, ...a])].slice(0, 12);
+    const ids = [...new Set([...b, ...c, ...d, ...a])].slice(0, near.deep ? 18 : 12);
     const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
     return all.filter((d) => d && !d.closed && Number.isFinite(d.lat)).map((d) => ({ id: d.id, name: clean(d.name).slice(0, 70), address: d.address || '', short: d.short || '', phone: d.phone || '', website: d.website || '', lat: d.lat, lng: d.lng, kind: d.kind || '' }));
+  }
+
+  // Every shul Google lists near a point, by name and address only (a few
+  // cheap list searches, no details call for each one).
+  async function shulsArea(lat, lng, radius = 15000) {
+    if (!rawProvider.searchLite) return [];
+    const qs = ['synagogue', 'orthodox synagogue', 'shul', 'beis medrash', 'kollel', 'chabad house'];
+    const found = await Promise.all(qs.map((q) => rawProvider.searchLite(q, { lat, lng, radius, pages: q === 'synagogue' || q === 'shul' ? 3 : 1 }).catch(() => [])));
+    const seen = new Set();
+    return found.flat().filter((d) => d.name && Number.isFinite(d.lat) && !seen.has(d.id) && seen.add(d.id) && !badName(d.name))
+      .filter((d) => miles(lat, lng, d.lat, d.lng) <= radius / 1609 * 1.6)
+      .map((d) => ({ ...d, name: clean(d.name).slice(0, 70) }));
   }
 
   // Food and clothing: kosher and Jewish stores first, then the best known
@@ -703,18 +721,32 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   // Four searches at once, so small local car services show up too, not
   // only the ones Google calls taxis. Badly rated ones (under 3 stars from 10
   // or more people) are left out; the rest are sorted by rating.
+  // In a Jewish neighborhood (many shuls close by), car services Google
+  // finds for "Jewish car service" and "heimish car service" come first,
+  // then the others. Nothing is called Jewish that Google did not find so.
+  async function jewishArea(lat, lng) {
+    if (!rawProvider.searchLite) return false;
+    const r = await rawProvider.searchLite('orthodox synagogue', { lat, lng, radius: 4000, pages: 1 }).catch(() => []);
+    return r.filter((d) => Number.isFinite(d.lat) && miles(lat, lng, d.lat, d.lng) <= 4).length >= 4;
+  }
   async function taxis(lat, lng, max = 18) {
     const qs = ['taxi', 'car service', 'taxi service', 'transportation service'];
-    const found = await Promise.all(qs.map((q) => provider.search(q, { lat, lng, radius: 15000, max: 20 }).catch(() => [])));
-    const ids = [...new Set(found.flat())].slice(0, 40);
+    const jewish = await jewishArea(lat, lng);
+    const pq = jewish ? ['Jewish car service', 'heimish car service', 'frum taxi'] : [];
+    const [found, pref] = await Promise.all([
+      Promise.all(qs.map((q) => provider.search(q, { lat, lng, radius: 15000, max: 20 }).catch(() => []))),
+      Promise.all(pq.map((q) => provider.search(q, { lat, lng, radius: 15000, max: 10 }).catch(() => []))),
+    ]);
+    const prefIds = new Set(pref.flat());
+    const ids = [...new Set([...pref.flat(), ...found.flat()])].slice(0, 45);
     const all = await Promise.all(ids.map((id) => provider.details(id).catch(() => null)));
-    const score = (d) => (d.rating || 3.5) * Math.log10((d.ratings || 0) + 2) + (d.website ? 0.3 : 0);
+    const score = (d) => (prefIds.has(d.id) ? 100 : 0) + (d.rating || 3.5) * Math.log10((d.ratings || 0) + 2) + (d.website ? 0.3 : 0);
     return all
       .filter((d) => d && !d.closed && d.phone && isRide(d) && !(d.rating && d.rating < 3 && d.ratings >= 10))
       .filter((d) => !Number.isFinite(d.lat) || miles(lat, lng, d.lat, d.lng) <= 15)
       .sort((x, y) => score(y) - score(x))
       .slice(0, max)
-      .map((d) => ({ name: clean(d.name).slice(0, 40), number: String(d.phone).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), rating: d.rating || 0, ratings: d.ratings || 0, website: /^https?:\/\//i.test(d.website) ? String(d.website).slice(0, 200) : '' }))
+      .map((d) => ({ name: clean(d.name).slice(0, 40), number: String(d.phone).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), rating: d.rating || 0, ratings: d.ratings || 0, website: /^https?:\/\//i.test(d.website) ? String(d.website).slice(0, 200) : '', ...(prefIds.has(d.id) ? { heim: 1 } : {}) }))
       .filter((t) => /^\d{10}$/.test(t.number) && !decency.badNumber(t.number));
   }
 
@@ -809,7 +841,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
   // Family outings near a point, straight from "say what you want".
   function outingsAt(s, ctx, c) { return outings.start(fresh(s, {}), ctx, c); }
-  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive, shulsNamed, directionsTo, directionsSaid, nearbySaid, outingsAt };
+  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive, shulsNamed, shulsArea, directionsTo, directionsSaid, nearbySaid, outingsAt };
 }
 
 // A real taxi or car service, not a car repair shop, dealer or car wash.

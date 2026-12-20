@@ -54,7 +54,7 @@ function rig(nowMs, opts = {}) {
   }));
   const pages = { 'https://yil.example/': YIL_SITE, 'https://ohrchaim.example/': SHUL_SITE, 'https://minyanpage.example/lakewood': '<p>Mincha at the Route 9 office park: 1:30 pm daily</p>' };
   const scanPages = (urls, o) => W.scanPages(urls, { ...o, fetchImpl: async (u) => (pages[u] ? { ok: true, headers: { get: () => 'text/html' }, text: async () => pages[u] } : { ok: false }) });
-  const ph = createMinyanPhone({ store, directions: maps, searchArea, scanPages, now: () => nowMs });
+  const ph = createMinyanPhone({ store, directions: maps, searchArea, scanPages, osmShuls: opts.osm || null, now: () => nowMs });
   let last = null;
   const calls = [];
   const ctx = { cfg: { homeLat: LKW.lat, homeLng: LKW.lng, homeName: 'Lakewood' }, log: () => {},
@@ -140,7 +140,9 @@ test('airport: also searches chapels; out of web searches still uses Maps and sa
 test('zero minyan: zmanim in local time, tips, the zmanim line', async () => {
   const r = rig(Date.parse('2026-12-17T19:00:00Z'), { noWeb: true });
   await r.begin(); await r.run('2');
-  await r.run('', 'McMurdo');
+  // A far place for a one-word name: it asks shul or place first.
+  assert.match((await r.run('', 'McMurdo')).t, /Is it the name of a shul\? Press 1\. Or do you mean the place McMurdo Station\? Press 2\./);
+  await r.run('2');
   await r.run('2');
   const none = await r.run('4');
   assert.equal(none.s.s, 'mnnone');
@@ -255,7 +257,9 @@ test('flow 3: a city asks which shul first; 1 reads a short list a few at a time
   assert.match(c.t, /^Bais Medrash Ohr Chaim\. 12 Main St, Lakewood, NJ 08701\. Phone: 7 3 2, 5 5 5, 0 1 7 7\. Minyan times: From ohrchaim\.example\. Shacharis on weekdays: 6:15 A M/);
   const r3 = rig(Date.parse('2026-12-17T19:00:00Z'));
   await r3.begin(); await r3.run('1');
-  assert.match((await r3.run('', 'Temple Beth El')).t, /^I did not find a shul with that name in Lakewood\. Which shul/);
+  const tb = (await r3.run('', 'Temple Beth El')).t;
+  assert.match(tb, /^I did not find a shul named Temple Beth El in Lakewood, even after a deeper look\. Type the shul's name on the keypad/);
+  assert.doesNotMatch(tb, /Reform/);
 });
 
 test('shul names: spellings forgiven, other names kept out; towns read well', () => {
@@ -307,4 +311,106 @@ test('"Bobov in Boro Park": the shul name is looked up in that place, not treate
   await r.begin(); await r.run('2');
   const c = await r.run('', 'Bobov in Boro Park');
   assert.match(c.t, /^Bobov Beis Medrash\. 1533 48th St, Brooklyn/);
+});
+
+// ---------- December 20: the minyan finder made smarter ----------
+const DB = require('../src/shuldb');
+const OSM = [{ name: 'Khal Zichron Test', address: '9 Cedar Row, Lakewood', lat: 40.083, lng: -74.21, kind: 'Synagogue', src: 'OpenStreetMap' },
+  { name: 'Shtiebel Lutzker Minyan', address: '4 Elm Ct, Lakewood', lat: 40.085, lng: -74.205, kind: 'Synagogue', src: 'OpenStreetMap' },
+  ...Array.from({ length: 40 }, (_, i) => ({ name: `Bais Medrash Number ${i + 1}`, address: `${i + 1} Test Ave, Lakewood`, lat: 40.08 + i / 2000, lng: -74.21, kind: 'Synagogue', src: 'OpenStreetMap' }))];
+
+test('nicknames, keypad names and spoken names that sound close', () => {
+  assert.equal(DB.nickname('Shiners').aka, "Scheiner's");
+  assert.equal(DB.nickname("Scheiner's shul").addr, '18 Forshay Rd, Monsey, NY');
+  assert.equal(DB.nickname('ohr hachaim in Monsey').aka, "Scheiner's");
+  assert.equal(DB.nickname('Lutzk', 'Lakewood').name, 'Congregation Lutzk');
+  assert.equal(DB.nickname('Lutzk', 'Antwerp'), null, 'Lutsk is also a city: only near Lakewood');
+  assert.ok(DB.typedMatches('58895', 'Bais Medrash Lutzk'));
+  assert.ok(DB.typedMatches('22470633727', 'Bais Medrash Lutzk'));
+  assert.ok(!DB.typedMatches('58895', 'Chabad of Lakewood'));
+  assert.equal(DB.multiTap('5551881819999155'), 'lutzk');
+  assert.equal(DB.multiTap('22102'), 'b a');
+  assert.ok(DB.closeName('Lutsk', 'Shtiebel Lutzker Minyan'));
+  assert.ok(!DB.closeName('Bobov', 'Chabad of Lakewood'));
+});
+
+test('OpenStreetMap shuls are read from the free map service, Reform and churches left out', async () => {
+  let sent = '';
+  const fetchImpl = async (u, o) => { sent = decodeURIComponent(o.body); return { ok: true, json: async () => ({ elements: [
+    { type: 'node', lat: 40.1, lon: -74.2, tags: { amenity: 'place_of_worship', religion: 'jewish', name: 'Khal Test', 'addr:housenumber': '5', 'addr:street': 'Oak St', 'addr:city': 'Lakewood', phone: '+1 732 555 0100' } },
+    { type: 'way', center: { lat: 40.11, lon: -74.21 }, tags: { religion: 'jewish', name: 'Temple Reform Test' } },
+    { type: 'node', lat: 40.1, lon: -74.2, tags: { religion: 'jewish' } }] }) }; };
+  const r = await DB.osmShuls(40.08, -74.2, 15000, { fetchImpl });
+  assert.match(sent, /"religion"="jewish"/);
+  assert.deepEqual(r.map((x) => x.name), ['Khal Test']);
+  assert.equal(r[0].address, '5 Oak St, Lakewood');
+  assert.deepEqual(await DB.osmShuls(40, -74, 1000, { fetchImpl: async () => { throw new Error('down'); } }), []);
+});
+
+test('a shul a caller finds is remembered for that area, in a small list', async () => {
+  const mem = new Map();
+  const store = { get: async (k) => mem.get(k) || null, set: async (k, v) => { mem.set(k, JSON.parse(JSON.stringify(v))); } };
+  for (let i = 0; i < 120; i++) await DB.learn(store, { name: `Shul ${i}`, address: `${i} Main St, Lakewood, NJ 08701, USA`, lat: 40.08, lng: -74.21, phone: '(732) 555-0100' });
+  await DB.learn(store, { name: 'Shul 119', address: 'x', lat: 40.08, lng: -74.21 });
+  const got = await DB.learned(store, 40.09, -74.2);
+  assert.equal(got.length, 90);
+  assert.equal(got.filter((x) => x.name === 'Shul 119').length, 1);
+  for (const v of mem.values()) assert.ok(JSON.stringify(v).length < 15000, 'fits in one store key');
+});
+
+test('"Shiners" or "Scheiner\'s": the shul in Monsey, with the address from a public source', async () => {
+  const r = rig(Date.parse('2026-12-17T19:00:00Z'));
+  await r.begin(); await r.run('2');
+  const t = (await r.run('', 'Shiners')).t;
+  assert.match(t, /^Ohr Chayim, known as Scheiner's\. 18 Forshay Rd, Monsey, NY\. I did not find a phone number for it\./);
+});
+
+test('no match: it asks shul or city, then the city, looks deeper there, then lets you type the name', async () => {
+  const r = rig(Date.parse('2026-12-17T19:00:00Z'), { osm: async () => OSM });
+  await r.begin(); await r.run('2');
+  let c = await r.run('', 'Zichron Test');
+  assert.equal(c.s.s, 'mnwhat');
+  assert.match(c.t, /^I did not find Zichron Test\. Is it the name of a shul\? Press 1\. Is it a city or place\? Press 2\. To say it again, press 3\./);
+  c = await r.run('1');
+  assert.match(c.t, /In which city or neighborhood is the shul\? Say it, or type its ZIP code and then pound/);
+  // The ZIP code for Lakewood: the deeper look finds it on OpenStreetMap.
+  c = await r.run('08701');
+  assert.match(c.t, /^Khal Zichron Test\. 9 Cedar Row, Lakewood\./);
+  // Not found even there: type the name on the keypad.
+  const r2 = rig(Date.parse('2026-12-17T19:00:00Z'), { osm: async () => OSM });
+  await r2.begin(); await r2.run('1');
+  c = await r2.run('', 'Kloiz');
+  assert.equal(c.s.s, 'mnkey');
+  assert.match(c.t, /Type the shul's name on the keypad: press the key with each letter once, like 5 8 8 9 5 for Lutzk/);
+  c = await r2.run('9424766');
+  assert.match(c.t, /^Khal Zichron Test\./, 'zichron typed one press per letter');
+  await r2.begin(); await r2.run('1'); await r2.run('', 'Kloiz');
+  c = await r2.run('5551881819999');
+  assert.match(c.t, /Lutzk/, 'old-style text typing, 1 between letters');
+});
+
+test('every shul nearby: Google Maps, the web and OpenStreetMap together, far more than 30', async () => {
+  const r = rig(Date.parse('2026-12-17T19:00:00Z'), { osm: async () => OSM });
+  await r.begin(); await r.run('1');
+  const l = await r.run('1');
+  const n = Number((l.t.match(/(\d+) shuls and minyanim near Lakewood/) || [])[1]);
+  assert.ok(n > 40, `found ${n}`);
+  let page = l; let guard = 0;
+  while (/press 9/.test(page.t) && guard++ < 20) page = await r.run('9');
+  assert.ok(guard >= 8, 'many pages of 5');
+});
+
+test('main menu 6, a ZIP code, then a shul name said out loud is heard and found', async () => {
+  const srv = await startServer({ DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' }, { now: () => Date.parse('2026-12-17T19:00:00Z') });
+  try {
+    const c = new Call(srv);
+    c.classic = false;
+    await c.dial(); await c.press(PIN);
+    await c.press('6');
+    const z = await c.press('08701');
+    assert.match(z.text, /Which shul are you looking for in Lakewood, NJ\? Say its name/);
+    assert.match(z.xml, /<Gather input="dtmf speech"/);
+    assert.match(z.xml, /hints="[^"]*Lutzk/);
+    assert.match((await c.sayWords('Lutzk')).text, /^Bais Medrash Lutzk\. 520 New Egypt Rd, Lakewood/);
+  } finally { await srv.close(); }
 });

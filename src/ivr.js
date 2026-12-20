@@ -10,7 +10,7 @@ const { hasCard, hasSSN, luhn, CARD_SAY, SSN_SAY } = require('./cardcheck');
 const T = require('./twiml');
 const session = require('./session');
 const { SECTIONS, NEW_MAIL } = require('./gmail');
-const { chunk } = require('./clean');
+const { chunk, speakNumbers } = require('./clean');
 const { findPackages, detect, speakPackage, shortPackage, carrierOf, CARRIER_PHONES } = require('./packages');
 const { speakLive } = require('./track');
 const intent = require('./intent');
@@ -529,7 +529,7 @@ function createIvr(deps) {
   };
 
   // ---------- minyan finder (src/minyan.js) ----------
-  const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, searchArea: deps.searchArea || null, scanPages: deps.scanPages || null, now });
+  const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, searchArea: deps.searchArea || null, scanPages: deps.scanPages || null, osmShuls: deps.osmShuls || null, now });
   const mctx = { ...fctx, back: (s) => render({ ...s, s: 'main' }) };
   // Maps hands off to the minyan finder (shuls near a place) and back.
   ctx.goOn = goOn;
@@ -671,8 +671,10 @@ function createIvr(deps) {
   // Google Maps first; then car services found on the web that are not on
   // Google Maps (many small local ones), when the SerpApi key is there.
   async function localTaxis(area) {
-    const key = `taxis5:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
-    if (deps.store) { try { const c = await deps.store.get(key); if (Array.isArray(c) && c.length) return c; } catch { /* look it up */ } }
+    const key = `taxis6:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
+    const picked = deps.store ? await deps.store.get(TAXI_PICKS(area)).catch(() => null) : null;
+    const usedHere = (l) => { const n = (picked && picked.n) || {}; return [...l].sort((a, b) => (n[b.number] || 0) - (n[a.number] || 0)); };
+    if (deps.store) { try { const c = await deps.store.get(key); if (Array.isArray(c) && c.length) return usedHere(c); } catch { /* look it up */ } }
     const left = Math.max(2500, 8300 - (Date.now() - started));
     const [maps, web] = await Promise.all([
       deps.directions.taxis(area.lat, area.lng),
@@ -685,7 +687,19 @@ function createIvr(deps) {
       list.push({ name: w.name, number: w.number, rating: 0, ratings: 0, website: w.website || '', web: 1 });
     }
     if (deps.store && list.length) deps.store.set(key, list, 7 * 24 * 3600).catch(() => {});
-    return list.slice(0, 30);
+    return usedHere(list).slice(0, 30);
+  }
+  // The car services callers here pick most often move up the list.
+  const TAXI_PICKS = (area) => `taxipick:${area.lat.toFixed(1)},${area.lng.toFixed(1)}`;
+  async function taxiPicked(t) {
+    if (!deps.store || !t || !/^\d{10}$/.test(String(t.number))) return;
+    const area = await taxiArea().catch(() => null);
+    if (!area) return;
+    const cur = (await deps.store.get(TAXI_PICKS(area)).catch(() => null)) || { n: {} };
+    const n = cur.n || {};
+    n[t.number] = (n[t.number] || 0) + 1;
+    const top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 25);
+    await deps.store.set(TAXI_PICKS(area), { n: Object.fromEntries(top) }, 400 * 24 * 3600).catch(() => {});
   }
   const ZIP5 = { numDigits: 5, timeout: 10 };
   function taxiZipAsk(s, pre = '') {
@@ -709,14 +723,16 @@ function createIvr(deps) {
     const show = list.slice(page * 6, page * 6 + 6);
     const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : t.web ? ', found on the web' : ''}.`).join(' ');
     const more = list.length > (page + 1) * 6 ? ' For more, press 9.' : page ? ' To start the list again, press 9.' : '';
-    return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => (t.website ? { name: t.name, number: t.number, website: t.website } : { name: t.name, number: t.number })) }, `${pre}${page ? '' : `Taxis and car services near ${area.name}, from Google Maps${list.some((t) => t.web) ? ' and the web' : ''}. `}${lines} To call one, press its number.${more} For a different ZIP code, press 8. To go back, press star.`);
+    const heim = !page && list.slice(0, 6).some((t) => t.heim) ? 'Jewish and heimish car services first, as Google Maps finds them. ' : '';
+    return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => (t.website ? { name: t.name, number: t.number, website: t.website } : { name: t.name, number: t.number })) }, `${pre}${page ? '' : `Taxis and car services near ${area.name}, from Google Maps${list.some((t) => t.web) ? ' and the web' : ''}. ${heim}`}${lines} To call one, press its number.${more} For a different ZIP code, press 8. To go back, press star.`);
   }
-  function taxiKey(s, k, from) {
+  async function taxiKey(s, k, from) {
     if (k === '*') return carMenu({ ...s, tp: undefined });
     if (k === '8') return taxiZipAsk({ ...s, tx: undefined, tp: undefined });
     if (k === '7' || k === '9') return taxiMenu({ ...s, tp: (s.tx || []).length === 6 ? (s.tp || 0) + 1 : 0 });
     const t = (s.tx || [])[Number(k) - 1];
     if (!t) return taxiMenu(s, 'That key is not an option. ');
+    await taxiPicked(t).catch(() => {});
     return carKey({ ...s, tx: undefined }, k, from, t);
   }
   async function carKey(s, k, from, picked) {
@@ -1336,7 +1352,7 @@ function createIvr(deps) {
         const m = await deps.gmail.get(s.ids[s.i]);
         const sum = await deps.summarize(m);
         log('email-summary', { ai: sum.ai });
-        return menu(s, `Summary. ${sum.text} ` + msgPrompt());
+        return menu(s, `Summary. ${speakNumbers(sum.text)} ` + msgPrompt());
       }
       case '2': return render({ ...s, s: 'read', k: 0 });
       case '3': return s.i + 1 < s.ids.length ? messageHeader({ ...s, i: s.i + 1 }) : menu(s, 'That was the last message. ' + msgPrompt());
@@ -1367,7 +1383,7 @@ function createIvr(deps) {
 
   async function readPart(s) {
     const m = await deps.gmail.get(s.ids[s.i]);
-    const parts = chunk(m.text);
+    const parts = chunk(speakNumbers(m.text));
     if (s.k >= parts.length) {
       return menu({ ...s, s: 'msg', k: undefined }, 'End of message. ' + msgPrompt());
     }
@@ -2510,7 +2526,7 @@ function niceSubject(subj, maxWords = 30) {
   if (!s || /^no subject$/i.test(s)) return 'No subject';
   const words = s.split(' ');
   if (words.length > maxWords) s = words.slice(0, maxWords).join(' ') + ', and more';
-  return (reply ? 'Reply about: ' : '') + s;
+  return (reply ? 'Reply about: ' : '') + speakNumbers(s);
 }
 
 // "today", "yesterday", "on Monday", "on March 3" (with the time if asked).

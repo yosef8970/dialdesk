@@ -384,7 +384,7 @@ test('friendly sender names, subjects and days', () => {
   assert.equal(niceFrom('auto-confirm@amazon.com'), 'Amazon');
   assert.equal(niceFrom('jane at example.com'), 'jane at example.com');
   assert.equal(niceSubject('RE: Fwd: Lunch tomorrow?!!'), 'Reply about: Lunch tomorrow');
-  assert.equal(niceSubject('🎉 Your code is 482913 🎉'), 'Your code is 482913');
+  assert.equal(niceSubject('🎉 Your code is 482913 🎉'), 'Your code is 4 8 2 9 1 3');
   assert.equal(niceSubject(''), 'No subject');
   assert.equal(niceSubject('one two three four five', 3), 'one two three, and more');
   const now = Date.parse('2026-12-15T15:00:00Z');

@@ -118,3 +118,28 @@ test('B5: the Ask privacy wording says the record goes within 10 minutes after h
   }
   assert.match(read('src/ivr.js'), /deps\.store\.set\(ASK_KEY\(s\), \{[^}]*\}, 600\)/, 'the record really expires after 10 minutes');
 });
+
+// ---------- December 20: more Jewish words, and numbers read well ----------
+test('davening words: daven, shtiebel, kaddish, tefillah, vasikin all mean the minyan finder', () => {
+  const { rules } = require('../src/intent');
+  assert.deepEqual(rules('where can i daven mincha'), { do: 'minyan', prayer: 'm', place: 'home' });
+  assert.equal(rules('i need to say kaddish').do, 'minyan');
+  assert.equal(rules('is there a shtiebel near me').do, 'minyan');
+  assert.equal(rules('vasikin minyan tomorrow').prayer, 's');
+  assert.equal(rules('where can I pray with a minyan in Monsey').place, 'monsey');
+  assert.equal(rules('tefillah times').do, 'minyan');
+  const { fixHeard } = require('../src/heard');
+  assert.equal(fixHeard('where is the shteeble'), 'where is the shtiebel');
+  assert.equal(fixHeard('I need to say caddish'), 'I need to say kaddish');
+});
+
+test('emails: codes, phone, order and tracking numbers digit by digit; amounts and years as numbers', () => {
+  const { speakNumbers } = require('../src/clean');
+  assert.equal(speakNumbers('Your verification code is 482917.'), 'Your verification code is 4 8 2 9 1 7.');
+  assert.equal(speakNumbers('Call us at (732) 555-0101.'), 'Call us at 7 3 2, 5 5 5, 0 1 0 1.');
+  assert.equal(speakNumbers('Order #112-3456789-1234567 shipped'), 'Order number 1 1 2, 3 4 5 6 7 8 9, 1 2 3 4 5 6 7 shipped');
+  assert.equal(speakNumbers('Card ending in 3829.'), 'Card ending in 3 8 2 9.');
+  assert.equal(speakNumbers('Tracking 1Z999AA10123456784'), 'Tracking 1 Z 9 9 9 A A 1 0 1 2 3 4 5 6 7 8 4');
+  assert.equal(speakNumbers('You paid $3,829.50 for 2026 tickets. 3829 people came.'), 'You paid $3,829.50 for 2026 tickets. 3829 people came.');
+  assert.equal(speakNumbers('Meet at 10:30 on the 3rd floor'), 'Meet at 10:30 on the 3rd floor');
+});

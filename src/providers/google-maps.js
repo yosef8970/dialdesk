@@ -45,6 +45,27 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
     return (j.places || []).map((p) => p.id).filter((id) => /^[A-Za-z0-9_-]{10,300}$/.test(id));
   }
 
+  // Text search with names, addresses and places, a few pages of 20, with
+  // no details call for each one (for long lists, like every shul in a
+  // town). [{ id, name, address, short, lat, lng, kind }]
+  async function searchLite(text, { lat, lng, radius = 15000, pages = 3 } = {}) {
+    const out = [];
+    let token = '';
+    for (let i = 0; i < pages; i++) {
+      const body = { textQuery: String(text).slice(0, 120), pageSize: 20, regionCode: region.toUpperCase(), languageCode: 'en' };
+      if (Number.isFinite(lat) && Number.isFinite(lng)) body.locationBias = { circle: { center: { latitude: lat, longitude: lng }, radius: Math.min(50000, radius) } };
+      if (token) body.pageToken = token;
+      const j = await call('https://places.googleapis.com/v1/places:searchText', { method: 'POST', fields: 'places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.location,places.primaryTypeDisplayName,places.businessStatus,nextPageToken', body });
+      for (const p of j.places || []) {
+        if (p.businessStatus === 'CLOSED_PERMANENTLY' || !/^[A-Za-z0-9_-]{10,300}$/.test(p.id || '')) continue;
+        out.push({ id: p.id, name: p.displayName?.text || '', address: p.formattedAddress || '', short: p.shortFormattedAddress || '', lat: p.location?.latitude, lng: p.location?.longitude, kind: p.primaryTypeDisplayName?.text || '' });
+      }
+      token = j.nextPageToken || '';
+      if (!token) break;
+    }
+    return out;
+  }
+
   async function details(id) {
     if (!/^[A-Za-z0-9_-]{10,300}$/.test(String(id))) throw new MapsError('bad-id', 0);
     const p = await call(`https://places.googleapis.com/v1/places/${id}?languageCode=en`, { fields: DETAIL_FIELDS });
@@ -138,7 +159,7 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
       .map((x) => ({ text: x.text.text, id: /^[A-Za-z0-9_-]{10,300}$/.test(x.placeId || '') ? x.placeId : '' })).slice(0, 3);
   }
 
-  return { geocode, search, details, route, autocomplete };
+  return { geocode, search, searchLite, details, route, autocomplete };
 }
 
 function seconds(d) {

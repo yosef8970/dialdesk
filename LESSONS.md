@@ -175,3 +175,16 @@ so a new setup, or a new feature, doesn't bring them back.
 - A strict security rule (Content-Security-Policy default-src 'none') also
   blocks the site icon. Add img-src 'self', or the tab icon shows and then
   disappears.
+
+## Finding things by name (December 20)
+
+- People use nicknames (Scheiner's, Lutzk). Keep a short list of them, each
+  with the public source it came from, and never make one up.
+- One map source is not enough: Google lists at most 20 a search. Add
+  OpenStreetMap (free) and remember what callers find.
+- When nothing matches, ask "a shul or a city?" instead of giving up, then
+  look deeper, then let the caller type it on the keypad.
+- Read codes and phone numbers digit by digit, amounts as numbers.
+- Many shtieblach are listed only as a "place of worship". Accept those, but
+  keep churches and other religions out.
+

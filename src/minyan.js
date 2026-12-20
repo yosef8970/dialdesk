@@ -22,6 +22,7 @@ const Z = new Proxy({}, { get: (_, k) => (zm || (zm = require('./zmanim')))[k] }
 const { lookupZip, sayDigits } = require('./zips');
 const decency = require('./decency');
 const { fixHeard, soundsLike } = require('./heard');
+const DB = require('./shuldb');
 
 const LAST = 'mn-last';
 // MyZmanim's free zmanim line, from myzmanim.com/infoline (Dec 2026).
@@ -29,7 +30,11 @@ const ZMANIM_LINE = { name: 'the MyZmanim zmanim line', number: '5167962646' };
 const PRAYER = { s: 'Shacharis', m: 'Mincha', a: 'Maariv' };
 const TOWN = /city|town|village|locality|neighbou?rhood|borough|county|hamlet|political|administrative|census|postal/i;
 const SHUL = /synag|shul|chabad|congregation|cong\.|beth |beit |beis |bais |young israel|agud|kehill|kehal|minyan|yeshiva|kollel|torah|jewish|lubavitch|sephard|ohr |ohel |bnei |b'nai|bnai|ahavas|anshei|tiferes|tifereth|medrash|midrash|chapel|chaplain|orthodox|khal|mesivta/i;
+// Not a shul: a church or another religion's house of worship (Google
+// lists many shtieblach only as a "place of worship").
+const CHURCH = /church|cathedral|parish|mosque|masjid|islamic|kingdom hall|gurdwara|mandir|hindu|buddhist|baptist|methodist|lutheran|catholic|episcopal|presbyterian|pentecostal|evangelical|ministr|apostolic|tabernacle|temple(?! (israel|beth|emanu|sinai|b'nai|bnai))/i;
 const NOT_SHUL = /school(?! of)|cemetery|funeral|memorial park|museum|store|market|restaurant|bakery|catering|pizza|gym|preschool|day care|daycare|camp\b|bookstore|judaica|reform|reconstructionist|humanistic|messianic|unitarian/i;
+const shulLike = (d) => { const b = `${d.name} ${d.kind || ''}`; return (SHUL.test(b) || (/place of worship|religious|synagogue/i.test(d.kind || '') && !CHURCH.test(d.name))) && !NOT_SHUL.test(b) && !CHURCH.test(d.name); };
 
 function hav(a1, o1, a2, o2) {
   const r = (x) => (x * Math.PI) / 180;
@@ -45,7 +50,7 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); 
 // Beit; Yisroel and Israel... For telling whether a found shul is the one
 // the caller named.
 const SPELL = [[/\b(beis|bais|beth|beit|bet|bes)\b/g, 'bais'], [/\b(yisroel|yisrael|yisrael|israel)\b/g, 'israel'], [/\b(midrash|medresh|medrash|midrosh)\b/g, 'medrash'], [/\b(agudas|agudath|agudah|agudat|aguda)\b/g, 'aguda'], [/\b(ahavas|ahavath|ahavat|ahavath)\b/g, 'ahava'], [/\b(anshei|anshe|anshi)\b/g, 'anshe'], [/\b(kehilas|kehillat|kehilath|kehillas|kehilat)\b/g, 'kehila'], [/\b(tiferes|tifereth|tiferet)\b/g, 'tifere'], [/\b(sfard|sefard|sephard|sephardic|sefardi|sephardi)\b/g, 'sefard'], [/\b(ohr|or)\b/g, 'ohr'], [/\b(b'nai|bnai|bnei|b nai)\b/g, 'bnei'], [/\b(khal|kahal|kehal)\b/g, 'khal'], [/\b(mt|mount)\b/g, 'mount'], [/\b(st|saint)\b/g, 'st']];
-const FILLER = /\b(congregation|cong|synagogue|synagog|shul|shuls|school|schools|the|of|in|at|a|an|for|minyan|times|zmanim|davening|please|find|i|want|looking|called|named|is|on)\b/g;
+const FILLER = /\b(congregation|cong|synagogue|synagog|shul|shuls|school|schools|the|of|in|at|a|an|for|minyan|times|zmanim|davening|daven|shtiebel|please|find|i|want|looking|called|named|is|on)\b/g;
 function words(t) {
   let x = ` ${String(t || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ')} `;
   for (const [re, w] of SPELL) x = x.replace(re, w);
@@ -110,7 +115,11 @@ function createMinyanPhone(deps = {}) {
   const now = deps.now || (() => Date.now());
   const store = deps.store || null;
   const maps = deps.directions || null;
-  const SAYP = { input: 'dtmf speech', numDigits: 1, timeout: 7, speechTimeout: 'auto', hints: 'shul, Young Israel, Chabad, Agudah, Bais Medrash, Khal, Congregation, Lakewood, Boro Park, Flatbush, Monsey, Brooklyn, Jerusalem, London, Miami' };
+  const SAYP = { input: 'dtmf speech', numDigits: 1, timeout: 7, speechTimeout: 'auto', hints: `shul, Young Israel, Chabad, Agudah, Bais Medrash, Khal, Congregation, Lakewood, Boro Park, Flatbush, Monsey, Brooklyn, Jerusalem, London, Miami, ${DB.HINT_WORDS}` };
+  // A city said, or its ZIP code typed and pound.
+  const CITYP = { ...SAYP, numDigits: 5, finishOnKey: '#' };
+  // A name typed on the keypad.
+  const TYPEP = { numDigits: 40, finishOnKey: '#', timeout: 12 };
   const ZIP = { numDigits: 5, timeout: 4, finishOnKey: '#' };
   const RES = (s) => 'mnr:' + s.c;
   const AREA = (s) => `mnarea:${Number(s.mla).toFixed(3)},${Number(s.mlo).toFixed(3)}${s.mk ? 'k' : ''}`;
@@ -146,6 +155,9 @@ function createMinyanPhone(deps = {}) {
     if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return ctx.menu({ ...s, s: 'mnsay' }, 'I did not hear a place. Say it again, or press star.', SAYP);
     if (!maps || !maps.findPlace) return start(s, ctx, 'Finding a place by name needs Google Maps, on your website, on the Connect page. You can type a ZIP code instead. ');
+    // A shul's nickname (Scheiner's, Lutzk): straight to that shul.
+    const nick = !s.hr && DB.nickname(speech, (home(ctx) || {}).label || '');
+    if (nick) return nickFound({ ...s, kq: undefined }, ctx, nick, speech);
     // A shul's name, or a place? Shul words ("Young Israel", "Chabad of",
     // "shul"), or a place Google says is a synagogue, mean a name.
     const shulWord = SHUL.test(speech) && !/\b(hospital|airport|university|college|hotel|street|avenue|road)\b/i.test(speech);
@@ -188,7 +200,8 @@ function createMinyanPhone(deps = {}) {
       const found = await namedShuls(speech, ctx);
       if (found.length) return gotNamed(named, ctx, found, speech);
     }
-    if (!p) return ctx.menu({ ...s, s: 'mnsay' }, 'I could not find that shul or place. Say it another way, with the city, or press star.', SAYP);
+    // Nothing, or only a far-away place for a short name: a shul or a city?
+    if (!p || (placeFar && h && !shulWord && !placeWord && speech.split(' ').length <= 3 && (!p.kind || TOWN.test(p.kind)))) return whatAsk({ ...named, s: 'mnwhat' }, ctx, speech, p);
     ctx.log('minyan', { step: 'place' });
     return place({ ...s, mk: /airport|hospital|medical|university|college|hotel|convention|station/i.test(`${p.kind} ${p.name}`) ? 1 : undefined }, ctx, p, `${p.label}. If that is wrong, press star. `);
   }
@@ -229,21 +242,141 @@ function createMinyanPhone(deps = {}) {
     if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return cityAsk(s, ctx, k ? 'That key is not an option. ' : 'I did not hear you. ');
     if (!maps || !maps.shulsNamed) return cityAsk(s, ctx, 'Finding a shul by name needs Google Maps, on the Connect page of your website. ');
-    const found = (await namedShuls(speech, ctx, { lat: s.mla, lng: s.mlo, radius: 20000 }))
-      .filter((x) => hav(s.mla, s.mlo, x.lat, x.lng) <= 15);
+    const nick = !s.hr && DB.nickname(speech, s.mln);
+    if (nick) return nickFound(s, ctx, nick, speech);
+    const found = await deepFind(speech, ctx, { lat: s.mla, lng: s.mlo });
     ctx.log('minyan', { step: 'city-name', found: found.length });
-    if (!found.length) return cityAsk(s, ctx, `I did not find a shul with that name in ${s.mln}. `);
+    if (!found.length) return typeAsk({ ...s, s: 'mnkey' }, ctx, `I did not find a shul named ${speech.slice(0, 60)} in ${s.mln}, even after a deeper look. `);
     return gotNamed(s, ctx, found, speech);
+  }
+
+  // ---------- a nickname: the shul it means ----------
+  async function nickFound(s, ctx, nick, said = '') {
+    ctx.log('minyan', { step: 'nickname' });
+    const h = home(ctx);
+    const town = await maps.findPlace(nick.near, h || {}).catch(() => null);
+    const c = town || (h && new RegExp(nick.near.split(',')[0], 'i').test(h.label) ? h : null);
+    const [a, b] = await Promise.all([
+      said && maps.shulsNamed ? namedShuls(said, ctx).catch(() => []) : [],
+      c && maps.shulsNamed ? cap(maps.shulsNamed(nick.search, { lat: c.lat, lng: c.lng, radius: 15000, deep: true }), 7000, []) : [],
+    ]);
+    const d = [...a, ...(b || [])].find((x) => nick.match.test(x.address || '')) || null;
+    const aka = (n) => (nick.aka && !new RegExp(nick.aka, 'i').test(n) ? `${n}, known as ${nick.aka}` : n);
+    if (d) return pickShul(s, ctx, { ...d, name: aka(d.name), town: townOf(d.address) });
+    // Google does not list it well: the address from the public source.
+    return pickShul(s, ctx, { name: nick.name, address: nick.addr, lat: c ? c.lat : s.mla, lng: c ? c.lng : s.mlo, town: nick.near.replace(/, (\w\w)$/, (m, st) => ', ' + (ST[st] || st)) });
+  }
+
+  // ---------- a deeper look for a name in one town ----------
+  // Google by the name (as a shul, and alone), then every shul known there
+  // (OpenStreetMap, Google's list, shuls callers found before), by sound.
+  async function deepFind(said, ctx, c) {
+    const [named, cand] = await Promise.all([
+      maps && maps.shulsNamed ? namedShuls(said, ctx, { lat: c.lat, lng: c.lng, radius: 20000, deep: true }).catch(() => []) : [],
+      candidates(c, ctx),
+    ]);
+    const near = named.filter((x) => hav(c.lat, c.lng, x.lat, x.lng) <= 15);
+    if (near.length) return near;
+    const h = home(ctx);
+    return cand.filter((x) => DB.closeName(said, x.name)).slice(0, 9)
+      .map((x) => ({ ...x, town: townOf(x.address) || x.address, miles: h ? Math.round(hav(h.lat, h.lng, x.lat, x.lng) * 10) / 10 : null }));
+  }
+  // Every shul known near a point, names and places only, kept a week.
+  const CAND = (c) => `mncand:${DB.cellOf(c.lat, c.lng)}`;
+  async function candidates(c, ctx) {
+    let got = store ? await store.get(CAND(c)).catch(() => null) : null;
+    if (!got || !Array.isArray(got.s)) {
+      const [osm, lite] = await Promise.all([
+        deps.osmShuls ? cap(deps.osmShuls(c.lat, c.lng, 15000, { timeoutMs: 5000 }), 5500, []) : [],
+        maps && maps.shulsArea ? cap(maps.shulsArea(c.lat, c.lng, 15000), 6000, []) : [],
+      ]);
+      const all = [...(lite || []).filter(shulLike), ...(osm || [])];
+      const seen = new Set();
+      got = { s: all.filter((x) => { const k = keyOf(x.name); return k.length > 1 && !seen.has(k) && seen.add(k); }).map((x) => [String(x.name).slice(0, 50), String(x.short || x.address || '').replace(/,?\s*(USA|United States)$/i, '').slice(0, 40), Math.round(x.lat * 1e4) / 1e4, Math.round(x.lng * 1e4) / 1e4, x.id || ''].slice(0, x.id && String(x.id).length < 40 ? 5 : 4)) };
+      // A store key holds about 16 KB.
+      while (got.s.length && JSON.stringify(got).length > 14000) got.s.pop();
+      if (store && got.s.length) await store.set(CAND(c), got, 7 * 24 * 3600).catch(() => {});
+    }
+    const mine = await DB.learned(store, c.lat, c.lng);
+    const list = [...mine, ...got.s.map(([name, address, lat, lng, id]) => ({ name, address, lat, lng, id: id || '', kind: 'Synagogue' }))];
+    const seen = new Set();
+    return list.filter((x) => { const k = keyOf(x.name); return !seen.has(k) && seen.add(k); });
+  }
+
+  // ---------- not found: a shul or a city? ----------
+  const WHAT = (s) => 'mnwh:' + s.c;
+  async function whatAsk(s, ctx, said, p, pre = '') {
+    if (store) await store.set(WHAT(s), { said: String(said).slice(0, 80), place: p || null }, 1800).catch(() => {});
+    ctx.log('minyan', { step: 'what' });
+    const placeQ = p ? `Or do you mean the place ${p.label}? Press 2.` : 'Is it a city or place? Press 2.';
+    return ctx.menu({ ...s, s: 'mnwhat' }, `${pre}${p ? '' : `I did not find ${String(said).slice(0, 60)}. `}Is it the name of a shul? Press 1. ${placeQ} To say it again, press 3. To go back, press star.`);
+  }
+  async function whatKey(s, k, ctx) {
+    const w = store ? await store.get(WHAT(s)).catch(() => null) : null;
+    if (k === '*' || !w) return start(s, ctx);
+    if (k === '1') return ctx.menu({ ...s, s: 'mnwc' }, 'In which city or neighborhood is the shul? Say it, or type its ZIP code and then pound. To go back, press star.', CITYP);
+    if (k === '2') {
+      const p = w.place || await maps.findPlace(w.said, home(ctx) || {}).catch(() => null);
+      if (!p) return ctx.menu({ ...s, s: 'mnsay' }, 'I could not find that place either. Say it with the state or country, or press star.', SAYP);
+      ctx.log('minyan', { step: 'place' });
+      return place({ ...s, s: 'mn' }, ctx, p, `${p.label}. `);
+    }
+    if (k === '3') return ctx.menu({ ...s, s: 'mnsay' }, "Say the shul's name, or the city.", SAYP);
+    return whatAsk(s, ctx, w.said, w.place, 'That key is not an option. ');
+  }
+  // The shul's city: look deeper there for the name said.
+  async function whatCity(s, k, speech, ctx) {
+    const w = store ? await store.get(WHAT(s)).catch(() => null) : null;
+    if (k === '*' || !w) return start(s, ctx);
+    let c = null;
+    if (/^\d{5}$/.test(k)) { const z = lookupZip(k); if (z) c = { lat: z.lat, lng: z.lon, label: `${z.city}, ${z.state}` }; }
+    else if (speech) c = await maps.findPlace(fixHeard(speech), home(ctx) || {}).catch(() => null);
+    if (!c) return ctx.menu(s, `I did not ${k || speech ? 'find that city' : 'hear you'}. Say the city or neighborhood, or type its ZIP code and then pound. To go back, press star.`, CITYP);
+    const st = { ...s, mla: c.lat, mlo: c.lng, mln: c.label };
+    const found = await deepFind(w.said, ctx, c);
+    ctx.log('minyan', { step: 'what-city', found: found.length });
+    if (found.length) return gotNamed(st, ctx, found, w.said);
+    return typeAsk({ ...st, s: 'mnkey' }, ctx, `I did not find a shul named ${w.said} in ${c.label}, even after a deeper look. `);
+  }
+
+  // ---------- the name typed on the keypad ----------
+  function typeAsk(s, ctx, pre = '') {
+    return ctx.menu({ ...s, s: 'mnkey' }, `${pre}Type the shul's name on the keypad: press the key with each letter once, like 5 8 8 9 5 for Lutzk. Press 0 between words, and pound at the end. To hear a list of every shul there, press 1 and pound. To go back, press star.`, TYPEP);
+  }
+  async function typed(s, k, ctx) {
+    if (k === '*') return start(s, ctx);
+    if (k === '1') return ctx.goOn({ ...s, s: 'mnload', mp: 'x', mi: 0, ml: 1, pg: 0, go: 1 }, 'One moment. I am searching for every shul and minyan there.');
+    const d = String(k || '').replace(/[^0-9]/g, '');
+    if (d.length < 3) return typeAsk(s, ctx, k ? 'That is too short. ' : 'I did not get any keys. ');
+    const c = { lat: s.mla, lng: s.mlo };
+    let hits = [];
+    if (/1/.test(d)) {
+      // Old-style text typing, with 1 between letters: spell it, then search.
+      const text = DB.multiTap(d);
+      if (text.length >= 3) hits = await deepFind(text, ctx, c);
+    } else {
+      const h = home(ctx);
+      hits = (await candidates(c, ctx)).filter((x) => DB.typedMatches(d, x.name)).slice(0, 9)
+        .map((x) => ({ ...x, town: townOf(x.address) || x.address, miles: h ? Math.round(hav(h.lat, h.lng, x.lat, x.lng) * 10) / 10 : null }));
+    }
+    ctx.log('minyan', { step: 'typed', found: hits.length });
+    if (!hits.length) return typeAsk(s, ctx, `I did not find a shul with that name near ${s.mln}. `);
+    if (hits.length === 1) return pickShul(s, ctx, hits[0]);
+    if (store) await store.set(NAMED(s), { list: hits }, 1800).catch(() => {});
+    return ctx.menu({ ...s, s: 'mnncl' }, `I found ${hits.length}. ${hits.map((x, i) => `${x.name}${x.address ? ', ' + x.address : ''}, press ${i + 1}.`).join(' ')} To go back, press star.`, { timeout: 8 });
   }
 
   // ---------- a shul by name ----------
   async function namedShuls(said, ctx, near) {
     const h = home(ctx);
-    const ck = `mnname:${nameWords(said).join(' ').slice(0, 60)}${near ? `@${Number(near.lat).toFixed(2)},${Number(near.lng).toFixed(2)}` : ''}`;
+    const ck = `mnname2:${nameWords(said).join(' ').slice(0, 60)}${near ? `@${Number(near.lat).toFixed(2)},${Number(near.lng).toFixed(2)}${near.deep ? 'd' : ''}` : ''}`;
     let all = store ? await store.get(ck).catch(() => null) : null;
     if (!all || !Array.isArray(all.list)) {
       const raw = await cap(maps.shulsNamed(said, near || (h ? { lat: h.lat, lng: h.lng } : {})), 7000, []);
-      const list = (raw || []).filter((d) => SHUL.test(`${d.name} ${d.kind}`) && !NOT_SHUL.test(`${d.name} ${d.kind}`) && nameMatches(said, d.name) && !decency.badName(d.name));
+      const ok = (raw || []).filter((d) => shulLike(d) && !decency.badName(d.name));
+      // Every word said in the name; if none has them all, names that sound close.
+      let list = ok.filter((d) => nameMatches(said, d.name));
+      if (!list.length) list = ok.filter((d) => DB.closeName(said, d.name));
       // One entry per shul (Google can list one twice).
       const seen = new Set();
       all = { list: list.filter((d) => { const k = keyOf(d.name) + '|' + townOf(d.address); return !seen.has(k) && seen.add(k); }).slice(0, 9) };
@@ -300,6 +433,7 @@ function createMinyanPhone(deps = {}) {
   async function pickShul(s, ctx, d) {
     const shul = { id: d.id || '', name: d.name, address: String(d.address || '').replace(/,?\s*(USA|United States)$/i, ''), short: d.short || '', town: d.town || townOf(d.address), phone: d.phone || '', website: d.website || '', lat: d.lat, lng: d.lng, times: d.times || [], nusach: d.nusach || '', scanned: !!d.scanned };
     if (store) await store.set(SHULK(s), shul, 1800).catch(() => {});
+    if (shul.id || shul.address) await DB.learn(store, shul).catch(() => {});
     const st = { ...s, mla: Number.isFinite(d.lat) ? d.lat : s.mla, mlo: Number.isFinite(d.lng) ? d.lng : s.mlo, mln: shul.town || s.mln };
     if (shul.website && !shul.scanned && deps.scanPages && store) return ctx.goOn({ ...st, s: 'mnshl', go: 1 }, `${shul.name}. One moment, I am reading its website for minyan times.`);
     return shulCard({ ...st, s: 'mns' }, ctx, shul);
@@ -426,28 +560,39 @@ function createMinyanPhone(deps = {}) {
   // ---------- searching (two requests: find, then read websites) ----------
   async function load(s, ctx) {
     const qs = ['synagogue', 'orthodox shul', 'Chabad', 'beis medrash kollel', ...(s.mk ? ['chapel', 'Jewish chaplain'] : [])];
-    const [fromMaps, web] = await Promise.all([
+    const c = { lat: s.mla, lng: s.mlo };
+    const [fromMaps, web, more] = await Promise.all([
       maps && maps.nearby ? cap(maps.nearby(qs, s.mla, s.mlo, { radius: 15000, max: 18 }), 6500, []) : [],
       deps.searchArea ? cap(deps.searchArea(s.mln, { timeoutMs: 6000 }).catch((e) => ({ err: e })), 6800, { places: [], pages: [] }) : { places: [], pages: [] },
+      cap(candidates(c, ctx), 6800, []),
     ]);
-    const shulsOnly = (d) => SHUL.test(`${d.name} ${d.kind}`) && !NOT_SHUL.test(`${d.name} ${d.kind}`);
-    const m1 = (fromMaps || []).filter(shulsOnly).map((d) => ({ id: d.id, name: d.name, phone: d.phone, address: d.short || d.address, website: d.website, lat: d.lat, lng: d.lng, kind: d.kind, src: 'Google Maps' }));
+    const m1 = (fromMaps || []).filter(shulLike).map((d) => ({ id: d.id, name: d.name, phone: d.phone, address: d.short || d.address, website: d.website, lat: d.lat, lng: d.lng, kind: d.kind, src: 'Google Maps' }));
     const w = web && !web.err ? web : { places: [], pages: [] };
     const m2 = (w.places || []).filter((p) => !NOT_SHUL.test(`${p.name} ${p.kind}`));
-    const places = merge([m1, m2]).map((p) => ({ ...p, miles: Number.isFinite(p.lat) ? Math.round(hav(s.mla, s.mlo, p.lat, p.lng) * 10) / 10 : null }))
+    // Every other shul known there (OpenStreetMap, Google's long list,
+    // shuls callers found): name and address, for the full list.
+    const m3 = (more || []).map((x) => ({ id: x.id, name: x.name, address: x.address, lat: x.lat, lng: x.lng, kind: x.kind, src: x.src || 'Google Maps and OpenStreetMap' }));
+    const all = merge([m1, m2, m3]).map((p) => ({ ...p, miles: Number.isFinite(p.lat) ? Math.round(hav(s.mla, s.mlo, p.lat, p.lng) * 10) / 10 : null }))
       .filter((p) => p.miles === null || p.miles <= 25);
+    // With a phone or website first (they can have times), then nearest.
+    const rich = (p) => (p.phone || p.website || p.note ? 0 : 1);
+    all.sort((a, b) => rich(a) - rich(b) || (a.miles ?? 99) - (b.miles ?? 99));
+    const places = all.slice(0, 30);
+    // The rest, short, so the whole list fits in one store key.
+    const extra = all.slice(30).map((p) => [String(p.name).slice(0, 50), String(p.address || '').slice(0, 40), p.miles]);
+    while (extra.length && JSON.stringify(extra).length > 7000) extra.pop();
     // Times in the search results themselves, for a place whose name they carry.
     for (const t of w.times || []) {
       const p = places.find((x) => keyOf(x.name).length > 3 && keyOf(t.title).includes(keyOf(x.name)));
       if (p) p.times.push({ p: t.p, t: t.t, rel: t.rel, days: t.days, src: t.src });
     }
     const why = web && web.err ? `${web.err.status || ''} ${web.err.why || ''}` : '';
-    const area = { places: places.slice(0, 30), pages: w.pages || [], webErr: why ? (/429|run out|limit|quota|plan/i.test(why) ? 'quota' : 'down') : '', done: false };
+    const area = { places, extra, pages: w.pages || [], webErr: why ? (/429|run out|limit|quota|plan/i.test(why) ? 'quota' : 'down') : '', done: false };
     if (store) await store.set(AREA(s), area, 3 * 24 * 3600).catch(() => {});
-    ctx.log('minyan', { step: 'found', maps: m1.length, web: m2.length, places: area.places.length });
+    ctx.log('minyan', { step: 'found', maps: m1.length, web: m2.length, more: m3.length, places: area.places.length + extra.length });
     if (!area.places.length && !area.pages.length) return none(s, ctx, area.webErr === 'quota' ? 'The web search is out of searches for this month. ' : '');
     const sites = area.places.filter((p) => p.website).length + area.pages.length;
-    const n = area.places.length;
+    const n = area.places.length + extra.length;
     return ctx.goOn({ ...s, s: 'mnscan', go: 1 }, `I found ${n} shul${n === 1 ? '' : 's'} and minyanim. ${sites ? 'Now I am reading their websites for minyan times.' : ''}`);
   }
   async function scan(s, ctx) {
@@ -492,7 +637,13 @@ function createMinyanPhone(deps = {}) {
       const rank = (x) => (x.next ? 0 : x.has ? 1 : x.phone ? 2 : 3);
       items.sort((a, b) => rank(a) - rank(b) || (a.next && b.next ? a.next.when - b.next.when : 0) || dist(a, b));
     }
-    return { items: items.slice(0, 25), tz: info.tz, webErr: area.webErr };
+    let out = items.slice(0, 30);
+    // The full list ("every shul nearby"): the others too, nearest first.
+    if (s.mp === 'x' && Array.isArray(area.extra) && area.extra.length) {
+      const rest = area.extra.map(([name, address, miles]) => ({ name, address, miles, phone: '', website: '', kind: '', note: '', src: [], times: [], next: null, later: [], has: 0 }));
+      out = [...items, ...rest].sort(dist);
+    }
+    return { items: out, tz: info.tz, webErr: area.webErr };
   }
   async function list(s, ctx, area) {
     const r = build(s, area);
@@ -624,6 +775,9 @@ function createMinyanPhone(deps = {}) {
       case 'mnncl': return namedPickKey(s, k, ctx);
       case 'mns': return shulKey(s, k, ctx);
       case 'mnsl': return briefKey(s, k, ctx);
+      case 'mnwhat': return whatKey(s, k, ctx);
+      case 'mnwc': return whatCity(s, k, speech, ctx);
+      case 'mnkey': return typed(s, k, ctx);
       default: return start(s, ctx);
     }
   }
@@ -643,6 +797,9 @@ function createMinyanPhone(deps = {}) {
       case 'mnch': { const c = store ? await store.get(CHOICE(s)).catch(() => null) : null; return c ? choiceAsk(s, ctx, c.shuls, c.place, help) : start(s, ctx, help); }
       case 'mns': { const shul = store ? await store.get(SHULK(s)).catch(() => null) : null; return shul ? shulCard(s, ctx, shul, help) : start(s, ctx, help); }
       case 'mnsl': { const r = await getRes(s); return r && r.items ? brief(s, ctx, r, help) : cityAsk(s, ctx, help); }
+      case 'mnwhat': { const w = store ? await store.get(WHAT(s)).catch(() => null) : null; return w ? whatAsk(s, ctx, w.said, w.place, help) : start(s, ctx, help); }
+      case 'mnwc': return ctx.menu(s, `${help}In which city or neighborhood is the shul? Say it, or type its ZIP code and then pound. To go back, press star.`, CITYP);
+      case 'mnkey': return typeAsk(s, ctx, help);
       case 'mnnc': case 'mnncl': return ctx.menu({ ...s, s: 'mnnc' }, `${help}Which city or neighborhood are you looking for? Say it now. Or press 1 to hear the list of cities. To go back, press star.`, SAYP);
       default: return Number.isFinite(s.mla) ? prayerMenu(s, ctx, help) : start(s, ctx, help);
     }

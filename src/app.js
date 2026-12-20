@@ -90,6 +90,7 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     ask: (q, o) => require('./ask').ask(q, { apiKey: env.ANTHROPIC_API_KEY, serpKey: env.SERPAPI_API_KEY, fetchImpl, ...o }),
     findChat: (name, o) => require('./ask').findChatPage(name, { apiKey: env.ANTHROPIC_API_KEY, serpKey: env.SERPAPI_API_KEY, fetchImpl, ...o }),
     webTaxis: env.SERPAPI_API_KEY ? (place, o) => require('./ask').webTaxis(place, { apiKey: env.ANTHROPIC_API_KEY, serpKey: env.SERPAPI_API_KEY, fetchImpl, ...o }) : null,
+    osmShuls: env.DIALDESK_NO_OSM ? null : (lat, lng, r, o) => require('./shuldb').osmShuls(lat, lng, r, { fetchImpl, ...o }),
     searchArea: env.SERPAPI_API_KEY ? (place, o) => require('./minyanweb').searchArea(place, { serpKey: env.SERPAPI_API_KEY, apiKey: env.ANTHROPIC_API_KEY || '', fetchImpl, ...o }) : null,
     scanPages: (urls, o) => require('./minyanweb').scanPages(urls, { fetchImpl, ...o }),
     writeLetter: (said) => require('./letter').writeLetter(said, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),

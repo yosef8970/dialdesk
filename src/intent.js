@@ -7,9 +7,9 @@
 // question for Ask.
 
 const PRAYER = [
-  ['s', /\b(shacharis|shachris|shacharit|shachrit|shaharit|morning (minyan|davening|prayers?))\b/],
-  ['m', /\b(mincha|minchah|minha|afternoon (minyan|davening|prayers?))\b/],
-  ['a', /\b(maariv|ma'ariv|marriv|maariv|arvit|evening (minyan|davening|prayers?))\b/],
+  ['s', /\b(shacharis|shachris|shacharit|shachrit|shaharit|shachris|vasikin|vatikin|neitz minyan|netz minyan|morning (minyan|davening|prayers?|seder))\b/],
+  ['m', /\b(mincha|minchah|minha|mincha gedola|mincha ketana|afternoon (minyan|davening|prayers?))\b/],
+  ['a', /\b(maariv|ma'ariv|marriv|maariv|arvit|arvis|night (minyan|davening|prayers?)|evening (minyan|davening|prayers?))\b/],
 ];
 const HOME = /\b(home|my house|me|here|nearby|near by|around here|close by|my area)\b/;
 
@@ -48,7 +48,7 @@ function rules(speech) {
   if (dirFirst) return { do: 'directions', place: dirFirst[1].replace(/^(the|a)\s+/, '').replace(/\s+(please|from here|from home)$/, '').trim() };
 
   if (/\b(things to do|fun (?:places|things|stuff)|somewhere fun|vacations?|day trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
-  if (!/^(?:please )?(?:call|phone|dial|ring|connect me)\b/.test(t) && (shulName(t) || /\b(minyan|minyanim|minion|minions|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davening|shul|synagogue|beis medrash|kollel)\b/.test(t))) {
+  if (!/^(?:please )?(?:call|phone|dial|ring|connect me)\b/.test(t) && (shulName(t) || /\b(minyan|minyanim|minion|minions|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davens|davened|davening|davenen|dovening|doven|pray with a minyan|where (?:can|do|should) i (?:daven|pray)|tefill?ah|tefill?os|tefillot|kaddish|say kaddish|shul|shuls|synagogue|synagogues|beis medrash|bais medrash|beit midrash|batei medrash|shtiebel|shtiebels|shtiebl|shteibel|shtibel|shtieblach|kloiz|kollel|minyan factory)\b/.test(t))) {
     const p = PRAYER.find(([, re]) => re.test(t));
     const shul = shulName(t);
     if (shul) return { do: 'minyan', prayer: p ? p[0] : 'n', shul };

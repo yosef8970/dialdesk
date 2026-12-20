@@ -73,6 +73,26 @@ function cleanText(text) {
     .trim();
 }
 
+// Numbers read the way a person would: a phone number, code, order or
+// tracking number digit by digit ("7 4 0 1"), and an amount, a year or a
+// count as a number ("7,401 dollars", "2026").
+const spell = (x) => String(x).replace(/[^0-9A-Za-z]/g, '').toUpperCase().split('').join(' ');
+const ID_WORDS = '(?:code|codes|otp|passcode|pin|verification|confirmation|confirm|order|orders|tracking|track|reference|ref|account|acct|invoice|receipt|ticket|case|claim|member|membership|policy|booking|reservation|flight|zip|zip code|extension|ext|serial|model|item|sku|id|number|no\\.|#|ending in|ends in|last 4|last four|digits)';
+const ID_AFTER = new RegExp(`\\b(${ID_WORDS})(\\s*(?:number|no\\.?|#|is|:|-)?\\s*(?:is|:)?\\s*)(#?\\s?)([A-Za-z]{0,4}\\d[\\dA-Za-z-]{2,30})\\b`, 'gi');
+function speakNumbers(text) {
+  return String(text)
+    .replace(/(^|\s)#\s?(?=[A-Za-z]{0,4}\d)/g, '$1number ')
+    // Phone numbers: (732) 555-0101, 732-555-0101, 732.555.0101, +1 732 555 0101.
+    .replace(/(?:\+?1[\s.-]?)?\(?\b([2-9]\d{2})\)?[\s.-]?(\d{3})[\s.-](\d{4})\b/g, (m, a, b, c) => `${spell(a)}, ${spell(b)}, ${spell(c)}`)
+    // A number after "code", "order", "tracking", "ending in"...: digit by digit.
+    .replace(ID_AFTER, (m, w, mid, hash, id) => `${w}${mid}${hash ? '' : ''}${id.split('-').map(spell).join(', ')}`)
+    // Letters and digits mixed, like a tracking number: each one.
+    .replace(/\b(?=[A-Za-z0-9]*\d[A-Za-z0-9]*\d[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{6,30}\b/g, (m) => (/^\d+(st|nd|rd|th|am|pm|s|k|mb|gb|kg|lb|lbs|oz|ft|mph)$/i.test(m) ? m : spell(m)))
+    // A long run of digits with no commas is an identifier, not an amount
+    // (not after a dollar sign or before a decimal point).
+    .replace(/(^|[^$\d.,])(\d{5,})(?![\d.,]\d)/g, (m, pre, d) => `${pre}${spell(d)}`);
+}
+
 function bodyToSpeech(body, isHtml) {
   return cleanText(isHtml ? htmlToText(body) : body);
 }
@@ -116,4 +136,4 @@ function extractiveSummary(text, maxLen = 300) {
   return (end > 80 ? cut.slice(0, end + 1) : cut + '...').trim();
 }
 
-module.exports = { htmlToText, cleanText, bodyToSpeech, chunk, extractiveSummary, decodeEntities };
+module.exports = { speakNumbers, htmlToText, cleanText, bodyToSpeech, chunk, extractiveSummary, decodeEntities };
