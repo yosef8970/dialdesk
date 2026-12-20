@@ -68,9 +68,9 @@ test('say what you want: words go straight to the right place', () => {
     'call Mom': { do: 'call', name: 'mom' },
     'phone number for Walgreens': { do: 'find', name: 'walgreens' },
     'where is my package': { do: 'packages' },
-    'is it going to rain tomorrow': { do: 'weather' },
+    'is it going to rain tomorrow': { do: 'weather', day: 'tomorrow' },
     'how is the stock market': { do: 'markets' },
-    'what time is shkia in Lakewood': { do: 'zmanim', place: 'lakewood' },
+    'what time is shkia in Lakewood': { do: 'zmanim', place: 'lakewood', which: 'shkia' },
     'I need a taxi': { do: 'car' },
     'chat with Verizon': { do: 'chat', name: 'verizon' },
   };
@@ -95,8 +95,9 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   r = await c.press('*');
   await c.press('8');
   r = await c.sayWords('what is the weather');
-  assert.match(r.text, /^Weather\. Weather for Home\. Today:/);
-  r = await c.press('*'); r = await c.press('*');
+  assert.match(r.text, /^Weather for Home\. Today:/);
+  r = await c.press('*');
+  assert.match(r.text, /^Main menu\./);
   await c.press('8');
   r = await c.sayWords('call my mother');
   assert.match(r.text, /Connecting you to Mom\./);
@@ -109,9 +110,9 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   r = await say('go back');
   assert.match(r.text, /^Main menu\. How may I help you\?/);
   r = await say('what is the Hebrew date');
-  assert.match(r.text, /^Today\..*For the weather, press 1\. For the markets and dollar rates, press 2\./);
+  assert.match(r.text, /^Today is .*For the weather, press 1\. For the markets and dollar rates, press 2\./);
   r = await say('check my mail');
-  assert.match(r.text, /^Your email\./);
+  assert.match(r.text, /New emails\. \d+ messages\. 1\. /);
   r = await say('emails from Jane');
   assert.match(r.text, /^Emails from Jane\./);
   r = await say('did my Amazon order ship');
@@ -346,7 +347,7 @@ test('911: key 8 and the phone finder say to hang up and dial 9 1 1, with no sea
 test('the way in: say what you want right after the PIN; silence or 0 gives the choices; keys still work', () => withServer(async (srv) => {
   let c = await login(srv);
   let r = await c.sayWords('what is the Hebrew date');
-  assert.match(r.text, /^Today\./);
+  assert.match(r.text, /^Today is /);
   c = await login(srv);
   assert.match(c.last.xml, /input="dtmf speech"[^>]*timeout="8"/, 'the start waits 8 seconds for speech');
   // A pause: one more chance to speak, still listening.
@@ -354,11 +355,11 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   assert.match(r.text, /^I am listening\. Tell me what you need/);
   assert.match(r.xml, /input="dtmf speech"/);
   r = await c.sayWords('the weather');
-  assert.match(r.text, /^Weather\./);
+  assert.match(r.text, /^Weather/);
   c = await login(srv);
   await c.silence();
   r = await c.silence();
-  assert.match(r.text, /^Here are your choices\. Email, 1\. Directions and travel, 2\..*Trips, 7\./);
+  assert.match(r.text, /^Here are your choices\. Email, 1\. Getting around, 2\. Shopping, 3\..*Letters and money, 7\./);
   assert.doesNotMatch(r.xml, /input="dtmf speech"/, 'after two pauses, keys only');
   c = await login(srv);
   r = await c.press('0');
@@ -372,9 +373,10 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   assert.match(r.text, /^Main menu\. How may I help you\? To speak your request, press 8\. For the full list of options, press 0\./);
 }));
 
-test('key 7: trips, outings and vacations, near home or somewhere else', () => withServer(async (srv) => {
+test('trips, outings and vacations (2, then 4), near home or somewhere else', () => withServer(async (srv) => {
   const c = await login(srv);
-  let r = await c.press('7');
+  await c.press('2');
+  let r = await c.press('4');
   assert.match(r.text, /^Trips, outings and vacations\. For things to do near home, press 1\. For a trip somewhere else, like the Catskills or Orlando, press 2\./);
   r = await c.press('1');
   assert.match(r.text, /^Family activities and outings near Lakewood\./);

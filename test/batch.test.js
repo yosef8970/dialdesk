@@ -150,9 +150,10 @@ test('flights by voice with one city: only the other city is asked', () => withS
 }));
 
 // ---------- C3: key 7 ----------
-test('key 7: 1 is things to do near home, 2 lets the caller say a place like the Catskills', () => withServer(async (srv) => {
+test('trips (2, then 4): 1 is things to do near home, 2 lets the caller say a place like the Catskills', () => withServer(async (srv) => {
   let c = await login(srv);
-  let r = await c.press('7');
+  await c.press('2');
+  let r = await c.press('4');
   assert.match(r.text, /For things to do near home, press 1\. For a trip somewhere else, like the Catskills or Orlando, press 2\./);
   r = await c.press('2');
   assert.match(r.text, /^Say the place, like the Catskills or Orlando\. Or type a 5 digit ZIP code, then pound\./);
@@ -165,7 +166,8 @@ test('key 7: 1 is things to do near home, 2 lets the caller say a place like the
   const env = { ...ENV, DIALDESK_WEATHER_LAT: '', DIALDESK_WEATHER_LON: '' };
   await withServer(async (srv2) => {
     c = await login(srv2);
-    r = await c.press('7');
+    await c.press('2');
+    r = await c.press('4');
     assert.match(r.text, /For things to do in a place you choose, like the Catskills or Orlando, press 1\./);
     r = await c.press('1');
     assert.match(r.text, /Or type a 5 digit ZIP code/);
@@ -190,7 +192,9 @@ test('by voice: "add milk to my shopping list" adds milk; "directions to Kings P
   let c = await login(srv);
   await c.press('8');
   let r = await c.sayWords('add milk to my shopping list');
-  assert.match(r.text, /^Added milk to your list\. Shopping\. .*For the best price, press 1\./);
+  assert.match(r.text, /^Added milk to your list\. To pick its brand and size, press 1\. Or say the next item, or press star when done\./);
+  r = await c.sayWords('eggs');
+  assert.match(r.text, /^Added eggs\./, 'the next item is added right away');
   c = await login(srv);
   await c.press('8');
   r = await c.sayWords('directions to Kings Plaza');

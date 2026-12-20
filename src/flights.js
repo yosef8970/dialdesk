@@ -492,7 +492,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     }
     if (k === '3' && ctx.connect && ctx.agents) {
       const list = await ctx.agents();
-      if (!list.length) return one(s, ctx, r, 'No agents are saved yet. To add one, from the main menu press 3, then 4, then 8. ');
+      if (!list.length) return one(s, ctx, r, 'No agents are saved yet. To add one, from the main menu press 7, then 3, then 8. ');
       if (list.length === 1) return toAgent(s, ctx, r, list[0]);
       return ctx.menu({ ...s, s: 'flagt' }, 'Which agent? ' + list.map((a, i) => `For ${a.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
     }

@@ -59,7 +59,7 @@ const PAGES = {
 <ol>
 <li>You call your Dialdesk number from any phone: a landline, a flip phone or a kosher phone.</li>
 <li>You type your PIN. After 3 wrong tries, the call ends.</li>
-<li>The main menu opens. Press 1 for email and packages, 2 for getting around (directions, a car or flights), 3 for shopping, money and letters, 4 to ask, call or chat, 5 for today's weather and markets, and 6 for minyan and zmanim. Press 8 to just say what you want, 9 to hang up, and 0 for help. Star goes back.</li>
+<li>The main menu opens. Press 1 for email and packages, 2 for getting around (directions, a car, flights or trips), 3 for shopping, 4 to ask, call or chat, 5 for today's weather and markets, 6 for minyan and zmanim, and 7 for letters, faxes and sending money. Press 8 to just say what you want, 9 to hang up, and 0 for help. Star goes back one step.</li>
 <li>Dialdesk speaks the answer: your newest emails, directions with live traffic, the weather, where a package is, or a short answer to a question you asked out loud.</li>
 </ol>
 <h2>Built for how people really talk</h2>

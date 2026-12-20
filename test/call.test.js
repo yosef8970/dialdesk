@@ -305,7 +305,7 @@ test('email with no sign-in token returns to the main menu, says it is not conne
   const c = await login(srv);
   const r = await c.press('1');
   assert.match(r.text, /Email is not connected yet\./);
-  assert.match(r.text, /Email, 1\. Directions and travel/);
+  assert.match(r.text, /Email, 1\. Getting around/);
 }, { GMAIL_REFRESH_TOKEN: '' }));
 
 test('email list: pick by number, star returns to the list, bad key', () => withServer(async (srv) => {
@@ -321,7 +321,7 @@ test('email list: pick by number, star returns to the list, bad key', () => with
   r = await c.press('5');
   assert.match(r.text, /^That key is not an option\./);
   r = await c.press('*');
-  assert.match(r.text, /^You have 4 new emails\./);
+  assert.match(r.text, /^(Email\. )?You have 4 new emails\./);
 }));
 
 test('send money to a saved person: amount, limit, read-back, then connect with the details', () => withServer(async (srv) => {
@@ -503,7 +503,7 @@ test('mail a PDF from an email by USPS: saved address, cost read back, sent only
   assert.match(r.text, /^Done\. It goes to County Clerk by U S P S first class/);
   assert.equal(srv.calls.letters.length, 1);
   assert.deepEqual(srv.calls.letters[0], { to: 'County Clerk', toZip: '08753', from: '1 Elm St', pdf: 9, cls: 'first_class', place: 'insert_blank_page' });
-  r = await c.press('3');
+  r = await c.press('1');
   r = await c.press('2');
   assert.match(r.text, /You already mailed 1 letters this month, your limit\./);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), POSTGRID_API_KEY: 'live_sk_testtesttest', DIALDESK_MAIL_LIMIT: '1', DIALDESK_MAIL_TO: JSON.stringify([{ name: 'County Clerk', line1: '33 Washington St', city: 'Toms River', state: 'NJ', zip: '08753' }]) }));
@@ -553,8 +553,8 @@ test('say a letter on the phone, hear it, then mail, email or fax it, each only 
   r = await c.press('1');
   assert.match(r.text, /^Done\. Your letter goes to County Clerk/);
   assert.match(srv.calls.letters[0].html, /Dear County Clerk,.*birth certificate.*march 3 1960.*Sincerely,<\/p><p>Sam Lee/i);
-  // 2. Email (after sending, the caller is back on Shopping, money and letters)
-  r = await c.press('3');
+  // 2. Email (after sending, the caller is back on Letters and money)
+  r = await c.press('1');
   await say();
   r = await c.press('2');
   assert.match(r.text, /^Who should I email it to\? For Jane, press 1\./);
@@ -567,7 +567,7 @@ test('say a letter on the phone, hear it, then mail, email or fax it, each only 
   assert.equal(srv.calls.sends[0].subject, 'A letter from Sam Lee');
   assert.match(srv.calls.sends[0].text, /^Dear Jane,\n\n.*birth certificate[\s\S]*Sincerely,\nSam Lee$/);
   // 3. Fax
-  r = await c.press('3');
+  r = await c.press('1');
   await say();
   r = await c.press('3');
   assert.match(r.text, /^Who should I fax it to\? For Doctor, press 1\./);
@@ -727,8 +727,8 @@ test('address book: a contact added by phone can get an emailed letter', () => w
   assert.match(r.text, /^Done\. Address book\./);
   await c.press('*');
   await c.press('*');
-  await c.press('3');
-  r = await c.press('3');
+  await c.press('7');
+  r = await c.press('1');
   assert.match(r.text, /Write and send a letter/);
   r = await c.press('1');
   r = await c.sayWords('please call me back tomorrow');

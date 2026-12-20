@@ -6,6 +6,18 @@
 // Haiku, a fraction of a cent), and anything left over is treated as a
 // question for Ask.
 
+// One zman by name, as zmanim.js names them.
+const ZMAN = [
+  // Shabbos times (when it ends, havdala) are not today's zman: those get the full zmanim.
+  ['tzeis', /\b(tzeis|nightfall)\b/],
+  ['candles', /\b(candles?|candle ?lighting)\b/],
+  ['shkia', /\b(shkia|shkiah|sunset)\b/],
+  ['neitz', /\b(neitz|netz|sunrise)\b/],
+  ['alos', /\b(alos|alot|dawn)\b/],
+  ['shma', /\b(latest shema|sof zman|shema)\b/],
+  ['chatzos', /\b(chatzos|chatzot|midday)\b/],
+  ['plag', /\bplag\b/],
+];
 const PRAYER = [
   ['s', /\b(shacharis|shachris|shacharit|shachrit|shaharit|shachris|vasikin|vatikin|neitz minyan|netz minyan|morning (minyan|davening|prayers?|seder))\b/],
   ['m', /\b(mincha|minchah|minha|mincha gedola|mincha ketana|afternoon (minyan|davening|prayers?))\b/],
@@ -47,14 +59,18 @@ function rules(speech) {
   const dirFirst = t.match(/^(?:please )?(?:(?:driving|walking|bus|train|transit) )?(?:directions|navigate|take me|how (?:do|can) i get|how far(?: away)? is|how far to)(?:\s+(?:to|for|from here to|from home to))?\s*(.{0,60})$/);
   if (dirFirst) return { do: 'directions', place: dirFirst[1].replace(/^(the|a)\s+/, '').replace(/\s+(please|from here|from home)$/, '').trim() };
 
-  if (/\b(things to do|fun (?:places|things|stuff)|somewhere fun|vacations?|day trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
+  if (/\b(things to do|fun (?:places|things|stuff)|somewhere fun|vacations?|day trips?|trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
   if (!/^(?:please )?(?:call|phone|dial|ring|connect me)\b/.test(t) && (shulName(t) || /\b(minyan|minyanim|minion|minions|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davens|davened|davening|davenen|dovening|doven|pray with a minyan|where (?:can|do|should) i (?:daven|pray)|tefill?ah|tefill?os|tefillot|kaddish|say kaddish|shul|shuls|synagogue|synagogues|beis medrash|bais medrash|beit midrash|batei medrash|shtiebel|shtiebels|shtiebl|shteibel|shtibel|shtieblach|kloiz|kollel|minyan factory)\b/.test(t))) {
     const p = PRAYER.find(([, re]) => re.test(t));
     const shul = shulName(t);
     if (shul) return { do: 'minyan', prayer: p ? p[0] : 'n', shul };
     return { do: 'minyan', prayer: p ? p[0] : 'n', place: placeAfter(t) || 'home' };
   }
-  if (/\b(zmanim|zman|shkia|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|shabbos (?:start|starts|begin|begins|end|ends|over|out)|when (?:does|is) shabbos|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) return { do: 'zmanim', place: placeAfter(t) || 'home' };
+  if (/\b(zmanim|zman|shkia|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|shabbos (?:start|starts|begin|begins|end|ends|over|out)|when (?:does|is) shabbos|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) {
+    // One zman asked for ("when is shkia"): just that one.
+    const one = ZMAN.find(([, re]) => re.test(t));
+    return one && !/\bzmanim\b/.test(t) ? { do: 'zmanim', place: placeAfter(t) || 'home', which: one[0] } : { do: 'zmanim', place: placeAfter(t) || 'home' };
+  }
 
   if (/\b(phone number|number for|number of)\b/.test(t)) return { do: 'find', name: t.replace(/.*\b(?:phone number|number) (?:for|of)\s+/, '').replace(/^(what is |what's |the |a )/, '').slice(0, 60) };
   const call = t.match(/^(?:please )?(?:call|phone|dial|ring|connect me (?:to|with)|get me|(?:i (?:want|would like|need) to |let me |can i )?(?:talk|speak) (?:to|with))\s+(?:to\s+)?(.{2,60})$/);
@@ -72,7 +88,10 @@ function rules(speech) {
   }
   if (/\b(did|has|have|is|when will) (my|the) .{0,30}\b(orders?|packages?|box) (ship|shipped|arrive|arrived|come|coming|been shipped|been delivered|delivered)\b/.test(t) || /\bdid my .{0,30}\b(ship|arrive|come)\b/.test(t)) return { do: 'packages' };
   if (/\b(packages?|parcels?|deliver(y|ies)|tracking|track my|shipment|shipping)\b/.test(t) || /\bwhere(?:'s| is) my (order|stuff|box)\b/.test(t)) return { do: 'packages' };
-  if (/\b(weather|forecast|rain|raining|snow|snowing|temperature|how (hot|cold)|umbrella)\b/.test(t)) return { do: 'weather' };
+  if (/\b(weather|forecast|rain|raining|snow|snowing|temperature|how (hot|cold)|umbrella)\b/.test(t)) {
+    const day = (t.match(/\b(tonight|tomorrow night|tomorrow|today|this weekend|weekend|shabbos|shabbat|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/) || [])[1];
+    return day ? { do: 'weather', day } : { do: 'weather' };
+  }
   if (/\b(news|headlines|what'?s happening)\b/.test(t)) return { do: 'news' };
   if (/\b(?:(?:the |today'?s )?(?:hebrew|jewish) date|what(?:'s| is) (?:the |today'?s )?date|today'?s date|what day is (?:it|today)|(?:what|which) day of the week(?: is it)?|what(?:'s| is) today)(?: (?:today|now|please))?$/.test(t)) return { do: 'today' };
   if (/\b(invest|investing|investment line|buy (the )?(s ?(and|&) ?p|index fund))\b/.test(t)) return { do: 'invest' };
@@ -98,10 +117,15 @@ function rules(speech) {
   // "my orders", "what did I order", "cancel my order".
   if (/\b(my orders?|what did i order|cancel (?:my |the |an )?order|order status|status of my order)\b/.test(t)) return { do: 'orders' };
   if (/\b(best price|cheapest|lowest price|best deal|compare (?:the )?prices?|price compar)/.test(t) && !/\b(flights?|fly|tickets?|airfare)\b/.test(t)) return { do: 'bestprice' };
+  // "Remove milk from my list", "take the eggs off my list".
+  const unlist = t.match(/^(?:please )?(?:remove|delete|take off|take out|cross off|scratch)\s+(?:the\s+)?(.{2,50}?)\s+(?:from|off)\s+(?:my|the)\s+(?:shopping\s+|grocery\s+)?list$/)
+    || t.match(/^(?:please )?take\s+(?:the\s+)?(.{2,50}?)\s+off\s+(?:my|the)\s+(?:shopping\s+|grocery\s+)?list$/);
+  if (unlist) return { do: 'unlist', item: unlist[1] };
   if (/\b(shop|shopping|buy|groceries|grocery|shopping list|reorder)\b/.test(t)) {
     // "add milk to my shopping list", "buy paper towels": keep the item.
     const add = t.match(/^(?:please )?(?:add|buy|order|put|get me|i need)\s+(.{2,50}?)(?:\s+(?:to|on|in(?:to)?)\s+(?:my |the )?(?:shopping |grocery )?list)?(?: please)?$/);
     const item = add && !/^(something|stuff|groceries|things|a gift|the list|my list|shopping)$/.test(add[1]) ? add[1] : '';
+    if (!item && /\b(?:what(?:'s| is) on|read|hear|check)\b.*\b(?:shopping |grocery )?list\b/.test(t)) return { do: 'list' };
     return item ? { do: 'shop', item } : { do: 'shop' };
   }
   // Places nearby: "pizza near me", "nearest gas station", "seforim store".
@@ -115,8 +139,8 @@ function rules(speech) {
   // "add milk to my list", "order Tide": the item goes on the list.
   const add = t.match(/^(?:please )?(?:add|order|put|get me|reorder)\s+(.{2,50}?)(?:\s+(?:to|on|in(?:to)?)\s+(?:my |the )?(?:shopping |grocery )?list)?(?: please)?$/);
   if (add && !/^(a |an |the )?(taxi|cab|car|uber|ride|something|stuff|things)$/.test(add[1])) return { do: 'shop', item: add[1] };
-  if (/\b(?:my|the) (?:shopping |grocery )?list\b/.test(t)) return { do: 'shop' };
-  if (/\b(e ?mails?|e-mails?|mail|gmail|inbox|messages)\b/.test(t)) return { do: 'email' };
+  if (/\b(?:my|the) (?:shopping |grocery )?list\b/.test(t)) return { do: 'list' };
+  if (/\b(e ?mails?|e-mails?|mail|gmail|inbox|messages)\b/.test(t)) return /\b(do i have|any new|new|read|check|hear|unread)\b/.test(t) ? { do: 'email', read: 1 } : { do: 'email' };
   return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
 }
 

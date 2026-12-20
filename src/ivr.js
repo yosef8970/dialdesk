@@ -1,4 +1,5 @@
 'use strict';
+const { AsyncLocalStorage } = require('async_hooks');
 const { sectionOf, sectionFix, sameSaid, soundsLike } = require('./heard');
 const { hasCard, hasSSN, luhn, CARD_SAY, SSN_SAY } = require('./cardcheck');
 // Dialdesk call flow. One webhook, POST /voice?t=<signed session token>.
@@ -26,7 +27,48 @@ function createIvr(deps) {
   const log = deps.log || (() => {});
   const now = deps.now || (() => Date.now());
 
-  const url = (state) => `${cfg.baseUrl}/voice?t=${encodeURIComponent(session.encode(cfg.sessionSecret, state, now()))}`;
+  const url = (state) => {
+    const st = withBack(state);
+    let t = session.encode(cfg.sessionSecret, st, now());
+    // A link stays short: if the screens to go back to make it long, they are left out.
+    if (t.length > 2500 && st && st.bs) t = session.encode(cfg.sessionSecret, { ...st, bs: undefined }, now());
+    return `${cfg.baseUrl}/voice?t=${encodeURIComponent(t)}`;
+  };
+
+  // ---------- star goes back one step ----------
+  // Each screen remembers the screens before it (state "bs", newest first,
+  // at most 4, kept small because it rides in the call's URL). A key or a
+  // spoken answer that opens a different screen adds the screen it came
+  // from; star opens it again. The main menu starts over. Screens whose
+  // drawing does something (places a call, sends), and prompts that only
+  // ask for a ZIP code, a name or an amount, are never kept.
+  const backCtx = new AsyncLocalStorage();
+  const NO_BACK = /^(carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|search|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const BACK_DROP = ['bs', 'kq', 'sd', 'n', 'c', 'st', 'auth', 'r', 'go', 'gr', 'rt', 'rtd', 'fs', 'hl', 'hr', 'lh', 'sk'];
+  function snapOf(st) {
+    if (!st || !st.s || NO_BACK.test(st.s)) return null;
+    const o = {};
+    for (const [k, v] of Object.entries(st)) if (!BACK_DROP.includes(k) && v !== undefined) o[k] = v;
+    // Too big to carry: a mark, so star is left to the screen itself.
+    return JSON.stringify(o).length <= 600 ? o : { x: st.s };
+  }
+  function withBack(state) {
+    const b = backCtx.getStore();
+    if (!b || !state || !state.auth) return state;
+    if (state.kq && state.kq.length) return state;
+    if (state.s === 'main') return state.bs ? { ...state, bs: undefined } : state;
+    let bs = b.inBs;
+    if (b.pop) bs = b.pop;
+    else if (b.snap && state.s !== b.snap.s) {
+      bs = [b.snap, ...(b.inBs || [])].slice(0, 4);
+      while (bs.length > 1 && JSON.stringify(bs).length > 1000) bs = bs.slice(0, -1);
+    }
+    // Back on a screen already in the list (a "back to the list" key, say):
+    // the screens after it are forgotten, so star never goes in circles.
+    const seen = bs ? bs.findIndex((e) => (e.s || e.x) === state.s) : -1;
+    if (seen >= 0) bs = bs.slice(seen + 1);
+    return { ...state, bs: bs && bs.length ? bs : undefined };
+  }
   const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice });
 
   // A prompt the caller can interrupt with one key. Silence comes back to
@@ -62,7 +104,10 @@ function createIvr(deps) {
   const late = () => Date.now() - started > 4000;
   const goOn = (state, text = 'One moment.') => T.response(speak(state, text), T.redirect(url(state)));
 
-  async function handle(req) {
+  function handle(req) {
+    return backCtx.run({}, () => handleIn(req));
+  }
+  async function handleIn(req) {
     started = Date.now();
     saidHead = '';
     const callSid = String(req.CallSid || '');
@@ -88,6 +133,8 @@ function createIvr(deps) {
     }
     let st = d.state;
     saidHead = st.sd || '';
+    const bctx = backCtx.getStore();
+    if (bctx) bctx.inBs = Array.isArray(st.bs) ? st.bs : undefined;
 
     if (st.s === 'pin') return pinStep(st, digits);
     if (!st.auth) {
@@ -113,6 +160,7 @@ function createIvr(deps) {
     else if (!digits && !speech && st.kq && st.kq.length) {
       const [k1, ...rest] = st.kq;
       st = { ...st, kq: rest.length ? rest : undefined };
+      if (backCtx.getStore()) backCtx.getStore().q = 1;
       if (k1 === '~') {
         const said = (deps.store && await deps.store.get(SAY_KEY(st)).catch(() => null)) || {};
         speech = String(said.t || ''); st = { ...st, sk: 1 };
@@ -141,6 +189,19 @@ function createIvr(deps) {
       return render({ ...st, n }, { reprompt: true });
     }
     let s = { ...st, n: 0 };
+    // Star: the screen before this one, if there is one.
+    // On a prompt or a "press 1 to confirm" screen, star keeps its own
+    // meaning (cancel); so does a screen too big to remember.
+    if (digits === '*' && bctx && bctx.inBs && bctx.inBs.length && !bctx.q) {
+      const [prev, ...rest] = bctx.inBs;
+      bctx.pop = rest;
+      if (!prev.x && !NO_BACK.test(st.s || '') && !/^(dir|mn|fl|sr)/.test(st.s || '')) {
+        log('back', { from: st.s, to: prev.s });
+        try { return await render({ ...prev, c: st.c, st: st.st, auth: st.auth, r: st.r, n: 0 }); } catch { bctx.pop = undefined; }
+      }
+    }
+    // Any other key or answer: this screen is the one to come back to.
+    if (bctx && digits !== '0' && digits !== '*' && !bctx.q) bctx.snap = snapOf(st);
     // A card number is never taken: not stored, not sent, not repeated.
     if (speech && hasCard(speech)) {
       log('card-refused', {});
@@ -314,7 +375,7 @@ function createIvr(deps) {
   const PAY_WORDS = /payment|billing|balance|insufficient|funds|credit|card|quota|limit|plan|upgrade|exhausted|run out|402/i;
   const needsPay = (e) => !!e && (e.status === 402 || PAY_WORDS.test(`${e.code || ''} ${e.why || ''} ${e.message || ''}`));
   function onlineOnly(what, where) {
-    return `${what} needs a payment method or more money on its account. That can only be done online, at ${where}, on a computer. Dialdesk never takes card numbers by phone. If you need help, one of your agents can do it with you: from the main menu press 3, then 4. `;
+    return `${what} needs a payment method or more money on its account. That can only be done online, at ${where}, on a computer. Dialdesk never takes card numbers by phone. If you need help, one of your agents can do it with you: from the main menu press 7, then 3. `;
   }
   ctx.onlineOnly = onlineOnly;
   ctx.needsPay = needsPay;
@@ -359,7 +420,7 @@ function createIvr(deps) {
     return menu({ ...s, s: 'bank' }, pre + BANKS.map((b, i) => `For ${b.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
   }
   function payKey(s, k) {
-    if (k === '*') return render({ ...s, s: 'main' });
+    if (k === '*') return errMenu(s);
     if (k === '1') return payeeMenu(s);
     if (k === '2') return connect({ ...s, s: 'pay' }, GELT.number, 'Gelt. Your Gelt PIN and codes go only to Gelt');
     if (k === '3') return bankMenu(s);
@@ -446,15 +507,15 @@ function createIvr(deps) {
   // ---------- main menu ----------
   // Five groups, so the main menu is short. Old keys 6, 7 and 8 still work
   // quietly (weather, packages, ask), for people who learned them.
-  const MAIN_PROMPT = 'For email and packages, press 1. For directions, a car or flights, press 2. For shopping, money and letters, press 3. To ask a question, make a call or chat with a company, press 4. For the weather and markets today, press 5. For minyanim and zmanim, press 6. For trips, outings and vacations, press 7. To speak your request, press 8. To end the call, press 9. For help, press 0.';
+  const MAIN_PROMPT = 'For email and packages, press 1. For directions, a taxi, flights or trips, press 2. For shopping, press 3. To ask a question, find a phone number or call someone, press 4. For the weather and markets today, press 5. For minyanim and zmanim, press 6. For letters, faxes and sending money, press 7. To speak your request, press 8. To end the call, press 9. For help, press 0.';
   // The way in: say what you want first. Speech is on only here, once a
   // call (each listen costs about 2 cents), and keys still work.
   const MAIN_SAY = 'How may I help you? Please tell me what you need, for example, Mincha near home, or call Mom. For the full list of options, press 0.';
   // The start listens a little longer: callers often pause before they speak.
   const START_OPTS = () => ({ input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', hints: SAY_HINTS });
   // The keys in brief (0 at the main menu); 0 again gives the full sentences.
-  const MAIN_BRIEF = 'Email, 1. Directions and travel, 2. Shopping and money, 3. Ask or call, 4. Today, 5. Minyan and zmanim, 6. Trips, 7. Speak your request, 8. Hang up, 9. For more detail on any key, press 0 again.';
-  const MAIN_KEYS = 'Email, 1. Directions and travel, 2. Shopping and money, 3. Ask or call, 4. Today, 5. Minyan and zmanim, 6. Trips, 7. Speak your request, 8. Hang up, 9. Help, 0.';
+  const MAIN_BRIEF = 'Email, 1. Getting around, 2. Shopping, 3. Ask or call, 4. Today, 5. Minyan and zmanim, 6. Letters and money, 7. Speak your request, 8. Hang up, 9. For more detail on any key, press 0 again.';
+  const MAIN_KEYS = 'Email, 1. Getting around, 2. Shopping, 3. Ask or call, 4. Today, 5. Minyan and zmanim, 6. Letters and money, 7. Speak your request, 8. Hang up, 9. Help, 0.';
   const MAIN_SHORT = 'How may I help you? To speak your request, press 8. For the full list of options, press 0.';
   // Good morning, afternoon or evening, by the time at home (Eastern).
   function greeting() {
@@ -467,8 +528,8 @@ function createIvr(deps) {
   // main menu). Short pages; the first key of any line goes there.
   const INDEX = [
     'Where to find things. The next minyan near home: 6, then 1. Shacharis, Mincha or Maariv: 6, then 2, 3 or 4. Zmanim: 6, then 5. Every shul nearby: 6, then 6. The weather: 5, then 1. Stocks and dollar rates: 5, then 2. Your emails: 1. Your packages: 1, then 5.',
-    'Directions: 2, then 1. Places nearby, like kosher food, a shul or a pharmacy: 2, 1, then 2. A taxi or car service: 2, then 2. Flights: 2, then 3. Trips and Chol HaMoed outings: 7.',
-    'Your shopping list and the best price: 3, then 1. Your orders: 3, 1, then 4. Sending money: 3, then 2. A letter or a fax: 3, then 3. An agent like Shopasgo: 3, then 4.',
+    'Directions: 2, then 1. Places nearby, like kosher food, a shul or a pharmacy: 2, 1, then 2. A taxi or car service: 2, then 2. Flights: 2, then 3. Trips and Chol HaMoed outings: 2, then 4.',
+    'The best price for your shopping list: 3, then 1. Your list: 3, then 2. Your orders: 3, then 4. A letter, an email letter or a fax: 7, then 1. Sending money: 7, then 2. An agent like Shopasgo: 7, then 3.',
     'Ask any question: 4, then 1. Find a phone number: 4, then 2. Reach a company without logging in: 4, then 3. Your address book: 4, then 4. Speed dial: 4, then 5. Or press 8 and just say what you want.',
   ];
   function indexPage(s, pre = '') {
@@ -517,8 +578,8 @@ function createIvr(deps) {
     } else return tripPlaceAsk(s, speech || k ? 'That is not a ZIP code. ' : '');
     return deps.directions.outingsAt({ ...mainOf(s), s: 'dir' }, ctx, c);
   }
-  const GO_PROMPT = 'Getting around. For directions and places nearby, press 1. To call a car or taxi, press 2. For flights, press 3. To go back, press star.';
-  const ERR_PROMPT = 'Shopping, money and letters. For shopping, press 1. To send money, press 2. To write a letter to mail, email or fax, press 3. For help from an agent, like Shopasgo, press 4. To go back, press star.';
+  const GO_PROMPT = 'Getting around. For directions and places nearby, press 1. To call a car or taxi, press 2. For flights, press 3. For trips, outings and things to do, press 4. To go back, press star.';
+  const ERR_PROMPT = 'Letters and money. To write a letter to mail, email or fax, press 1. To send money, press 2. For help from an agent, like Shopasgo, press 3. To go back, press star.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
   function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
   async function goKey(s, k) {
@@ -529,14 +590,14 @@ function createIvr(deps) {
     }
     if (k === '2') return carMenu(s);
     if (k === '3') return flightsPhone.start(s, fctx);
+    if (k === '4') return tripsMenu(s);
     return goMenu(s, 'That key is not an option. ');
   }
   async function errKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
-    if (k === '1') return shopMenu(s);
+    if (k === '1') return mailMenu(s);
     if (k === '2') return payMenu(s);
-    if (k === '3') return mailMenu(s);
-    if (k === '4') return agentMenu(s);
+    if (k === '3') return agentMenu(s);
     return errMenu(s, 'That key is not an option. ');
   }
   const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
@@ -564,12 +625,12 @@ function createIvr(deps) {
       // Email answers in a fresh request: the Gmail script can take several seconds to wake up.
       case '1': return goOn({ ...s, s: 'emenu', go: 1 }, 'One moment.');
       case '2': return goMenu(s);
-      case '3': return errMenu(s);
+      case '3': return shopMenu(s);
       case '4': return askMenu(s);
       case '5': return todayMenu(s);
       case '6': return minyanPhone.start(s, mctx);
       // Packages read several emails: they load in a fresh request too.
-      case '7': return tripsMenu(s);
+      case '7': return errMenu(s);
       case '8': return sayWhat(s);
       case '9': log('hangup', { reason: 'caller' }); return goodbye(s);
       case '*': return render(s);
@@ -824,7 +885,7 @@ function createIvr(deps) {
     return menu(s, 'To book it, press 1. To hear it again, press 5. To cancel, press 9.');
   }
 
-  // ---------- agents: a person who helps by phone (key 3, then 4) ----------
+  // ---------- agents: a person who helps by phone (key 7, then 3) ----------
   // Like Shopasgo or ProClick, or a bank's own line. Dialdesk only connects
   // the call. The caller types card numbers or codes to the agent, on the
   // agent's own line: Dialdesk does not record the call or keep anything.
@@ -1488,13 +1549,13 @@ function createIvr(deps) {
     return weatherPage({ ...s, s: 'wx', z: k, p: 0 });
   }
 
-  async function weatherPage(s) {
+  async function weatherPage(s, first = false) {
     const place = weatherPlace(s);
     if (!place) return startWeather(s);
     const list = await deps.weather.forecast(place.lat, place.lon);
     const p = Math.max(0, Math.min(s.p || 0, list.length - 1));
     const page = list.slice(p, p + 2).map(speakPeriod).join('. ');
-    const where = p === 0 ? `Weather for ${place.name}. ` : '';
+    const where = p === 0 || first ? `Weather for ${place.name}. ` : '';
     const end = p + 2 >= list.length ? ' That is the last forecast. ' : ' ';
     log('weather', { page: p });
     return menu({ ...s, p }, `${where}${page}.${end}${WX_PROMPT}`);
@@ -2056,12 +2117,45 @@ function createIvr(deps) {
   const SAY_KEY = (s) => 'say:' + s.c;
   const mainOf = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0, s: 'main' });
   function play(s, keys, said = '') {
-    const st = { ...mainOf(s), kq: keys, sd: said || undefined };
+    // Star at the end goes back to where the request was said.
+    const sn = snapOf(s);
+    const bs = sn ? [sn, ...(Array.isArray(s.bs) ? s.bs : [])].slice(0, 4) : s.bs;
+    const st = { ...mainOf(s), kq: keys, sd: said || undefined, bs: bs && bs.length ? bs : undefined };
     return said ? T.response(speak(st, said), T.redirect(url(st))) : T.response(T.redirect(url(st)));
   }
   const SAY_HINTS = 'shul, things to do, family outing, Chol HaMoed trip, Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, Meta stock, Amazon stock, invest, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
   function sayWhat(s, pre = '') {
     return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The weather. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: SAY_HINTS });
+  }
+  // The forecast period for a day said out loud ("tomorrow", "Shabbos").
+  function dayIndex(list, day) {
+    if (!day || day === 'today') return 0;
+    const names = list.map((x) => String(x.name || '').toLowerCase());
+    if (day === 'tonight') { const i = names.findIndex((n) => /tonight|night/.test(n)); return i < 0 ? 0 : i; }
+    const wd = (k) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long' }).format(new Date(now() + k * 86400000)).toLowerCase();
+    let want = day;
+    if (/^tomorrow/.test(day)) want = wd(1);
+    if (day === 'shabbos' || day === 'shabbat' || /weekend/.test(day)) want = 'saturday';
+    if (/night$/.test(day)) want += ' night';
+    let i = names.findIndex((n) => n === want);
+    if (i < 0 && want === 'saturday') i = names.findIndex((n) => n === 'friday night');
+    // Tomorrow is the first daytime forecast after today's.
+    if (i < 0 && /^tomorrow/.test(day)) i = names.findIndex((n, k) => k > 0 && !/night/.test(n));
+    return i < 0 ? 0 : i;
+  }
+  // "When is shkia": that one zman at home, today.
+  const ZNAME = { candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,' };
+  function oneZman(m, which) {
+    try {
+      const Z = require('./zmanim');
+      const info = Z.dayInfo(cfg.homeLat, cfg.homeLng, now());
+      const t = which === 'candles' ? info.candles : info.t[which];
+      if (!Number.isFinite(t)) return null;
+      const place = cfg.homeName || 'home';
+      const when = t < now() && which !== 'candles' ? 'was' : 'is';
+      log('zman', { which });
+      return menu({ ...m, s: 'mnz', mla: cfg.homeLat, mlo: cfg.homeLng, mln: place }, `${ZNAME[which] || which} today in ${place} ${when} at ${Z.sayClock(t, info.tz)}. For all of today's zmanim, press 5. To go back, press star.`);
+    } catch { return null; }
   }
   async function sayHeard(s, speech, k) {
     const m = mainOf(s);
@@ -2085,18 +2179,26 @@ function createIvr(deps) {
       case 'hangup': log('hangup', { reason: 'caller' }); return goodbye(m);
       case 'help': return render(m, { help: true });
       case 'main': return render(m);
-      case 'email': return play(m, ['1'], 'Your email.');
+      // "Do I have new mail": straight to the new emails.
+      case 'email': return play(m, it.read ? ['1', '1'] : ['1']);
       case 'mailfrom': {
         if (!it.name || !deps.store) return play(m, ['1', '4'], 'Emails from someone.');
         await deps.store.set(SAY_KEY(m), { t: it.name.slice(0, 60) }, 300).catch(() => {});
         return play(m, ['1', '4', '~'], `Emails from ${it.name}.`);
       }
-      case 'today': return play(m, ['5'], 'Today.');
-      case 'bestprice': return play(m, ['3', '1', '1'], 'Best price for your shopping list.');
+      case 'today': return todayMenu(m);
+      case 'bestprice': return play(m, ['3', '1'], 'Best price for your shopping list.');
       case 'packages': return goOn({ ...m, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
-      case 'weather': return play(m, deps.weather && deps.weather.home ? ['5', '1', '1'] : ['5', '1'], 'Weather.');
+      case 'weather': {
+        // At home: the forecast for the day asked, right away.
+        if (deps.weather && deps.weather.home) {
+          const list = await deps.weather.forecast(deps.weather.home.lat, deps.weather.home.lon).catch(() => null);
+          if (list) return weatherPage({ ...m, s: 'wx', z: 'h', p: dayIndex(list, it.day) }, true);
+        }
+        return play(m, ['5', '1']);
+      }
       case 'news': return todayMenu(m, 'Dialdesk does not read the news. ');
-      case 'markets': return play(m, ['5', '2'], 'Markets.');
+      case 'markets': return play(m, ['5', '2']);
       case 'stock': {
         if (!it.name || !deps.store) return play(m, ['5', '2'], 'Markets.');
         await deps.store.set(SAY_KEY(m), { t: it.name.slice(0, 60) }, 300).catch(() => {});
@@ -2113,14 +2215,16 @@ function createIvr(deps) {
         if (it.from || it.to) return flightsPhone.startWith({ ...m }, fctx, { from: it.from, to: it.to });
         return play(m, ['2', '3'], '');
       }
-      case 'car': return play(m, ['2', '2'], 'A car.');
+      case 'car': return play(m, ['2', '2']);
       case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1', '1'], 'Directions.');
-      case 'money': return it.said ? menu({ ...m, s: 'pay' }, 'Dialdesk never sends money itself. To be connected to Gelt or your bank\'s phone line, press 1. To go back, press star.') : play(m, ['3', '2'], 'Send money.');
-      case 'letter': return play(m, ['3', '3'], 'Letters.');
-      case 'agent': return play(m, ['3', '4'], 'Your agents.');
-      case 'shop': return it.item && shopPhone && shopPhone.addSaid ? shopPhone.addSaid({ ...m }, ctx, it.item) : play(m, ['3', '1'], 'Shopping.');
+      case 'money': return it.said ? menu({ ...m, s: 'pay' }, 'Dialdesk never sends money itself. To be connected to Gelt or your bank\'s phone line, press 1. To go back, press star.') : play(m, ['7', '2']);
+      case 'letter': return play(m, ['7', '1']);
+      case 'agent': return play(m, ['7', '3']);
+      case 'shop': return it.item && shopPhone && shopPhone.addSaid ? shopPhone.addSaid({ ...m }, ctx, it.item) : play(m, ['3']);
+      case 'list': return shopPhone && shopPhone.list ? shopPhone.list({ ...m }, ctx) : play(m, ['3']);
+      case 'unlist': return shopPhone && shopPhone.removeSaid ? shopPhone.removeSaid({ ...m }, ctx, it.item || '') : play(m, ['3', '2']);
       case 'book': return play(m, ['4', '4'], 'Your address book.');
-      case 'orders': return shopPhone && shopPhone.orders ? shopPhone.orders({ ...m }, ctx) : play(m, ['3', '1'], '');
+      case 'orders': return shopPhone && shopPhone.orders ? shopPhone.orders({ ...m }, ctx) : play(m, ['3'], '');
       case 'nearby': {
         const r = it.what && deps.directions && deps.directions.nearbySaid ? await deps.directions.nearbySaid({ ...m }, ctx, it.what).catch(() => null) : null;
         return r || play(m, ['2', '1', '1'], '');
@@ -2144,10 +2248,15 @@ function createIvr(deps) {
         return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, c);
       }
       case 'zmanim': {
+        if (it.which && (!it.place || it.place === 'home') && Number.isFinite(cfg.homeLat)) {
+          const r = oneZman(m, it.which);
+          if (r) return r;
+        }
         const keys = await placeKeys(it.place, '5');
         return play(m, keys, keys.length > 1 ? `Zmanim, ${it.place === 'home' ? 'at home' : 'in ' + it.place}.` : 'Zmanim. First, where?');
       }
-      case 'call': return callByName(m, it.name || '');
+      // "Call a company": the phone finder asks which one.
+      case 'call': return /^(?:a |an |the |some )?(?:company|business|store|place|number|someone|somebody)$/.test(it.name || '') ? phoneSay({ ...m, s: 'ask' }) : callByName(m, it.name || '');
       case 'find': return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
       case 'chat': return it.name ? chatHeard({ ...m, s: 'wc' }, it.name, '') : play(m, ['4', '3']);
       case 'ask': return askHeard({ ...m, s: 'asksay' }, it.q || speech, '');
@@ -2343,8 +2452,8 @@ function createIvr(deps) {
       case 'idx': return indexPage(s);
       case 'tripat': return tripPlaceAsk(s, opt.help ? 'Help. Trips and outings in a place you choose. ' : '');
       case 'trips': return tripsMenu(s, opt.help ? 'Help. Family trips, outings and things to do, with prices and notes from frum guides. ' : '');
-      case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, a taxi or car service, or the cheapest flights. ' : '');
-      case 'g3': return errMenu(s, opt.help ? 'Help. Your shopping list and orders, sending money with Gelt or your bank, letters by mail, email or fax, and 4 connects you to an agent like Shopasgo, who can help with things that need a card or a log-in. ' : '');
+      case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, places nearby, a taxi or car service, the cheapest flights, and family trips and outings. ' : '');
+      case 'g3': return errMenu(s, opt.help ? 'Help. Letters by mail, email or fax, sending money with Gelt or your bank, and 3 connects you to an agent like Shopasgo, who can help with things that need a card or a log-in. ' : '');
       case 'emenu':
         return emailHome(s, opt.help ? 'Help. Press 1 to hear new emails, 3 for folders like Bills or Sent, 4 to find emails from someone. While a message plays, 6 replies by voice and 7 opens an attachment. ' : pre + 'Email. ');
       case 'efold':

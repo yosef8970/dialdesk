@@ -30,7 +30,7 @@ test('D2: word rules place everyday requests without the AI', () => {
     'email please': 'email', 'open my gmail': 'email', 'go to email': 'email', 'do I have mail': 'email', 'what emails came in': 'email',
     'pizza near me': 'nearby', 'pharmacy open now': 'nearby', 'nearest gas station': 'nearby', 'kosher restaurant nearby': 'nearby',
     'seforim store': 'nearby', 'sheitel macher near me': 'nearby', 'mikvah near me': 'nearby',
-    'add milk to my list': 'shop', 'order Tide': 'shop', 'what is on my list': 'shop', 'compare prices': 'bestprice',
+    'add milk to my list': 'shop', 'order Tide': 'shop', 'what is on my list': 'list', 'compare prices': 'bestprice',
     'my orders': 'orders', 'cancel my order': 'orders', 'what did I order': 'orders',
     'I want to talk to Mom': 'call', 'vacation in the Catskills': 'outings', 'fun places nearby': 'outings',
     'take me to ShopRite': 'directions', 'how far is Newark airport': 'directions', 'send a postcard': 'letter',

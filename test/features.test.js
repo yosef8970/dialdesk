@@ -146,7 +146,7 @@ test('weather with no home saved still works by ZIP; outage returns to the main 
     await c.press('6');
     const r = await c.press('11230');
     assert.match(r.text, /slow to answer|something went wrong/);
-    assert.match(r.text, /Email, 1\. Directions and travel/);
+    assert.match(r.text, /Email, 1\. Getting around/);
   }, WX);
 });
 
@@ -189,9 +189,13 @@ test('packages: one list of everything found, choose one, not delivered first', 
   assert.doesNotMatch(r.xml, /<Dial>/);
   r = await c.press('1');
   assert.match(r.text, /Message 1 of 1\. From/);
+  // Star goes back one screen at a time: the package, the list, then the main menu.
   r = await c.press('*');
+  assert.match(r.text, /Package 1 of 1\./);
   r = await c.press('*');
-  assert.match(r.text, /Main menu|welcome to Dialdesk/);
+  assert.match(r.text, /Delivered: 1\./);
+  r = await c.press('*');
+  assert.match(r.text, /Main menu|welcome to Dialdesk|You have 9 new emails/);
   const logs = srv.logs.join('\n');
   for (const bad of ['1Z999', 'Desk lamp', 'Target', '9400111']) assert.ok(!logs.includes(bad), `log leaked ${bad}`);
 }, {}, { mailbox: pkgMailbox() }));

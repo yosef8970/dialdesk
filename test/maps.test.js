@@ -212,7 +212,7 @@ test('saved places, bad ZIP, wrong keys, and a maps outage', async () => {
     await c.press('11230');
     const r = await c.sayWords('pharmacy');
     assert.match(r.text, /slow to answer|something went wrong/);
-    assert.match(r.text, /Email, 1\. Directions and travel/);
+    assert.match(r.text, /Email, 1\. Getting around/);
   });
 });
 

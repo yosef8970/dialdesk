@@ -61,7 +61,7 @@ test('spoken items: amounts in words or digits', () => {
 test('phone: best price is one short sentence, store names only on request, then order with 1', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('3');
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. 3 items on your list\. For the best price, press 1\./);
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. 3 items on your list: paper towels, 2 AA batteries and laundry detergent\. For the best price, press 1\. For your list, press 2\. To add an item, press 3\./);
   r = await c.press('1');
   assert.match(r.text, /^Best total, \d+ dollars/);
   assert.doesNotMatch(r.text, /Walmart|Amazon|Target/);
@@ -115,7 +115,7 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   const c = await login(srv);
   await c.press('3');
   let r = await c.press('2');
-  assert.match(r.text, /^Your list\. For paper towels, press 1\. For 2 AA batteries, press 2\. For laundry detergent, press 3\./);
+  assert.match(r.text, /^Your list, 3 items\. 1, paper towels\. 2, 2 AA batteries\. 3, laundry detergent\. To change an item, press its number\./);
   r = await c.press('2');
   assert.match(r.text, /^AA batteries, quantity 2\. To remove it, press 1\. To skip it this time, press 2\. To change the amount, press 3\. To choose the store, press 4\. To choose the brand and size, press 5\. To choose only the size, press 6\./);
   r = await c.press('3');
@@ -136,8 +136,8 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   assert.match(r.text, /^Added chicken\. /);
   r = await c.press('1');
   assert.match(r.text, /^Brand for chicken\./);
-  r = await c.press('*');
-  await c.press('*');
+  r = await c.press('*');                    // back one step: the list
+  assert.match(r.text, /Your list, \d+ items\./);
   r = await c.press('8');
   r = await c.sayWords('sexy lingerie');
   assert.match(r.text, /^I can only help with shopping\./);
@@ -210,7 +210,7 @@ function scriptedClaude(steps) {
 test('assistant: adds items with a tool, prepares an order, and the caller presses 1', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  let r = await c.press('3');
+  let r = await c.press('6');
   assert.match(r.text, /^Shopping assistant\./);
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('add two packs of AA batteries and get the order ready');
@@ -319,8 +319,7 @@ test('kosher only: food shows and orders only kosher brands, Jewish brands first
   r = await c.press('1');
   assert.match(r.text, /^Brand for chicken\. Kosher only\. Checked Jewish brands first, then brands listed as kosher\. For Empire Kosher, press 1\. For any brand, press 9\./);
   assert.doesNotMatch(r.text, /Tyson|Great Value|Manischewitz/);
-  r = await c.press('*');                    // item menu
-  r = await c.press('*');                    // list
+  r = await c.press('*');                    // back one step: the list
   r = await c.press('8');
   r = await c.sayWords('grape juice');
   r = await c.press('1');

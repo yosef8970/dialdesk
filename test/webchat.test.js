@@ -213,9 +213,9 @@ test('agents: add one by phone, then be connected (no recording, nothing kept)',
     const c = new Call(srv);
     c.classic = false;
     await c.dial(); await c.press(PIN);
-    let r = await c.press('3');
-    assert.match(r.text, /For help from an agent, like Shopasgo, press 4\./);
-    r = await c.press('4');
+    let r = await c.press('7');
+    assert.match(r.text, /For help from an agent, like Shopasgo, press 3\./);
+    r = await c.press('3');
     assert.match(r.text, /Get help from an agent\. For Shopasgo, press 1\. To add an agent, press 8\./);
     r = await c.press('8');
     r = await c.sayWords('ProClick');

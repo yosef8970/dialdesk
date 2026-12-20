@@ -229,7 +229,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         const lim = Number(p.payLimit);
         await store.set('settings', { ...old, payees, payLimit: Number.isFinite(lim) && lim >= 1 ? Math.min(5000, Math.round(lim)) : old.payLimit });
         log('web-settings', { what: 'payees', n: payees.length });
-        return 'Saved. On your next call press 3, then 2, then 1.';
+        return 'Saved. On your next call press 7, then 2, then 1.';
       }
       case 'cars': {
         const old = settingsLib.clean((await store.get('settings')) || {});
@@ -248,7 +248,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit phone number.`;
         await store.set('settings', { ...old, agents: rows.map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'agents' });
-        return 'Saved. On your next call press 3, then 4.';
+        return 'Saved. On your next call press 7, then 3.';
       }
       case 'taxizip': {
         const zip = String(p.zip || '').trim();
@@ -282,7 +282,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (bad) return `Check ${String(bad.name || '').trim() || 'a row'}: it needs a name, street, city, a 2-letter state like NJ, and a 5-digit ZIP code.`;
         await store.set('settings', { ...old, mailTo: filled.map(postmailLib.cleanMailAddress) });
         log('web-settings', { what: 'mailto', n: filled.length });
-        return 'Saved. On your next call press 3, then 3.';
+        return 'Saved. On your next call press 7, then 1.';
       }
       case 'bookdel': {
         const book = (await store.get('book').catch(() => null)) || [];
@@ -298,7 +298,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit fax number.`;
         await store.set('settings', { ...old, faxTo: rows.map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'faxto' });
-        return 'Saved. On your next call press 3, then 3, then 1 to say a letter, and choose fax.';
+        return 'Saved. On your next call press 7, then 1, then 1 to say a letter, and choose fax.';
       }
       case 'faxkey': {
         const key = String(p.faxkey || '').trim();
@@ -591,15 +591,15 @@ ${found === null ? '<p class="muted">This needs Google Maps, on the Connect page
     const mrows = [0, 1, 2, 3, 4, 5].map((i) => st.mailTo[i] || { name: '', line1: '', line2: '', city: '', state: '', zip: '' });
     return `<section class="card"><h2>Cars, letters and your address book on the phone</h2>
 <p><b>Call a car: press 2, then 2.</b> Your own car services come first (from this page, or added by phone with 8), then <b>Uber</b> (its call-to-ride line; it knows you by the phone you call from and texts you the ride details, so call Dialdesk from your mobile). Press <b>9</b> for <b>more taxis and car services near you</b>, from Google Maps near your home ZIP code (with a phone number, badly rated ones left out), plus ones that are only on the web. If a car service has a booking page on its website, you can press <b>2</b> to <b>book on the website</b>: Dialdesk fills in your name and phone number, asks you for the pickup, drop off, day and time, always picks paying the driver, reads it back, and books only after you press 1. It never types a card number or logs in; if the website wants one, it stops and offers to call them or connect you to one of your agents. Press <b>8</b> to add one that is not on the list, like a local car service that is not on Google. If you saved places (Settings), it asks where to pick you up and tells you what to say.</p>
-<p><b>Write a letter: press 3, then 3.</b> Press <b>1</b> to <b>say a new letter</b> in your own words. The AI writes it up neatly and reads it back. Then choose: <b>1 mail it by USPS</b> (to a mailing address below, about $1–2), <b>2 email it</b> (to someone in your address book, free), or <b>3 fax it</b> (to a fax number below, about 1 to 2 cents a page). Nothing is sent until you press 1 to confirm. Or press <b>2</b> to mail a <b>PDF from your email</b>: pick the email, pick a mailing address you saved below, and press 1. PostGrid prints it and mails it by USPS First-Class (about $1–2 a letter, paid on your own PostGrid account; set it up on the Connect page). Your delivery address (Orders page) is the return address. Up to 5 mailed letters and 10 faxes a month.</p>
+<p><b>Write a letter: press 7, then 1.</b> Press <b>1</b> to <b>say a new letter</b> in your own words. The AI writes it up neatly and reads it back. Then choose: <b>1 mail it by USPS</b> (to a mailing address below, about $1–2), <b>2 email it</b> (to someone in your address book, free), or <b>3 fax it</b> (to a fax number below, about 1 to 2 cents a page). Nothing is sent until you press 1 to confirm. Or press <b>2</b> to mail a <b>PDF from your email</b>: pick the email, pick a mailing address you saved below, and press 1. PostGrid prints it and mails it by USPS First-Class (about $1–2 a letter, paid on your own PostGrid account; set it up on the Connect page). Your delivery address (Orders page) is the return address. Up to 5 mailed letters and 10 faxes a month.</p>
 <p><b>Forwarding emails</b> is in Email (key 1): in any email, press <b>8</b>, pick a person, press 1.</p></section>
 ${finder}
 ${await supportTips(f)}
 <section class="card"><h2>My car services</h2>${f('cars', `${rows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="cn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Town Car Service' : ''}"></label><label>Phone number<input name="cp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
-<section class="card"><h2>My agents (get help from a person: press 3, then 4)</h2><p class="muted">Services with a real person who helps you over the phone, like Shopasgo or ProClick, or your bank's phone line. When something needs a card number or a log-in, Dialdesk connects your call to them and you type it to them, on their line. Dialdesk only connects the call: it does not record it, hear what you type or keep it. You can also add one by phone (press 3, 4, then 8).</p>${f('agents', `${grows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="gn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Shopasgo' : ''}"></label><label>Phone number<input name="gp${i}" maxlength="20" value="${esc(r.number)}"></label></div>`).join('')}
+<section class="card"><h2>My agents (get help from a person: press 7, then 3)</h2><p class="muted">Services with a real person who helps you over the phone, like Shopasgo or ProClick, or your bank's phone line. When something needs a card number or a log-in, Dialdesk connects your call to them and you type it to them, on their line. Dialdesk only connects the call: it does not record it, hear what you type or keep it. You can also add one by phone (press 7, 3, then 8).</p>${f('agents', `${grows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="gn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Shopasgo' : ''}"></label><label>Phone number<input name="gp${i}" maxlength="20" value="${esc(r.number)}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
-<section class="card"><h2>Mailing addresses (for letters: press 3, then 3)</h2>${f('mailto', `${mrows.map((r, i) => `<div class="grid"><label>Name<input name="mn${i}" maxlength="40" value="${esc(r.name)}" placeholder="${i === 0 ? 'County Clerk' : ''}"></label><label>Street<input name="ma${i}" maxlength="60" value="${esc(r.line1)}"></label><label>Apt / suite<input name="mb${i}" maxlength="60" value="${esc(r.line2)}"></label><label>City<input name="mc${i}" maxlength="40" value="${esc(r.city)}"></label><label>State<input name="ms${i}" maxlength="2" value="${esc(r.state)}" placeholder="${i === 0 ? 'NJ' : ''}" class="sm"></label><label>ZIP<input name="mz${i}" maxlength="10" inputmode="numeric" value="${esc(r.zip)}" class="sm"></label></div>`).join('')}
+<section class="card"><h2>Mailing addresses (for letters: press 7, then 1)</h2>${f('mailto', `${mrows.map((r, i) => `<div class="grid"><label>Name<input name="mn${i}" maxlength="40" value="${esc(r.name)}" placeholder="${i === 0 ? 'County Clerk' : ''}"></label><label>Street<input name="ma${i}" maxlength="60" value="${esc(r.line1)}"></label><label>Apt / suite<input name="mb${i}" maxlength="60" value="${esc(r.line2)}"></label><label>City<input name="mc${i}" maxlength="40" value="${esc(r.city)}"></label><label>State<input name="ms${i}" maxlength="2" value="${esc(r.state)}" placeholder="${i === 0 ? 'NJ' : ''}" class="sm"></label><label>ZIP<input name="mz${i}" maxlength="10" inputmode="numeric" value="${esc(r.zip)}" class="sm"></label></div>`).join('')}
 <p class="muted">To remove one, clear its row, then save.</p><button class="big">Save</button>`)}</section>
 <section class="card"><h2>Fax numbers (for letters you say on the phone)</h2>${f('faxto', `${frows.map((r, i) => `<div class="grid"><label>Name<input name="fn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Doctor office' : ''}"></label><label>Fax number<input name="fp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
@@ -659,7 +659,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
 <label class="f">Voice ${sel('voice', settingsLib.VOICES, st.voice)}</label>
 <label class="f">Reading speed ${sel('rate', settingsLib.RATES, st.rate)}</label>
 <h3>Money and limits</h3>
-<label class="f">My bank (said first when you press 3, then 2, then 3) ${sel('bank', Object.fromEntries([['', 'Not set'], ...settingsLib.BANKS.map((b) => [b, b])]), st.bank)}</label>
+<label class="f">My bank (said first when you press 7, then 2, then 3) ${sel('bank', Object.fromEntries([['', 'Not set'], ...settingsLib.BANKS.map((b) => [b, b])]), st.bank)}</label>
 <label class="f">Most for one order, in dollars (up to ${caps.o})<input name="orderLimit" type="number" min="1" max="${caps.o}" value="${Math.min(st.orderLimit, caps.o)}"></label>
 <label class="f">Most per month for orders, in dollars (up to ${caps.m})<input name="monthLimit" type="number" min="1" max="${caps.m}" value="${Math.min(st.monthLimit, caps.m)}"></label>
 <label class="f">Most per month for the shopping assistant, in dollars (Ask a question has no limit; each question costs about 1 cent) (up to ${caps.a})<input name="aiLimit" type="number" min="0" max="${caps.a}" value="${Math.min(st.aiLimit, caps.a)}"></label>
@@ -722,7 +722,7 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
     return `<section class="card"><h2>1. AI ${st(aiOn)}</h2><p class="muted">Needed for: Ask a question, email summaries and attachments, writing letters, the shopping assistant, and finding phone numbers and chat pages on the web. About $1–3 a month.</p>${ai}</section>
 <section class="card"><h2>2. Real orders ${st(liveOn)}</h2>${orders}</section>
 <section class="card"><h2>3. Email ${st(mailOn)}</h2><p class="muted">Hear your Gmail on the phone (key 1).</p>${mail}</section>
-<section class="card"><h2>4. Mail letters by USPS ${st(pgOn)}</h2><p class="muted">Optional. Say a letter on the phone, or mail a PDF from your email, as a real letter (press 3, then 3). PostGrid charges about $1–2 a letter, on your own account; no monthly fee.</p>${pg}</section>
+<section class="card"><h2>4. Mail letters by USPS ${st(pgOn)}</h2><p class="muted">Optional. Say a letter on the phone, or mail a PDF from your email, as a real letter (press 7, then 1). PostGrid charges about $1–2 a letter, on your own account; no monthly fee.</p>${pg}</section>
 <section class="card"><h2>5. Fax ${st(faxOn)}</h2><p class="muted">Optional. Fax a letter you say on the phone. Telnyx charges about 1 to 2 cents a page plus $1 a month for the fax number, on your own account.</p>${faxOn ? '<p class="on">✓ Faxing is connected.</p>' : `<ol><li>Open <a href="https://telnyx.com/sign-up" target="_blank" rel="noreferrer">telnyx.com/sign-up</a> and make an account. Add a payment method and a little money (Billing).</li>
 <li>Open <a href="https://portal.telnyx.com/#/call-control/fax" target="_blank" rel="noreferrer">portal.telnyx.com/#/call-control/fax</a> (Fax → <b>Fax API applications</b>).</li>
 <li>Click <b>Add new app</b>, name it <b>Dialdesk</b>. For <b>Webhook URL</b> type your website address (for example https://mydialdesk.com/shop). Click <b>Next</b> through the steps and <b>Save</b>.</li>

@@ -210,7 +210,7 @@ test('website: mailing addresses for USPS letters are checked and saved', async 
   r = await post({ a: 'mailto', k: r.k, p: 'services', mn0: 'County Clerk', ma0: '33 Washington St', mc0: 'Toms River', ms0: 'New Jersey', mz0: '08753' });
   assert.match(r.body, /Check County Clerk/);
   r = await post({ a: 'mailto', k: r.k, p: 'services', mn0: 'County Clerk', ma0: '33 Washington St', mc0: 'Toms River', ms0: 'nj', mz0: '08753' });
-  assert.match(r.body, /Saved\. On your next call press 3, then 3\./);
+  assert.match(r.body, /Saved\. On your next call press 7, then 1\./);
   const env = applySettings({}, await store.get('settings'));
   assert.equal(JSON.parse(env.DIALDESK_MAIL_TO)[0].state, 'NJ');
   r = await post({ k: r.k, p: 'connect' });
@@ -334,7 +334,7 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(hw.body, /<meta name="description" content="How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private\.">/);
   assert.match(hw.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/how-it-works">/);
   assert.match(hw.body, /<a href="\/">Dialdesk home<\/a> · <a href="\/gmail-on-a-kosher-phone">/);
-  assert.match(MAIN_PROMPT, /chat with a company, press 4\..*To speak your request, press 8\. To end the call, press 9\. For help, press 0\./);
+  assert.match(MAIN_PROMPT, /call someone, press 4\..*To speak your request, press 8\. To end the call, press 9\. For help, press 0\./);
   const ivrSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
   assert.match(ivrSrc, /const MAX_PIN_TRIES = 3;/);
   const sess = require('../src/session');

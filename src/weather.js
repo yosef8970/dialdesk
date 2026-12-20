@@ -66,11 +66,11 @@ function createWeather({ lat, lon, placeName = '', fetchImpl = fetch, now = () =
 }
 
 function clean(s) {
-  return String(s || '').replace(/[^\p{L}\p{N} .,:;%'/()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
+  return String(s || '').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/[^\p{L}\p{N} .,:;%'/()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
 }
 
 function speakPeriod(p) {
-  return `${p.name}: ${p.text}`;
+  return `${p.name}: ${p.text.replace(/[.\s]+$/, '')}`;
 }
 
 module.exports = { createWeather, speakPeriod, WeatherError, CACHE_MS };

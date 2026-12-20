@@ -2,7 +2,8 @@
 // Shopping by phone (main menu key 3). Short menus, the most used choice
 // on key 1, star always goes back. States start with "sh".
 //
-//   Shopping home   1 best price  2 your list  3 talk to the assistant  4 orders  5 stores near you
+//   Shopping home   1 best price  2 your list  3 add an item (say it)  4 orders  5 stores near you  6 the assistant
+//   On "add an item" the caller can also say "remove milk", "read my list" or "that's all".
 //   Best price      total only; 1 order it  2 hear the stores  3 go through items
 //   Ordering        "Place the order ... up to X. Press 1 to confirm."
 
@@ -21,10 +22,18 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   async function start(s, ctx, pre = '') {
     if (!shop) return ctx.menu({ ...base(s), s: 'info' }, 'Shopping is not set up yet. Press star for the main menu.');
     const l = await shop.getList();
-    const count = l.items.length ? `${l.items.length} item${l.items.length === 1 ? '' : 's'} on your list. ` : 'Your list is empty. ';
-    return ctx.menu({ ...base(s), s: 'sh' }, `${pre}Shopping. ${practice()}${count}${HOME}`);
+    return ctx.menu({ ...base(s), s: 'sh' }, `${pre}Shopping. ${practice()}${listLine(l.items)}${HOME}`);
   }
-  const HOME = 'For the best price, press 1. For your list, press 2. To talk to the shopping assistant, press 3. For your orders, press 4. For stores near you, press 5. To go back, press star.';
+  // "3 items on your list: milk, eggs and bread." Long lists say the first few.
+  function listLine(items) {
+    if (!items.length) return 'Your list is empty. ';
+    const n = items.length;
+    const said = items.slice(0, n > 5 ? 3 : 5).map((it) => `${it.qty > 1 ? `${it.qty} ` : ''}${it.name}`);
+    const rest = n > 5 ? `, and ${n - 3} more` : '';
+    const words = rest ? said.join(', ') + rest : said.length > 1 ? said.slice(0, -1).join(', ') + ' and ' + said[said.length - 1] : said[0];
+    return `${n} item${n === 1 ? '' : 's'} on your list: ${words}. `;
+  }
+  const HOME = 'For the best price, press 1. For your list, press 2. To add an item, press 3. For your orders, press 4. For stores near you, press 5. To talk to the shopping assistant, press 6. To go back, press star.';
 
   // ---------- best price ----------
   async function best(s, ctx, pre = '') {
@@ -78,9 +87,11 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     }
     const p = Math.max(0, Math.min(pg, Math.floor((l.items.length - 1) / PAGE)));
     const page = l.items.slice(p * PAGE, p * PAGE + PAGE);
-    const parts = page.map((it, k) => `For ${it.qty > 1 ? `${it.qty} ` : ''}${label(it)}${it.skip ? ', skipped' : ''}, press ${k + 1}.`);
+    // Read like a list: "1, 2 gallons of milk. 2, paper towels, skipped."
+    const parts = page.map((it, k) => `${k + 1}, ${it.qty > 1 ? `${it.qty} ` : ''}${label(it)}${it.skip ? ', skipped this time' : ''}.`);
     const more = (p + 1) * PAGE < l.items.length ? ' For more items, press 9.' : '';
-    const intro = p === 0 ? `Your list. ` : '';
+    const n = l.items.length;
+    const intro = p === 0 ? `Your list, ${n} item${n === 1 ? '' : 's'}. ` : '';
     const text = `${pre}${intro}${parts.join(' ')} To change an item, press its number. To add one, press 8.${more} To go back, press star.`;
     return ctx.menu({ ...base(s), s: 'shl', pg: p }, text);
   }
@@ -154,7 +165,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
 
   function addPrompt(s, ctx, pre = '') {
     const text = /when done\. $/.test(pre) ? pre.trim() : pre + (speech
-      ? 'Say the item, like, two gallons of milk. Or type the barcode number. To go back, press star.'
+      ? 'Say the item, like, two gallons of milk. To take one off, say remove, and the item. Or type the barcode number. To go back, press star.'
       : 'Type the barcode number. To go back, press star.');
     return ctx.menu({ ...base(s), s: 'shv', pg: s.pg || 0, id: s.id }, text, { input: speech ? 'dtmf speech' : 'dtmf', numDigits: 14, finishOnKey: '#', timeout: 4, speechTimeout: speech ? 'auto' : undefined });
   }
@@ -213,7 +224,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (k === '*') return ctx.back(s);
         if (k === '1') return best(s, ctx);
         if (k === '2') return listPage(s, ctx, 0);
-        if (k === '3') return assistantStart(s, ctx);
+        if (k === '3') return addPrompt(s, ctx);
+        if (k === '6') return assistantStart(s, ctx);
         if (k === '4') return orderStatus(s, ctx);
         if (k === '5') return directions ? directions.startShop(s, ctx) : start(s, ctx, 'Store search needs Google Maps. ');
         return start(s, ctx, 'That key is not an option. ');
@@ -336,6 +348,12 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         }
         if (k === '1' && s.id) return brandMenu(s, ctx, s.id);
         if (!said) return addPrompt(s, ctx, 'I did not catch that. ');
+        // Not an item: "remove milk", "read my list", "that's all", "the best price".
+        const cmd = listCommand(said);
+        if (cmd.do === 'remove') return removeSaid(s, ctx, cmd.item);
+        if (cmd.do === 'read') return listPage(s, ctx, 0);
+        if (cmd.do === 'done') return start(s, ctx, 'Done. ');
+        if (cmd.do === 'best') return best(s, ctx);
         const { name, qty } = parseSpoken(said);
         const fx = fixItem(name);
         if (fx.changed) return didYouMean(s, ctx, 'add', fx.text, name, { q: qty });
@@ -388,9 +406,27 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const r = await shop.addItem(p.name, p.qty);
     if (!r.ok) return start(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
     log('shop-add', { voice: true, said: true });
-    return start(s, ctx, `Added ${r.item.qty > 1 ? `${r.item.qty} ` : ''}${r.item.name} to your list. `);
+    // Ready for the next item right away.
+    return addPrompt({ ...base(s), s: 'shv', id: r.item.id }, ctx, `Added ${r.item.qty > 1 ? `${r.item.qty} ` : ''}${r.item.name} to your list. To pick its brand and size, press 1. Or say the next item, or press star when done. `);
   }
-  return { start, key, render, addSaid, orders: orderStatus };
+  // "Remove milk", "take the eggs off my list": the closest item on the
+  // list goes, with a way to put it back.
+  async function removeSaid(s, ctx, text) {
+    if (!shop) return start(s, ctx);
+    const l = await shop.getList();
+    const at = findItem(l.items, text);
+    if (at < 0) return listPage({ ...base(s), s: 'shl' }, ctx, 0, `I did not find ${String(text).replace(/[^\w' -]/g, '').slice(0, 40)} on your list. `);
+    const it = l.items[at];
+    await shop.changeItem(it.id, { remove: true });
+    log('shop-remove', { voice: true });
+    return undo({ ...base(s), pg: 0 }, ctx, it, at, 'list');
+  }
+  // "What is on my list": the list read out loud, then its keys.
+  async function list(s, ctx) {
+    if (!shop) return start(s, ctx);
+    return listPage({ ...base(s), s: 'shl' }, ctx, 0);
+  }
+  return { start, key, render, addSaid, removeSaid, list, orders: orderStatus };
 }
 
 function names(list) {
@@ -404,7 +440,7 @@ function whyNot(r) {
     case 'over-month': return `That is over your monthly limit. You have ${money(r.left)} left this month.`;
     case 'no-address': return 'Your delivery address is missing. Add it on the shopping website.';
     case 'not-connected': return 'Ordering is not connected yet.';
-    case 'insufficient_funds': return 'Your shopping wallet needs more money. That can only be done online, at zinc.com, on a computer. Dialdesk never takes card numbers by phone. One of your agents can help: from the main menu press 3, then 4.';
+    case 'insufficient_funds': return 'Your shopping wallet needs more money. That can only be done online, at zinc.com, on a computer. Dialdesk never takes card numbers by phone. One of your agents can help: from the main menu press 7, then 3.';
     case 'empty': return 'There is nothing to order.';
     default: return 'The order did not go through.';
   }
@@ -420,6 +456,35 @@ function spokenStatus(o) {
   return 'being placed';
 }
 
+// What was said on the "add an item" prompt, when it is not an item.
+function listCommand(said) {
+  const t = String(said || '').toLowerCase().replace(/[.!?,]/g, '').replace(/\s+/g, ' ').trim();
+  const rm = t.match(/^(?:please )?(?:remove|delete|take off|take out|cross off|scratch|no more|drop)\s+(?:the\s+)?(.{2,50}?)(?:\s+(?:from|off)\s+(?:my|the)\s+(?:shopping\s+)?list)?$/)
+    || t.match(/^(?:please )?take\s+(?:the\s+)?(.{2,50}?)\s+off\s+(?:my|the)\s+(?:shopping\s+)?list$/);
+  if (rm) return { do: 'remove', item: rm[1] };
+  if (/^(?:what(?:'s| is) on (?:my|the) (?:shopping )?list|read (?:me )?(?:my|the) list|(?:my|the) list|hear (?:my|the) list)$/.test(t)) return { do: 'read' };
+  if (/^(?:that'?s (?:all|it)|that is (?:all|it)|i'?m done|i am done|done|nothing else|no more|finished|stop)$/.test(t)) return { do: 'done' };
+  if (/\b(best price|cheapest|how much (?:is|will) it cost|total)\b/.test(t)) return { do: 'best' };
+  return { do: '' };
+}
+
+// The list item a spoken name means: every word said is in its name, or
+// the most words in common. -1 when nothing matches.
+function findItem(items, said) {
+  const words = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !/^(the|a|an|some|of|my|please)$/.test(w)).map((w) => w.replace(/(?:es|s)$/, ''));
+  const want = words(said);
+  if (!want.length) return -1;
+  let best = -1;
+  let score = 0;
+  items.forEach((it, i) => {
+    const have = words(`${it.name} ${it.brand || ''} ${it.details || ''}`);
+    const common = want.filter((w) => have.includes(w)).length;
+    const sc = common === want.length ? 100 + common : common;
+    if (sc > score) { score = sc; best = i; }
+  });
+  return score >= 1 && (score >= 100 || score * 2 >= want.length) ? best : -1;
+}
+
 const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, a_dozen: 12 };
 function parseSpoken(text) {
   let t = String(text).toLowerCase().replace(/[.!?]/g, '').replace(/^(please |add |i need |get me |buy )+/g, '').trim();
@@ -430,4 +495,4 @@ function parseSpoken(text) {
   return { name: t, qty };
 }
 
-module.exports = { createShopPhone, parseSpoken, spokenStatus };
+module.exports = { createShopPhone, parseSpoken, spokenStatus, listCommand, findItem };
