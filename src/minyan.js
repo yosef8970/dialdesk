@@ -251,7 +251,23 @@ function createMinyanPhone(deps = {}) {
     const last = s.top ? await lastPlace() : null;
     const again = last && keyOf(last.label) !== keyOf(s.mln) ? ` To search near ${last.label} again, press 8.` : '';
     const head = s.top ? 'Minyan and zmanim, near home.' : String(pre).includes(s.mln) ? '' : `${s.mln}.`;
-    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}${head ? head + ' ' : ''}${note ? note + ' ' : ''}For the next minyan, press 1. For Shacharis, Mincha or Maariv, press 2, 3 or 4. For today's zmanim, press 5. To find a shul by name, just say it. For more choices, press 0.${again} To go back, press star.`, SAYP);
+    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}${head ? head + ' ' : ''}${note ? note + ' ' : ''}For the next minyan, press 1. For Shacharis, Mincha or Maariv, press 2, 3 or 4. For today's zmanim, press 5. To find a shul by name, just say it. For more choices, press 0.${again} To go back, press star.`, await sayNear(s));
+  }
+  // Listening for a shul's name: the names of shuls already found near
+  // this place go in the speech hints, so the phone expects them.
+  async function sayNear(s) {
+    if (!store || s.mla == null) return SAYP;
+    const [area, cand] = await Promise.all([
+      store.get(AREA(s)).catch(() => null),
+      store.get(CAND({ lat: s.mla, lng: s.mlo })).catch(() => null),
+    ]);
+    const names = [
+      ...((area && area.places) || []).map((p) => p.name),
+      ...((area && area.extra) || []).map((p) => p[0]),
+      ...((cand && cand.s) || []).map((p) => p[0]),
+    ].map((n) => String(n || '').replace(/[^\w' -]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)).filter((n) => n.length > 2);
+    const uniq = [...new Set(names)].slice(0, 60);
+    return uniq.length ? { ...SAYP, hints: `${uniq.join(', ')}, ${SAYP.hints}`.slice(0, 4000) } : SAYP;
   }
   async function cityKey(s, k, speech, ctx) {
     if (k === '*') return s.top ? ctx.back(s) : start(s, ctx);

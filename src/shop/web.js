@@ -71,6 +71,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
   const mailClient = () => (env.GMAIL_CLIENT_ID && env.GMAIL_REFRESH_TOKEN
     ? require('../gmail').makeGmail({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: env.GMAIL_REFRESH_TOKEN, fetchImpl })
     : env.DIALDESK_MAIL_URL && env.DIALDESK_MAIL_SECRET ? require('../mailscript').makeScriptMail({ url: env.DIALDESK_MAIL_URL, secret: env.DIALDESK_MAIL_SECRET, fetchImpl }) : null);
+  let pricing = null; // the price search in progress (see pricePage)
   const getSecrets = async () => (await store.get('secrets')) || {};
   const putSecret = async (k, v) => { const s0 = await getSecrets(); s0[k] = v; await store.set('secrets', s0); };
   const timed = async (url, init = {}, ms = 6000) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { return await fetchImpl(url, { ...init, signal: c.signal }); } finally { clearTimeout(t); } };
@@ -639,7 +640,12 @@ ${l.items.length ? `<p>${go('price', 'Check best price →', 'btn big')}</p>` : 
 
   async function pricePage(l, f, go) {
     if (!l.items.length) return `<section class="card"><p>Your list is empty. ${go('list', 'Add items first')}.</p></section>`;
-    const p = await shop.plan();
+    // A long list can take longer than the 10 seconds a page may take:
+    // the search keeps going, and the page reloads itself for the answer.
+    if (!pricing) pricing = shop.plan().finally(() => setTimeout(() => { pricing = null; }, 30000));
+    const p = await Promise.race([pricing.catch(() => null), new Promise((ok) => setTimeout(() => ok('slow'), 7000))]);
+    if (p === 'slow') return `<meta http-equiv="refresh" content="4;url=${base}/shop?p=price"><section class="card"><h2>Checking prices…</h2><p>Dialdesk is checking your stores. This page will update by itself in a few seconds.</p></section>`;
+    if (!p) { pricing = null; return `<section class="card"><p class="warn">Prices could not be checked right now. Please try again in a minute.</p></section>`; }
     const can = await shop.canOrder(p);
     return `<section class="card"><h2>Best total: ${dollars(p.total)}</h2><p class="muted">Includes estimated shipping, tax and the $1 ordering fee per store.</p>` +
       p.groups.map((g) => `<h3>${esc(g.name)} — ${dollars(g.total)}</h3><ul>${g.items.map((i) => `<li>${esc(i.name)} ×${i.qty}: ${dollars(i.price)} <span class="muted">${esc(i.title || '')}</span></li>`).join('')}</ul><p class="muted">Items ${dollars(g.subtotal)}, shipping ${dollars(g.ship)}, tax ${dollars(g.tax)}, fee ${dollars(g.fee)}</p>`).join('') +

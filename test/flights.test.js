@@ -49,6 +49,8 @@ test('grouped menu: each group is short and star goes back', () => withServer(as
   assert.match(r.text, /^Letters and money\. To write a letter to mail, email or fax, press 1\. To pay someone through Gelt or your bank, press 2\. For help from an agent/);
   r = await c.press('0');
   assert.match(r.text, /^Help\./);
+  r = await c.press('*');                       // back to the same menu after help
+  assert.match(r.text, /^Letters and money\./);
   await c.press('*');
   r = await c.press('4');
   assert.match(r.text, /^Ask and call\..*For your address book, press 4\./);

@@ -15,7 +15,8 @@ const { fixItem, matchBrand, matchSize } = require('./spell');
 
 const PAGE = 7;
 
-function createShopPhone({ shop, assistant, speech = true, directions = null, log = () => {} }) {
+function createShopPhone({ shop, assistant, speech = true, directions = null, log = () => {}, waitMs = 7000 }) {
+  const inflight = new Map();
   const base = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0 });
   const practice = () => (shop && shop.practice ? 'Practice mode, nothing is really bought. ' : '');
 
@@ -38,8 +39,22 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   const HOME_ALL = 'All choices. For the best price, press 1. For your list, press 2. To add an item, press 3. For your orders, press 4. For stores near you, press 5. To talk to the shopping assistant, press 6. To go back, press star.';
 
   // ---------- best price ----------
+  // Price searches can take longer than the 10 seconds Twilio waits, so a
+  // slow one says "Still checking prices" and comes back for the answer.
+  // The same search keeps running meanwhile (one per call), and its
+  // results are saved, so nothing is searched twice.
   async function best(s, ctx, pre = '') {
-    const p = await shop.plan();
+    const key = s.c || 'call';
+    if (!inflight.has(key)) inflight.set(key, shop.plan().finally(() => setTimeout(() => inflight.delete(key), 60000)));
+    const p = await Promise.race([inflight.get(key).catch(() => null), new Promise((ok) => setTimeout(() => ok('slow'), waitMs))]);
+    if (p === 'slow' || !p) {
+      if (!p) inflight.delete(key);
+      if (p === 'slow' && (s.bt || 0) < 4) {
+        const w = { ...base(s), s: 'shbw', bt: (s.bt || 0) + 1 };
+        return T.response(ctx.speak(w, s.bt ? 'Still checking prices.' : 'One moment, I am checking prices at your stores.') + T.pause(1), T.redirect(ctx.url(w)));
+      }
+      return ctx.menu({ ...base(s), s: 'sh' }, pre + 'Checking prices is taking too long right now. Please try again in a minute. ' + HOME);
+    }
     if (!p.count) {
       const why = p.list.items.length ? (p.missing.length ? `I found no prices for ${names(p.missing)}. ` : 'Every item is skipped. ') : 'Your list is empty. ';
       return ctx.menu({ ...base(s), s: 'sh' }, pre + why + HOME);
@@ -378,6 +393,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (!said) return listen(s, ctx, s.pr ? 'Press 1 to place the order, or tell me what to change. To finish, press star.' : 'Go ahead, I am listening. To finish, press star.');
         return answer(s, ctx, () => assistant.turn(s.c, said));
       }
+      case 'shbw': return best({ ...s, s: 'shb' }, ctx);
       case 'shw':
         // Back after "one moment": finish the same answer.
         return answer(s, ctx, () => assistant.resume(s.c));
@@ -391,8 +407,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   }
 
   async function render(s, opt, ctx) {
-    if (opt.help && s.s === 'sh') return ctx.menu({ ...base(s), s: 'sh' }, `${HOME_ALL} Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it.`);
-    if (opt.help) return start(s, ctx, 'Help. Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it. ');
+    if (opt.help && s.s === 'sh') return ctx.menu({ ...base(s), s: 'sh', hp: s.hp }, `${HOME_ALL} Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it.`);
+    if (opt.help) return start({ ...s, hp: undefined }, ctx, 'Help. Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it. ');
     switch (s.s) {
       case 'shb': return best(s, ctx);
       case 'shs': return stores(s, ctx);

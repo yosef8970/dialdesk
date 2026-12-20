@@ -4,6 +4,11 @@
 'use strict';
 
 let web = null;
+// The file and line an error came from, like "web.js:512" (no values).
+function where(e) {
+  const m = /([\w.-]+\.js):(\d+)/.exec(String((e && e.stack) || '').split('\n').slice(1).join(' '));
+  return m ? `${m[1]}:${m[2]}` : '';
+}
 
 exports.handler = async function (context, event, callback) {
   const res = new Twilio.Response();
@@ -21,15 +26,23 @@ exports.handler = async function (context, event, callback) {
     const req = event.request || {};
     const params = { ...event };
     delete params.request;
-    const out = await web.handle({ params, cookie: (req.cookies || {})[web.COOKIE] || '' });
+    const cookie = (req.cookies || {})[web.COOKIE] || '';
+    // A short hiccup (the data store slow to answer) gets one more try.
+    let out;
+    try { out = await web.handle({ params, cookie }); } catch (e) {
+      console.log(JSON.stringify({ dialdesk: 'shop-retry', kind: e.kind || e.name || 'error', at: where(e) }));
+      out = await web.handle({ params, cookie });
+    }
     if (out.setCookie) res.setCookie(web.COOKIE, out.setCookie, ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/shop', `Max-Age=${web.SESSION_MS / 1000}`]);
     if (out.clearCookie) res.removeCookie(web.COOKIE);
     res.setStatusCode(out.status || 200);
     res.setBody(out.body);
   } catch (e) {
-    console.log(JSON.stringify({ dialdesk: 'shop-fatal', kind: e.kind || 'config' }));
+    // Names and places only, never values.
+    console.log(JSON.stringify({ dialdesk: 'shop-fatal', kind: e.kind || e.name || 'config', at: where(e) }));
+    web = null; // start fresh on the next visit
     res.setStatusCode(500);
-    res.setBody('<p>The shopping list is not available right now.</p>');
+    res.setBody('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Dialdesk</title><body style="font:20px/1.5 system-ui,sans-serif;max-width:600px;margin:40px auto;padding:0 14px"><h1>One moment</h1><p>Your Dialdesk website did not load this time. Please wait a few seconds and try again.</p><p><a href="/shop">Try again</a></p></body>');
   }
   return callback(null, res);
 };

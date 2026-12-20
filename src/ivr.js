@@ -237,7 +237,7 @@ function createIvr(deps) {
       return readPart({ ...st, n: 0, k: (st.k || 0) + 1 });
     }
     // The shopping assistant coming back after "one moment" (no key expected).
-    if (st.s === 'shw' && shopPhone) return shopPhone.key({ ...st, n: 0 }, '', '', ctx);
+    if ((st.s === 'shw' || st.s === 'shbw') && shopPhone) return shopPhone.key({ ...st, n: 0 }, '', '', ctx);
     // Website chat: quiet time is waiting for the agent, not silence.
     if ((st.s === 'wcs' || st.s === 'wcw') && !digits && !speech) return chatWait({ ...st, n: 0 });
     // Silence handling for every authenticated menu.
@@ -249,7 +249,12 @@ function createIvr(deps) {
       }
       return render({ ...st, n }, { reprompt: true });
     }
-    let s = { ...st, n: 0 };
+    // Star right after help (0): back to the same menu, not the one before.
+    if (digits === '*' && st.hp && st.s !== 'main') {
+      log('back', { from: st.s, to: st.s, help: 1 });
+      return render({ ...st, n: 0, hp: undefined });
+    }
+    let s = { ...st, n: 0, hp: undefined };
     // Star: the screen before this one, if there is one.
     // On a prompt or a "press 1 to confirm" screen, star keeps its own
     // meaning (cancel); so does a screen too big to remember.
@@ -296,7 +301,7 @@ function createIvr(deps) {
       }
     }
     if (deps.store && BOOK_STATES.test(s.s || '')) { try { await loadBook(); } catch { /* website lists only */ } }
-    if (digits === '0' && s.s !== 'idx' && s.s !== 'su') return render(s, { help: true });
+    if (digits === '0' && s.s !== 'idx' && s.s !== 'su') return render({ ...s, hp: 1 }, { help: true });
     // Sending, ordering or paying: the confirmation PIN first.
     if (digits === '1' && STEP_UP.test(s.s || '') && !stepUpFresh(s, now()) && deps.store) {
       await deps.store.set(SU_KEY(s), { back: { ...s, bs: undefined } }, 600);

@@ -23,6 +23,8 @@ const FIXES = [
   // Heard in "say what you want" tests: davening and zmanim words.
   [/\b(mint cha|meen cha|mean cha|min cha|minch a|mean ha|meen ha|mint ha|min ha|minn ha)\b/gi, 'mincha'],
   [/\b(next many on|next mini on|next minny on)\b/gi, 'next minyan'],
+  // "mana near home": only with a place or time after it, so "manna" alone stays.
+  [/\b(mana|manna|mancha|mencha)(?= (near|in|at|today|tonight|tomorrow|now|times?|minyan)\b)/gi, 'mincha'],
   [/\b(mini on|minny on|min yan|minyon)\b/gi, 'minyan'],
   [/\b(maarev|ma arev|ma rev|marev|ma'arev|ma ariv|mah reeve|maa reeve|ma reev|my reef|my reeve|ma reef)\b/gi, 'maariv'],
   [/\b(shakaris|shakharis|shacharees|shachrees|sha ha ris|shah ha ris|sha harris|shah harris|shaha ris|shaka ris)\b/gi, 'shacharis'],
@@ -66,7 +68,7 @@ function soundsLike(a, b) {
 const SECTION_WORDS = {
   minyan: [
     [/\bschools?\b/gi, 'shul'], [/\b(shool|shule|schul|schule)\b/gi, 'shul'],
-    [/\b(minions?|mignons?|minyon)\b/gi, 'minyan'], [/\b(mink a|minka|minha)\b/gi, 'mincha'],
+    [/\b(minions?|mignons?|minyon)\b/gi, 'minyan'], [/\b(mink a|minka|minha|mana|manna|mancha|mencha|menka|min ha|mean ha)\b/gi, 'mincha'],
     [/\b(my reeve|ma reeve|mariv|marriv)\b/gi, 'maariv'], [/\b(shah harris|shacharit|shachris)\b/gi, 'shacharis'],
     [/\b(base|bays|beit|beth) (medrash|midrash)\b/gi, 'beis medrash'], [/\b(habad|cha bad)\b/gi, 'Chabad'],
     [/\b(collel|kolel)\b/gi, 'kollel'],
