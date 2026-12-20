@@ -118,7 +118,8 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   r = await say('did my Amazon order ship');
   assert.match(r.text, /^One moment, I am checking your email for packages\./);
   r = await say('what is the best price for paper towels');
-  assert.match(r.text, /^Best price for your shopping list\./);
+  assert.match(r.text, /paper towels/);
+  assert.doesNotMatch(r.text, /^Best price for your shopping list\./, 'the item asked about is priced, not the whole list');
 }, { DIALDESK_WEATHER_LAT: '40.7128', DIALDESK_WEATHER_LON: '-74.0060', DIALDESK_WEATHER_PLACE: 'Home', DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
 
 test('speed dial: 4, then 5, lists saved phone numbers; one key connects', () => withServer(async (srv) => {

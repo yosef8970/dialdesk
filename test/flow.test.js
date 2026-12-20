@@ -158,3 +158,47 @@ test('list words: commands and finding an item by its spoken name', () => {
   assert.equal(findItem(items, 'bananas'), -1);
   assert.equal(rules('remove milk from my list').do, 'unlist');
 });
+
+test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the ZIP, one item priced, stores near home', async () => {
+  assert.equal(rules('when is sky a').do, 'zmanim');
+  assert.equal(rules('when is sky a').which, 'shkia');
+  assert.equal(rules('when is shkiah').which, 'shkia');
+  assert.equal(rules("i'm shopping for paper towels").item, 'paper towels');
+  assert.equal(rules('what is the best price for paper towels').do, 'bestprice');
+  assert.equal(rules('what is the best price for paper towels').item, 'paper towels');
+  await withServer(async (srv) => {
+    let c = await login(srv);
+    let r = await c.sayWords('when is sky a');
+    assert.match(r.text, /^Shkia, sunset, today in Lakewood/);
+    c = await login(srv);
+    r = await c.sayWords('i am shopping for paper towels');
+    assert.match(r.text, /^Added paper towels to your list\./);
+    c = await login(srv);
+    r = await c.sayWords('what is the best price for paper towels');
+    assert.match(r.text, /paper towels/i);
+    assert.doesNotMatch(r.text, /^Shopping\./, 'it answers for that item, not the whole shopping menu');
+    c = await login(srv);
+    r = await c.press('3');
+    r = await c.press('5');
+    assert.match(r.text, /^Stores near home\. Which store\?/, 'with a home, the store key lists kinds of stores, not a map question');
+  });
+  const NOHOME = { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' };
+  await withServer(async (srv) => {
+    let c = await login(srv);
+    let r = await c.sayWords('what is the weather tomorrow');
+    assert.match(r.text, /^The weather tomorrow\. Enter a 5 digit ZIP code\./);
+    r = await c.press('08701');
+    assert.match(r.text, /^Weather for .*\. Tuesday: /, 'still tomorrow after the ZIP');
+    c = await login(srv);
+    r = await c.sayWords('when is shkia');
+    assert.match(r.text, /ZIP code/);
+    r = await c.press('08701');
+    assert.match(r.text, /^Shkia, sunset, today in /);
+    c = await login(srv);
+    r = await c.press('3');
+    r = await c.press('5');
+    assert.match(r.text, /^Stores near you\. Type your 5 digit ZIP code, then pound\./);
+    r = await c.press('08701');
+    assert.match(r.text, /^Which store\?/);
+  }, NOHOME);
+});

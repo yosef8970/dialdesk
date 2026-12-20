@@ -162,7 +162,10 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   }
 
   function startShop(s, ctx) {
-    return pickPrompt(fresh(s, { pp: 'near', cs: 1 }), ctx, 'Stores near you. ');
+    // With a home address: straight to the kinds of stores near home.
+    const c = ctx.cfg || {};
+    if (Number.isFinite(c.homeLat) && Number.isFinite(c.homeLng)) return catPrompt(fresh(s, { cs: 1, ctr: `h${c.homeLat},${c.homeLng}` }), ctx, 'Stores near home. ');
+    return ctx.menu({ ...fresh(s, { pp: 'near', cs: 1 }), d: 'pick' }, 'Stores near you. Type your 5 digit ZIP code, then pound. To say a town instead, press 8 then pound. To go back, press star.', PICK_OPTS);
   }
 
   function fresh(s, extra) {

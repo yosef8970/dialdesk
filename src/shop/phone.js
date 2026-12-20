@@ -421,12 +421,37 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     log('shop-remove', { voice: true });
     return undo({ ...base(s), pg: 0 }, ctx, it, at, 'list');
   }
+  // "The best price for paper towels": that item's cheapest stores, not the
+  // whole list. The item goes on the list (or is found there) so it can be
+  // ordered or changed right after.
+  async function priceSaid(s, ctx, text) {
+    if (!shop) return start(s, ctx);
+    const l = await shop.getList();
+    let at = findItem(l.items, text);
+    let it = at >= 0 ? l.items[at] : null;
+    let added = '';
+    if (!it) {
+      const p = parseSpoken(text);
+      const r = await shop.addItem(p.name, p.qty);
+      if (!r.ok) return start(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not look that up.') + ' ');
+      it = r.item;
+      added = ' I added it to your list.';
+    }
+    const alts = (await shop.itemAlternatives(it.id).catch(() => [])).slice().sort((a, b) => a.p - b.p).slice(0, 3);
+    log('shop-price', { found: alts.length });
+    const q = it.qty || 1;
+    const what = `${q > 1 ? `${q} ` : ''}${label(it)}`;
+    const text2 = alts.length
+      ? `${what}: the best price is ${money(alts[0].p * q)} at ${storeName(alts[0].r)}${alts.length > 1 ? `. Also ${alts.slice(1).map((a) => `${money(a.p * q)} at ${storeName(a.r)}`).join(', and ')}` : ''}, before shipping and tax.${added} `
+      : `I could not find a price for ${what} right now.${added} `;
+    return itemMenu({ ...base(s), s: 'shm', pg: 0 }, ctx, it.id, text2);
+  }
   // "What is on my list": the list read out loud, then its keys.
   async function list(s, ctx) {
     if (!shop) return start(s, ctx);
     return listPage({ ...base(s), s: 'shl' }, ctx, 0);
   }
-  return { start, key, render, addSaid, removeSaid, list, orders: orderStatus };
+  return { start, key, render, addSaid, removeSaid, priceSaid, list, orders: orderStatus };
 }
 
 function names(list) {

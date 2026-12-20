@@ -43,7 +43,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|search|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|search|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   const BACK_DROP = ['bs', 'kq', 'sd', 'n', 'c', 'st', 'auth', 'r', 'go', 'gr', 'rt', 'rtd', 'fs', 'hl', 'hr', 'lh', 'sk'];
   function snapOf(st) {
     if (!st || !st.s || NO_BACK.test(st.s)) return null;
@@ -350,6 +350,7 @@ function createIvr(deps) {
       case 'dir': return deps.directions ? deps.directions.key(s, digits, speech, { ...ctx, from, line }) : render({ ...s, s: 'main' });
       case 'wxzip': return weatherZipKey(s, digits);
       case 'wx': return weatherKey(s, digits);
+      case 'znzip': return zmanZipKey(s, digits);
       case 'pkg': return packageKey(s, digits);
       case 'pkgl': return pkgListKey(s, digits);
       case 'pay': return payKey(s, digits);
@@ -1529,7 +1530,8 @@ function createIvr(deps) {
 
   function startWeather(s, pre = 'Weather. ') {
     if (!deps.weather) return menu({ ...s, s: 'info' }, 'Weather is not available. Press star for the main menu.');
-    return menu({ ...s, s: 'wxzip', z: undefined, p: undefined }, pre + zipPrompt(), ZIP_OPTS);
+    const when = s.wd && s.wd !== 'today' ? `The weather ${/^(sunday|monday|tuesday|wednesday|thursday|friday|saturday|shabbos|shabbat)$/.test(s.wd) ? 'on ' : ''}${s.wd}. ` : '';
+    return menu({ ...s, s: 'wxzip', z: undefined, p: undefined }, pre + when + zipPrompt(), ZIP_OPTS);
   }
 
   function weatherPlace(s) {
@@ -1539,14 +1541,21 @@ function createIvr(deps) {
 
   async function weatherZipKey(s, k) {
     if (k === '*') return todayMenu({ ...s, z: undefined });
-    if (k === '1' && deps.weather.home) return weatherPage({ ...s, s: 'wx', z: 'h', p: 0 });
+    if (k === '1' && deps.weather.home) return weatherDay({ ...s, s: 'wx', z: 'h', p: 0 });
     if (!/^\d{5}$/.test(k)) return menu(s, 'A ZIP code has 5 digits. ' + zipPrompt(), ZIP_OPTS);
     if (!lookupZip(k)) {
       log('weather-zip', { found: false });
       return menu(s, `I could not find ZIP code ${sayDigits(k)}. ` + zipPrompt(), ZIP_OPTS);
     }
     log('weather-zip', { found: true });
-    return weatherPage({ ...s, s: 'wx', z: k, p: 0 });
+    return weatherDay({ ...s, s: 'wx', z: k, p: 0 });
+  }
+  // The day asked for out loud ("tomorrow") is kept through the ZIP code.
+  async function weatherDay(s) {
+    if (!s.wd) return weatherPage(s);
+    const place = weatherPlace(s);
+    const list = place ? await deps.weather.forecast(place.lat, place.lon) : null;
+    return weatherPage({ ...s, wd: undefined, p: list ? dayIndex(list, s.wd) : 0 }, true);
   }
 
   async function weatherPage(s, first = false) {
@@ -2123,7 +2132,9 @@ function createIvr(deps) {
     const st = { ...mainOf(s), kq: keys, sd: said || undefined, bs: bs && bs.length ? bs : undefined };
     return said ? T.response(speak(st, said), T.redirect(url(st))) : T.response(T.redirect(url(st)));
   }
-  const SAY_HINTS = 'shul, things to do, family outing, Chol HaMoed trip, Mincha, Shacharis, Maariv, minyan, zmanim, shkia, call, package, tracking, weather, stocks, Meta stock, Amazon stock, invest, flights, taxi, directions, email, shopping, letter, fax, chat, speed dial';
+  // Words the phone should expect. Zmanim words come first: "shkia" is
+  // easy to mishear, and long trip phrases pulled it toward "trip".
+  const SAY_HINTS = 'shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, weather, weather tomorrow, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat, speed dial';
   function sayWhat(s, pre = '') {
     return menu({ ...s, s: 'say' }, pre + 'Say what you want. For example: Mincha near home. Call Mom. Where is my package. The weather. Or ask any question.', { input: 'speech', timeout: 7, speechTimeout: 'auto', hints: SAY_HINTS });
   }
@@ -2145,16 +2156,28 @@ function createIvr(deps) {
   }
   // "When is shkia": that one zman at home, today.
   const ZNAME = { candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,' };
-  function oneZman(m, which) {
+  // No home saved yet: one ZIP code, then the answer.
+  function zmanZipAsk(s, pre = '') {
+    return menu({ ...s, s: 'znzip' }, `${pre}${ZNAME[s.zw] || 'Zmanim'}: for which place? Type a 5 digit ZIP code, then pound. To save your home ZIP code for next time, use Settings on your website. To go back, press star.`, ZIP_OPTS);
+  }
+  function zmanZipKey(s, k) {
+    if (k === '*') return render({ ...s, s: 'main', zw: undefined });
+    const z = /^\d{5}$/.test(k || '') ? lookupZip(k) : null;
+    if (!z) return zmanZipAsk(s, /^\d{5}$/.test(k || '') ? `I could not find ZIP code ${sayDigits(k)}. ` : 'A ZIP code has 5 digits. ');
+    return oneZman({ ...s, zw: undefined }, s.zw, { lat: z.lat, lng: z.lon, name: `${z.city}, ${z.state}` }) || minyanPhone.start({ ...s, s: 'main', zw: undefined }, mctx);
+  }
+  function oneZman(m, which, at = null) {
     try {
       const Z = require('./zmanim');
-      const info = Z.dayInfo(cfg.homeLat, cfg.homeLng, now());
+      const lat = at ? at.lat : cfg.homeLat;
+      const lng = at ? at.lng : cfg.homeLng;
+      const info = Z.dayInfo(lat, lng, now());
       const t = which === 'candles' ? info.candles : info.t[which];
       if (!Number.isFinite(t)) return null;
-      const place = cfg.homeName || 'home';
+      const place = at ? at.name : cfg.homeName || 'home';
       const when = t < now() && which !== 'candles' ? 'was' : 'is';
       log('zman', { which });
-      return menu({ ...m, s: 'mnz', mla: cfg.homeLat, mlo: cfg.homeLng, mln: place }, `${ZNAME[which] || which} today in ${place} ${when} at ${Z.sayClock(t, info.tz)}. For all of today's zmanim, press 5. To go back, press star.`);
+      return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${ZNAME[which] || which} today in ${place} ${when} at ${Z.sayClock(t, info.tz)}. For all of today's zmanim, press 5. To go back, press star.`);
     } catch { return null; }
   }
   async function sayHeard(s, speech, k) {
@@ -2187,7 +2210,7 @@ function createIvr(deps) {
         return play(m, ['1', '4', '~'], `Emails from ${it.name}.`);
       }
       case 'today': return todayMenu(m);
-      case 'bestprice': return play(m, ['3', '1'], 'Best price for your shopping list.');
+      case 'bestprice': return it.item && shopPhone && shopPhone.priceSaid ? shopPhone.priceSaid({ ...m }, ctx, it.item) : play(m, ['3', '1'], 'Best price for your shopping list.');
       case 'packages': return goOn({ ...m, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case 'weather': {
         // At home: the forecast for the day asked, right away.
@@ -2195,7 +2218,7 @@ function createIvr(deps) {
           const list = await deps.weather.forecast(deps.weather.home.lat, deps.weather.home.lon).catch(() => null);
           if (list) return weatherPage({ ...m, s: 'wx', z: 'h', p: dayIndex(list, it.day) }, true);
         }
-        return play(m, ['5', '1']);
+        return startWeather({ ...m, wd: it.day || undefined }, it.day && it.day !== 'today' ? '' : 'Weather. ');
       }
       case 'news': return todayMenu(m, 'Dialdesk does not read the news. ');
       case 'markets': return play(m, ['5', '2']);
@@ -2248,7 +2271,8 @@ function createIvr(deps) {
         return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, c);
       }
       case 'zmanim': {
-        if (it.which && (!it.place || it.place === 'home') && Number.isFinite(cfg.homeLat)) {
+        if (it.which && (!it.place || it.place === 'home')) {
+          if (!Number.isFinite(cfg.homeLat)) return zmanZipAsk({ ...m, zw: it.which });
           const r = oneZman(m, it.which);
           if (r) return r;
         }
@@ -2478,6 +2502,7 @@ function createIvr(deps) {
         return menu(s, (opt.help ? 'Help. Type the ZIP code of the place you want. ' : '') + zipPrompt(), ZIP_OPTS);
       case 'wx':
         return opt.help ? menu(s, 'Help. ' + WX_PROMPT) : weatherPage(s);
+      case 'znzip': return zmanZipAsk(s, opt.help ? 'Help. ' : '');
       case 'pkgload': return startPackages(s);
       case 'pklive': return pkgLive(s);
       case 'pktype': return pkgTypeAsk(s, opt.help ? 'Help. ' : '');

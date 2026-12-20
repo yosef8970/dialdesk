@@ -11,7 +11,8 @@ const ZMAN = [
   // Shabbos times (when it ends, havdala) are not today's zman: those get the full zmanim.
   ['tzeis', /\b(tzeis|nightfall)\b/],
   ['candles', /\b(candles?|candle ?lighting)\b/],
-  ['shkia', /\b(shkia|shkiah|sunset)\b/],
+  // The phone often hears shkia as "sky a", "skia" or "shekia".
+  ['shkia', /\b(shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|sunset)\b/],
   ['neitz', /\b(neitz|netz|sunrise)\b/],
   ['alos', /\b(alos|alot|dawn)\b/],
   ['shma', /\b(latest shema|sof zman|shema)\b/],
@@ -66,7 +67,7 @@ function rules(speech) {
     if (shul) return { do: 'minyan', prayer: p ? p[0] : 'n', shul };
     return { do: 'minyan', prayer: p ? p[0] : 'n', place: placeAfter(t) || 'home' };
   }
-  if (/\b(zmanim|zman|shkia|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|shabbos (?:start|starts|begin|begins|end|ends|over|out)|when (?:does|is) shabbos|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) {
+  if (/\b(zmanim|zman|shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|shabbos (?:start|starts|begin|begins|end|ends|over|out)|when (?:does|is) shabbos|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) {
     // One zman asked for ("when is shkia"): just that one.
     const one = ZMAN.find(([, re]) => re.test(t));
     return one && !/\bzmanim\b/.test(t) ? { do: 'zmanim', place: placeAfter(t) || 'home', which: one[0] } : { do: 'zmanim', place: placeAfter(t) || 'home' };
@@ -116,14 +117,27 @@ function rules(speech) {
   if (/\b(agent|shopasgo|shop as go|proclick|a person to help)\b/.test(t)) return { do: 'agent' };
   // "my orders", "what did I order", "cancel my order".
   if (/\b(my orders?|what did i order|cancel (?:my |the |an )?order|order status|status of my order)\b/.test(t)) return { do: 'orders' };
-  if (/\b(best price|cheapest|lowest price|best deal|compare (?:the )?prices?|price compar)/.test(t) && !/\b(flights?|fly|tickets?|airfare)\b/.test(t)) return { do: 'bestprice' };
+  if (/\b(best price|cheapest|lowest price|best deal|compare (?:the )?prices?|price compar|how much (?:is|are|does|do|would)|price of|prices? for|cost of)/.test(t) && !/\b(flights?|fly|tickets?|airfare|stocks?|shares?|gold|bitcoin|taxi|cab|uber|lyft|ride|car service)\b/.test(t)) {
+    // "the best price for paper towels", "how much is Tide": that item.
+    const pr = t.match(/\b(?:best price|cheapest price|lowest price|best deal|price|prices|cost)\s+(?:for|of|on)\s+(?:a |an |the |some )?(.{2,50}?)(?:\s+(?:please|now|today))?$/)
+      || t.match(/\bhow much (?:is|are|does|do|would)\s+(?:a |an |the |some )?(.{2,50}?)(?:\s+cost)?(?:\s+(?:please|now|today))?$/)
+      || t.match(/\b(?:the )?cheapest\s+(?!price\b)(.{2,50}?)$/);
+    const item = pr && !/^(?:my |the )?(?:shopping |grocery )?(?:list|order|everything|it|that|this|all)$/.test(pr[1]) ? pr[1] : '';
+    return item ? { do: 'bestprice', item } : { do: 'bestprice' };
+  }
+  // "Buy" heard as "by": "by paper towels".
+  const by = t.match(/^(?:please )?by\s+(?:a |an |some )?([a-z][a-z' ]{2,40})$/);
+  if (by && !/^(the way|myself|me|then|now|tomorrow|today|friday|monday|tuesday|wednesday|thursday|sunday|saturday|car|bus|train|phone)\b/.test(by[1])) return { do: 'shop', item: by[1] };
   // "Remove milk from my list", "take the eggs off my list".
   const unlist = t.match(/^(?:please )?(?:remove|delete|take off|take out|cross off|scratch)\s+(?:the\s+)?(.{2,50}?)\s+(?:from|off)\s+(?:my|the)\s+(?:shopping\s+|grocery\s+)?list$/)
     || t.match(/^(?:please )?take\s+(?:the\s+)?(.{2,50}?)\s+off\s+(?:my|the)\s+(?:shopping\s+|grocery\s+)?list$/);
   if (unlist) return { do: 'unlist', item: unlist[1] };
   if (/\b(shop|shopping|buy|groceries|grocery|shopping list|reorder)\b/.test(t)) {
     // "add milk to my shopping list", "buy paper towels": keep the item.
-    const add = t.match(/^(?:please )?(?:add|buy|order|put|get me|i need)\s+(.{2,50}?)(?:\s+(?:to|on|in(?:to)?)\s+(?:my |the )?(?:shopping |grocery )?list)?(?: please)?$/);
+    const add = t.match(/^(?:please )?(?:add|buy|order|put|get me|i need)\s+(.{2,50}?)(?:\s+(?:to|on|in(?:to)?)\s+(?:my |the )?(?:shopping |grocery )?list)?(?: please)?$/)
+      // "I'm shopping for paper towels", "I want to buy Tide", "go shopping for milk".
+      || t.match(/\b(?:shopping|shop) for\s+(?:a |an |the |some )?(.{2,50}?)(?: please)?$/)
+      || t.match(/\b(?:want|need|would like|have) to (?:buy|order|get)\s+(?:a |an |the |some )?(.{2,50}?)(?: please)?$/);
     const item = add && !/^(something|stuff|groceries|things|a gift|the list|my list|shopping)$/.test(add[1]) ? add[1] : '';
     if (!item && /\b(?:what(?:'s| is) on|read|hear|check)\b.*\b(?:shopping |grocery )?list\b/.test(t)) return { do: 'list' };
     return item ? { do: 'shop', item } : { do: 'shop' };
