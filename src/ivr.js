@@ -15,6 +15,7 @@ const { chunk, speakNumbers } = require('./clean');
 const { findPackages, detect, speakPackage, shortPackage, carrierOf, CARRIER_PHONES } = require('./packages');
 const { speakLive } = require('./track');
 const intent = require('./intent');
+const net = require('./net');
 const { speakPeriod } = require('./weather');
 const { lookupZip, sayDigits } = require('./zips');
 const decency = require('./decency');
@@ -104,8 +105,25 @@ function createIvr(deps) {
   const late = () => Date.now() - started > 4000;
   const goOn = (state, text = 'One moment.') => T.response(speak(state, text), T.redirect(url(state)));
 
+  // Each phone request: outside requests stop about 8 seconds in (net.js),
+  // and if the answer is still not ready at 8.7 seconds the caller hears that
+  // a service is slow and is back at the main menu, never "an application
+  // error has occurred" (Twilio stops a Function after 10 seconds).
+  const SLOW_SAY = 'Google Maps or the weather service is slow right now. Please try again in a minute.';
   function handle(req) {
-    return backCtx.run({}, () => handleIn(req));
+    const ctx = {};
+    const t0 = Date.now();
+    const work = net.within(t0 + 8000, () => backCtx.run(ctx, () => handleIn(req)));
+    let timer;
+    const guard = new Promise((resolve) => { timer = setTimeout(() => resolve(null), Math.max(1000, 8700 - (Date.now() - t0))); });
+    return Promise.race([work, guard]).then((r) => {
+      clearTimeout(timer);
+      if (r !== null) return r;
+      log('slow-answer', { step: ctx.cur ? ctx.cur.s : '' });
+      if (!ctx.cur) return goodbye({}, 'Sorry, something is slow right now. Please call again in a minute. Goodbye.');
+      const st = { ...ctx.cur, bs: undefined, kq: undefined, go: undefined, rt: undefined };
+      return menu({ ...st, s: 'main' }, `${SLOW_SAY} Main menu. ${MAIN_KEYS}`);
+    }, (e) => { clearTimeout(timer); throw e; });
   }
   async function handleIn(req) {
     started = Date.now();
@@ -135,6 +153,7 @@ function createIvr(deps) {
     saidHead = st.sd || '';
     const bctx = backCtx.getStore();
     if (bctx) bctx.inBs = Array.isArray(st.bs) ? st.bs : undefined;
+    if (bctx && st.auth) bctx.cur = st;
 
     if (st.s === 'pin') return pinStep(st, digits);
     if (!st.auth) {
@@ -154,6 +173,7 @@ function createIvr(deps) {
         log('error', { step: next.s, kind: e.kind || 'internal', status: e.status || 0, after: 'wait' });
         if (e.kind === 'api' && !retried) return goOn({ ...st, gr: 1 }, 'Still loading. One more moment.');
         if (e.kind === 'not-connected') return menu({ ...next, s: 'main' }, notConnected(next.s) + MAIN_KEYS);
+        if (e.kind === 'slow' || net.wasSlow()) return menu({ ...next, s: 'main' }, slowText(next.s) + 'Back at the main menu. ' + MAIN_KEYS);
         return menu({ ...next, s: 'main' }, 'Sorry, that service is slow to answer right now. Please try again in a minute. Back at the main menu. ' + MAIN_KEYS);
       }
     }
@@ -243,8 +263,15 @@ function createIvr(deps) {
       log('error', { step: s.s, kind: e.kind || 'internal', status: e.status || 0 });
       if (e.kind === 'api' && !s.rtd && digits) return goOn({ ...s, rt: digits });
       if (e.kind === 'not-connected') return menu({ ...s, s: 'main', rtd: undefined }, notConnected(s.s, digits) + MAIN_KEYS);
+      if (e.kind === 'slow' || net.wasSlow()) return menu({ ...s, s: 'main', rtd: undefined }, slowText(s.s) + 'Back at the main menu. ' + MAIN_KEYS);
       return menu({ ...s, s: 'main', rtd: undefined }, (e.kind === 'api' ? 'Sorry, that service is slow to answer right now. Please try again in a minute. ' : 'Sorry, something went wrong reaching that service. ') + 'Back at the main menu. ' + MAIN_KEYS);
     }
+  }
+
+  // An outside service did not answer in time (net.js): say which one.
+  function slowText(step) {
+    const what = /^wx|^td/.test(step || '') ? 'The weather service' : /^(e|read|reply|fwd|pk|ml)/.test(step || '') ? 'Email' : 'Google Maps';
+    return `${what} is slow right now. Please try again in a minute. `;
   }
 
   // Email is not connected yet (a fresh line): say so, not "slow".
@@ -361,7 +388,7 @@ function createIvr(deps) {
       default:
         if (/^sh/.test(s.s) && shopPhone) return shopPhone.key(s, digits, speech, ctx);
         if (/^fl/.test(s.s)) return flightsPhone.key(s, digits, speech, fctx);
-        if (/^mn/.test(s.s)) return minyanPhone.key(s, digits, speech, mctx);
+        if (/^mn/.test(s.s)) return net.capFromStart(7000, () => minyanPhone.key(s, digits, speech, mctx));
         return render({ ...s, s: 'main' });
       case 'info': return render({ ...s, s: 'main' }, { reprompt: digits !== '*' });
     }
@@ -412,10 +439,10 @@ function createIvr(deps) {
   const GELT = { name: 'Gelt', number: /^\d{10}$/.test(String(cfg.geltNumber || '')) ? cfg.geltNumber : '8482049000' };
   const PAYEES = (Array.isArray(cfg.payees) ? cfg.payees : []).filter((x) => x && x.name && x.to).slice(0, 8);
   const PAY_LIMIT = cfg.payLimit || 500;
-  const PAY_PROMPT = 'To send money to someone you saved, press 1. To call Gelt, press 2. To call your bank, press 3. To go back, press star.';
+  const PAY_PROMPT = 'To pay someone you saved, through Gelt or your bank, press 1. To call Gelt, press 2. To call your bank, press 3. To go back, press star.';
   function payMenu(s, pre = '') {
     if (!cfg.connect) return menu({ ...s, s: 'info' }, pre + payInfo() + ' Press star for the main menu.');
-    return menu({ ...s, s: 'pay', pp: undefined, amt: undefined }, pre + 'Send money. ' + PAY_PROMPT);
+    return menu({ ...s, s: 'pay', pp: undefined, amt: undefined }, pre + 'Pay someone. Dialdesk never sends money itself. ' + PAY_PROMPT);
   }
   function bankMenu(s, pre = '') {
     return menu({ ...s, s: 'bank' }, pre + BANKS.map((b, i) => `For ${b.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
@@ -580,7 +607,7 @@ function createIvr(deps) {
     return deps.directions.outingsAt({ ...mainOf(s), s: 'dir' }, ctx, c);
   }
   const GO_PROMPT = 'Getting around. For directions and places nearby, press 1. To call a car or taxi, press 2. For flights, press 3. For trips, outings and things to do, press 4. To go back, press star.';
-  const ERR_PROMPT = 'Letters and money. To write a letter to mail, email or fax, press 1. To send money, press 2. For help from an agent, like Shopasgo, press 3. To go back, press star.';
+  const ERR_PROMPT = 'Letters and money. To write a letter to mail, email or fax, press 1. To pay someone through Gelt or your bank, press 2. For help from an agent, like Shopasgo, press 3. To go back, press star.';
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
   function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
   async function goKey(s, k) {
@@ -641,7 +668,7 @@ function createIvr(deps) {
 
   function payInfo() {
     const bank = cfg.bankName ? `Your bank is set to ${cfg.bankName}. ` : '';
-    return `${bank}Money transfers and Zelle are turned off. Dialdesk will never ask for a banking password, PIN or code. To send money, use your bank's own official phone line.`;
+    return `${bank}Money transfers and Zelle are turned off. Dialdesk will never ask for a banking password, PIN or code. To pay someone, use your bank's own official phone line.`;
   }
 
   // ---------- email ----------
@@ -2155,7 +2182,7 @@ function createIvr(deps) {
     return i < 0 ? 0 : i;
   }
   // "When is shkia": that one zman at home, today.
-  const ZNAME = { candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,' };
+  const ZNAME = { shabbos: 'Shabbos', candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,' };
   // No home saved yet: one ZIP code, then the answer.
   function zmanZipAsk(s, pre = '') {
     return menu({ ...s, s: 'znzip' }, `${pre}${ZNAME[s.zw] || 'Zmanim'}: for which place? Type a 5 digit ZIP code, then pound. To save your home ZIP code for next time, use Settings on your website. To go back, press star.`, ZIP_OPTS);
@@ -2166,11 +2193,36 @@ function createIvr(deps) {
     if (!z) return zmanZipAsk(s, /^\d{5}$/.test(k || '') ? `I could not find ZIP code ${sayDigits(k)}. ` : 'A ZIP code has 5 digits. ');
     return oneZman({ ...s, zw: undefined }, s.zw, { lat: z.lat, lng: z.lon, name: `${z.city}, ${z.state}` }) || minyanPhone.start({ ...s, s: 'main', zw: undefined }, mctx);
   }
+  // This week's Shabbos: Friday's candle lighting (18 minutes before
+  // sunset) and when it ends Shabbos night (tzeis, the same nightfall as in
+  // the zmanim). On Shabbos after it ends: next week's.
+  function shabbosTimes(lat, lng) {
+    const Z = require('./zmanim');
+    const today = Z.dayInfo(lat, lng, now());
+    const w = today.day.w;
+    let fri = w === 6 ? -1 : (5 - w + 7) % 7;
+    if (w === 6 && Number.isFinite(today.t.tzeis) && now() > today.t.tzeis) fri = 6;
+    const f = Z.dayInfo(lat, lng, now(), fri);
+    const sat = Z.dayInfo(lat, lng, now(), fri + 1);
+    const candles = Number.isFinite(f.t.shkia) ? f.t.shkia - (f.il ? 40 : 18) * 60000 : NaN;
+    if (!Number.isFinite(candles) || !Number.isFinite(sat.t.tzeis)) return null;
+    const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const friday = fri === 0 ? 'today, Friday,' : fri === -1 ? 'Friday' : fri === 1 ? 'tomorrow, Friday,' : `Friday, ${MON[f.day.m - 1]} ${f.day.d},`;
+    const verb = fri === -1 ? 'started' : 'starts';
+    return { text: `Shabbos ${verb} ${friday} with candle lighting at ${Z.sayClock(candles, f.tz)}, and ends Shabbos night at ${Z.sayClock(sat.t.tzeis, sat.tz)}.`, lat, lng };
+  }
   function oneZman(m, which, at = null) {
     try {
       const Z = require('./zmanim');
       const lat = at ? at.lat : cfg.homeLat;
       const lng = at ? at.lng : cfg.homeLng;
+      if (which === 'shabbos' || which === 'candles') {
+        const sh = shabbosTimes(lat, lng);
+        if (!sh) return null;
+        log('zman', { which: 'shabbos' });
+        const place = at ? at.name : cfg.homeName || 'home';
+        return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `In ${place}: ${sh.text} For all of today's zmanim, press 5. To go back, press star.`);
+      }
       const info = Z.dayInfo(lat, lng, now());
       const t = which === 'candles' ? info.candles : info.t[which];
       if (!Number.isFinite(t)) return null;
@@ -2217,6 +2269,7 @@ function createIvr(deps) {
         if (deps.weather && deps.weather.home) {
           const list = await deps.weather.forecast(deps.weather.home.lat, deps.weather.home.lon).catch(() => null);
           if (list) return weatherPage({ ...m, s: 'wx', z: 'h', p: dayIndex(list, it.day) }, true);
+          if (net.wasSlow()) return menu({ ...m, s: 'main' }, slowText('wx') + 'Main menu. ' + MAIN_KEYS);
         }
         return startWeather({ ...m, wd: it.day || undefined }, it.day && it.day !== 'today' ? '' : 'Weather. ');
       }
@@ -2602,7 +2655,7 @@ function createIvr(deps) {
       default:
         if (/^sh/.test(s.s) && shopPhone) return shopPhone.render(s, opt, ctx);
         if (/^fl/.test(s.s)) return flightsPhone.render(s, opt, fctx);
-        if (/^mn/.test(s.s)) return minyanPhone.render(s, opt, mctx);
+        if (/^mn/.test(s.s)) return net.capFromStart(7000, () => minyanPhone.render(s, opt, mctx));
         return render({ ...s, s: 'main' });
     }
   }

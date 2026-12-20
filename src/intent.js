@@ -8,9 +8,9 @@
 
 // One zman by name, as zmanim.js names them.
 const ZMAN = [
-  // Shabbos times (when it ends, havdala) are not today's zman: those get the full zmanim.
+  // Shabbos: this week's Friday candle lighting and when Shabbos ends.
+  ['shabbos', /\b((shabbos|shabbat|shabbes) (?:start|starts|begin|begins|come in|comes in|end|ends|over|out|is over|is out)|when (?:does|is) (?:shabbos|shabbat|shabbes)|candles?|candle ?lighting|havdala|havdalah)\b/],
   ['tzeis', /\b(tzeis|nightfall)\b/],
-  ['candles', /\b(candles?|candle ?lighting)\b/],
   // The phone often hears shkia as "sky a", "skia" or "shekia".
   ['shkia', /\b(shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|sunset)\b/],
   ['neitz', /\b(neitz|netz|sunrise)\b/],
@@ -67,7 +67,7 @@ function rules(speech) {
     if (shul) return { do: 'minyan', prayer: p ? p[0] : 'n', shul };
     return { do: 'minyan', prayer: p ? p[0] : 'n', place: placeAfter(t) || 'home' };
   }
-  if (/\b(zmanim|zman|shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|shabbos (?:start|starts|begin|begins|end|ends|over|out)|when (?:does|is) shabbos|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) {
+  if (/\b(zmanim|zman|shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|(?:shabbos|shabbat|shabbes) (?:start|starts|begin|begins|come in|comes in|end|ends|over|out|is over|is out)|when (?:does|is) (?:shabbos|shabbat|shabbes)|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) {
     // One zman asked for ("when is shkia"): just that one.
     const one = ZMAN.find(([, re]) => re.test(t));
     return one && !/\bzmanim\b/.test(t) ? { do: 'zmanim', place: placeAfter(t) || 'home', which: one[0] } : { do: 'zmanim', place: placeAfter(t) || 'home' };

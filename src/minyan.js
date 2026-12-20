@@ -21,6 +21,9 @@ let zm = null;
 const Z = new Proxy({}, { get: (_, k) => (zm || (zm = require('./zmanim')))[k] });
 const { lookupZip, sayDigits } = require('./zips');
 const decency = require('./decency');
+const net = require('./net');
+// Google Maps did not answer in time (net.js): say so, and keep nothing.
+const SLOW = 'Google Maps is slow right now. Please try again in a minute. ';
 const { fixHeard, soundsLike } = require('./heard');
 const DB = require('./shuldb');
 
@@ -212,6 +215,7 @@ function createMinyanPhone(deps = {}) {
       const found = await namedShuls(speech, ctx);
       if (found.length) return gotNamed(named, ctx, found, speech);
     }
+    if (!p && net.wasSlow()) return start({ ...s, kq: undefined }, ctx, SLOW);
     // Nothing, or only a far-away place for a short name: a shul or a city?
     if (!p || (placeFar && h && !shulWord && !placeWord && speech.split(' ').length <= 3 && (!p.kind || TOWN.test(p.kind)))) return whatAsk({ ...named, s: 'mnwhat' }, ctx, speech, p);
     ctx.log('minyan', { step: 'place' });
@@ -271,6 +275,7 @@ function createMinyanPhone(deps = {}) {
     if (nick) return nickFound(s, ctx, nick, speech);
     const found = await deepFind(speech, ctx, { lat: s.mla, lng: s.mlo });
     ctx.log('minyan', { step: 'city-name', found: found.length });
+    if (!found.length && net.wasSlow()) return cityAsk({ ...s, kq: undefined }, ctx, SLOW);
     if (!found.length) return typeAsk({ ...s, s: 'mnkey' }, ctx, `I did not find a shul named ${speech.slice(0, 60)} in ${s.mln}, even after a deeper look. `);
     return gotNamed(s, ctx, found, speech);
   }
@@ -320,7 +325,7 @@ function createMinyanPhone(deps = {}) {
       got = { s: all.filter((x) => { const k = keyOf(x.name); return k.length > 1 && !seen.has(k) && seen.add(k); }).map((x) => [String(x.name).slice(0, 50), String(x.short || x.address || '').replace(/,?\s*(USA|United States)$/i, '').slice(0, 40), Math.round(x.lat * 1e4) / 1e4, Math.round(x.lng * 1e4) / 1e4, x.id || ''].slice(0, x.id && String(x.id).length < 40 ? 5 : 4)) };
       // A store key holds about 16 KB.
       while (got.s.length && JSON.stringify(got).length > 14000) got.s.pop();
-      if (store && got.s.length) await store.set(CAND(c), got, 7 * 24 * 3600).catch(() => {});
+      if (store && got.s.length && !net.wasSlow()) await store.set(CAND(c), got, 7 * 24 * 3600).catch(() => {});
     }
     const mine = await DB.learned(store, c.lat, c.lng);
     const list = [...mine, ...got.s.map(([name, address, lat, lng, id]) => ({ name, address, lat, lng, id: id || '', kind: 'Synagogue' }))];
@@ -405,7 +410,7 @@ function createMinyanPhone(deps = {}) {
       // One entry per shul (Google can list one twice).
       const seen = new Set();
       all = { list: list.filter((d) => { const k = keyOf(d.name) + '|' + townOf(d.address); return !seen.has(k) && seen.add(k); }).slice(0, 9) };
-      if (store) await store.set(ck, all, 7 * 24 * 3600).catch(() => {});
+      if (store && !net.wasSlow()) await store.set(ck, all, 7 * 24 * 3600).catch(() => {});
     }
     const list = all.list.map((d) => ({ ...d, town: townOf(d.address), miles: h ? Math.round(hav(h.lat, h.lng, d.lat, d.lng) * 10) / 10 : null }));
     return list.sort((a, b) => (a.miles ?? 9999) - (b.miles ?? 9999));
@@ -598,7 +603,9 @@ function createMinyanPhone(deps = {}) {
     }
     const why = web && web.err ? `${web.err.status || ''} ${web.err.why || ''}` : '';
     const area = { places, extra, pages: w.pages || [], webErr: why ? (/429|run out|limit|quota|plan/i.test(why) ? 'quota' : 'down') : '', done: false };
-    if (store) await store.set(AREA(s), area, 3 * 24 * 3600).catch(() => {});
+    const slow = net.wasSlow();
+    if (slow && !area.places.length && !area.pages.length) return start({ ...s, kq: undefined }, ctx, SLOW);
+    if (store) await store.set(AREA(s), area, slow ? 600 : 3 * 24 * 3600).catch(() => {});
     ctx.log('minyan', { step: 'found', maps: m1.length, web: m2.length, more: m3.length, places: area.places.length + extra.length });
     if (!area.places.length && !area.pages.length) return none(s, ctx, area.webErr === 'quota' ? 'The web search is out of searches for this month. ' : '');
     const sites = area.places.filter((p) => p.website).length + area.pages.length;

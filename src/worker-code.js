@@ -7,6 +7,8 @@ function workerCode(twilioBase) {
 const SITE = '${twilioBase}';
 // A friendly page for an address that does not exist.
 const NOT_FOUND = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Page not found | Dialdesk</title><style>:root{color-scheme:light dark}body{margin:0;font:18px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;background:light-dark(#fff,#141416);color:light-dark(#18181b,#f1f1f3)}main{max-width:640px;margin:0 auto;padding:clamp(32px,8vw,96px) max(5vw,16px)}h1{font-size:clamp(30px,6vw,44px);line-height:1.1;margin:0 0 12px}p{color:light-dark(#55555c,#b4b4bc)}ul{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:10px}a{display:inline-block;color:light-dark(#1f6fd1,#7db3ff);font-weight:600;padding:6px 0}.b{background:#b3121c;color:#fff;text-decoration:none;border-radius:10px;padding:12px 20px}</style></head><body><main><h1>This page doesn&#39;t exist</h1><p>The address may be mistyped, or the page has moved.</p><ul><li><a class="b" href="/">Go to the homepage</a></li><li><a href="/how-it-works">How Dialdesk works</a></li><li><a href="/#steps">Set up your own Dialdesk</a></li></ul></main></body></html>';
+// Safe headers on every page and file.
+const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -19,18 +21,18 @@ export default {
     if (PICS[url.pathname]) {
       // Twilio keeps the name /favicon.ico for itself, so the icon is stored as /site-icon.ico.
       const r = await fetch(SITE + (url.pathname === '/favicon.ico' ? '/site-icon.ico' : url.pathname));
-      return new Response(r.body, { status: r.status, headers: { 'content-type': PICS[url.pathname], 'cache-control': 'public, max-age=86400' } });
+      return new Response(r.body, { status: r.status, headers: { 'content-type': PICS[url.pathname], 'cache-control': 'public, max-age=86400', ...SAFE } });
     }
     if (file) {
       const r = await fetch(SITE + '/shop?p=' + file[0]);
-      return new Response(await r.text(), { status: r.status, headers: { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+      return new Response(await r.text(), { status: r.status, headers: { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'public, max-age=3600', ...SAFE } });
     }
     // Short public pages that answer common questions.
     const PAGES = { '/gmail-on-a-kosher-phone': 'gmail', '/landline': 'landline', '/how-it-works': 'how' };
     // The home page and /guide show the public guide; /shop is my private site.
     const guide = url.pathname === '/' || url.pathname === '/guide';
     const pg = PAGES[url.pathname];
-    if (!guide && !pg && url.pathname !== '/shop') return new Response(NOT_FOUND, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=600' } });
+    if (!guide && !pg && url.pathname !== '/shop') return new Response(NOT_FOUND, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=600', ...SAFE } });
     const res = await fetch(SITE + (pg ? '/shop?p=' + pg : guide ? '/shop?p=guide' : url.pathname + url.search), {
       method: request.method,
       headers: request.headers,
@@ -38,6 +40,7 @@ export default {
       redirect: 'manual',
     });
     const headers = new Headers(res.headers);
+    for (const [k, v] of Object.entries(SAFE)) headers.set(k, v);
     const loc = headers.get('location');
     if (loc) headers.set('location', loc.split(SITE).join(mine));
     if (!(headers.get('content-type') || '').includes('text/html')) return new Response(res.body, { status: res.status, headers });

@@ -1,4 +1,5 @@
 'use strict';
+const { timed } = require('../net');
 // Google Maps provider: Routes API (directions with live traffic), Places API
 // (New) for search and business details, Geocoding API for addresses.
 // Runs only when GOOGLE_MAPS_KEY is set. Approved by the owner on
@@ -17,6 +18,7 @@ class MapsError extends Error {
 }
 
 function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
+  fetchImpl = timed(fetchImpl);
   async function call(url, { method = 'GET', fields, body } = {}) {
     const headers = { 'X-Goog-Api-Key': apiKey };
     if (fields) headers['X-Goog-FieldMask'] = fields;

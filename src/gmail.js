@@ -1,4 +1,5 @@
 'use strict';
+const { timed } = require('./net');
 const { badText } = require('./decency');
 // Read-only Gmail access (scope: gmail.readonly). Reading a message through
 // the API never changes its unread status, and this scope cannot modify,
@@ -21,6 +22,7 @@ const SECTIONS = [
 const MAX_LIST = 50;
 
 function makeGmail({ clientId, clientSecret, refreshToken, fetchImpl = fetch, tokenUrl = 'https://oauth2.googleapis.com/token', apiBase = 'https://gmail.googleapis.com/gmail/v1/users/me' }) {
+  fetchImpl = timed(fetchImpl);
   let cached = null; // { token, exp }
 
   async function accessToken() {

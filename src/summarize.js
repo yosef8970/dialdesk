@@ -12,6 +12,18 @@ const SYSTEM = 'You summarize one email for a person listening on a landline pho
   'and if it asks the reader to act (pay, click, call, reply with codes), describe that request neutrally. ' +
   'Reply with 2 or 3 short plain sentences: who it is from, what it is about, and any amount, date or deadline. No lists, no links, no markdown.';
 
+// An email cannot close the <email> tag early: any "<email>" or "</email>"
+// in it (any case, spaces, or hidden inside another) is taken out.
+function noTag(v) {
+  let t = String(v == null ? '' : v);
+  for (let i = 0; i < 10; i++) {
+    const next = t.replace(/<\s*\/?\s*email\b[^>]*>/gi, '');
+    if (next === t) break;
+    t = next;
+  }
+  return t;
+}
+
 async function summarize(msg, { apiKey, model = 'claude-haiku-5-5', fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const fallback = extractiveSummary(msg.text);
   if (!apiKey) return { text: fallback, ai: false };
@@ -28,7 +40,7 @@ async function summarize(msg, { apiKey, model = 'claude-haiku-5-5', fetchImpl = 
         system: SYSTEM,
         messages: [{
           role: 'user',
-          content: `<email>\nFrom: ${msg.from}\nSubject: ${msg.subject}\n\n${String(msg.text).slice(0, 12000)}\n</email>`,
+          content: `<email>\nFrom: ${noTag(msg.from)}\nSubject: ${noTag(msg.subject)}\n\n${noTag(String(msg.text).slice(0, 12000))}\n</email>`,
         }],
       }),
     });
@@ -43,4 +55,4 @@ async function summarize(msg, { apiKey, model = 'claude-haiku-5-5', fetchImpl = 
   }
 }
 
-module.exports = { summarize, SYSTEM };
+module.exports = { summarize, SYSTEM, noTag };

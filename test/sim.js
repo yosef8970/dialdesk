@@ -322,7 +322,7 @@ function json(obj, status = 200) {
 }
 
 // ---- simulated phone call ----
-async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, store, client } = {}) {
+async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, store, client, wrapFetch } = {}) {
   const calls = [];
   const logs = [];
   const env = {
@@ -336,7 +336,7 @@ async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, sto
     ...extraEnv,
   };
   const shopStore = store || createMemoryStore();
-  const server = createServer(env, { fetchImpl: fakeGoogle(mailbox, calls), log: (e, f) => logs.push(JSON.stringify({ e, ...f })), now, store: shopStore, client: client || quietClaude() });
+  const server = createServer(env, { fetchImpl: wrapFetch ? wrapFetch(fakeGoogle(mailbox, calls)) : fakeGoogle(mailbox, calls), log: (e, f) => logs.push(JSON.stringify({ e, ...f })), now, store: shopStore, client: client || quietClaude() });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   return { server, port, calls, logs, env, store: shopStore, claude: client, close: () => new Promise((r) => server.close(r)) };
@@ -375,8 +375,11 @@ class Call {
     const u = new URL(fullUrl);
     const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
     if (sign) headers['X-Twilio-Signature'] = computeSignature(this.authToken, fullUrl, p);
+    const t0 = Date.now();
     const res = await fetch(`http://127.0.0.1:${this.srv.port}${u.pathname}${u.search}`, { method: 'POST', headers, body: new URLSearchParams(p).toString() });
     const xml = await res.text();
+    // How long each request to Dialdesk took (Twilio allows 10 seconds).
+    (this.times = this.times || []).push({ ms: Date.now() - t0, step: (p.SpeechResult || p.Digits || '(next)') });
     const r = parse(xml);
     r.status = res.status;
     this.last = r;

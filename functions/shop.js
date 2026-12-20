@@ -10,6 +10,8 @@ exports.handler = async function (context, event, callback) {
   res.appendHeader('Content-Type', 'text/html; charset=utf-8');
   res.appendHeader('Cache-Control', 'no-store');
   res.appendHeader('X-Frame-Options', 'DENY');
+  res.appendHeader('X-Content-Type-Options', 'nosniff');
+  res.appendHeader('Referrer-Policy', 'no-referrer');
   try {
     if (!web) {
       const { createLiveWebApp } = require(Runtime.getAssets()['/dialdesk.js'].path);

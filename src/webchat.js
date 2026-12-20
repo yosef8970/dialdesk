@@ -1,4 +1,5 @@
 'use strict';
+const { timed } = require('./net');
 // Website live chat by phone (Ask anything, key 3). A company's chat box
 // needs a web browser, so a hidden browser runs as a GitHub Action in the
 // owner's private repository (runner/chat-runner.js). Dialdesk starts it,
@@ -55,6 +56,7 @@ function newChat(url, company, now) {
 
 // Start the hidden browser: a GitHub Actions run in the owner's repository.
 async function startRunner({ token, repo, chat, base, fetchImpl }) {
+  fetchImpl = timed(fetchImpl);
   const res = await fetchImpl(`https://api.github.com/repos/${repo}/actions/workflows/chat.yml/dispatches`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'dialdesk', 'Content-Type': 'application/json' },

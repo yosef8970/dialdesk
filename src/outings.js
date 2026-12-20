@@ -139,6 +139,8 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   }
 
   // The nearest kosher food and shul to an outing, from Google Maps.
+  const FOOD_MI = 15;
+  const SHUL_MI = 12;
   async function nearestFrum(it, ctx) {
     const k = `outnear:${Number(it.lat).toFixed(3)},${Number(it.lng).toFixed(3)}`;
     const hit = ctx.store ? await ctx.store.get(k).catch(() => null) : null;
@@ -146,9 +148,10 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
     const near = { lat: it.lat, lng: it.lng, radius: 20000, byDistance: true, max: 4 };
     const [f, sh] = await Promise.all([provider.search('kosher restaurant', near).catch(() => []), provider.search('synagogue', near).catch(() => [])]);
     const [fd, sd] = await Promise.all([Promise.all(f.map((id) => provider.details(id).catch(() => null))), Promise.all(sh.map((id) => provider.details(id).catch(() => null)))]);
-    const pick = (arr, ok) => arr.filter((d) => d && !d.closed && Number.isFinite(d.lat) && /\p{Script=Latin}/u.test(d.name || '') && ok(d)).map((d) => ({ name: latin(d.name), phone: d.phone || '', mi: Math.round(hav(it.lat, it.lng, d.lat, d.lng) * 10) / 10 })).sort((a, b) => a.mi - b.mi)[0] || null;
-    const out = { food: pick(fd, (d) => /\bkosher\b/i.test(`${d.name} ${d.kind}`) || communityOk(d, true)), shul: pick(sd, (d) => SHUL.test(`${d.name} ${d.kind}`) && !/reform|reconstructionist|conservative|messianic|humanistic|\btemple\b/i.test(`${d.name} ${d.kind}`)), done: true };
-    if (ctx.store) await ctx.store.set(k, out, 7 * 24 * 3600).catch(() => {});
+    // Google can return far-away places: kosher food within 15 miles, a shul within 12.
+    const pick = (arr, ok, maxMi) => arr.filter((d) => d && !d.closed && Number.isFinite(d.lat) && /\p{Script=Latin}/u.test(d.name || '') && ok(d)).map((d) => ({ name: latin(d.name), phone: d.phone || '', mi: Math.round(hav(it.lat, it.lng, d.lat, d.lng) * 10) / 10 })).filter((d) => d.mi <= maxMi).sort((a, b) => a.mi - b.mi)[0] || null;
+    const out = { food: pick(fd, (d) => /\bkosher\b/i.test(`${d.name} ${d.kind}`) || communityOk(d, true), FOOD_MI), shul: pick(sd, (d) => SHUL.test(`${d.name} ${d.kind}`) && !/reform|reconstructionist|conservative|messianic|humanistic|\btemple\b/i.test(`${d.name} ${d.kind}`), SHUL_MI), done: true };
+    if (ctx.store && !require('./net').wasSlow()) await ctx.store.set(k, out, 7 * 24 * 3600).catch(() => {});
     return out;
   }
 
@@ -168,7 +171,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
         if (!Number.isFinite(it.lat)) return ctx.menu(s, `I do not know where it is. ${CARD_KEYS}`);
         const n = await nearestFrum(it, ctx);
         ctx.log('outings', { step: 'near-frum' });
-        const food = n.food ? `The nearest kosher food I found on Google Maps is ${n.food.name}, ${aboutMi(n.food.mi)} from it${n.food.phone ? `, phone ${slowPhone(n.food.phone)}` : ''}. Check the hechsher.` : 'I did not find kosher food within about 12 miles of it on Google Maps. Bring food along.';
+        const food = n.food ? `The nearest kosher food I found on Google Maps is ${n.food.name}, ${aboutMi(n.food.mi)} from it${n.food.phone ? `, phone ${slowPhone(n.food.phone)}` : ''}. Check the hechsher.` : 'I did not find kosher food within 15 miles of it on Google Maps. Bring food along.';
         const shul = n.shul ? ` The nearest shul is ${n.shul.name}, ${aboutMi(n.shul.mi)} from it${n.shul.phone ? `, phone ${slowPhone(n.shul.phone)}` : ''}.` : ' I did not find a shul within about 12 miles of it on Google Maps.';
         return ctx.menu(s, `${food}${shul} ${CARD_SHORT}`, { timeout: 10 });
       }

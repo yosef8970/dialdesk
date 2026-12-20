@@ -326,6 +326,14 @@ test('saved trip: next direction on every call, press 1 saves your place, choose
   assert.match(r.text, /^Now 2 steps at a time\. Step 2 of 3\. .*Step 3 of 3\. .*That is the last step\./);
   r = await c.press('4');
   assert.match(r.text, /^Step 1 of 3\. .*Step 2 of 3\./);
+  // More steps a time than there are left: no "8 steps at a time", just the steps.
+  r = await c.press('2');
+  r = await c.press('8');
+  assert.match(r.text, /^Step 1 of 3\. .*Step 3 of 3\./);
+  assert.doesNotMatch(r.text, /steps at a time\. Step/);
+  r = await c.press('2');
+  r = await c.press('2');
+  r = await c.press('4');
   assert.doesNotMatch(r.text, /[^.!?] Step \d of/, 'each step ends with a period before the next one');
   r = await c.press('1');
   assert.match(r.text, /Step 3 of 3/);

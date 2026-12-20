@@ -1,4 +1,5 @@
 'use strict';
+const { timed } = require('./net');
 // Wires configuration into the call flow. Used by both the Twilio Function
 // (functions/voice.protected.js) and the standalone server (server.js).
 
@@ -65,6 +66,9 @@ function configFromEnv(env) {
 function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null, client = null } = {}) {
   const { cfg, problems } = configFromEnv(env);
   if (problems.length) throw new Error('Dialdesk is not configured: ' + problems.join('; '));
+  // No outside request runs past the phone request's deadline (see net.js).
+  // Google Maps, the weather service and Gmail also get 4.5 seconds each.
+  fetchImpl = timed(fetchImpl, Infinity);
 
   const gmail = env.GMAIL_CLIENT_ID && env.GMAIL_REFRESH_TOKEN
     ? makeGmail({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: env.GMAIL_REFRESH_TOKEN, fetchImpl })

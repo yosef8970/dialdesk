@@ -450,7 +450,7 @@ ${tile('list', '🛒', 'Shopping list', `${items} item${items === 1 ? '' : 's'}`
 ${tile('price', '💲', 'Best price and order', 'Compare stores, then order')}
 ${tile('orders', '📦', 'Orders and delivery', 'Address, stores, limits')}
 ${tile('email', '📧', 'Email folders', 'Banking, bills, orders and more')}
-${tile('money', '💸', 'Send money', 'People you pay, and a limit')}
+${tile('money', '💸', 'Pay someone', 'People you pay through Gelt or your bank, and a limit')}
 ${tile('services', '🚕', 'More services', 'Taxis and car services')}
 ${tile('settings', '⚙️', 'Settings', 'Voice, speed, bank, limits')}
 ${tile('connect', '🔌', 'Connect', `${3 - todo.length} of 3 main parts connected`)}

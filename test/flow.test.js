@@ -34,7 +34,7 @@ test('main menu: 2 has trips, 3 is shopping itself, 7 is letters and money', () 
   assert.match(r.text, /^Shopping\. .*For the best price, press 1\./);
   r = await c.press('*');
   r = await c.press('7');
-  assert.match(r.text, /^Letters and money\. To write a letter to mail, email or fax, press 1\. To send money, press 2\. For help from an agent, like Shopasgo, press 3\./);
+  assert.match(r.text, /^Letters and money\. To write a letter to mail, email or fax, press 1\. To pay someone through Gelt or your bank, press 2\. For help from an agent, like Shopasgo, press 3\./);
 }));
 
 test('star goes back one step: to the screen the caller was on, not the top of the section', () => withServer(async (srv) => {
@@ -106,9 +106,9 @@ test('spoken requests answer right away: new mail, the shopping list, trips, a c
 test('word rules: the day, the zman, the list and new mail are kept', () => {
   assert.deepEqual(rules('will it rain on shabbos'), { do: 'weather', day: 'shabbos' });
   assert.deepEqual(rules('the weather tonight'), { do: 'weather', day: 'tonight' });
-  assert.equal(rules('when is candle lighting').which, 'candles');
+  assert.equal(rules('when is candle lighting').which, 'shabbos');
   assert.equal(rules('when is nightfall').which, 'tzeis');
-  assert.equal(rules('when does shabbos end').which, undefined, 'not today\'s zman: the full zmanim');
+  assert.equal(rules('when does shabbos end').which, 'shabbos', 'this week\'s Shabbos times, not today\'s zmanim');
   assert.equal(rules('zmanim').which, undefined);
   assert.equal(rules('read my shopping list').do, 'list');
   assert.equal(rules('do I have new emails').read, 1);
@@ -201,4 +201,27 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     r = await c.press('08701');
     assert.match(r.text, /^Which store\?/);
   }, NOHOME);
+});
+
+test('Shabbos times: candle lighting Friday and when Shabbos ends, not today\'s zmanim', async () => {
+  for (const said of ['when does Shabbos start', 'candle lighting', 'when is Shabbos over', 'what time is havdalah']) assert.equal(rules(said.toLowerCase()).which, 'shabbos', said);
+  // Thursday: this Friday.
+  await withServer(async (srv) => {
+    let c = await login(srv);
+    let r = await c.sayWords('when does Shabbos start');
+    assert.match(r.text, /^In Lakewood: Shabbos starts tomorrow, Friday, with candle lighting at 4:\d\d P M, and ends Shabbos night at 5:\d\d P M\. For all of today's zmanim, press 5\./);
+    c = await login(srv);
+    r = await c.sayWords('candle lighting');
+    assert.match(r.text, /candle lighting at 4:\d\d P M/);
+  });
+  // Monday: the date of Friday.
+  await withServer(async (srv) => {
+    const r = await (await login(srv)).sayWords('when is Shabbos over');
+    assert.match(r.text, /^In Lakewood: Shabbos starts Friday, December 18, with candle lighting/);
+  }, HOME, { now: () => Date.parse('2026-12-14T17:00:00Z') });
+  // On Shabbos afternoon: it started Friday, ends tonight.
+  await withServer(async (srv) => {
+    const r = await (await login(srv)).sayWords('when is Shabbos over');
+    assert.match(r.text, /^In Lakewood: Shabbos started Friday with candle lighting at 4:\d\d P M, and ends Shabbos night at 5:\d\d P M\./);
+  }, HOME, { now: () => Date.parse('2026-12-19T18:00:00Z') });
 });

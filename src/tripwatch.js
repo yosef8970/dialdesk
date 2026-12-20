@@ -1,4 +1,5 @@
 'use strict';
+const { timed } = require('./net');
 // Traffic calls for a saved driving trip (maps key 8, then 3 in the trip).
 // A free timer (a scheduled GitHub Action) opens /shop?p=tick about every
 // 10 minutes. Each tick does nothing unless a trip has traffic calls on.
@@ -52,6 +53,7 @@ function guessStep(trip, elapsedSec) {
 }
 
 function createTripWatch({ env, store, fetchImpl = fetch, now = () => Date.now(), log = () => {} }) {
+  fetchImpl = timed(fetchImpl);
   const key = String(env.GOOGLE_MAPS_KEY || '').trim();
   const maps = key ? createGoogleMaps({ apiKey: key, fetchImpl }) : null;
   const voice = env.DIALDESK_VOICE || 'Polly.Joanna-Neural';

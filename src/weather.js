@@ -1,4 +1,5 @@
 'use strict';
+const { timed } = require('./net');
 // Weather from the US National Weather Service (api.weather.gov): free, no
 // key, no account. The caller types a ZIP code on the keypad (looked up
 // offline in zips.js); an optional home location comes from configuration.
@@ -24,6 +25,7 @@ function validPoint(lat, lon) {
 }
 
 function createWeather({ lat, lon, placeName = '', fetchImpl = fetch, now = () => Date.now() } = {}) {
+  fetchImpl = timed(fetchImpl);
   const homePt = validPoint(lat, lon);
   const home = homePt ? { lat: homePt.la, lon: homePt.lo, name: clean(placeName) || 'Home' } : null;
   const cache = new Map(); // "lat,lon" -> { at, periods }

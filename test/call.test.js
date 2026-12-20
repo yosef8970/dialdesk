@@ -261,13 +261,13 @@ test('speech search only when the paid speech option is on', () => withServer(as
 test('send money: key 4 then 1 connects to Gelt; 2 lists banks with the caller\'s own bank first', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('4');
-  assert.match(r.text, /^Send money\. To send money to someone you saved, press 1\. To call Gelt, press 2\. To call your bank, press 3\. To go back, press star\./);
+  assert.match(r.text, /^Pay someone\. Dialdesk never sends money itself\. To pay someone you saved, through Gelt or your bank, press 1\. To call Gelt, press 2\. To call your bank, press 3\. To go back, press star\./);
   r = await c.press('2');
   assert.match(r.xml, /<Number>\+18482049000<\/Number>/);
   assert.match(r.text, /PIN and codes go only to Gelt/);
   c.next = r.xml.match(/action="([^"]+)"/)[1].replace(/&amp;/g, '&');
   r = await c.silence();
-  assert.match(r.text, /^Send money\./, 'after the call ends, back to send money');
+  assert.match(r.text, /^Pay someone\./, 'after the call ends, back to send money');
   r = await c.press('3');
   assert.match(r.text, /^For Example Bank, press 1\. For Capital One, press 2\./);
   r = await c.press('1');

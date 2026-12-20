@@ -659,7 +659,9 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     if (!/^[1-9]$/.test(k)) return tripSay({ ...s, d: 'trip' }, ctx, '', trip);
     const next = { ...trip, n: Number(k) };
     await ctx.store.set(TRIP_KEY, next, TRIP_TTL);
-    return tripSay({ ...s, d: 'trip' }, ctx, `Now ${k} step${k === '1' ? '' : 's'} at a time. `, next);
+    // "8 steps at a time" with fewer steps left than that: just read them.
+    const left = next.steps.length - Math.min(next.j || 0, next.steps.length);
+    return tripSay({ ...s, d: 'trip' }, ctx, left >= Number(k) ? `Now ${k} step${k === '1' ? '' : 's'} at a time. ` : '', next);
   }
   // Used right after the PIN: the next direction of a saved trip, if any.
   async function tripStart(s, ctx) {
