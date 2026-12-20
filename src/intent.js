@@ -97,6 +97,9 @@ function rules(speech) {
 
   // Account alerts read from email (src/connectors/alerts): "did I get a
   // Zelle", "bank alerts", "my balance", "autopay", "flight update".
+  // "what's my balance", "recent charges": the bank (Phase 3), or the bank
+  // alerts in email when no bank is linked.
+  if (/\b(what('?s| is) )?my (bank )?balances?\b|\b(bank|account) balances?\b|\bhow much (money )?(do i have|is in my (bank|account|checking))\b|\b(my )?recent (charges|transactions)\b|\bwhat did i (spend|charge)\b/.test(t)) return { do: 'balance' };
   const al = alertKind(t);
   if (al) return { do: 'alerts', kind: al };
   // "send 500 dollars to Jane": money requests go to the money menu, never to a question.
@@ -190,7 +193,7 @@ function alertKind(t) {
   return null;
 }
 
-const KINDS = ['alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['balance', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {

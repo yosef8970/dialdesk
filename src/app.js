@@ -111,6 +111,9 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     writeLetter: (said) => require('./letter').writeLetter(said, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
     describe: (a) => require('./describe').describeAttachment(a, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
     store: (shopping && shopping.store) || null,
+    plaid: require('./connectors/plaid').fromEnv(env, fetchImpl),
+    plaidMode: require('./connectors/plaid').plaidMode(env).mode,
+    vaultOn: !!env.DIALDESK_MASTER_KEY,
     webchat: env.DIALDESK_GITHUB_TOKEN && env.DIALDESK_CHAT_REPO ? { token: env.DIALDESK_GITHUB_TOKEN, repo: env.DIALDESK_CHAT_REPO, fetchImpl } : null,
     fax: require('./fax').createFax({ apiKey: env.TELNYX_API_KEY, fetchImpl }),
     flights: require('./flights').createFlights({ apiKey: env.SERPAPI_API_KEY, fetchImpl, store: (shopping && shopping.store) || null, log, now }),
@@ -212,7 +215,7 @@ function vaultStore(env, store) {
   const ring = localKeyring(env.DIALDESK_MASTER_KEY);
   if (!store || !ring) return store;
   // Not audited per read: the phone line reloads keys every 15 seconds.
-  return sealedStore(store, ring, { sealedKeys: ['secrets'] });
+  return sealedStore(store, ring, { sealedKeys: ['secrets', 'banks'] });
 }
 
 function clampCents(v, fallback) {

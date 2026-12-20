@@ -1,0 +1,246 @@
+'use strict';
+// Phase 3: read-only bank balances through Plaid (sandbox), and the
+// Settings page Security box. All with a fake Plaid: no network, no keys.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const { startServer, Call, PIN } = require('./sim');
+const plaidLib = require('../src/connectors/plaid');
+const { createMemoryStore } = require('../src/shop/store');
+const { sealedStore, localKeyring } = require('../src/connectors/vault');
+const { createWebApp } = require('../src/app');
+const { hashPin } = require('../src/session');
+
+const MK = 'cd'.repeat(32);
+const KEYS = { PLAID_CLIENT_ID: 'test-client', PLAID_SECRET: 'test-secret-value', DIALDESK_MASTER_KEY: MK };
+
+// A fake Plaid: only the read-only endpoints Dialdesk may use.
+function fakePlaid(seen = []) {
+  let linked = false;
+  return async (url, init = {}) => {
+    const u = String(url);
+    const host = /^https:\/\/(sandbox|production)\.plaid\.com(\/.*)$/.exec(u);
+    if (!host) throw new Error('unexpected fetch ' + u);
+    const body = JSON.parse(init.body || '{}');
+    seen.push({ host: host[1], path: host[2], body });
+    const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    switch (host[2]) {
+      case '/sandbox/public_token/create': return ok({ public_token: 'public-sandbox-1' });
+      case '/link/token/create': return ok({ link_token: 'link-sandbox-1', hosted_link_url: 'https://secure.plaid.com/hl/abc' });
+      case '/link/token/get': return ok({ link_sessions: linked ? [{ results: { item_add_results: [{ public_token: 'public-sandbox-2', institution: { name: 'Tartan Bank' } }] } }] : null });
+      case '/item/public_token/exchange': linked = true; return ok({ access_token: 'access-sandbox-SECRET-' + body.public_token, item_id: 'item-' + body.public_token });
+      case '/accounts/balance/get': return ok({ accounts: [
+        { account_id: 'a1', name: 'Plaid Checking', mask: '0000', type: 'depository', balances: { available: 100, current: 110 } },
+        { account_id: 'a2', name: 'Plaid Credit Card', mask: '3333', type: 'credit', balances: { current: 410.5 } },
+      ] });
+      case '/transactions/sync': return ok({ added: [
+        { name: 'Uber 063015 SF**POOL**', merchant_name: 'Uber', amount: 5.4, date: '2026-12-14', pending: false },
+        { name: 'United Airlines', merchant_name: 'United Airlines', amount: 500, date: '2026-12-15', pending: false },
+        { name: 'Refund', merchant_name: 'Amazon', amount: -20, date: '2026-12-13', pending: true },
+      ], next_cursor: 'c1', has_more: false });
+      case '/item/remove': return ok({ removed: true });
+      default: return { ok: false, status: 400, json: async () => ({ error_code: 'NOT_ALLOWED' }) };
+    }
+  };
+}
+
+test('stages: off without keys, sandbox by default, real banks only with the owner\'s approval', () => {
+  assert.equal(plaidLib.plaidMode({}).mode, 'off');
+  assert.equal(plaidLib.plaidMode({ PLAID_CLIENT_ID: 'x', PLAID_SECRET: 'y' }).mode, 'sandbox');
+  assert.deepEqual(plaidLib.plaidMode({ PLAID_CLIENT_ID: 'x', PLAID_SECRET: 'y', PLAID_ENV: 'production' }), { mode: 'off', why: 'live-not-approved' });
+  assert.equal(plaidLib.plaidMode({ PLAID_CLIENT_ID: 'x', PLAID_SECRET: 'y', PLAID_ENV: 'production', DIALDESK_PLAID_LIVE_OK: 'yes' }).mode, 'production');
+  assert.equal(plaidLib.plaidMode({ PLAID_CLIENT_ID: 'x', PLAID_SECRET: 'y', PLAID_ENV: 'development' }).mode, 'off');
+  assert.equal(plaidLib.fromEnv({}), null);
+});
+
+test('read-only client: sandbox host only; no endpoint that can move money', async () => {
+  const seen = [];
+  const p = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'sandbox', fetchImpl: fakePlaid(seen) });
+  await p.sandboxToken();
+  assert.equal(seen[0].host, 'sandbox');
+  const live = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'production', fetchImpl: fakePlaid(seen) });
+  await assert.rejects(live.sandboxToken(), (e) => e.code === 'SANDBOX_ONLY');
+  const src = require('fs').readFileSync(require.resolve('../src/connectors/plaid'), 'utf8');
+  assert.doesNotMatch(src, /\/transfer\/|\/payment_initiation\/|\/auth\/get|\/processor\//);
+});
+
+test('balances and charges: last 4 digits only, money in words, cached 15 minutes, token kept sealed', async () => {
+  const raw = createMemoryStore();
+  const store = sealedStore(raw, localKeyring(MK), { sealedKeys: ['secrets', 'banks'] });
+  const seen = [];
+  const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'sandbox', fetchImpl: fakePlaid(seen) });
+  const t = await plaid.sandboxToken();
+  await plaidLib.addBank({ plaid, store, publicToken: t.publicToken, name: t.name });
+  assert.doesNotMatch(JSON.stringify(await raw.get('banks')), /access-sandbox|SECRET|Platypus/, 'saved only encrypted');
+  let T = Date.parse('2026-12-20T15:00:00Z');
+  const r = await plaidLib.bankSummary({ plaid, store, now: () => T });
+  assert.deepEqual(r.accounts, ['Plaid Checking ending in 0 0 0 0: 100 dollars available.', 'Plaid Credit Card ending in 3 3 3 3: you owe 410 dollars and 50 cents.']);
+  assert.equal(r.charges[0], 'United Airlines, 500 dollars. Tuesday, December 15.');
+  assert.match(r.charges.join(' '), /Uber, 5 dollars and 40 cents\. Monday, December 14\./);
+  assert.match(r.charges.join(' '), /Amazon, 20 dollars back to you, pending\./);
+  const calls = seen.length;
+  T += 10 * 60 * 1000;
+  assert.equal((await plaidLib.bankSummary({ plaid, store, now: () => T })).cached, true);
+  assert.equal(seen.length, calls, 'no Plaid call inside 15 minutes');
+  T += 6 * 60 * 1000;
+  await plaidLib.bankSummary({ plaid, store, now: () => T });
+  assert.ok(seen.length > calls);
+  const b = await plaidLib.savedBanks(store);
+  assert.ok(await plaidLib.removeBank({ plaid, store, id: b.items[0].id }));
+  assert.equal(seen.at(-1).path, '/item/remove');
+  assert.equal((await plaidLib.savedBanks(store)).items.length, 0);
+});
+
+async function withServer(fn, env = {}) {
+  const seen = [];
+  const srv = await startServer({ ...KEYS, ...env }, { wrapFetch: (inner) => async (u, i) => (/plaid\.com/.test(String(u)) ? fakePlaid(seen)(u, i) : inner(u, i)) });
+  srv.plaidSeen = seen;
+  try { await fn(srv); } finally { await srv.close(); }
+}
+async function login(srv) {
+  const c = new Call(srv);
+  c.classic = false;
+  c.autoStepUp = false;
+  await c.dial();
+  await c.press(PIN);
+  return c;
+}
+async function linkTestBank(srv) {
+  const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'sandbox', fetchImpl: fakePlaid() });
+  const t = await plaid.sandboxToken();
+  await plaidLib.addBank({ plaid, store: srv.store, publicToken: t.publicToken, name: t.name });
+}
+
+test('by phone: 7, then 4 asks the confirmation PIN, then reads balances and charges', () => withServer(async (srv) => {
+  await linkTestBank(srv);
+  const c = await login(srv);
+  let r = await c.press('7');
+  assert.match(r.text, /For your bank balances and recent charges, press 4\./);
+  assert.doesNotMatch(r.text, /Shopasgo/);
+  r = await c.press('4');
+  assert.match(r.text, /^Bank balances are private\. To confirm, enter your confirmation PIN/);
+  assert.equal(srv.plaidSeen.length, 0, 'nothing is read before the PIN');
+  r = await c.press(PIN);
+  if (/One moment/.test(r.text)) r = await c.post(c.next, {});
+  assert.match(r.text, /Plaid Checking ending in 0 0 0 0: 100 dollars available\./);
+  assert.match(r.text, /Recent charges: United Airlines, 500 dollars\./);
+  assert.match(r.text, /To hear it again, press 5\. To check again, press 9\. To go back, press star\.$/);
+  assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|100 dollars|United/);
+  r = await c.press('*');
+  assert.match(r.text, /^Letters and money\./);
+}, { DIALDESK_CONCIERGE: '' }));
+
+test('by voice: "what\'s my balance"; and with no bank linked it says where to link one', () => withServer(async (srv) => {
+  let c = await login(srv);
+  await c.press('8');
+  let r = await c.sayWords("what's my balance");
+  assert.match(r.text, /No bank is linked yet\. To link one, open your Dialdesk website and go to the Accounts page\./);
+  await linkTestBank(srv);
+  c = await login(srv);
+  await c.press('8');
+  r = await c.sayWords("what's my balance");
+  assert.match(r.text, /Bank balances are private/);
+}));
+
+test('no Plaid keys: no bank option on the phone', () => withServer(async (srv) => {
+  const c = await login(srv);
+  const r = await c.press('7');
+  assert.doesNotMatch(r.text, /bank balances/);
+}, { PLAID_CLIENT_ID: '', PLAID_SECRET: '' }));
+
+test('real-bank keys without approval stay off', () => withServer(async (srv) => {
+  const c = await login(srv);
+  const r = await c.press('7');
+  assert.doesNotMatch(r.text, /bank balances/);
+}, { PLAID_ENV: 'production' }));
+
+test('the pause switch and the caller list from the website', async () => {
+  await withServer(async (srv) => {
+    await srv.store.set('security', { paused: true, allow: [] });
+    const c = new Call(srv);
+    const r = await c.dial();
+    assert.match(r.text, /^Dialdesk is paused right now\. Goodbye\./);
+  });
+  await withServer(async (srv) => {
+    await srv.store.set('security', { paused: false, allow: ['7325550199'] });
+    let c = new Call(srv);
+    let r = await c.dial();
+    assert.match(r.text, /This line is private\. Goodbye\./);
+    c = new Call(srv);
+    c.from = '+17325550199';
+    r = await c.dial();
+    assert.match(r.text, /Enter your PIN/);
+  });
+});
+
+function webSetup(env = {}) {
+  const store = createMemoryStore();
+  const W = '48291573';
+  const fullEnv = { DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: crypto.randomBytes(32).toString('hex'), DIALDESK_PIN_HASH: hashPin(W), ZINC_API_KEY: 'zn_test_x', ...KEYS, ...env };
+  const web = createWebApp(fullEnv, { store, fetchImpl: async (u, i) => (/plaid\.com/.test(String(u)) ? fakePlaid()(u, i) : { ok: false, status: 404, json: async () => ({}) }), client: null, log: () => {} });
+  let cookie = '';
+  const post = async (params) => { const o = await web.handle({ params, cookie }); if (o.setCookie) cookie = o.setCookie; return { ...o, k: (o.body.match(/name="k" value="([^"]+)"/) || [])[1] }; };
+  return { store, post, W };
+}
+
+test('website Accounts page: test bank, Plaid link, unlink; sandbox label', async () => {
+  const { store, post, W } = webSetup();
+  let r = await post({ a: 'login', pin: W });
+  r = await post({ k: r.k, p: 'accounts' });
+  assert.match(r.body, /Test mode \(Plaid sandbox\): fake banks only, \$0/);
+  assert.match(r.body, /It can never move money/);
+  r = await post({ a: 'banktest', k: r.k, p: 'accounts' });
+  assert.match(r.body, /A test bank was linked \(fake money\)/);
+  assert.match(r.body, /First Platypus Bank \(test\)/);
+  r = await post({ a: 'banklink', k: r.k, p: 'accounts' });
+  assert.match(r.body, /href="https:\/\/secure\.plaid\.com\/hl\/abc"/);
+  assert.match(r.body, /user_good and pass_good/);
+  r = await post({ a: 'bankdone', k: r.k, p: 'accounts' });
+  assert.match(r.body, /Plaid has not finished yet/);
+  r = await post({ a: 'bankcheck', k: r.k, p: 'accounts' });
+  assert.match(r.body, /Checked: 2 accounts\./);
+  assert.match(r.body, /Plaid Checking ending in 0 0 0 0/);
+  const id = (await plaidLib.savedBanks(store)).items[0].id;
+  r = await post({ a: 'bankdel', k: r.k, p: 'accounts', id });
+  assert.match(r.body, /Unlinked\./);
+  assert.doesNotMatch(r.body, /access-sandbox|test-secret-value/);
+});
+
+test('website Accounts page with no keys, and with unapproved real-bank keys', async () => {
+  for (const [env, re] of [[{ PLAID_CLIENT_ID: '', PLAID_SECRET: '' }, /Not set up yet/], [{ PLAID_ENV: 'production' }, /real banks are not approved yet/]]) {
+    const { post, W } = webSetup(env);
+    let r = await post({ a: 'login', pin: W });
+    r = await post({ k: r.k, p: 'accounts' });
+    assert.match(r.body, /Bank balances by phone <span class="pill off">OFF<\/span>/);
+    assert.match(r.body, re);
+  }
+});
+
+test('Settings: Security box with ON/OFF, caller-list safety check, pause switch, status lines', async () => {
+  const { store, post, W } = webSetup();
+  let r = await post({ a: 'login', pin: W });
+  r = await post({ k: r.k, p: 'settings' });
+  assert.match(r.body, /<h2>Security<\/h2>/);
+  assert.match(r.body, /Confirmation PIN <span class="pill on">ACTIVE<\/span>/);
+  assert.match(r.body, /Encryption of saved keys and bank links <span class="pill on">ACTIVE<\/span>/);
+  assert.match(r.body, /Caller list <span class="pill off">OFF<\/span>/);
+  assert.match(r.body, /<span class="pill on">LINE ON<\/span>/);
+  assert.match(r.body, /Verification Email Calls/);
+  assert.match(r.body, /Gelt and my bank, company support lines and package carriers/);
+  assert.match(r.body, /Shop As Go stay off/);
+  assert.match(r.body, /href="https:\/\/dd\.example\/shop\?p=accounts">Accounts page/);
+  assert.doesNotMatch(r.body, new RegExp(MK));
+  assert.match(r.body, /Let Dialdesk connect my calls<\/b> <span class="pill (on|off)">/);
+  r = await post({ a: 'security', k: r.k, p: 'settings', allow: '732 555' });
+  assert.match(r.body, /Each caller number needs 10 digits/);
+  r = await post({ a: 'security', k: r.k, p: 'settings', allow: '7325550199' });
+  assert.match(r.body, /Check the box that says your own landline is in the list/);
+  assert.equal(await store.get('security'), null);
+  r = await post({ a: 'security', k: r.k, p: 'settings', allow: '(732) 555-0199\n1-848-555-0100', mine: 'on', paused: 'on' });
+  assert.match(r.body, /Saved\. Caller list ON \(2 numbers\)\. Phone line PAUSED\./);
+  assert.deepEqual((await store.get('security')).allow, ['7325550199', '8485550100']);
+  assert.match(r.body, /Caller list <span class="pill on">ON<\/span>/);
+  assert.match(r.body, /<span class="pill off">PAUSED<\/span>/);
+  r = await post({ a: 'security', k: r.k, p: 'settings', allow: '' });
+  assert.match(r.body, /Saved\. Caller list OFF\. Phone line ON\./);
+});

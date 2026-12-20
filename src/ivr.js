@@ -66,7 +66,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(alload|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|search|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(alload|balload|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|search|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   const BACK_DROP = ['bs', 'kq', 'sd', 'n', 'c', 'st', 'auth', 'r', 'go', 'gr', 'rt', 'rtd', 'fs', 'hl', 'hr', 'lh', 'sk'];
   function snapOf(st) {
     if (!st || !st.s || NO_BACK.test(st.s)) return null;
@@ -164,7 +164,12 @@ function createIvr(deps) {
       // The kill switch turns the whole line off.
       if (cfg.kill) { log('killed', {}); return goodbye({}, 'Dialdesk is turned off right now. Goodbye.'); }
       const from = String(req.From || '');
-      if (!guard.callerAllowed(from)) { log('caller-not-allowed', {}); audit('caller-not-allowed', {}); return goodbye({}, 'This line is private. Goodbye.'); }
+      // Pause switch and caller list from the website's Security box.
+      const sec = deps.store ? await Promise.race([deps.store.get('security').catch(() => null), new Promise((r) => setTimeout(() => r(null), 2500))]) : null;
+      if (sec && sec.paused) { log('paused', {}); return goodbye({}, 'Dialdesk is paused right now. Goodbye.'); }
+      const webAllow = sec && Array.isArray(sec.allow) ? sec.allow : [];
+      const allowedNow = webAllow.length ? webAllow.includes(require('./security').norm(from)) || ((cfg.allowCallers || []).length && guard.callerAllowed(from)) : guard.callerAllowed(from);
+      if (!allowedNow) { log('caller-not-allowed', {}); audit('caller-not-allowed', {}); return goodbye({}, 'This line is private. Goodbye.'); }
       const lk = await guard.lockState(from).catch(() => ({ locked: false }));
       if (lk.locked) { log('pin-locked', { minutes: lk.minutes }); return goodbye({}, `Too many wrong PINs. Please call again in ${lk.minutes} minute${lk.minutes === 1 ? '' : 's'}. Goodbye.`); }
       // Wake the email script while the caller types the PIN.
@@ -510,6 +515,7 @@ function createIvr(deps) {
       case 'pktl': return pkgTypedKey(s, digits);
       case 'g2': return goKey(s, digits);
       case 'g3': return errKey(s, digits);
+      case 'bal': return balKey(s, digits);
       case 'emenu': return emailMenuKey(s, digits);
       case 'efold': return folderKey(s, digits);
       case 'reply': return replyHeard(s, digits, speech);
@@ -764,9 +770,11 @@ function createIvr(deps) {
   const NO_DESK = 'Dialdesk does not connect you to banks, payment services or company support lines. ';
   const NO_AGENTS = 'Concierge and errand agents, like Shopasgo, are turned off in Dialdesk. ';
   const NO_MONEY = 'Dialdesk does not move money and does not connect you to Gelt or your bank. To pay someone, use Gelt or your bank on their own app, website or phone line. ';
+  const BAL_ON = !!deps.plaid;
+  const BAL_KEY = BAL_ON ? 'For your bank balances and recent charges, press 4. ' : '';
   const ERR_PROMPT = DESK
-    ? `Letters and money. To write a letter to mail, email or fax, press 1. To pay someone through Gelt or your bank, press 2. ${AGENTS ? 'For help from an agent, like Shopasgo, press 3. ' : ''}To go back, press star.`
-    : 'Letters. To write a letter to mail, email or fax, press 1. To go back, press star.';
+    ? `Letters and money. To write a letter to mail, email or fax, press 1. To pay someone through Gelt or your bank, press 2. ${AGENTS ? 'For help from an agent, like Shopasgo, press 3. ' : ''}${BAL_KEY}To go back, press star.`
+    : `Letters. To write a letter to mail, email or fax, press 1. ${BAL_KEY}To go back, press star.`;
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
   function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
   async function goKey(s, k) {
@@ -785,7 +793,55 @@ function createIvr(deps) {
     if (k === '1') return mailMenu(s);
     if (k === '2') return DESK ? payMenu(s) : errMenu(s, NO_MONEY);
     if (k === '3') return AGENTS ? agentMenu(s) : errMenu(s, NO_AGENTS);
+    if (k === '4' && BAL_ON) return balMenu(s);
     return errMenu(s, 'That key is not an option. ');
+  }
+
+  // ---------- bank balances (Phase 3, Plaid, read-only) ----------
+  // 7, then 4, or "what's my balance". Always asks the confirmation PIN.
+  // Reads balances by the last 4 digits and the last 5 charges. Nothing
+  // here can move money.
+  const plaidLib = require('./connectors/plaid');
+  const BAL_NAV = 'To hear it again, press 5. To check again, press 9. To go back, press star.';
+  async function balMenu(s, pre = '') {
+    if (!deps.plaid) return errMenu(s, pre + 'Bank balances are not set up. ');
+    const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
+    if (cfg.kill || a.off) return errMenu(s, pre + 'Account features are turned off on your website. ');
+    if (!deps.vaultOn) return errMenu(s, pre + 'Bank balances need encryption turned on first. ');
+    const b = await plaidLib.savedBanks(deps.store).catch(() => ({ items: [] }));
+    if (!b.items.some((x) => x.mode === deps.plaid.mode)) return errMenu(s, pre + 'No bank is linked yet. To link one, open your Dialdesk website and go to the Accounts page. ');
+    if (!stepUpFresh(s, now())) {
+      await deps.store.set(SU_KEY(s), { back: { ...s, s: 'g3', bs: undefined }, k: '4' }, 600);
+      return stepUpAsk({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'su', sa: 0 }, `${pre}Bank balances are private. `);
+    }
+    audit('connector-use', { id: 'bank.balances' });
+    return goOn({ ...s, s: 'balload', go: 1 }, `${pre}One moment, I am checking your bank.`);
+  }
+  async function balLoad(s, force = false) {
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    let r = null;
+    try {
+      r = await Promise.race([
+        plaidLib.bankSummary({ plaid: deps.plaid, store: deps.store, now, log, force: force || !!s.bf }),
+        new Promise((res) => setTimeout(() => res(null), 7000)),
+      ]);
+    } catch { r = null; }
+    if (!r) return menu({ ...s, s: 'bal', bf: undefined }, 'I cannot reach your bank right now. Please try again later. To try again, press 9. To go back, press star.');
+    return balShow({ ...s, s: 'bal', bf: undefined }, r);
+  }
+  function balShow(s, r) {
+    if (!r.accounts.length) return menu(s, `I cannot reach your bank right now. Please try again later. ${BAL_NAV}`);
+    const acc = r.accounts.join(' ');
+    const ch = r.charges.length ? ` Recent charges: ${r.charges.join(' ')}` : ' No recent charges yet.';
+    const some = r.failed ? ' One of your banks did not answer.' : '';
+    return menu(s, `${acc}${ch}${some} ${BAL_NAV}`);
+  }
+  async function balKey(s, k) {
+    if (k === '*') return errMenu({ ...s, bf: undefined });
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    if (k === '9') return goOn({ ...s, s: 'balload', go: 1, bf: 1 }, 'One moment, I am checking your bank again.');
+    if (k === '5') return balLoad(s);
+    return menu(s, `That key is not an option. ${BAL_NAV}`);
   }
   const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
   const fctx = {
@@ -2532,6 +2588,9 @@ function createIvr(deps) {
       }
       case 'car': return play(m, it.jewish ? ['2', '2', '1'] : ['2', '2']);
       case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1', '1'], 'Directions.');
+      case 'balance':
+        if (BAL_ON) return balMenu({ ...m, s: 'g3' });
+        return alertsKey({ ...m, s: 'al', ab: 'main' }, String(alertsLib.KINDS.indexOf('bank') + 1));
       case 'alerts': {
         const kk = alertsLib.KINDS.indexOf(it.kind);
         const base = { ...m, s: 'al', ab: 'main' };
@@ -2785,6 +2844,8 @@ function createIvr(deps) {
       case 'su': return stepUpAsk(s);
       case 'al': return alertsMenu(s, opt.help ? 'Help. Short alerts found in your email: money you got or sent with Zelle, bank and card alerts, bills and autopay, orders and shipping, and flight changes. Codes and account numbers are never read. ' : '');
       case 'alload': return alertsLoad(s);
+      case 'balload': return balLoad(s);
+      case 'bal': return balLoad(s);
       case 'ali': {
         const out = await (await alertRegistry()).list('alerts.' + s.ak, s);
         return out.ok ? alertOne(s, out.items) : alertsMenu(s);

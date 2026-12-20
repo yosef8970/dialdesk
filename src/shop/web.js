@@ -16,7 +16,7 @@ const kosher = require('./kosher');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', accounts: 'Accounts', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { accounts: 'accounts', alertsnow: 'accounts', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const AFTER = { accounts: 'accounts', alertsnow: 'accounts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankcheck: 'accounts', security: 'settings', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -39,7 +39,7 @@ function addShowMe(html) {
   }).join('<section class="card"><h2>');
 }
 
-const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 your folders, 3 find emails from someone, 4 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 5 continue where you left off, 6 account alerts (Zelle, bank and card, bills and autopay, orders, travel; choose them on the Accounts page). In an email: 1 hear it all, 2 next, 3 reply by voice, 0 more choices (4 previous, 5 repeat, 6 summary, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, 2 email the details, or 3 have one of your agents book it with you)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it. Concierge and errand agents like Shopasgo are turned off'], ['4', 'Ask and call: 1 ask a question out loud (talk back and forth like a chat, with no key to press; up to 7 questions make one conversation, then a new one starts; it is erased when you go back, or within 10 minutes after you hang up; information only), 2 find a phone number and call it (or type any number to call it), 3 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip on this page, under Services), 4 your address book, 5 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Trips, outings and vacations: 1 things to do near home, 2 somewhere else (say the place, like the Catskills, or type a ZIP code)'], ['8', 'Just say what you want, like "Mincha near home", "call Mom", "where is my package", "the weather", or any question'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
+const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 your folders, 3 find emails from someone, 4 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 5 continue where you left off, 6 account alerts (Zelle, bank and card, bills and autopay, orders, travel; choose them on the Accounts page). In an email: 1 hear it all, 2 next, 3 reply by voice, 0 more choices (4 previous, 5 repeat, 6 summary, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, 2 email the details, or 3 have one of your agents book it with you)'], ['3', 'Shopping, money and letters: 1 shopping (best price, your list, assistant, orders, stores near you: kosher food places only), 2 send money (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 3 write a letter and mail, email or fax it, 4 bank balances and recent charges (after you link a bank on the Accounts page). Concierge and errand agents like Shopasgo are turned off'], ['4', 'Ask and call: 1 ask a question out loud (talk back and forth like a chat, with no key to press; up to 7 questions make one conversation, then a new one starts; it is erased when you go back, or within 10 minutes after you hang up; information only), 2 find a phone number and call it (or type any number to call it), 3 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip on this page, under Services), 4 your address book, 5 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Trips, outings and vacations: 1 things to do near home, 2 somewhere else (say the place, like the Catskills, or type a ZIP code)'], ['8', 'Just say what you want, like "Mincha near home", "call Mom", "where is my package", "the weather", or any question'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -64,6 +64,9 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
   const { workerCode } = require('../worker-code');
   const alertsLib = require('../connectors/alerts');
   const auditLog = require('../connectors/audit').createAudit({ store, now });
+  const plaidLib = require('../connectors/plaid');
+  const plaidMode = plaidLib.plaidMode(env);
+  const plaid = plaidLib.fromEnv(env, fetchImpl);
   // The email connection the phone uses (read-only here).
   const mailClient = () => (env.GMAIL_CLIENT_ID && env.GMAIL_REFRESH_TOKEN
     ? require('../gmail').makeGmail({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: env.GMAIL_REFRESH_TOKEN, fetchImpl })
@@ -145,6 +148,52 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         log('web-settings', { what: 'accounts', n: on.length });
         if (off) return 'Saved. All account features are turned off on the phone.';
         return on.length ? 'Saved. On your next call press 1, then 6, or just say "did I get a Zelle".' : 'Saved. No account alerts are turned on.';
+      }
+      case 'banklink': case 'bankdone': case 'banktest': case 'bankdel': case 'bankcheck': {
+        // Phase 3: read-only bank balances through Plaid (sandbox until the
+        // owner approves). Tokens go only into the encrypted vault.
+        if (!plaid) return 'Bank linking is not set up yet.';
+        if (!env.DIALDESK_MASTER_KEY) return 'Turn on encryption first: bank links are saved only encrypted.';
+        try {
+          if (a === 'banklink') {
+            const r = await plaidLib.savedBanks(store);
+            if (r.items.length >= plaidLib.MAX_ITEMS) return `You already have ${plaidLib.MAX_ITEMS} banks linked, the most allowed.`;
+            const lt = await plaid.linkToken('dialdesk-owner');
+            if (!lt.url) return 'Plaid did not give a link page. Please try again later.';
+            r.pending = { lt: lt.linkToken, url: lt.url, t: now() };
+            await store.set(plaidLib.BANKS_KEY, r);
+            auditLog.record('bank-link-start', {});
+            return 'Step 1 is ready below: click "Open Plaid to link your bank".';
+          }
+          if (a === 'bankdone') {
+            const r = await plaidLib.savedBanks(store);
+            if (!r.pending || now() - r.pending.t > 6 * 3600 * 1000) return 'That link page expired. Click "Link a bank" again.';
+            const got = await plaid.linkResult(r.pending.lt);
+            if (!got.length) return 'Plaid has not finished yet. Finish in the Plaid window, then click "I finished linking" again.';
+            let n = 0;
+            for (const g of got) n = await plaidLib.addBank({ plaid, store, publicToken: g.publicToken, name: g.name, now });
+            auditLog.record('bank-linked', { n });
+            log('web-settings', { what: 'bank-linked' });
+            return 'Linked. On your next call press 7, then 4, or just say "what\'s my balance".';
+          }
+          if (a === 'banktest') {
+            if (plaid.mode !== 'sandbox') return 'Test banks are only in test mode.';
+            const t = await plaid.sandboxToken();
+            await plaidLib.addBank({ plaid, store, publicToken: t.publicToken, name: t.name, now });
+            auditLog.record('bank-linked', { test: true });
+            return 'A test bank was linked (fake money). On the phone press 7, then 4.';
+          }
+          if (a === 'bankdel') {
+            const ok = await plaidLib.removeBank({ plaid, store, id: String(p.id || '') });
+            if (ok) auditLog.record('bank-unlinked', {});
+            return ok ? 'Unlinked. Dialdesk no longer has access to that bank.' : 'That bank was already unlinked.';
+          }
+          const r = await plaidLib.bankSummary({ plaid, store, now, log, force: true });
+          return r.linked ? `Checked: ${r.accounts.length} account${r.accounts.length === 1 ? '' : 's'}.` : 'No bank is linked yet.';
+        } catch (e) {
+          log('bank-error', { code: e.code || 'error' });
+          return e.code === 'MAX_ITEMS' ? `You already have ${plaidLib.MAX_ITEMS} banks linked, the most allowed.` : 'Plaid did not answer. Please try again in a minute.';
+        }
       }
       case 'alertsnow': {
         const gm = mailClient();
@@ -235,6 +284,24 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         await store.set('settings', { ...settingsLib.fromForm(p), payees: old.payees, payLimit: old.payLimit, folders: old.folders, cars: old.cars, agents: old.agents, mailTo: old.mailTo, faxTo: old.faxTo });
         log('web-settings', {});
         return 'Settings saved. Your next call uses them.';
+      }
+      case 'security': {
+        // The Security box on Settings: caller list and the pause switch.
+        // The caller list only blocks calls to the phone line; this website
+        // still works, so a mistake can always be fixed here.
+        const old = (await store.get('security')) || {};
+        const raw = String(p.allow || '').trim();
+        const nums = raw ? raw.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean) : [];
+        const bad = nums.filter((x) => !/^\d{10}$/.test(x.replace(/\D/g, '').replace(/^1(\d{10})$/, '$1')));
+        if (bad.length) return 'Each caller number needs 10 digits, like 7325551234. Nothing was saved.';
+        const allow = [...new Set(nums.map((x) => x.replace(/\D/g, '').replace(/^1(\d{10})$/, '$1')))].slice(0, 6);
+        if (allow.length && p.mine !== 'on') return 'Nothing was saved. Check the box that says your own landline is in the list, so you do not lock yourself out.';
+        const paused = p.paused === 'on';
+        await store.set('security', { allow, paused, t: now() });
+        if (String(old.allow || '') !== String(allow)) auditLog.record('caller-list-saved', { n: allow.length });
+        if (!!old.paused !== paused) auditLog.record(paused ? 'line-paused' : 'line-resumed', {});
+        log('web-settings', { what: 'security', n: allow.length, paused });
+        return `Saved. Caller list ${allow.length ? `ON (${allow.length} number${allow.length === 1 ? '' : 's'})` : 'OFF'}. Phone line ${paused ? 'PAUSED' : 'ON'}.`;
       }
       case 'folders': {
         const old = settingsLib.clean((await store.get('settings')) || {});
@@ -470,7 +537,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
   }
 
   // ---------- Accounts: one-time setup, then everything by phone ----------
-  const EVENT_SAY = { 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Accounts page saved' };
+  const EVENT_SAY = { 'caller-list-saved': 'Caller list changed', 'line-paused': 'Phone line paused', 'line-resumed': 'Phone line turned back on', 'bank-link-start': 'Bank linking started', 'bank-linked': 'Bank linked', 'bank-unlinked': 'Bank unlinked', 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Accounts page saved' };
   const etTime = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   async function accountsPage(f, on) {
     const a = await alertsLib.accountSettings(store);
@@ -487,6 +554,7 @@ ${on.mail ? '' : '<p class="warn">Connect your email first (Connect page, box 2)
 ${f('accounts', `${boxes}<hr><label class="sw"><input type="checkbox" name="alloff"${a.off ? ' checked' : ''}> <b>Turn off all account features</b> <span class="muted">(the off switch: nothing about accounts is read on the phone)</span></label><button class="big">Save</button>`)}
 </section>
 <section class="card"><h2>Alerts found</h2><p>${alertsLib.KINDS.map((k) => `${alertsLib.KIND_SAY[k]}: ${count(k)}`).join(' · ')}</p><p class="muted">Last checked: ${saved.t ? etTime(saved.t) : 'not yet'}. Dialdesk checks again when you ask on the phone (press 9 there).</p>${f('alertsnow', '<button class="ghost">Check my email for alerts now</button>')}</section>
+${await bankSection(f)}
 <section class="card"><h2>Phone line safety</h2><ul>
 <li>PIN: 3 wrong tries end the call and lock the line for 1, then 5, 15 and 60 minutes.</li>
 <li>Before anything is sent or ordered, and before money alerts, Dialdesk asks for ${stepUp}.</li>
@@ -495,6 +563,26 @@ ${f('accounts', `${boxes}<hr><label class="sw"><input type="checkbox" name="allo
 <li>${env.DIALDESK_LIVE_AGENTS === 'off' ? 'Banks, Gelt, payment lines, carriers and company support lines are turned off.' : 'Banks, Gelt, payment lines, carriers and company support lines connect your call; Dialdesk itself never moves money or takes card numbers.'}</li>
 <li>Concierge and errand agents, like Shopasgo, are ${env.DIALDESK_CONCIERGE === 'on' ? 'on' : 'turned off'}.</li></ul></section>
 <section class="card"><h2>Recent security events</h2>${events.length ? `<table>${events.map((e) => `<tr><td>${esc(etTime(e.t))}</td><td>${esc(EVENT_SAY[e.e] || e.e)}</td></tr>`).join('')}</table>` : '<p class="muted">None yet.</p>'}</section>`;
+  }
+
+  async function bankSection(f) {
+    const stage = plaidMode.mode === 'sandbox' ? '<span class="pill">Test mode (Plaid sandbox): fake banks only, $0</span>'
+      : plaidMode.mode === 'production' ? '<span class="pill on">Real banks (approved)</span>' : '<span class="pill off">OFF</span>';
+    const head = `<section class="card"><h2>Bank balances by phone ${stage}</h2>`;
+    if (!plaid) {
+      const why = plaidMode.why === 'live-not-approved' ? 'Real-bank Plaid keys are in Twilio, but real banks are not approved yet, so this stays off.' : 'Not set up yet. Claude will send you the short steps when you are ready.';
+      return `${head}<p class="muted">${why} Read-only: Dialdesk can only hear balances and recent charges. It can never move money.</p></section>`;
+    }
+    if (!env.DIALDESK_MASTER_KEY) return `${head}<p class="warn">Encryption is off, so no bank can be linked.</p></section>`;
+    const b = await plaidLib.savedBanks(store);
+    const mine = b.items.filter((x) => x.mode === plaid.mode);
+    const list = mine.length ? `<ul>${mine.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">linked ${esc(etTime(x.t))}</span> ${f('bankdel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Unlink</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No bank linked yet.</p>';
+    const pend = b.pending && now() - b.pending.t < 6 * 3600 * 1000 ? `<ol><li><a href="${esc(b.pending.url)}" target="_blank" rel="noreferrer"><b>Open Plaid to link your bank</b></a>. Sign in to your bank in Plaid's window. Dialdesk never sees your bank password or codes.${plaid.mode === 'sandbox' ? ' In test mode, pick First Platypus Bank and sign in with user_good and pass_good.' : ''}</li><li>When Plaid says you are done, come back and click:</li></ol>${f('bankdone', '<button class="big">I finished linking</button>')}` : '';
+    const cache = b.cache && b.cache.accounts && b.cache.accounts.length ? `<p class="muted">Last check (${esc(etTime(b.cache.t))}):</p><ul>${b.cache.accounts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+    return `${head}<p>On the phone: press <b>7</b>, then <b>4</b>, or say <i>"what's my balance"</i>. It asks your confirmation PIN first, then reads each account by its last 4 digits and your last 5 charges.</p>
+<p class="muted">Read-only: Dialdesk can only hear balances and recent charges. It can never move money. The bank link is saved encrypted, and Unlink removes it.</p>
+${list}${pend}${cache}
+<p>${f('banklink', '<button class="big">Link a bank</button>', 'inline')} ${plaid.mode === 'sandbox' ? f('banktest', '<button class="ghost">Add a test bank (fake money)</button>', 'inline') : ''} ${mine.length ? f('bankcheck', '<button class="ghost">Check balances now</button>', 'inline') : ''}</p></section>`;
   }
 
   async function homePage(l, on, go) {
@@ -703,21 +791,50 @@ ${await minyanSection(f)}
     return `<section class="card"><h2>Added by phone (address book: press 4, then 4)</h2><p class="muted">These work for letters, email, fax and calls, the same as the lists above.</p>${body}</section>`;
   }
 
+  const pill = (on, yes = 'ON', no = 'OFF') => `<span class="pill ${on ? 'on' : 'off'}">${on ? yes : no}</span>`;
+  // Verification Email Calls is a separate system (its own Google Apps
+  // Script project). Dialdesk only shows its status and cannot switch it,
+  // to keep the two apart.
+  const VERIFY_SAY = (t) => (t < Date.UTC(2027, 0, 1, 5)
+    ? 'Verification Email Calls (a separate system): paused, because December\'s limit of 40 calls is used up. It starts again on January 1 unless you ask Claude to keep it off. Dialdesk does not switch it, so the two stay separate.'
+    : 'Verification Email Calls is a separate system, set up in its own Google project. Ask Claude to pause or resume it. Dialdesk does not switch it, so the two stay separate.');
+  async function securitySection(f) {
+    const sec = (await store.get('security')) || {};
+    const allow = Array.isArray(sec.allow) ? sec.allow : [];
+    const envAllow = String(env.DIALDESK_ALLOWED_CALLERS || '').trim();
+    const killed = /^(1|on|true|yes)$/i.test(String(env.DIALDESK_KILL || ''));
+    const stepUp = env.DIALDESK_STEPUP_HASH ? 'a separate confirmation PIN' : 'your main PIN, entered again';
+    return `<section class="card"><h2>Security</h2>
+<p>Confirmation PIN ${pill(true, 'ACTIVE')} <span class="muted">(${stepUp}, asked before anything is sent, ordered or paid, and before money alerts and bank balances)</span></p>
+<p>Encryption of saved keys and bank links ${pill(!!env.DIALDESK_MASTER_KEY, 'ACTIVE', 'OFF')}</p>
+<p>PIN lockout ${pill(true, 'ACTIVE')} <span class="muted">(3 wrong tries end the call; the line locks for 1, then 5, 15 and 60 minutes)</span></p>
+${killed ? `<p>Phone line ${pill(false, 'ON', 'OFF')} <span class="muted">(turned off in Twilio with DIALDESK_KILL; ask Claude to turn it back on)</span></p>` : ''}
+${f('security', `<label class="sw"><input type="checkbox" name="paused"${sec.paused ? ' checked' : ''}> <b>Pause the phone line</b> ${pill(!sec.paused, 'LINE ON', 'PAUSED')}<span class="muted"> Callers hear "Dialdesk is paused right now" and nothing else works by phone. This website keeps working, so you can turn it back on here.</span></label>
+<label class="f">Caller list ${pill(allow.length || envAllow, 'ON', 'OFF')}: only these phone numbers can use Dialdesk (up to 6, 10 digits each, one per line). Leave empty to allow any number to try the PIN.<textarea name="allow" rows="3" placeholder="7325551234">${esc(allow.join('\n'))}</textarea></label>
+<p class="warn">Careful: if your own landline is not in the list, Dialdesk hangs up on you. If that happens, sign in here and empty the list.</p>
+<label class="sw"><input type="checkbox" name="mine"> <b>My own landline number is in this list</b></label>
+${envAllow ? '<p class="muted">More numbers are also allowed in Twilio (DIALDESK_ALLOWED_CALLERS).</p>' : ''}
+<button class="big">Save security</button>`)}
+<p class="muted">${VERIFY_SAY(now())}</p>
+<p class="muted">Recent security events are on the <a href="${base}/shop?p=accounts">Accounts page</a>.</p></section>`;
+  }
+
   async function settingsSection(f) {
     const st = settingsLib.clean((await store.get('settings')) || {});
-    const sw = (name, label, help, on) => `<label class="sw"><input type="checkbox" name="${name}"${on ? ' checked' : ''}> <b>${label}</b><span class="muted"> ${help}</span></label>`;
+    const sw = (name, label, help, on) => `<label class="sw"><input type="checkbox" name="${name}"${on ? ' checked' : ''}> <b>${label}</b> ${pill(on)}<span class="muted"> ${help}</span></label>`;
     const sel = (name, opts, val) => `<select name="${name}">${Object.entries(opts).map(([k, v]) => `<option value="${esc(k)}"${String(val) === String(k) ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
     const caps = { o: Number(env.DIALDESK_ORDER_LIMIT) > 0 ? Number(env.DIALDESK_ORDER_LIMIT) : 150, m: Number(env.DIALDESK_MONTH_LIMIT) > 0 ? Number(env.DIALDESK_MONTH_LIMIT) : 300, a: Number(env.DIALDESK_AI_LIMIT) > 0 ? Number(env.DIALDESK_AI_LIMIT) : 20 };
-    return `<section class="card"><h2>Settings</h2>${f('settings', `
+    return `${await securitySection(f)}<section class="card"><h2>Settings</h2>${f('settings', `
 <h3>Switches</h3>
-${sw('connect', 'Let Dialdesk connect my calls', 'taxis and car services, Uber, businesses I look up, airlines, people in my address book, Gelt and my bank (about 2 cents a minute).', st.connect)}
+<p class="muted">Account alerts and bank linking are on the <a href="${base}/shop?p=accounts">Accounts page</a>.</p>
+${sw('connect', 'Let Dialdesk connect my calls', `taxis and car services, Uber, businesses I look up, airlines, people in my address book, ${env.DIALDESK_LIVE_AGENTS === 'off' ? '' : 'Gelt and my bank, company support lines and package carriers, '}(about 2 cents a minute). Errand and concierge agents like Shop As Go stay ${env.DIALDESK_CONCIERGE === 'on' ? 'on' : 'off'}.`, st.connect)}
 ${sw('shopSpeech', 'Talking in shopping', 'speak items and talk to the shopping assistant (about 2 cents each time you speak).', st.shopSpeech)}
 ${sw('speech', 'Talking in email and maps', 'say a sender name or an address instead of typing (about 2 cents each time).', st.speech)}
 <h3>Voice</h3>
 <label class="f">Voice ${sel('voice', settingsLib.VOICES, st.voice)}</label>
 <label class="f">Reading speed ${sel('rate', settingsLib.RATES, st.rate)}</label>
 <h3>Money and limits</h3>
-<label class="f">My bank (said first when you press 7, then 2, then 3) ${sel('bank', Object.fromEntries([['', 'Not set'], ...settingsLib.BANKS.map((b) => [b, b])]), st.bank)}</label>
+<label class="f">My bank (listed first when you press 7, then 2, then 3 to call your bank) ${sel('bank', Object.fromEntries([['', 'Not set'], ...settingsLib.BANKS.map((b) => [b, b])]), st.bank)}</label>
 <label class="f">Most for one order, in dollars (up to ${caps.o})<input name="orderLimit" type="number" min="1" max="${caps.o}" value="${Math.min(st.orderLimit, caps.o)}"></label>
 <label class="f">Most per month for orders, in dollars (up to ${caps.m})<input name="monthLimit" type="number" min="1" max="${caps.m}" value="${Math.min(st.monthLimit, caps.m)}"></label>
 <label class="f">Most per month for the shopping assistant, in dollars (Ask a question has no limit; each question costs about 1 cent) (up to ${caps.a})<input name="aiLimit" type="number" min="0" max="${caps.a}" value="${Math.min(st.aiLimit, caps.a)}"></label>
@@ -834,7 +951,7 @@ function guidePage(signIn) {
 }
 
 async function page(body) {
-  return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialdesk</title><style>body{font:20px/1.5 system-ui,sans-serif;max-width:860px;margin:20px auto;padding:0 14px;color:#1b1b1b;background:#fafafa}h1{font-size:30px}h2{font-size:23px;margin:0 0 8px}.card{background:#fff;border:1px solid #ddd;border-radius:10px;padding:14px;margin:14px 0}table{width:100%;border-collapse:collapse}td{border-top:1px solid #eee;padding:8px 0}input,select,button{font:inherit;padding:6px 8px}input[type=number]{width:70px}button{background:#c8102e;color:#fff;border:0;border-radius:8px;padding:8px 16px;cursor:pointer}.big{font-size:22px;padding:12px 22px;margin-top:10px}.ghost{background:#eee;color:#333}.muted{color:#666;font-size:17px}.msg{background:#e7f5ea;padding:8px 12px;border-radius:8px}.warn{background:#fff4d6;padding:8px 12px;border-radius:8px}.f{display:block;margin:6px 0}.f input{display:block;width:100%;max-width:420px}.chk{margin-right:14px;white-space:nowrap}.sw{display:block;margin:10px 0}.sw input{transform:scale(1.5);margin-right:10px}textarea{font:inherit;width:100%;max-width:600px}.nav a{margin-right:18px;font-size:19px}.on{color:#0a7a2f;font-weight:600}.off{color:#a15c00;font-weight:600}h3{margin:16px 0 4px}header{display:flex;justify-content:space-between;align-items:center}header h1{margin:8px 0}.small{font-size:16px;padding:6px 12px}.nav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}.nav a,.nav b{padding:8px 14px;border-radius:20px;background:#eee;color:#222;text-decoration:none;font-size:18px}.nav b{background:#c8102e;color:#fff}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}.tile{display:flex;flex-direction:column;background:#fff;border:1px solid #ddd;border-radius:12px;padding:16px;color:#1b1b1b;text-decoration:none}.tile:hover{border-color:#c8102e}.ic{font-size:30px}.todo{border-color:#f0c36d;background:#fffaf0}.btn{display:inline-block;background:#c8102e;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none}.keys td{padding:6px 8px}.key{font-weight:700;font-size:24px;width:40px;text-align:center}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.grid label{display:flex;flex-direction:column;font-size:17px}.grid input,.grid select{width:100%;box-sizing:border-box}.item{border-top:1px solid #eee;padding:12px 0}.iname{font-weight:700;font-size:21px}.skipped .iname{color:#888}.addrow{display:flex;flex-wrap:wrap;gap:10px}.addrow label{display:flex;flex-direction:column;font-size:17px}.addrow input{width:200px}.addrow input[type=number]{width:70px}.sm{width:130px}.md{width:260px}.code{font:13px monospace;width:100%}.or{margin-top:4px;font-size:16px}.folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 12px;margin:8px 0}.stores .chk{display:inline-block;margin:4px 14px 4px 0}summary{cursor:pointer;margin:8px 0;color:#0645ad}ol li{margin:4px 0}textarea.code{margin-top:8px}.inline{display:inline;margin-left:10px}.inline button{font-size:16px;padding:4px 12px}.zelle li{margin:10px 0}details.show{margin:8px 0}details.show>summary{display:inline-block;color:#c8102e;font-weight:700;border:2px solid #c8102e;border-radius:8px;padding:2px 12px}.shot{max-width:560px;border:1px solid #ddd;border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 2px 10px #0002}.sbar{display:flex;gap:6px;align-items:center;background:#e9e9ee;padding:8px 10px;font-size:14px}.sbar i{width:10px;height:10px;border-radius:50%;background:#bbb}.sbar span{margin-left:8px;background:#fff;border-radius:6px;padding:2px 10px;flex:1}.sbody{padding:14px;display:grid;gap:8px;justify-items:start}.sf{border:1px solid #ddd;border-radius:6px;padding:6px 10px;min-width:220px;color:#666;font-size:16px}.ta{display:inline-flex;gap:10px;align-items:center}.tgt{background:#c8102e;color:#fff;border-radius:6px;padding:6px 14px;outline:4px solid #f5c400;outline-offset:3px}.arw{color:#d00;font-weight:800}</style></head><body>${body}<script>${PAGE_JS}</script></body></html>` };
+  return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialdesk</title><style>body{font:20px/1.5 system-ui,sans-serif;max-width:860px;margin:20px auto;padding:0 14px;color:#1b1b1b;background:#fafafa}h1{font-size:30px}h2{font-size:23px;margin:0 0 8px}.card{background:#fff;border:1px solid #ddd;border-radius:10px;padding:14px;margin:14px 0}table{width:100%;border-collapse:collapse}td{border-top:1px solid #eee;padding:8px 0}input,select,button{font:inherit;padding:6px 8px}input[type=number]{width:70px}button{background:#c8102e;color:#fff;border:0;border-radius:8px;padding:8px 16px;cursor:pointer}.big{font-size:22px;padding:12px 22px;margin-top:10px}.ghost{background:#eee;color:#333}.muted{color:#666;font-size:17px}.msg{background:#e7f5ea;padding:8px 12px;border-radius:8px}.warn{background:#fff4d6;padding:8px 12px;border-radius:8px}.f{display:block;margin:6px 0}.f input{display:block;width:100%;max-width:420px}.chk{margin-right:14px;white-space:nowrap}.sw{display:block;margin:10px 0}form.inline{display:inline-block;margin:4px 6px 4px 0}.pill{display:inline-block;font-size:15px;font-weight:700;padding:1px 9px;border-radius:12px;background:#eef;color:#224;vertical-align:middle}.pill.on{background:#dff3e4;color:#0a5a22}.pill.off{background:#f3e0e0;color:#8a1c1c}.sw input{transform:scale(1.5);margin-right:10px}textarea{font:inherit;width:100%;max-width:600px}.nav a{margin-right:18px;font-size:19px}.on{color:#0a7a2f;font-weight:600}.off{color:#a15c00;font-weight:600}h3{margin:16px 0 4px}header{display:flex;justify-content:space-between;align-items:center}header h1{margin:8px 0}.small{font-size:16px;padding:6px 12px}.nav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}.nav a,.nav b{padding:8px 14px;border-radius:20px;background:#eee;color:#222;text-decoration:none;font-size:18px}.nav b{background:#c8102e;color:#fff}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}.tile{display:flex;flex-direction:column;background:#fff;border:1px solid #ddd;border-radius:12px;padding:16px;color:#1b1b1b;text-decoration:none}.tile:hover{border-color:#c8102e}.ic{font-size:30px}.todo{border-color:#f0c36d;background:#fffaf0}.btn{display:inline-block;background:#c8102e;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none}.keys td{padding:6px 8px}.key{font-weight:700;font-size:24px;width:40px;text-align:center}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.grid label{display:flex;flex-direction:column;font-size:17px}.grid input,.grid select{width:100%;box-sizing:border-box}.item{border-top:1px solid #eee;padding:12px 0}.iname{font-weight:700;font-size:21px}.skipped .iname{color:#888}.addrow{display:flex;flex-wrap:wrap;gap:10px}.addrow label{display:flex;flex-direction:column;font-size:17px}.addrow input{width:200px}.addrow input[type=number]{width:70px}.sm{width:130px}.md{width:260px}.code{font:13px monospace;width:100%}.or{margin-top:4px;font-size:16px}.folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 12px;margin:8px 0}.stores .chk{display:inline-block;margin:4px 14px 4px 0}summary{cursor:pointer;margin:8px 0;color:#0645ad}ol li{margin:4px 0}textarea.code{margin-top:8px}.inline{display:inline;margin-left:10px}.inline button{font-size:16px;padding:4px 12px}.zelle li{margin:10px 0}details.show{margin:8px 0}details.show>summary{display:inline-block;color:#c8102e;font-weight:700;border:2px solid #c8102e;border-radius:8px;padding:2px 12px}.shot{max-width:560px;border:1px solid #ddd;border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 2px 10px #0002}.sbar{display:flex;gap:6px;align-items:center;background:#e9e9ee;padding:8px 10px;font-size:14px}.sbar i{width:10px;height:10px;border-radius:50%;background:#bbb}.sbar span{margin-left:8px;background:#fff;border-radius:6px;padding:2px 10px;flex:1}.sbody{padding:14px;display:grid;gap:8px;justify-items:start}.sf{border:1px solid #ddd;border-radius:6px;padding:6px 10px;min-width:220px;color:#666;font-size:16px}.ta{display:inline-flex;gap:10px;align-items:center}.tgt{background:#c8102e;color:#fff;border-radius:6px;padding:6px 14px;outline:4px solid #f5c400;outline-offset:3px}.arw{color:#d00;font-weight:800}</style></head><body>${body}<script>${PAGE_JS}</script></body></html>` };
 }
 
 module.exports = { createWeb, COOKIE, SESSION_MS, PAGE_JS, PAGE_JS_HASH, CSP };
