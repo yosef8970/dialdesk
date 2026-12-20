@@ -348,10 +348,15 @@ function fakeFlights(u) {
   if (u.pathname === '/account.json') return json({ plan_searches_left: 100 });
   const leg = (al, fn, from, to, dep, arr, mins) => ({ airline: al, flight_number: fn, duration: mins, departure_airport: { id: from, name: from, time: dep }, arrival_airport: { id: to, name: to, time: arr } });
   const d = u.searchParams.get('outbound_date');
+  // Like Google Flights: a city code is not an airport, so nothing comes back.
+  if (['departure_id', 'arrival_id'].some((k) => /^(NYC|WAS|CHI|LON)$/.test(u.searchParams.get(k) || ''))) return json({ search_metadata: { status: 'Success' }, error: "Google Flights hasn't returned any results for this query." });
+  if (u.searchParams.get('booking_token')) return json({ search_metadata: { status: 'Success' }, booking_options: [{ together: { book_with: 'Expedia', price: 209 } }, { together: { book_with: 'United', price: 214 } }, { together: { book_with: 'Priceline', price: 211 } }, { together: { book_with: 'expedia', price: 230 } }] });
+  const one = u.searchParams.get('type') === '2';
+  if (u.searchParams.get('stops') === '1') return json({ search_metadata: { status: 'Success' }, best_flights: [{ flights: [leg('United', 'UA 1234', 'EWR', 'MCO', `${d} 08:05`, `${d} 10:50`, 165)], total_duration: 165, price: 214, booking_token: one ? 'tok-ua' : undefined }] });
   return json({
     search_metadata: { google_flights_url: 'https://www.google.com/travel/flights?test=1' },
     price_insights: { price_level: 'low', typical_price_range: [180, 320] },
-    best_flights: [{ flights: [leg('United', 'UA 1234', 'EWR', 'MCO', `${d} 08:05`, `${d} 10:50`, 165)], total_duration: 165, price: 214 }],
+    best_flights: [{ flights: [leg('United', 'UA 1234', 'EWR', 'MCO', `${d} 08:05`, `${d} 10:50`, 165)], total_duration: 165, price: 214, booking_token: one ? 'tok-ua' : undefined }],
     other_flights: [{ flights: [leg('Spirit', 'NK 100', 'EWR', 'ATL', `${d} 06:00`, `${d} 08:10`, 130), leg('Spirit', 'NK 200', 'ATL', 'MCO', `${d} 09:30`, `${d} 11:00`, 90)], total_duration: 300, price: 129 }],
   });
 }

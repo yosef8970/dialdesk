@@ -68,8 +68,8 @@ test('flights: say from and to, type dates and people, hear the cheapest first w
   r = await c.press('1');
   assert.match(r.text, /^One way\. How many people/);
   r = await c.press('2');
-  assert.match(r.text, /Nonstop flights only, press 1\. All flights, also with stops, press 2\./);
-  r = await c.press('2');
+  assert.match(r.text, /For nonstop flights only, press 1\. For flights with one stop at most, press 2\. For all flights, press 3\./);
+  r = await c.press('3');
   assert.match(r.text, /I found 2 flights\. The 1 nonstop flight comes first, cheapest first, then flights with stops\. Good news: prices are lower than usual for this trip\. It usually costs 180 to 320 dollars\./);
   assert.match(r.text, /1\. United, nonstop, leaves 8:05 A M, 214 dollars\. 2\. Spirit, 1 stop, leaves 6 A M, 129 dollars\./);
   const q = new URL(srv.calls.find((x) => x.url.includes('serpapi.com/search')).url).searchParams;
@@ -190,3 +190,42 @@ test('key 8: "flights from Newark to Tel Aviv" says Flights once and fills in bo
   assert.doesNotMatch(r.text, /Where do you fly from\?/);
   assert.match(r.text, /^From Newark, to Tel Aviv\. If that is wrong, press star\. What day do you leave\?/);
 }));
+
+test('flights: "New York" searches its real airports (JFK, LaGuardia, Newark), never the city code that finds nothing', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2'); await c.press('3');
+  let r = await c.sayWords('New York');
+  assert.match(r.text, /^From New York, all airports\./);
+  await c.sayWords('Orlando');
+  await c.press('0120'); await c.press('1'); await c.press('1');
+  r = await c.press('3');
+  assert.match(r.text, /I found 2 flights\./);
+  const q = new URL(srv.calls.find((x) => x.url.includes('serpapi.com/search')).url).searchParams;
+  assert.equal(q.get('departure_id'), 'JFK,LGA,EWR');
+  assert.ok(!srv.logs.some((l) => /"found":0/.test(l)));
+}, { SERPAPI_API_KEY: 'a'.repeat(64), DIALDESK_CONNECT: 'on' }));
+
+test('flights: one stop at most, and nonstop only falls back to one stop', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2'); await c.press('3');
+  await c.sayWords('Newark'); await c.sayWords('Orlando');
+  await c.press('0120'); await c.press('1');
+  let r = await c.press('1');
+  r = await c.press('2');
+  assert.match(r.text, /^One moment, I am looking for flights with one stop at most\./);
+  const q = new URL(srv.calls.filter((x) => x.url.includes('serpapi.com/search')).pop().url).searchParams;
+  assert.equal(q.get('stops'), '2');
+}, { SERPAPI_API_KEY: 'a'.repeat(64), DIALDESK_CONNECT: 'on' }));
+
+test('flights: compare one flight\'s price on booking sites (Expedia, Priceline, the airline), cheapest first', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('2'); await c.press('3');
+  await c.sayWords('Newark'); await c.sayWords('Orlando');
+  await c.press('0120'); await c.press('1'); await c.press('1');
+  let r = await c.press('3');
+  r = await c.press('1');
+  assert.match(r.text, /To compare prices on booking sites, press 4\./);
+  r = await c.press('4');
+  assert.match(r.text, /^Prices for this flight: Expedia, 209 dollars\. Priceline, 211 dollars\. United, 214 dollars\. To book, call the airline/);
+  assert.ok(srv.logs.some((l) => /booking-sites/.test(l)));
+}, { SERPAPI_API_KEY: 'a'.repeat(64), DIALDESK_CONNECT: 'on' }));

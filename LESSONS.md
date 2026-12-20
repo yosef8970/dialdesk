@@ -129,6 +129,8 @@ so a new setup, or a new feature, doesn't bring them back.
   Yisroel, Pareve) may be shown. "Kosher salt", "kosher dill" and "kosher
   style" are kinds of food, not a hechsher: they never count. With no brand
   asked for, use only the checked brands when any are found.
+- Google Flights finds nothing for a city code like NYC or WAS. Send the
+  city's airports instead (JFK, LGA, EWR), and log why a search found 0.
 - Directory assistance (any number ending in 555-1212) costs about $2 a
   call: block it everywhere a number can be called or saved, typed or said.
 - A call Dialdesk connects onward costs both legs: about 0.85 cents in plus

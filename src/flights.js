@@ -18,6 +18,15 @@ const TTL = 3600;
 const SAY = { input: 'dtmf speech', timeout: 7, speechTimeout: 'auto' }; // hints are added below
 const DATE = { numDigits: 4, timeout: 5 };
 
+// City codes ("NYC") are not airports: Google Flights finds nothing for
+// them. Send the city's airports instead, comma separated.
+const CITY = {
+  NYC: 'JFK,LGA,EWR', WAS: 'DCA,IAD,BWI', CHI: 'ORD,MDW', LON: 'LHR,LGW,STN,LTN,LCY', PAR: 'CDG,ORY', MIL: 'MXP,LIN,BGY', ROM: 'FCO,CIA',
+  TYO: 'HND,NRT', OSA: 'KIX,ITM', SEL: 'ICN,GMP', BJS: 'PEK,PKX', SHA: 'PVG,SHA', YTO: 'YYZ,YTZ', YMQ: 'YUL', SAO: 'GRU,CGH,VCP',
+  BUE: 'EZE,AEP', MOW: 'SVO,DME,VKO', STO: 'ARN,BMA', QDF: 'DFW,DAL', QHO: 'IAH,HOU', QLA: 'LAX', QSF: 'SFO,OAK,SJC', DTT: 'DTW', QMI: 'MIA,FLL',
+};
+const airportIds = (code) => CITY[String(code || '').toUpperCase()] || String(code || '').toUpperCase();
+
 // Common airports, by what people say. The code is what Google Flights uses.
 const AIRPORTS = [
   ['EWR', 'Newark', 'newark|new jersey'], ['JFK', 'Kennedy', 'kennedy|jfk|j f k'], ['LGA', 'LaGuardia', 'la ?guardia|laguardia'],
@@ -179,6 +188,7 @@ function shrink(f) {
     m: Number(f.total_duration) || 0, x: legs.length - 1,
     v: legs.slice(0, -1).map((l) => String((l.arrival_airport || {}).name || (l.arrival_airport || {}).id || '')).filter(Boolean).slice(0, 2),
     p: Math.round(Number(f.price)),
+    bt: f.booking_token ? String(f.booking_token).slice(0, 1500) : undefined,
   };
 }
 
@@ -202,8 +212,8 @@ function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}
   }
   // Returns { done: true, result } or { done: false, id }.
   async function submit({ from, to, out, back, adults, nonstop }) {
-    const q = new URLSearchParams({ engine: 'google_flights', departure_id: from, arrival_id: to, outbound_date: out, type: back ? '1' : '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', async: 'true', api_key: apiKey });
-    if (nonstop) q.set('stops', '1');
+    const q = new URLSearchParams({ engine: 'google_flights', departure_id: airportIds(from), arrival_id: airportIds(to), outbound_date: out, type: back ? '1' : '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', async: 'true', api_key: apiKey });
+    if (nonstop) q.set('stops', nonstop === 2 ? '2' : '1');
     if (back) q.set('return_date', back);
     const { r, j } = await getJson(`${SERP}?${q}`, 6000);
     check(r, j);
@@ -213,7 +223,7 @@ function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}
     const st = String((j.search_metadata || {}).status || '');
     if (/process|queue/i.test(st) && !j.best_flights && !j.other_flights) return { done: false, id: String(j.search_metadata.id || '') };
     if (j.best_flights || j.other_flights) return { done: true, result: parse(j) };
-    if (/no results|hasn't returned any results/i.test(String(j.error || ''))) return { done: true, result: { list: [] } };
+    if (/no results|hasn't returned any results/i.test(String(j.error || ''))) return { done: true, result: { list: [], why: 'none' } };
     if (st === 'Success') return { done: true, result: parse(j) };
     const e = new Error('flight search failed'); e.kind = 'api'; e.status = r.status; throw e;
   }
@@ -224,8 +234,8 @@ function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}
     return answer(r, j);
   }
   async function search({ from, to, out, back, adults, nonstop }) {
-    const q = new URLSearchParams({ engine: 'google_flights', departure_id: from, arrival_id: to, outbound_date: out, type: back ? '1' : '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', api_key: apiKey });
-    if (nonstop) q.set('stops', '1');
+    const q = new URLSearchParams({ engine: 'google_flights', departure_id: airportIds(from), arrival_id: airportIds(to), outbound_date: out, type: back ? '1' : '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', api_key: apiKey });
+    if (nonstop) q.set('stops', nonstop === 2 ? '2' : '1');
     if (back) q.set('return_date', back);
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
     let r;
@@ -238,10 +248,20 @@ function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}
     const pi = j.price_insights || {};
     return { list, level: String(pi.price_level || ''), range: Array.isArray(pi.typical_price_range) ? pi.typical_price_range.map(Number).filter(Number.isFinite) : [], url: String((j.search_metadata || {}).google_flights_url || '') };
   }
+  // Prices for one flight from the airline and the booking sites Google
+  // Flights compares (Expedia, Priceline and others). One more search.
+  async function book(f, { from, to, out, adults }) {
+    const q = new URLSearchParams({ engine: 'google_flights', departure_id: airportIds(from), arrival_id: airportIds(to), outbound_date: out, type: '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', booking_token: f.bt, api_key: apiKey });
+    const { r, j } = await getJson(`${SERP}?${q}`, 9000);
+    check(r, j);
+    const opts = (j.booking_options || []).map((o) => o.together || o).map((o) => ({ who: String(o.book_with || '').trim(), p: Math.round(Number(o.price)) })).filter((o) => o.who && Number.isFinite(o.p));
+    const seen = new Set();
+    return opts.filter((o) => !seen.has(o.who.toLowerCase()) && seen.add(o.who.toLowerCase())).sort((a, b) => a.p - b.p).slice(0, 5);
+  }
   const monthKey = () => 'flights:' + new Date(now()).toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);
   async function used() { if (!store) return 0; try { return Number(await store.get(monthKey())) || 0; } catch { return 0; } }
   async function count() { if (store) await store.set(monthKey(), (await used()) + 1, 40 * 24 * 3600).catch(() => {}); }
-  return { search, submit, result, used, count, limit };
+  return { search, submit, result, book, used, count, limit };
 }
 
 // ---------- the phone part ----------
@@ -260,7 +280,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   }
   function askTo(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flto' }, `${pre}Where to? Say the city or airport. To type the airport code on the keypad instead, press 2. To go back, press star.`, SAYH()); }
   function askCode(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flcode' }, `${pre}Type the 3 letter airport code with the letters on your keys. For Newark, E W R, press 3 9 7. To go back, press star.`, CODE); }
-  function askStops(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flstop' }, `${pre}Nonstop flights only, press 1. All flights, also with stops, press 2. To go back, press star.`); }
+  function askStops(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flstop' }, `${pre}For nonstop flights only, press 1. For flights with one stop at most, press 2. For all flights, press 3. To go back, press star.`); }
   // A place was picked: from, or to.
   function picked(s, ctx, a) {
     if (s.ft === 'to') {
@@ -357,10 +377,12 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       case 'flstop': {
         if (k === '*') return askPax({ ...s, fz: undefined }, ctx);
         if (s.fz && k === '1') return askDate({ ...s, fz: undefined, fn: undefined }, ctx);
+        if (s.fz && k === '2') k = s.fn === 1 ? '2' : '3';
         s = { ...s, fz: undefined };
-        if (k !== '1' && k !== '2') return askStops(s, ctx, 'That key is not an option. ');
+        if (!/^[123]$/.test(k)) return askStops(s, ctx, 'That key is not an option. ');
         if ((await flights.used()) >= flights.limit) return ctx.menu({ ...s, s: 'info' }, `You already searched ${flights.limit} times this month, your limit. Press star for the main menu.`);
-        return ctx.goOn({ ...s, s: 'flrun', fn: k === '1' ? 1 : undefined, go: 1 }, k === '1' ? 'One moment, I am looking for nonstop flights.' : 'One moment, I am looking for flights.');
+        const fn = k === '1' ? 1 : k === '2' ? 2 : undefined;
+        return ctx.goOn({ ...s, s: 'flrun', fn, go: 1 }, fn === 1 ? 'One moment, I am looking for nonstop flights.' : fn === 2 ? 'One moment, I am looking for flights with one stop at most.' : 'One moment, I am looking for flights.');
       }
       case 'fll': return listKey(s, k, ctx);
       case 'flone': return oneKey(s, k, ctx);
@@ -374,9 +396,9 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     let r;
     const t0 = Date.now();
     try {
-      if (!flights.submit) r = await flights.search({ from: s.fa, to: s.fb, out: s.fo, back: s.fr, adults: s.fp, nonstop: !!s.fn });
+      if (!flights.submit) r = await flights.search({ from: s.fa, to: s.fb, out: s.fo, back: s.fr, adults: s.fp, nonstop: s.fn === 2 ? 2 : s.fn ? 1 : 0 });
       else {
-        let a = s.fw ? { done: false, id: s.fw } : await flights.submit({ from: s.fa, to: s.fb, out: s.fo, back: s.fr, adults: s.fp, nonstop: !!s.fn });
+        let a = s.fw ? { done: false, id: s.fw } : await flights.submit({ from: s.fa, to: s.fb, out: s.fo, back: s.fr, adults: s.fp, nonstop: s.fn === 2 ? 2 : s.fn ? 1 : 0 });
         // Check every 1.5 seconds for up to about 6 seconds in this step,
         // then say "still searching" and check again, for up to a minute.
         while (!a.done && Date.now() - t0 < 5500) {
@@ -399,9 +421,9 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       return ctx.menu({ ...s, s: 'flpax' }, 'Sorry, the flight search is slow right now. To try again, press the number of people again. To go back, press star.');
     }
     await flights.count();
-    ctx.log('flights', { step: 'search', found: r.list.length });
+    ctx.log('flights', { step: 'search', found: r.list.length, why: r.list.length ? undefined : r.why || 'empty', stops: s.fn || 0 });
     if (ctx.store) await ctx.store.set(HOME, { code: s.fa, name: s.fan || s.fa }, 365 * 24 * 3600).catch(() => {});
-    if (!r.list.length && s.fn) return ctx.menu({ ...s, s: 'flstop', fz: 1 }, 'There are no nonstop flights that day. To hear flights with stops, press 2. To pick another day, press 1. To go back, press star.');
+    if (!r.list.length && s.fn) return ctx.menu({ ...s, s: 'flstop', fz: 1 }, `There are no ${s.fn === 1 ? 'nonstop flights' : 'flights with one stop or less'} that day. To hear ${s.fn === 1 ? 'flights with one stop at most' : 'all flights'}, press 2. To pick another day, press 1. To go back, press star.`);
     if (!r.list.length) return askDate(s, ctx, 'I found no flights for that day. Try another day. ');
     if (ctx.store) await ctx.store.set(KEY(s), r, TTL).catch(() => {});
     let deal = '';
@@ -409,7 +431,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     else if (r.level === 'high') deal = 'Prices are higher than usual for this trip. ';
     if (r.range.length === 2) deal += `It usually costs ${r.range[0]} to ${r.range[1]} dollars. `;
     const non = r.list.filter((f) => !f.x).length;
-    const order = s.fn ? `I found ${r.list.length} nonstop flights, cheapest first. ` : non ? `I found ${r.list.length} flights. The ${non} nonstop ${non === 1 ? 'flight comes' : 'flights come'} first, cheapest first, then flights with stops. ` : `I found ${r.list.length} flights, all with stops, cheapest first. `;
+    const order = s.fn === 1 ? `I found ${r.list.length} nonstop flights, cheapest first. ` : s.fn === 2 && !non ? `I found ${r.list.length} flights with one stop, cheapest first. ` : non ? `I found ${r.list.length} flights. The ${non} nonstop ${non === 1 ? 'flight comes' : 'flights come'} first, cheapest first, then flights with stops. ` : `I found ${r.list.length} flights, all with stops, cheapest first. `;
     return page({ ...s, s: 'fll', pg: 0 }, ctx, r, `${order}${deal}`);
   }
 
@@ -443,7 +465,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   function one(s, ctx, r, pre = '') {
     const f = r.list[s.j];
     const phone = airlinePhone(f.a.split(' and ')[0]);
-    const keys = `${phone && ctx.connect ? ` To call ${f.a.split(' and ')[0]} and book it, press 1.` : ''}${ctx.emailTo().length || ctx.addEmail ? ' To email the details and a booking link, press 2.' : ''}${ctx.connect && ctx.agents ? ' To have one of your agents book it for you, press 3.' : ''} To hear it again, press 5. To go back to the list, press star.`;
+    const keys = `${phone && ctx.connect ? ` To call ${f.a.split(' and ')[0]} and book it, press 1.` : ''}${ctx.emailTo().length || ctx.addEmail ? ' To email the details and a booking link, press 2.' : ''}${ctx.connect && ctx.agents ? ' To have one of your agents book it for you, press 3.' : ''}${f.bt && flights.book ? ' To compare prices on booking sites, press 4.' : ''} To hear it again, press 5. To go back to the list, press star.`;
     return ctx.menu(s, `${pre}${details(f, s)}${keys}`);
   }
   async function oneKey(s, k, ctx) {
@@ -458,6 +480,15 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       ctx.log('flights', { step: 'call-airline' });
       const c = phone && ctx.connect ? ctx.connect({ ...s }, phone, f.a.split(' and ')[0], tell) : null;
       return c || one(s, ctx, r, 'I do not have a booking number for that airline. ');
+    }
+    if (k === '4' && f.bt && flights.book) {
+      if ((await flights.used()) >= flights.limit) return one(s, ctx, r, `You already searched ${flights.limit} times this month, your limit. `);
+      let opts = [];
+      try { opts = await flights.book(f, { from: s.fa, to: s.fb, out: s.fo, adults: s.fp }); } catch (e) { return one(s, ctx, r, e.kind === 'quota' ? 'Your free flight searches are used up for this month. ' : 'Sorry, the booking sites did not answer. '); }
+      await flights.count();
+      ctx.log('flights', { step: 'booking-sites', found: opts.length });
+      if (!opts.length) return one(s, ctx, r, 'No booking site prices came back for this flight. ');
+      return one(s, ctx, r, `Prices for this flight${people(s)}: ${opts.map((o) => `${o.who}, ${o.p} dollars`).join('. ')}. To book, call the airline or use the emailed link. `);
     }
     if (k === '3' && ctx.connect && ctx.agents) {
       const list = await ctx.agents();
