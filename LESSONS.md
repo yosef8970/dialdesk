@@ -259,3 +259,7 @@ with these fixes already in place.
 - Store names come in different spellings ("Shoprite", "ShopRite"): add them up by the squashed name.
 - Leftover money rolls over only from the month the plan started; otherwise a new plan looks like it already had money left last month.
 - Old charges were saved with the old, rough kinds. When categories get finer, sync the bank's history once from the start (no extra cost on the free Trial) so past months use the new categories too.
+
+## Website layout (December 21)
+- Lay the website out like the phone: one section per main-menu key, a few tabs inside, account pages last. Each form saves only its own settings (a "part" list), so splitting a page never erases another page's settings.
+- `cat >` on a test file name that already exists replaces it. Check `ls test` before making a new test file, and check that the test count did not go down after a change.
