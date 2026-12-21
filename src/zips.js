@@ -33,9 +33,52 @@ function lookupZip(zip) {
   return { zip, lat: z.lat, lon: z.lon, city: z.city, state: z.state, name: `${z.city}, ${STATES[z.state] || z.state}` };
 }
 
+// A town said out loud ("Lakewood", "Monsey New York", "Lakewood NJ"): its
+// first ZIP code. If the town is in several states and none was said, the
+// one in preferState (the caller's home state); if still more than one
+// state, null (never a guess).
+const ABBR = Object.fromEntries(Object.entries(STATES).map(([k, v]) => [v.toLowerCase(), k]));
+function findTown(said, preferState = '') {
+  let t = String(said || '').toLowerCase().replace(/[^a-z .'-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  let st = '';
+  for (const [name, k] of Object.entries(ABBR)) {
+    if (t.endsWith(' ' + name)) { st = k; t = t.slice(0, -name.length - 1).trim(); break; }
+  }
+  const ab = !st && t.match(/\s([a-z]{2})$/);
+  if (ab && STATES[ab[1].toUpperCase()]) { st = ab[1].toUpperCase(); t = t.slice(0, -3).trim(); }
+  t = t.replace(/^(?:the |city of |town of )/, '').replace(/\bsaint\b/g, 'st').replace(/\bmount\b/g, 'mt').replace(/[.'-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (t.length < 3) return null;
+  const hits = new Map(); // state -> first zip
+  const count = new Map(); // state -> how many ZIP codes the town has there
+  for (const [zip, z] of load()) {
+    const c = z.city.toLowerCase().replace(/\bsaint\b/g, 'st').replace(/\bmount\b/g, 'mt').replace(/[.'-]/g, ' ').replace(/\s+/g, ' ');
+    if (c !== t) continue;
+    if (!hits.has(z.state)) hits.set(z.state, zip);
+    count.set(z.state, (count.get(z.state) || 0) + 1);
+  }
+  // A big city far bigger than its namesakes (Brooklyn, New York) counts
+  // as said; otherwise several states is not a guess Dialdesk makes.
+  const big = [...count].sort((a, b) => b[1] - a[1]);
+  const clear = big.length && big[0][1] >= 20 && big[0][1] >= 5 * ((big[1] || [])[1] || 0) ? hits.get(big[0][0]) : '';
+  const pick = st ? hits.get(st) : hits.get(preferState) || (hits.size === 1 ? [...hits.values()][0] : clear);
+  return pick ? lookupZip(pick) : null;
+}
+
+// The ZIP code nearest a point (the caller's home), for its town and state.
+function nearestZip(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  let best = null; let bd = Infinity;
+  for (const [zip, z] of load()) {
+    const d = (z.lat - lat) ** 2 + (z.lon - lon) ** 2;
+    if (d < bd) { bd = d; best = zip; }
+  }
+  return best ? lookupZip(best) : null;
+}
+
 // "11230" -> "1 1 2 3 0" so the voice reads digits, not a number.
 function sayDigits(s) {
   return String(s).split('').join(' ');
 }
 
-module.exports = { lookupZip, sayDigits };
+module.exports = { lookupZip, sayDigits, findTown, nearestZip };

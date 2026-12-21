@@ -172,6 +172,30 @@ function window(info, prayer) {
   return [t.tzeis, NaN];
 }
 
+// The fast today or the next one (up to 400 days ahead): its name, when it
+// begins and when it ends, from the same zmanim as the rest of the phone.
+// A minor fast begins at dawn (alos); Yom Kippur and Tisha B'Av begin at
+// sunset (shkia) the evening before. Every fast ends at nightfall (tzeis).
+function nextFast(lat, lng, nowMs) {
+  for (let i = -1; i <= 400; i++) {
+    const info = dayInfo(lat, lng, nowMs, i);
+    if (!info.fast) continue;
+    const hd = new HDate(new Date(Date.UTC(info.day.y, info.day.m - 1, info.day.d, 12)));
+    // Not Erev Yom Kippur or Erev Tisha B'Av, and not Yom Kippur Katan
+    // (a custom some keep, not a public fast).
+    const ev = (HebrewCalendar.getHolidaysOnDate(hd, info.il) || []).find((e) => (e.getFlags() & (flags.MAJOR_FAST | flags.MINOR_FAST)) && !(e.getFlags() & (flags.EREV | flags.YOM_KIPPUR_KATAN)) && !/^Erev |Katan/i.test(e.getDesc()));
+    if (!ev) continue;
+    const major = !!(ev.getFlags() & flags.MAJOR_FAST) || /Tish'a B'Av/i.test(ev.getDesc());
+    const before = major ? dayInfo(lat, lng, nowMs, i - 1) : null;
+    const start = major ? before.t.shkia : info.t.alos;
+    const end = info.t.tzeis;
+    if (!Number.isFinite(end) || end < nowMs) continue;
+    const name = sayMonths(holidayName(ev.render('ashkenazi'))).replace(/^Yom Kippur$/, 'Yom Kippur');
+    return { name, major, start, end, startDay: major ? before.day : info.day, day: info.day, tz: info.tz, offset: i };
+  }
+  return null;
+}
+
 // This week's parsha: the one read on the coming Shabbos (today, on Shabbos).
 function parshaOf(nowMs, tz = 'America/New_York', il = false) {
   const { Sedra } = require('@hebcal/core');
@@ -183,4 +207,4 @@ function parshaOf(nowMs, tz = 'America/New_York', il = false) {
   const names = r.parsha.map((n) => sayMonths(String(n).replace(/[’']/g, "'")));
   return `This week's parsha is Parshas ${names.join(' and ')}.`;
 }
-module.exports = { parshaOf, holidayName, sayMonths, dayInfo, sayZmanim, sayNext, upcoming, sayDayNote, sayClock, atClock, localDay, tzOf, window };
+module.exports = { nextFast, parshaOf, holidayName, sayMonths, dayInfo, sayZmanim, sayNext, upcoming, sayDayNote, sayClock, atClock, localDay, tzOf, window };

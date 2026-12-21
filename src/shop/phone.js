@@ -37,14 +37,16 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (/\b(?:my list|on the list|what(?:'s| is) on)\b/.test(t)) return listPage({ ...base(s), s: 'shl' }, ctx, 0);
     if (/\b(?:my orders?|order status|where is my order)\b/.test(t)) return orderStatus(s, ctx);
     if (/\b(?:assistant|help me shop)\b/.test(t)) return assistantStart(s, ctx);
-    const name = parseSpoken(said.replace(/^(?:(?:what(?:'s| is) )?the )?(?:best |cheapest )?price (?:of |for )?|^how much (?:is|are|does|do) (?:a |an |the )?|\s+cost$/gi, '')).name;
-    if (!name || !shop.priceOne) return start(s, ctx, 'I did not catch the item. ');
-    // Looking it up can take a few seconds: "One moment" first.
-    const w = { ...base(s), s: 'shpl', pn: name.slice(0, 50) };
-    return T.response(ctx.speak(w, `One moment, I am checking prices for ${name}.`), T.redirect(ctx.url(w)));
+    const p = parseSpoken(said.replace(/^(?:(?:what(?:'s| is) )?the )?(?:best |cheapest )?price (?:of |for )?|^how much (?:is|are|does|do) (?:a |an |the )?|\s+cost$/gi, ''));
+    if (!p.name || !shop.priceOne) return start(s, ctx, 'I did not catch the item. ');
+    // Looking it up can take a few seconds: "One moment" first. The brand
+    // and size said ride along, so the price is for that one.
+    const full = label({ name: p.name, brand: p.brand, details: p.size });
+    const w = { ...base(s), s: 'shpl', pn: p.name.slice(0, 50), pb: p.brand ? p.brand.slice(0, 30) : undefined, pz: p.size ? p.size.slice(0, 30) : undefined };
+    return T.response(ctx.speak(w, `One moment, I am checking prices for ${full}.`), T.redirect(ctx.url(w)));
   }
   async function lookOne(s, ctx, pre = '') {
-    const r = await Promise.race([shop.priceOne(s.pn).catch(() => null), new Promise((res) => setTimeout(() => res('slow'), 7000))]);
+    const r = await Promise.race([shop.priceOne(s.pn, { brand: s.pb || '', details: s.pz || '' }).catch(() => null), new Promise((res) => setTimeout(() => res('slow'), 7000))]);
     const keys = 'To add it to your list, press 1. To hear it again, press 5. Or say another item. To go back, press star.';
     const st = { ...base(s), s: 'shpo', pn: s.pn };
     if (r === 'slow') return ctx.menu(st, `${pre}Checking prices is taking too long right now. ${keys}`, SAY);
@@ -207,12 +209,24 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     log('shop-size', {});
     return itemMenu({ ...s, s: 'shm' }, ctx, s.id, `Now ${label(it)}. `);
   }
-  async function addSpoken(s, ctx, name, qty) {
-    const r = await shop.addItem(name, qty);
+  async function addSpoken(s, ctx, name, qty, extra = {}) {
+    const r = await shop.addItem(name, qty, { brand: extra.brand || '', details: extra.size || '' });
     if (!r.ok) return addPrompt(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
-    log('shop-add', { voice: true });
-    return addPrompt({ ...s, id: r.item.id }, ctx, `Added ${r.item.qty > 1 ? `${r.item.qty} ` : ''}${r.item.name}. To pick its brand and size, press 1. Or say the next item, or press star when done. `);
+    log('shop-add', { voice: true, brand: !!extra.brand, size: !!extra.size });
+    return addPrompt({ ...s, id: r.item.id }, ctx, `Added ${addedText(r.item)}. ${pickMore(r.item)}Or say the next item, or press star when done. `);
   }
+  // "Added 2 Bounty paper towels, 12 rolls."
+  // "2 gallons of Haddar milk", "a half gallon of milk".
+  const addedText = (it) => {
+    const g = /^(half )?gallon$/.exec(it.details || '');
+    if (g) {
+      const what = label({ ...it, details: '' });
+      const unit = g[1] ? 'half gallon' : 'gallon';
+      return `${it.qty > 1 ? `${it.qty} ${unit}s` : `a ${unit}`} of ${what}`;
+    }
+    return `${it.qty > 1 ? `${it.qty} ` : ''}${label(it)}`;
+  };
+  const pickMore = (it) => (it.brand && it.details ? 'To change the brand or size, press 1. ' : it.brand ? 'To pick its size, press 1. ' : it.details ? 'To pick its brand, press 1. ' : 'To pick its brand and size, press 1. ');
 
   // Words the phone should expect: what is on the list, then common groceries.
   const GROCERIES = ['milk', 'eggs', 'bread', 'challah', 'paper towels', 'toilet paper', 'tissues', 'chicken', 'butter', 'cheese', 'yogurt', 'apples', 'bananas', 'potatoes', 'onions', 'tomatoes', 'cucumbers', 'rice', 'pasta', 'oil', 'sugar', 'flour', 'grape juice', 'water', 'seltzer', 'cereal', 'diapers', 'wipes', 'dish soap', 'laundry detergent', 'aluminum pans', 'foil', 'garbage bags', 'batteries'];
@@ -417,10 +431,10 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (cmd.do === 'read') return listPage(s, ctx, 0);
         if (cmd.do === 'done') return start(s, ctx, 'Done. ');
         if (cmd.do === 'best') return best(s, ctx);
-        const { name, qty } = parseSpoken(said);
+        const { name, qty, brand, size } = parseSpoken(said);
         const fx = fixItem(name);
-        if (fx.changed) return didYouMean(s, ctx, 'add', fx.text, name, { q: qty });
-        return addSpoken(s, ctx, name, qty);
+        if (fx.changed && !brand && !size) return didYouMean(s, ctx, 'add', fx.text, name, { q: qty });
+        return addSpoken(s, ctx, fx.changed ? fx.text : name, qty, { brand, size });
       }
       case 'shc':
         if (k === '1') return place(s, ctx, s.tot);
@@ -486,11 +500,11 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   async function addSaid(s, ctx, text) {
     if (!shop) return start(s, ctx);
     const p = parseSpoken(text);
-    const r = await shop.addItem(p.name, p.qty);
+    const r = await shop.addItem(p.name, p.qty, { brand: p.brand, details: p.size });
     if (!r.ok) return start(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
     log('shop-add', { voice: true, said: true });
     // Ready for the next item right away.
-    return addPrompt({ ...base(s), s: 'shv', id: r.item.id }, ctx, `Added ${r.item.qty > 1 ? `${r.item.qty} ` : ''}${r.item.name} to your list. To pick its brand and size, press 1. Or say the next item, or press star when done. `);
+    return addPrompt({ ...base(s), s: 'shv', id: r.item.id }, ctx, `Added ${addedText(r.item)} to your list. ${pickMore(r.item)}Or say the next item, or press star when done. `);
   }
   // "Remove milk", "take the eggs off my list": the closest item on the
   // list goes, with a way to put it back.
@@ -515,7 +529,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     let added = '';
     if (!it) {
       const p = parseSpoken(text);
-      const r = await shop.addItem(p.name, p.qty);
+      const r = await shop.addItem(p.name, p.qty, { brand: p.brand, details: p.size });
       if (!r.ok) return start(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not look that up.') + ' ');
       it = r.item;
       added = ' I added it to your list.';
@@ -594,13 +608,61 @@ function findItem(items, said) {
 }
 
 const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, a_dozen: 12 };
+// "2 Bounty paper towels, 12 rolls", "Tide pods 81 count", "a gallon of
+// Haddar milk": how many, the item, its brand and its size, from one
+// sentence. The brand is one Dialdesk knows (BRANDS) or said with "brand";
+// the size is a number with a unit, or a size word (family size, gallon).
+// Nothing is guessed: what is not said stays empty.
+const BRANDS = ['Bounty', 'Charmin', 'Scott', 'Cottonelle', 'Angel Soft', 'Quilted Northern', 'Kleenex', 'Puffs', 'Tide', 'Gain', 'All', 'Persil', 'Arm and Hammer', 'Downy', 'Bounce', 'Clorox', 'Lysol', 'Dawn', 'Palmolive', 'Cascade', 'Finish', 'Glad', 'Hefty', 'Ziploc', 'Reynolds', 'Handi-foil', 'Pampers', 'Huggies', 'Luvs', 'Kirkland', 'Great Value', 'Member\'s Mark', 'Amazon Basics', 'Presto', 'Up and Up', 'Duracell', 'Energizer', 'Colgate', 'Crest', 'Oral B', 'Dove', 'Head and Shoulders', 'Pantene', 'Johnson\'s', 'Purell', 'Heinz', 'Hellmann\'s', 'Kellogg\'s', 'Cheerios', 'General Mills', 'Post', 'Quaker', 'Barilla', 'Ronzoni', 'Domino', 'Gold Medal', 'King Arthur', 'Crisco', 'Mazola', 'Wesson', 'Tropicana', 'Minute Maid', 'Poland Spring', 'Deer Park', 'Nestle', 'Coca Cola', 'Coke', 'Pepsi', 'Sprite', 'Snapple', 'Gatorade', 'Polar', 'Vintage', 'Canada Dry', 'Starbucks', 'Folgers', 'Maxwell House', 'Lipton', 'Tetley', 'Wissotzky', 'Elite', 'Osem', 'Telma', 'Haddar', 'Gefen', 'Kedem', 'Manischewitz', 'Streit\'s', 'Lieber\'s', 'Mehadrin', 'Golden Flow', 'Natural and Kosher', 'Tnuva', 'Lucky', 'Pereg', 'Bartenura', 'Kemach', 'Paskesz', 'Glicks', 'Gold\'s', 'Joyva', 'Empire', 'Meal Mart', 'Abeles and Heymann', 'Tuscanini', 'Yehuda', 'Shibolim', 'Mishpacha', 'Flaum\'s', 'Kineret', 'Dagim', 'Ungar\'s', 'Season', 'Galil', 'Jack\'s', 'Bnei Darom', 'Rokeach', 'Savion', 'Liebers', 'Lipskys', 'Schick', 'Gillette', 'Tylenol', 'Advil', 'Motrin', 'Similac', 'Enfamil', 'Gerber', 'Ensure', 'Nature Valley', 'Ritz', 'Oreo', 'Pringles', 'Lay\'s', 'Doritos', 'Hershey\'s', 'Skippy', 'Jif', 'Smucker\'s', 'Philadelphia', 'Breakstone', 'Land O Lakes', 'Organic Valley', 'Horizon', 'Fairlife', 'Chobani', 'Yoplait', 'Dannon', 'Ben and Jerry\'s', 'Haagen Dazs'];
+const SIZE_UNIT = "(?:rolls?|mega rolls?|double rolls?|triple rolls?|family rolls?|ounces?|oz|fluid ounces?|fl oz|pounds?|lbs?|lb|liters?|litres?|ml|milliliters?|gallons?|quarts?|pints?|count|ct|packs?|pk|pieces?|sheets?|loads?|cans?|bottles?|bags?|boxes?|grams?|kg|kilos?|pods?|wipes|diapers|tablets?|capsules?|caplets?|bars?|cups?|feet|foot|inch(?:es)?)";
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, sixteen: 16, eighteen: 18, twenty: 20, 'twenty four': 24, thirty: 30, 'thirty two': 32, forty: 40, 'forty eight': 48, fifty: 50, sixty: 60, 'sixty four': 64, hundred: 100, half: 0.5 };
+const WNUM = Object.keys(NUMW).sort((a, b) => b.length - a.length).join('|');
 function parseSpoken(text) {
-  let t = String(text).toLowerCase().replace(/[.!?]/g, '').replace(/^(please |add |i need |get me |buy )+/g, '').trim();
+  let t = String(text).toLowerCase().replace(/[.!?]/g, '').replace(/,/g, ' ').replace(/\s+/g, ' ').replace(/^(please |add |i need |i want |get me |buy |order |look for |find |find me |i'?m looking for )+/g, '').trim();
+  t = t.replace(/\s+(?:to|on|in(?:to)?) (?:my |the )?(?:shopping |grocery )?list$/, '').replace(/\s+please$/, '');
   t = t.replace(/^a dozen /, '12 ');
-  let qty = 1;
-  const m = t.match(/^(\d{1,2}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(.+)$/);
+  // "2 gallons of milk", "3 boxes of cereal": how many, of that container.
+  let qty0 = 0;
+  const cont = t.match(new RegExp(`^(\\d{1,2}|${WNUM})\\s+(gallons?|half gallons?|bottles?|cans?|boxes?|bags?|packs?|packages?|cases?|jars?|containers?|cartons?|loaves|loaf)\\s+(?:of\\s+)?(.+)$`));
+  if (cont && !/^half$/.test(cont[1])) {
+    qty0 = Number(cont[1]) || NUMW[cont[1]] || 1;
+    t = cont[3];
+    if (/gallon/.test(cont[2])) t = `${/half/.test(cont[2]) ? 'half gallon' : 'gallon'} ${t}`;
+  }
+  // "Pampers size 4 diapers": a numbered size.
+  let size0 = '';
+  const ns = t.match(/(?:^|\s)(size \d{1,2}|size (?:newborn|n))(?=\s|$)/);
+  if (ns) { size0 = ns[1]; t = (t.slice(0, ns.index) + ' ' + t.slice(ns.index + ns[0].length)).replace(/\s+/g, ' ').trim(); }
+  // Size first, wherever it is: "12 rolls", "64 ounce", "half gallon", "2 liter".
+  let size = '';
+  const sz = t.match(new RegExp(`(?:^|\\s)(?:(?:a|an|one)\\s+)?((?:\\d+(?:\\.\\d+)?|${WNUM})(?:\\s|-)?${SIZE_UNIT}|half (?:a )?gallon|a gallon|gallon|family size|party size|family pack|value pack|travel size|king size|jumbo size|bulk size|large size|small size|club pack)(?:\\s+(?:pack|size|bottle|box|bag|can|jug))?(?=\\s|$)`));
+  if (sz) {
+    size = sz[1].replace(new RegExp(`\\b(${WNUM})\\b`, 'g'), (w) => String(NUMW[w])).replace(/^a gallon$/, '1 gallon').replace(/^half (?:a )?gallon$/, 'half gallon').replace(/(\d)-/, '$1 ').trim();
+    t = (t.slice(0, sz.index) + ' ' + t.slice(sz.index + sz[0].length)).replace(/\s+/g, ' ').trim().replace(/^of\s+|\s+of$/g, '').trim();
+  }
+  if (/^0\.5 gallons?$/.test(size)) size = 'half gallon';
+  if (size0) size = size ? `${size0}, ${size}` : size0;
+  let qty = qty0 || 1;
+  const m = !qty0 && t.match(/^(\d{1,2}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:(?:packs?|boxes|bags|bottles|cans|cases?|jars?|containers?) of\s+)?(.+)$/);
   if (m) { qty = Number(m[1]) || NUMBERS[m[1]] || 1; t = m[2]; }
-  return { name: t, qty };
+  t = t.replace(/^(?:of|the|some)\s+/, '');
+  // Brand: "Bounty paper towels", "paper towels by Bounty", "Haddar brand milk".
+  let brand = '';
+  const said = t.match(/^(.{2,30}?) brand\s+(.+)$/) || t.match(/^(.+?)\s+(?:by|from|made by)\s+(.{2,30})$/);
+  if (said) {
+    if (/ brand /.test(` ${t} `) && t.indexOf(' brand ') > 0) { brand = said[1]; t = said[2]; } else { brand = said[2]; t = said[1]; }
+  } else {
+    const flat = ` ${t.replace(/'/g, '')} `;
+    const hit = BRANDS.filter((b) => b.length > 3 || b === 'All').map((b) => [b, ` ${b.toLowerCase().replace(/'/g, '').replace(/-/g, ' ')} `]).filter(([b, w]) => (b === 'All' ? / all (?:free|clear|liquid|detergent|laundry|mighty|pods?)\b/.test(flat) : flat.includes(w))).sort((a, b) => b[1].length - a[1].length)[0];
+    if (hit) {
+      brand = hit[0];
+      const rest = flat.replace(hit[1], ' ').replace(/\s+/g, ' ').trim();
+      // "Bounty" alone stays the item: a brand needs an item with it.
+      if (rest) t = rest; else brand = '';
+    }
+  }
+  brand = brand.replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+  return { name: t.trim(), qty, brand, size };
 }
 
 module.exports = { createShopPhone, parseSpoken, spokenStatus, listCommand, findItem };

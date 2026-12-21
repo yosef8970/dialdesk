@@ -18,7 +18,7 @@ const { speakLive } = require('./track');
 const intent = require('./intent');
 const net = require('./net');
 const { speakPeriod } = require('./weather');
-const { lookupZip, sayDigits } = require('./zips');
+const { lookupZip, sayDigits, findTown, nearestZip } = require('./zips');
 const decency = require('./decency');
 const { createGuard, stepUpFresh } = require('./security');
 const { createAudit } = require('./connectors/audit');
@@ -1052,10 +1052,10 @@ function createIvr(deps) {
       return p ? { lat: p.lat, lng: p.lon, name: p.city, place: `${p.city} ${p.state}` } : null;
     } catch { return null; }
   }
-  // Call a car or taxi: the same four keys every time.
-  // 1 Jewish car services near you, 2 every taxi and car service near you,
-  // 3 the caller's saved car services, 4 Uber, 8 add one.
-  const CAR_PROMPT = 'For Jewish car services near you, press 1. For all taxis and car services near you, press 2. For your saved car services, press 3. For Uber, press 4. To add a car service, press 8. For more choices, press 0. To go back, press star.';
+  // Call a car or taxi: the same keys every time.
+  // 1 taxis and car services near you (Jewish car services first, on their
+  // own, no separate key), 2 the caller's saved car services, 3 Uber, 8 add one.
+  const CAR_PROMPT = 'For taxis and car services near you, Jewish car services first, press 1. For your saved car services, press 2. For Uber, press 3. To add a car service, press 8. For more choices, press 0. To go back, press star.';
   async function carMenu(s, pre = '') {
     if (!cfg.connect) return goMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
     const keys = /^Help\. /.test(pre) ? CAR_PROMPT.replace(' For more choices, press 0.', '') : CAR_PROMPT;
@@ -1102,7 +1102,7 @@ function createIvr(deps) {
   // Google Maps first; then car services found on the web that are not on
   // Google Maps (many small local ones), when the SerpApi key is there.
   async function localTaxis(area) {
-    const key = `taxis7:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
+    const key = `taxis8:${area.lat.toFixed(3)},${area.lng.toFixed(3)}`;
     const picked = deps.store ? await deps.store.get(TAXI_PICKS(area)).catch(() => null) : null;
     const usedHere = (l) => { const n = (picked && picked.n) || {}; return [...l].sort((a, b) => (n[b.number] || 0) - (n[a.number] || 0)); };
     if (deps.store) { try { const c = await deps.store.get(key); if (Array.isArray(c) && c.length) return usedHere(c); } catch { /* look it up */ } }
@@ -1112,11 +1112,15 @@ function createIvr(deps) {
       deps.webTaxis ? deps.webTaxis(area.place || area.name, { timeoutMs: left }).catch(() => []) : [],
     ]);
     const list = [...maps];
+    // In a Jewish neighborhood (the Google list has Jewish finds), car
+    // services the web finds for "Jewish car service" there come first too.
+    const jewishHere = maps.some((t) => t.heim);
     for (const w of web || []) {
       if (!w || !/^\d{10}$/.test(String(w.number)) || decency.badNumber(w.number) || decency.badName(w.name) || !require('./maps').isRide({ name: w.name, kind: 'taxi' })) continue;
       if (list.some((t) => t.number === w.number)) continue;
-      list.push({ name: w.name, number: w.number, rating: 0, ratings: 0, website: w.website || '', web: 1 });
+      list.push({ name: w.name, number: w.number, rating: 0, ratings: 0, website: w.website || '', web: 1, ...(w.jw && (jewishHere || /\b(jewish|heimish|haimish|frum|yiddish)\b/i.test(w.name)) ? { heim: 1 } : {}) });
     }
+    list.sort((a, b) => (b.heim ? 1 : 0) - (a.heim ? 1 : 0));
     if (deps.store && list.length) deps.store.set(key, list, 7 * 24 * 3600).catch(() => {});
     return usedHere(list).slice(0, 30);
   }
@@ -1141,7 +1145,7 @@ function createIvr(deps) {
     if (!/^\d{5}$/.test(k) || !lookupZip(k)) return taxiZipAsk(s, 'I could not find that ZIP code. ');
     if (deps.store) { try { await deps.store.set('taxi-zip', k); } catch { /* still try */ } }
     const p = lookupZip(k);
-    return goOn({ ...s, s: 'taxiload', go: 1, tp: 0 }, `One moment, I am finding ${s.tj ? 'Jewish car services' : 'taxis and car services'} near ${p.city}.`);
+    return goOn({ ...s, s: 'taxiload', go: 1, tp: 0 }, `One moment, I am finding taxis and car services near ${p.city}.`);
   }
   async function taxiMenu(s, pre = '', area) {
     area = area || await taxiArea();
@@ -1149,18 +1153,13 @@ function createIvr(deps) {
     let list = [];
     try { list = await localTaxis(area); } catch (e) { log('taxis', { kind: e.kind || 'internal' }); }
     if (!list.length) return taxiZipAsk(s, `I could not find well rated taxis near ${area.name} right now. To try another ZIP code, type it now. `);
-    if (s.tj) {
-      list = list.filter((t) => t.heim);
-      if (!list.length) return carMenu({ ...s, tj: undefined }, `Google Maps did not find a Jewish car service near ${area.name}. For all taxis and car services there, press 2. `);
-    }
-    log('taxis', { found: list.length, jewish: s.tj ? 1 : 0 });
+    const jw = list.filter((t) => t.heim).length;
+    log('taxis', { found: list.length, jewish: jw });
     const page = Math.max(0, s.tp || 0) * 6 < list.length ? Math.max(0, s.tp || 0) : 0;
     const show = list.slice(page * 6, page * 6 + 6);
     const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : t.web ? ', found on the web' : ''}.`).join(' ');
     const more = list.length > (page + 1) * 6 ? ' For more, press 9.' : page ? ' To start the list again, press 9.' : '';
-    const head = s.tj
-      ? `Jewish car services near ${area.name}, as Google Maps finds them when I search for Jewish and heimish car services. `
-      : `Taxis and car services near ${area.name}, from Google Maps${list.some((t) => t.web) ? ' and the web' : ''}${list.slice(0, 6).some((t) => t.heim) ? ', Jewish car services first' : ''}. `;
+    const head = `Taxis and car services near ${area.name}, from Google Maps${list.some((t) => t.web) ? ' and the web' : ''}${jw ? `. First, ${jw === 1 ? 'the 1 Jewish car service' : `the ${jw} Jewish car services`}, as found when searching for Jewish and heimish car services there` : ''}. `;
     return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => (t.website ? { name: t.name, number: t.number, website: t.website } : { name: t.name, number: t.number })) }, `${pre}${page ? '' : head}Press a number anytime to call one. ${lines}${more} For a different ZIP code, press 8. To go back, press star.`);
   }
   async function taxiKey(s, k, from) {
@@ -1175,13 +1174,12 @@ function createIvr(deps) {
   async function carKey(s, k, from, picked) {
     if (!picked) {
       if (k === '*') return goMenu(s);
-      if (k === '1' || k === '2') {
+      if (k === '1') {
         if (!CAN_TAXI) return carMenu(s, 'Finding car services needs Google Maps, on your website, on the Connect page. ');
-        const tj = k === '1' ? 1 : undefined;
-        return goOn({ ...s, s: 'taxiload', go: 1, tj, tp: 0 }, `One moment, I am finding ${tj ? 'Jewish car services' : 'taxis and car services'} near you.`);
+        return goOn({ ...s, s: 'taxiload', go: 1, tj: undefined, tp: 0 }, 'One moment, I am finding taxis and car services near you.');
       }
-      if (k === '3') return myCarsMenu(s);
-      if (k === '4') return carKey(s, k, from, UBER);
+      if (k === '2') return myCarsMenu(s);
+      if (k === '3') return carKey(s, k, from, UBER);
       if (k === '8') return carAddAsk(s);
       return carMenu(s, 'That key is not an option. ');
     }
@@ -2597,12 +2595,12 @@ function createIvr(deps) {
     return r && Array.isArray(r.n) ? r.n : [];
   }
   const BUSINESS_HINTS = 'pharmacy, CVS, Walgreens, Rite Aid, ShopRite, Costco, Walmart, Target, Home Depot, post office, urgent care, hospital, doctor, dentist, bank, car service, pizza, bakery, supermarket, kosher restaurant, hardware store, Verizon, Optimum, PSE and G, J C P and L, El Al, United Airlines, Delta, Amazon';
-  const ASK_HINTS = 'zmanim, shkia, Shabbos, candle lighting, Yom Tov, Rosh Chodesh, parsha, Pesach, Sukkos, Chanukah, Purim, kosher, bracha, weather, how far, what time';
+  const ASK_HINTS = 'zmanim, shkia, Shabbos, candle lighting, Yom Tov, Rosh Chodesh, parsha, Pesach, Sukkos, Chanukah, Purim, the fast, taanis, Asara B\'Teves, Tisha B\'Av, kosher, bracha, weather, how far, what time';
   async function startOpts() {
     const names = await myNames().catch(() => []);
     return { ...START_OPTS(), hints: hintsOf(SAY_HINTS, names) };
   }
-  const SAY_HINTS = 'shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, weather, weather tomorrow, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat, speed dial';
+  const SAY_HINTS = 'shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, daven, davening, vasikin, shtiebel, Bais Medrash, the fast, when is the fast over, taanis, weather, weather tomorrow, weather in Lakewood, live agent, customer service, car service, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat, speed dial';
   // The assistant (main menu 8): ask anything, or say what to do.
   async function sayWhat(s, pre = '') {
     const names = await myNames().catch(() => []);
@@ -2626,7 +2624,7 @@ function createIvr(deps) {
     return i < 0 ? 0 : i;
   }
   // "When is shkia": that one zman at home, today.
-  const ZNAME = { shabbos: 'Shabbos', candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', tfila: 'The latest time for Shacharis', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,' };
+  const ZNAME = { shabbos: 'Shabbos', candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', tfila: 'The latest time for Shacharis', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,', fast: 'Fast times' };
   // No home saved yet: one ZIP code, then the answer.
   function zmanZipAsk(s, pre = '') {
     return menu({ ...s, s: 'znzip' }, `${pre}${ZNAME[s.zw] || 'Zmanim'}: for which place? Type a 5 digit ZIP code, then pound. To save your home ZIP code for next time, use Settings on your website. To go back, press star.`, ZIP_OPTS);
@@ -2655,7 +2653,33 @@ function createIvr(deps) {
     const verb = fri === -1 ? 'started' : 'starts';
     return { text: `Shabbos ${verb} ${friday} with candle lighting at ${Z.sayClock(candles, f.tz)}, and ends Shabbos night at ${Z.sayClock(sat.t.tzeis, sat.tz)}.`, lat, lng };
   }
+  // The fast today or the next one: when it begins and ends (src/zmanim.js
+  // nextFast), at home or at the place typed.
+  function oneFast(m, at = null, when = '') {
+    const Z = require('./zmanim');
+    const lat = at ? at.lat : cfg.homeLat;
+    const lng = at ? at.lng : cfg.homeLng;
+    const f = Z.nextFast(lat, lng, now());
+    if (!f) return null;
+    const place = at ? at.name : cfg.homeName || 'home';
+    const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const today = Z.localDay(now(), f.tz);
+    const same = (a, b) => a.y === b.y && a.m === b.m && a.d === b.d;
+    const dayName = (d) => (same(d, today) ? 'today' : `${WD[d.w]}, ${MON[d.m - 1]} ${d.d}`);
+    const name = /^(Yom Kippur|Tisha B'Av|Taanis \w+|Tzom \w+|Asara B'Teves)$/.test(f.name) ? f.name : `the fast of ${f.name}`;
+    const begins = f.major ? `at sunset, shkia, ${Z.sayClock(f.start, f.tz)}, ${same(f.startDay, today) ? 'this evening' : `${dayName(f.startDay)}, in the evening`}` : `at dawn, alos, ${Z.sayClock(f.start, f.tz)}`;
+    const ends = `at nightfall, tzeis, ${Z.sayClock(f.end, f.tz)}`;
+    let text;
+    if (f.start <= now()) text = `${name[0].toUpperCase() + name.slice(1)} ends today in ${place} ${ends}.`;
+    else if (same(f.day, today) || same(f.startDay, today)) text = `${name[0].toUpperCase() + name.slice(1)} begins ${begins}, and ends ${f.major ? 'tomorrow night ' : ''}${ends}, in ${place}.`;
+    else text = `The next fast is ${name}, on ${dayName(f.day)}. In ${place}, it begins ${begins}, and ends ${ends}.`;
+    if (when === 'start' && f.start <= now()) text = `${name[0].toUpperCase() + name.slice(1)} already began today. It ends ${ends}, in ${place}.`;
+    log('zman', { which: 'fast' });
+    return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${text} For all of today's zmanim, press 1. To go back, press star.`);
+  }
   function oneZman(m, which, at = null) {
+    if (which === 'fast') { try { return oneFast(m, at); } catch { return null; } }
     try {
       const Z = require('./zmanim');
       const lat = at ? at.lat : cfg.homeLat;
@@ -2709,10 +2733,24 @@ function createIvr(deps) {
       case 'bestprice': return it.item && shopPhone && shopPhone.priceSaid ? shopPhone.priceSaid({ ...m }, ctx, it.item) : play(m, ['3', '1'], 'Best price for your shopping list.');
       case 'packages': return goOn({ ...m, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case 'weather': {
-        // Another town said out loud ("the weather in Monsey"): the
-        // assistant looks it up, so the caller hears it without a ZIP code.
-        const there = (speech.match(/\b(?:in|for|at)\s+([a-z][a-z .'-]{2,40})$/i) || [])[1];
-        if (there && !/^(home|my (house|home|area)|the (morning|afternoon|evening|night)|today|tonight|tomorrow|shabbos|shabbat|the weekend)\b/i.test(there.trim()) && deps.ask && deps.store) return askHeard({ ...m, s: 'asksay' }, speech, '');
+        // A town said out loud ("the weather in Lakewood tomorrow"): the
+        // home town gets the home forecast; another US town its own forecast,
+        // found offline by name; a place not found, the assistant. Never a
+        // ZIP code question when a town was said.
+        const place = it.place || intent.rules(speech).place || '';
+        const homeAt = deps.weather && deps.weather.home;
+        const hz = homeAt ? nearestZip(homeAt.lat, homeAt.lon) : null;
+        if (place && deps.weather) {
+          const town = findTown(place, hz ? hz.state : '');
+          const bare = place.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+(?:nj|new jersey|ny|new york)$/, '').trim();
+          const atHome = !!homeAt && ((town && hz && town.city === hz.city && town.state === hz.state) || (!town && hz && bare === hz.city.toLowerCase()) || (cfg.homeName && bare && String(cfg.homeName).toLowerCase().startsWith(bare)));
+          if (!atHome && town) {
+            const list = await deps.weather.forecast(town.lat, town.lon).catch(() => null);
+            if (list) { log('weather', { town: true }); return weatherPage({ ...m, s: 'wx', z: town.zip, p: dayIndex(list, it.day) }, true); }
+            if (net.wasSlow()) return menu({ ...m, s: 'main' }, slowText('wx') + 'Main menu. ' + MAIN_KEYS);
+          }
+          if (!atHome && !town && deps.ask && deps.store) return askHeard({ ...m, s: 'asksay' }, speech, '');
+        }
         // At home: the forecast for the day asked, right away.
         if (deps.weather && deps.weather.home) {
           const list = await deps.weather.forecast(deps.weather.home.lat, deps.weather.home.lon).catch(() => null);
@@ -2739,7 +2777,7 @@ function createIvr(deps) {
         if (it.from || it.to) return flightsPhone.startWith({ ...m }, fctx, { from: it.from, to: it.to });
         return play(m, ['2', '3'], '');
       }
-      case 'car': return play(m, it.jewish ? ['2', '2', '1'] : ['2', '2']);
+      case 'car': return play(m, ['2', '2', '1']);
       case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1', '1'], 'Directions.');
       case 'balance':
         if (BAL_ON) return balMenu({ ...m, s: 'g3' });
@@ -2754,6 +2792,13 @@ function createIvr(deps) {
       case 'letter': return play(m, ['1', '6']);
       case 'writemail': return play(m, ['1', '2']);
       case 'agent': return play(m, ['7', '3']);
+      // "Chat with a live Amazon agent": Contact a company, with that name.
+      case 'support': return it.name ? support.key({ ...m, s: 'sr' }, sctx, '', it.name) : play(m, ['4', '2']);
+      case 'fast': {
+        if (!Number.isFinite(cfg.homeLat)) return zmanZipAsk({ ...m, zw: 'fast' });
+        try { const r = oneFast(m, null, it.when || ''); if (r) return r; } catch { /* the zmanim menu below */ }
+        return play(m, ['6', '5'], 'Zmanim.');
+      }
       case 'shop': return it.item && shopPhone && shopPhone.addSaid ? shopPhone.addSaid({ ...m }, ctx, it.item) : play(m, ['3']);
       case 'list': return shopPhone && shopPhone.list ? shopPhone.list({ ...m }, ctx) : play(m, ['3']);
       case 'unlist': return shopPhone && shopPhone.removeSaid ? shopPhone.removeSaid({ ...m }, ctx, it.item || '') : play(m, ['3', '2']);

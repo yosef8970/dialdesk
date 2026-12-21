@@ -48,6 +48,38 @@ const sayMiles = (m) => (!Number.isFinite(m) ? '' : m < 0.15 ? 'very close' : `$
 const slowNum = (d) => { const x = String(d).replace(/\D/g, ''); return x.length === 10 ? `${sayDigits(x.slice(0, 3))}, ${sayDigits(x.slice(3, 6))}, ${sayDigits(x.slice(6))}` : sayDigits(x); };
 const usNum = (p) => { const d = String(p || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); return /^[2-9]\d{9}$/.test(d) && !decency.badNumber(d) ? d : ''; };
 const keyOf = (n) => String(n || '').toLowerCase().replace(/\b(congregation|cong|synagogue|the|of|inc|shul)\b/g, '').replace(/[^a-z0-9]/g, '');
+// A shul's name the way the frum community says it on the phone: no
+// "Congregation", "Inc." or "Synagogue" tacked on, Ashkenazi sounds
+// (Bais, Ahavas, Tiferes, Agudas Yisroel), and no ALL CAPS. Only the words
+// change; nothing is added that is not in the name.
+const SAY_SHUL = [
+  [/\s*\([^)]*\)\s*/g, ' '],
+  [/,?\s*\b(?:inc|incorporated|corp|corporation|llc|ltd)\b\.?/gi, ''],
+  [/^(?:the\s+)?(?:congregation|cong\.?|k\.?\s?k\.?)\s+(?=\S)/i, ''],
+  [/\b(?:beth|beit|beys)\b/gi, 'Bais'], [/\bbet\s+(?=(?:medrash|midrash|hamedrash|hamidrash|knesses|knesset|yosef|aharon|tefill))/gi, 'Bais '],
+  [/\b(?:midrash|medresh)\b/gi, 'Medrash'], [/\bhamidrash\b/gi, 'Hamedrash'],
+  [/\bahavath\b|\bahavat\b/gi, 'Ahavas'], [/\btifereth\b|\btiferet\b/gi, 'Tiferes'], [/\bkehilath\b|\bkehillat\b|\bkehilat\b/gi, 'Kehillas'],
+  [/\badath\b|\badat\b/gi, 'Adas'], [/\banshe\b/gi, 'Anshei'], [/\btorath\b|\btorat\b/gi, 'Toras'], [/\bemeth\b|\bemet\b/gi, 'Emes'],
+  [/\bknesseth\b|\bknesset\b/gi, 'Kneses'], [/\bshaarey\b|\bshaare\b/gi, 'Shaarei'], [/\bagudath\b|\bagudat\b/gi, 'Agudas'], [/\b(Agudas)\s+israel\b/gi, '$1 Yisroel'],
+  [/\b(Bais|Tiferes|Ahavas|Kehillas|Adas|Shaarei|Toras|Bnei|B'nai|Anshei|Kneses|Ohr|Shearis|Sheiris)\s+israel\b/gi, '$1 Yisroel'],
+  [/\bsfard\b/gi, 'Sefard'],
+];
+function sayShul(name) {
+  let n = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!n) return n;
+  if (n === n.toUpperCase() && /[A-Z]{3}/.test(n)) n = n.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()).replace(/'S\b/g, "'s");
+  const orig = n;
+  // "Chabad Jewish Center - Toms River": a town after a dash goes; a dash
+  // before more of the name ("- Bais Medrash") stays.
+  n = n.replace(/\s+[-–|]\s+([^-–|]+)$/, (m, tail) => (SHUL.test(tail) ? `, ${tail}` : ''));
+  for (const [re, w] of SAY_SHUL) n = n.replace(re, w);
+  n = n.replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
+  // "Young Israel of Lakewood Synagogue": the last word goes, unless that
+  // leaves too little ("The Shul" stays "The Shul").
+  const short = n.replace(/\s+(?:synagogue|shul)$/i, '');
+  if (short !== n && short.replace(/^the\s*/i, '').length >= 3) n = short;
+  return n.length >= 3 ? n : orig;
+}
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 // A shul's name, with its spellings made the same: Beis, Bais, Beth and
 // Beit; Yisroel and Israel... For telling whether a found shul is the one
@@ -104,7 +136,7 @@ function merge(groups) {
   const find = (x) => out.find((o) => (x.phone && o.phone === x.phone) || (keyOf(x.name).length > 3 && keyOf(o.name) === keyOf(x.name)) || (x.website && o.website && hostOf(o.website) === hostOf(x.website)));
   for (const p of groups.flat()) {
     if (!p || !p.name || decency.badName(p.name)) continue;
-    const x = { id: p.id || '', name: p.name, phone: usNum(p.phone), address: p.address || '', website: p.website || '', lat: p.lat, lng: p.lng, kind: p.kind || '', note: p.note || '', src: [p.src], times: [] };
+    const x = { id: p.id || '', name: sayShul(p.name), phone: usNum(p.phone), address: p.address || '', website: p.website || '', lat: p.lat, lng: p.lng, kind: p.kind || '', note: p.note || '', src: [p.src], times: [] };
     const o = find(x);
     if (!o) { out.push(x); continue; }
     for (const k of ['id', 'phone', 'address', 'website', 'note']) if (!o[k] && x[k]) o[k] = x[k];
@@ -224,7 +256,7 @@ function createMinyanPhone(deps = {}) {
   // A shul and a town with the same name, both near: which one?
   const CHOICE = (s) => 'mnch:' + s.c;
   function choiceAsk(s, ctx, shuls, p, pre = '') {
-    const one = shuls.length === 1 ? `the shul ${shuls[0].name}${shuls[0].town ? ' in ' + shuls[0].town : ''}` : `one of ${shuls.length} shuls with that name`;
+    const one = shuls.length === 1 ? `the shul ${sayShul(shuls[0].name)}${shuls[0].town ? ' in ' + shuls[0].town : ''}` : `one of ${shuls.length} shuls with that name`;
     return ctx.menu(s, `${pre}Did you mean ${one}? Press 1. Or the place ${p.label}? Press 2. To go back, press star.`);
   }
   async function choiceKey(s, k, ctx) {
@@ -409,7 +441,7 @@ function createMinyanPhone(deps = {}) {
     if (!hits.length) return typeAsk(s, ctx, `I did not find a shul with that name near ${s.mln}. `);
     if (hits.length === 1) return pickShul(s, ctx, hits[0]);
     if (store) await store.set(NAMED(s), { list: hits }, 1800).catch(() => {});
-    return ctx.menu({ ...s, s: 'mnncl' }, `I found ${hits.length}. ${hits.map((x, i) => `${x.name}${x.address ? ', ' + x.address : ''}, press ${i + 1}.`).join(' ')} To go back, press star.`, { timeout: 8 });
+    return ctx.menu({ ...s, s: 'mnncl' }, `I found ${hits.length}. ${hits.map((x, i) => `${sayShul(x.name)}${x.address ? ', ' + x.address : ''}, press ${i + 1}.`).join(' ')} To go back, press star.`, { timeout: 8 });
   }
 
   // ---------- a shul by name ----------
@@ -462,7 +494,7 @@ function createMinyanPhone(deps = {}) {
     if (hits.length === 1) return pickShul(s, ctx, hits[0]);
     if (hits.length > 1) {
       if (store) await store.set(NAMED(s), { list: hits }, 1800).catch(() => {});
-      return ctx.menu({ ...s, s: 'mnncl' }, `There are ${hits.length} there. ${hits.map((x, i) => `${x.name}, ${x.short || x.town}, press ${i + 1}.`).join(' ')} To go back, press star.`, { timeout: 8 });
+      return ctx.menu({ ...s, s: 'mnncl' }, `There are ${hits.length} there. ${hits.map((x, i) => `${sayShul(x.name)}, ${x.short || x.town}, press ${i + 1}.`).join(' ')} To go back, press star.`, { timeout: 8 });
     }
     return ctx.menu(s, 'I did not find one there. Say another city or neighborhood, or press 1 to hear the list.', SAYP);
   }
@@ -477,7 +509,7 @@ function createMinyanPhone(deps = {}) {
   // One shul: read its website for times (a fresh request), then its card.
   const SHULK = (s) => 'mnsh:' + s.c;
   async function pickShul(s, ctx, d) {
-    const shul = { id: d.id || '', name: d.name, address: String(d.address || '').replace(/,?\s*(USA|United States)$/i, ''), short: d.short || '', town: d.town || townOf(d.address), phone: d.phone || '', website: d.website || '', lat: d.lat, lng: d.lng, times: d.times || [], nusach: d.nusach || '', scanned: !!d.scanned };
+    const shul = { id: d.id || '', name: sayShul(d.name), address: String(d.address || '').replace(/,?\s*(USA|United States)$/i, ''), short: d.short || '', town: d.town || townOf(d.address), phone: d.phone || '', website: d.website || '', lat: d.lat, lng: d.lng, times: d.times || [], nusach: d.nusach || '', scanned: !!d.scanned };
     if (store) await store.set(SHULK(s), shul, 1800).catch(() => {});
     if (shul.id || shul.address) await DB.learn(store, shul).catch(() => {});
     const st = { ...s, mla: Number.isFinite(d.lat) ? d.lat : s.mla, mlo: Number.isFinite(d.lng) ? d.lng : s.mlo, mln: shul.town || s.mln };
@@ -560,7 +592,7 @@ function createMinyanPhone(deps = {}) {
     const part = r.items.slice(pg * PAGE, pg * PAGE + PAGE);
     if (!part.length) return cityAsk(s, ctx, 'That was the last one. ');
     const head = pg === 0 ? `${r.items.length} shul${r.items.length === 1 ? '' : 's'} and minyanim near ${s.mln}, nearest first. ` : '';
-    const line = part.map((x, i) => { const hood = String(x.address || '').split(',').slice(1).join(',').trim() || x.address || ''; return `${i + 1}, ${x.name}${hood ? ', ' + hood : ''}.`; }).join(' ');
+    const line = part.map((x, i) => { const hood = String(x.address || '').split(',').slice(1).join(',').trim() || x.address || ''; return `${i + 1}, ${sayShul(x.name)}${hood ? ', ' + hood : ''}.`; }).join(' ');
     const more = r.items.length > (pg + 1) * PAGE ? ` For ${Math.min(PAGE, r.items.length - (pg + 1) * PAGE)} more, press 9.` : '';
     return ctx.menu({ ...s, s: 'mnsl', pg }, `${pre}${head}Press a number anytime to hear one. ${line}${more} To go back, press star.`, { timeout: 8 });
   }
@@ -850,4 +882,4 @@ function createMinyanPhone(deps = {}) {
   return { start, key, render, atPlace };
 }
 
-module.exports = { createMinyanPhone, merge, dayOk, ZMANIM_LINE, nameMatches, townOf };
+module.exports = { createMinyanPhone, merge, dayOk, ZMANIM_LINE, nameMatches, townOf, sayShul };

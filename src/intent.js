@@ -68,9 +68,16 @@ function rules(speech) {
   // work even when the AI is slow or down.
   let t = fixHeard(raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ')).toLowerCase();
   if (!t) return { do: '' };
+  // Common misspellings and slips ("wether", "tomorow", "costumer service").
+  for (const [re, w] of TYPOS) t = t.replace(re, w);
   // "add yahrzeit candles", "buy milk", "order paper towels": a sentence
   // that starts with add, buy or order puts the item on the shopping list,
   // even when it names something else Dialdesk knows (candles, shul).
+  // "chat with a live Amazon agent", "talk to Amazon customer service",
+  // "a representative at Verizon": contact that company (Calls and
+  // contacts, 2). Only Shopasgo or Proclick by name is the errand agent.
+  const live = liveAgent(t);
+  if (live !== null) return live ? { do: 'support', name: live } : { do: 'support' };
   const buy = t.match(/^(?:please )?(?:add|buy|order|reorder|put|get me|i need to buy)\s+(?:some |a |an )?(.{2,50}?)(?:\s+(?:to|on|in(?:to)?)\s+(?:my |the )?(?:shopping |grocery )?list)?(?: please)?$/);
   if (buy && !/^(?:a |an |the )?(?:taxi|cab|car(?: service)?|uber|lyft|ride|something|stuff|things|contact|stop|address|phone number|number|reminder|trip|car service|flight)\b/.test(buy[1])) return { do: 'shop', item: buy[1] };
   const nick = shulNick(t);
@@ -87,11 +94,21 @@ function rules(speech) {
   if (/\b(things to do|fun (?:places|things|stuff)|somewhere fun|vacations?|day trips?|trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
   // "zman tefillah": the latest time for Shacharis, not a minyan.
   if (/\b(zman (?:tefil+ah?|tfil+ah?|tefil+os)|sof zman (?:tefil+ah?|tfil+ah?)|latest (?:time for )?shacharis)\b/.test(t)) return { do: 'zmanim', place: placeAfter(t) || 'home', which: 'tfila' };
-  if (!/^(?:please )?(?:call|phone|dial|ring|connect me)\b/.test(t) && (shulName(t) || /\b(minyan|minyanim|minion|minions|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davens|davened|davening|davenen|dovening|doven|pray with a minyan|where (?:can|do|should) i (?:daven|pray)|tefill?ah|tefill?os|tefillot|kaddish|say kaddish|shul|shuls|synagogue|synagogues|beis medrash|bais medrash|beit midrash|batei medrash|shtiebel|shtiebels|shtiebl|shteibel|shtibel|shtieblach|kloiz|kollel|minyan factory)\b/.test(t))) {
+  if (!/^(?:please )?(?:call|phone|dial|ring|connect me)\b/.test(t) && (shulName(t) || /\b(minyan|minyanim|minion|minions|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davens|davened|davening|davenen|dovening|doven|pray with a minyan|where (?:can|do|should) i (?:daven|pray)|tefill?ah|tefill?os|tefillot|kaddish|say kaddish|shul|shuls|synagogue|synagogues|beis medrash|bais medrash|beit midrash|batei medrash|shtiebel|shtiebels|shtiebl|shteibel|shtibel|shtieblach|kloiz|kollel|minyan factory|shtieble|shtiebles|shteeble|shteebel|shtible|beis hamedrash|bais hamedrash|beis hamidrash|bais hamidrash|beit hamidrash|mussaf|musaf|leining|laining|leyning|kri(?:y|)as hatorah|kriah|torah reading|megill?ah reading|hear (?:the )?megill?ah|hashkama|selichos|slichos|selichot|tikkun chatzos|daven(?:ing)? (?:times|schedule)|zman minyan)\b/.test(t))) {
     const p = PRAYER.find(([, re]) => re.test(t));
     const shul = shulName(t);
     if (shul) return { do: 'minyan', prayer: p ? p[0] : 'n', shul };
-    return { do: 'minyan', prayer: p ? p[0] : 'n', place: placeAfter(t) || 'home' };
+    // "a minyan for mincha maariv": the prayer, not a place.
+    const pl = placeAfter(t);
+    const place = pl && !/^(?:(?:shacharis|shachris|shacharit|mincha|minchah|maariv|ma'ariv|arvit|mussaf|musaf|selichos|davening|kaddish|leining|hashkama|vasikin|neitz|the next one|now|today|tonight|tomorrow)\b\s*)+$/.test(pl) ? pl : 'home';
+    return { do: 'minyan', prayer: p ? p[0] : 'n', place };
+  }
+  // "When is the fast over", "what time does the taanis start", "when is
+  // Tisha B'Av": the fast today or the next one, from the zmanim.
+  const FASTS = /\b(?:the fast|a fast|next fast|fast day|fast days|fasting|taanis(?: esther| bechoros)?|tzom(?: gedaliah| gedalia)?|asara b'?\s?teves|tenth of teves|tisha b'?\s?av|nine days|seventeenth of tammuz|17th of tammuz|shiva asar b'?\s?tammuz|fast of (?:esther|gedaliah|gedalia)|yom kippur)\b/;
+  if (FASTS.test(t) && (/\b(?:when|what time|which day|is (?:today|tomorrow) a|over|end|ends|ending|start|starts|begin|begins|out|times?|next)\b/.test(t) || /^(?:the )?(?:fast|taanis)/.test(t))) {
+    const when = /\b(?:start|starts|begin|begins|beginning|come in)\b/.test(t) ? 'start' : /\b(?:over|end|ends|ending|out|finish|finishes|break)\b/.test(t) ? 'end' : '';
+    return when ? { do: 'fast', when } : { do: 'fast' };
   }
   if (/\b(zmanim|zman|shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|(?:shabbos|shabbat|shabbes) (?:start|starts|begin|begins|come in|comes in|end|ends|over|out|is over|is out)|when (?:does|is) (?:shabbos|shabbat|shabbes)|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman|licht ?(?:bentchen|benchen|bentshen|bensching|benching)|light bench(?:en|ing)|motzei (?:shabbos|shabbat)|motzaei (?:shabbos|shabbat)|krias|kriyas|zman (?:tefil+ah?|tfil+ah?)|latest shacharis)\b/.test(t)) {
     // One zman asked for ("when is shkia"): just that one.
@@ -129,7 +146,13 @@ function rules(speech) {
   if (/\b(packages?|parcels?|deliver(y|ies)|tracking|track my|shipment|shipping)\b/.test(t) || /\bwhere(?:'s| is) my (order|stuff|box)\b/.test(t)) return { do: 'packages' };
   if (/\b(weather|forecast|rain|raining|snow|snowing|temperature|how (hot|cold)|umbrella)\b/.test(t)) {
     const day = (t.match(/\b(tonight|tomorrow night|tomorrow|today|this weekend|weekend|shabbos|shabbat|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/) || [])[1];
-    return day ? { do: 'weather', day } : { do: 'weather' };
+    // "the weather in Lakewood tomorrow": the town, wherever it is said.
+    const pl = t.match(/\b(?:in|for|at|around)\s+([a-z][a-z .'-]{1,40}?)(?:\s+(?:tonight|tomorrow night|tomorrow|today|this weekend|the weekend|weekend|on \w+|for \w+|next week|this week|right now|now|please|going to be|gonna be|be like|like))*\s*$/);
+    const place = pl && !/^(?:home|my (?:house|home|area|town|neighborhood)|here|the (?:morning|afternoon|evening|night|day|week|weekend)|today|tonight|tomorrow|shabbos|shabbat|the weekend|weekend|sunday|monday|tuesday|wednesday|thursday|friday|saturday|general|degrees|fahrenheit|celsius)$/.test(pl[1].trim()) ? pl[1].trim() : '';
+    const w = { do: 'weather' };
+    if (day) w.day = day;
+    if (place) w.place = place;
+    return w;
   }
   if (/\b(news|headlines|what'?s happening)\b/.test(t)) return { do: 'news' };
   if (/\b(?:what|which) (?:parsha|parasha|parshah|parshas|sedra|sidra)\b|\b(?:parsha|parasha|parshah|sedra) (?:this|of the) week\b|\bthis week'?s (?:parsha|parasha|parshah|sedra)\b/.test(t)) return { do: 'today', parsha: 1 };
@@ -154,7 +177,7 @@ function rules(speech) {
   if (dir) return { do: 'directions', place: dir[1] || '' };
   if (/\b(send money|pay (someone|somebody|my)|zelle|gelt|transfer money|my bank)\b/.test(t)) return { do: 'money' };
   if (/\b(letter|fax|postcard|post card)\b/.test(t)) return { do: 'letter' };
-  if (/\b(agent|shopasgo|shop as go|proclick|a person to help)\b/.test(t)) return { do: 'agent' };
+  if (/\b(shopasgo|shop as go|proclick|errand agent|my agent|concierge|a person to (?:help|shop|run errands))\b/.test(t)) return { do: 'agent' };
   // "my orders", "what did I order", "cancel my order".
   if (/\b(my orders?|what did i order|cancel (?:my |the |an )?order|order status|status of my order)\b/.test(t)) return { do: 'orders' };
   if (/\b(best price|cheapest|lowest price|best deal|compare (?:the )?prices?|price compar|how much (?:is|are|does|do|would)|price of|prices? for|cost of)/.test(t) && !/\b(flights?|fly|tickets?|airfare|stocks?|shares?|gold|bitcoin|taxi|cab|uber|lyft|ride|car service)\b/.test(t)) {
@@ -198,6 +221,42 @@ function rules(speech) {
   return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
 }
 
+const TYPOS = [
+  [/\b(?:wether|wheather|weater|weahter|wheater|whether(?= (?:in|for|forecast|today|tomorrow|tonight|report|like|be)\b))\b/g, 'weather'],
+  [/\b(?:tomorow|tommorow|tommorrow|tomorroww|tomorrw|tmrw|tmrow|2morrow)\b/g, 'tomorrow'],
+  [/\b(?:forcast|forecasst|forcaste)\b/g, 'forecast'],
+  [/\b(?:costumer|custumer|customor|costomer)\b/g, 'customer'],
+  [/\b(?:servise|sevice|servce)\b/g, 'service'],
+  [/\b(?:represenative|representitive|reprezentative|representive)\b/g, 'representative'],
+  [/\b(?:tanis|tanit|taanit|ta'anit|ta'anis|taanes|tones)\b/g, 'taanis'],
+  [/\b(?:davenning|davaning|dovening|davning)\b/g, 'davening'],
+  [/\b(?:minyon|mynion|minian)\b/g, 'minyan'],
+  [/\b(?:shoping)\b/g, 'shopping'],
+  [/\b(?:texi|taxie|taxy)\b/g, 'taxi'],
+];
+
+// Who the caller wants a live person at. '' = a live person, company not
+// said; null = not a request for a live person.
+const AGENT_WORDS = "(?:live |real |human |a live |a real )?(?:agent|representative|rep|person|operator|customer (?:service|support|care)(?: (?:agent|representative|rep|line|department|number))?|support(?: (?:agent|line|team))?|help ?desk|service desk|someone)";
+function liveAgent(t) {
+  if (/\b(shopasgo|shop as go|proclick|errand|concierge)\b/.test(t)) return null;
+  const lead = "^(?:please |hi |hello )?(?:i (?:want|would like|need|wanna) to |i want |i need |let me |can i |could i |how (?:do|can) i )?(?:chat|live chat|talk|speak|connect me|get me|reach|contact|be connected|get through)";
+  // "chat with a live amazon agent", "talk to an amazon representative".
+  let m = t.match(new RegExp(lead + "\\s+(?:to|with)?\\s*(?:a |an |the |some )?(?:live |real |human )?(.{2,40}?)\\s+" + AGENT_WORDS + "(?: please| now| right now)?$"));
+  // "talk to a live agent at amazon", "a representative from Verizon".
+  if (!m) m = t.match(new RegExp(lead + "\\s+(?:to|with)?\\s*(?:a |an |the |some )?" + AGENT_WORDS + "\\s+(?:at|from|for|of|with|in)\\s+(?:the )?(.{2,40}?)(?: please| now| right now)?$"));
+  // "amazon customer service", "verizon live agent".
+  if (!m) m = t.match(new RegExp("^(?:please )?(?:the )?(.{2,40}?)\\s+(?:customer (?:service|support|care)|live (?:agent|chat|person|representative))(?: (?:number|line|please))?$"));
+  if (m) {
+    const name = m[1].replace(/^(?:a|an|the|some|live|real|human)\s+/g, '').replace(/\s+(?:live|real|human)$/, '').trim();
+    if (/^(?:my|our)$/.test(name)) return null;
+    if (!name || /^(?:a|an|the|live|real|human|someone|somebody|person)$/.test(name)) return '';
+    return name;
+  }
+  if (new RegExp(lead + "\\s+(?:to|with)?\\s*(?:a |an |the )?" + AGENT_WORDS + "(?: please| now| right now)?$").test(t)) return '';
+  return null;
+}
+
 function alertKind(t) {
   if (/\b(did i (get|receive)|have i (got|gotten|received)|any|new|my|check|hear) (a |any |my )?zelle\b|\bzelle (alerts?|payments? (i )?(got|received|came)|deposits?|received)\b/.test(t)) return 'zelle';
   if (/\b(bank|card|credit card|debit card) (alerts?|charges?|transactions?)\b|\baccount (charges?|transactions?)\b|\bmy (bank )?balance\b|\b(any|recent) (charges|transactions|deposits)\b/.test(t)) return 'bank';
@@ -208,7 +267,7 @@ function alertKind(t) {
   return null;
 }
 
-const KINDS = ['balance', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['balance', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {

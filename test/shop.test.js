@@ -53,9 +53,21 @@ test('nothing sexual is listed, offered or bought', () => {
 });
 
 test('spoken items: amounts in words or digits', () => {
-  assert.deepEqual(parseSpoken('Add two gallons of milk.'), { name: 'gallons of milk', qty: 2 });
-  assert.deepEqual(parseSpoken('3 boxes of tissues'), { name: 'boxes of tissues', qty: 3 });
-  assert.deepEqual(parseSpoken('paper towels'), { name: 'paper towels', qty: 1 });
+  assert.deepEqual(parseSpoken('Add two gallons of milk.'), { name: 'milk', qty: 2, brand: '', size: 'gallon' });
+  assert.deepEqual(parseSpoken('3 boxes of tissues'), { name: 'tissues', qty: 3, brand: '', size: '' });
+  assert.deepEqual(parseSpoken('paper towels'), { name: 'paper towels', qty: 1, brand: '', size: '' });
+});
+
+test('spoken items: brand and size from one sentence, nothing guessed', () => {
+  assert.deepEqual(parseSpoken('2 Bounty paper towels, 12 rolls'), { name: 'paper towels', qty: 2, brand: 'Bounty', size: '12 rolls' });
+  assert.deepEqual(parseSpoken('12 rolls of Charmin toilet paper'), { name: 'toilet paper', qty: 1, brand: 'Charmin', size: '12 rolls' });
+  assert.deepEqual(parseSpoken('Kedem grape juice 64 ounce'), { name: 'grape juice', qty: 1, brand: 'Kedem', size: '64 ounce' });
+  assert.deepEqual(parseSpoken('a half gallon of Golden Flow milk'), { name: 'milk', qty: 1, brand: 'Golden Flow', size: 'half gallon' });
+  assert.deepEqual(parseSpoken('Pampers size 4 diapers'), { name: 'diapers', qty: 1, brand: 'Pampers', size: 'size 4' });
+  assert.deepEqual(parseSpoken('paper towels by Bounty'), { name: 'paper towels', qty: 1, brand: 'Bounty', size: '' });
+  assert.deepEqual(parseSpoken('Osem brand soup mandel'), { name: 'soup mandel', qty: 1, brand: 'Osem', size: '' });
+  assert.deepEqual(parseSpoken('Heinz ketchup family size'), { name: 'ketchup', qty: 1, brand: 'Heinz', size: 'family size' });
+  assert.deepEqual(parseSpoken('bounty'), { name: 'bounty', qty: 1, brand: '', size: '' }, 'a brand alone stays the item');
 });
 
 test('phone: best price is one short sentence, store names only on request, then order with 1', () => withServer(async (srv) => {
@@ -127,8 +139,7 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   r = await c.press('8');
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('two gallons of milk');
-  assert.match(r.text, /^Added 2 gallons of milk\. To pick its brand and size, press 1\. Or say the next item, or press star when done\.$/);
-  assert.match(r.text, /To pick its brand and size, press 1\./);
+  assert.match(r.text, /^Added 2 gallons of milk\. To pick its brand, press 1\. Or say the next item, or press star when done\.$/);
   r = await c.sayWords('papr towls');
   assert.match(r.text, /^Did you mean paper towels\? If yes, press 1\. To use what you said, press 2\./);
   r = await c.press('2');
@@ -144,7 +155,7 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   r = await c.sayWords('sexy lingerie');
   assert.match(r.text, /^I can only help with shopping\./);
   const list = await srv.store.get('list');
-  assert.deepEqual(list.items.map((i) => i.name), ['paper towels', 'AA batteries', 'laundry detergent', 'gallons of milk', 'papr towls', 'chicken']);
+  assert.deepEqual(list.items.map((i) => i.name), ['paper towels', 'AA batteries', 'laundry detergent', 'milk', 'papr towls', 'chicken']);
 }));
 
 test('limits: an order over $150 is refused before anything is bought', () => withServer(async (srv) => {

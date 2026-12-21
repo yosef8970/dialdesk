@@ -182,7 +182,7 @@ test('website: More services page saves car services, kept apart from other sett
   const env = applySettings({}, await store.get('settings'));
   assert.deepEqual(JSON.parse(env.DIALDESK_CARS), [{ name: 'Town Car', number: '7325550199' }]);
   r = await post({ k: r.k, p: 'services' });
-  assert.match(r.body, /more taxis and car services near you/i);
+  assert.match(r.body, /taxis and car services near you.*Jewish car services come first/i);
 });
 
 test('website: car services near a ZIP code, with websites, added with one click', async () => {

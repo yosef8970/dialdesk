@@ -404,8 +404,8 @@ test('more services: saved car service with a pickup place, local taxis near hom
   let r = await c.press('5');
   assert.match(r.text, /^More services\./);
   r = await c.press('1');
-  assert.match(r.text, /^Call a car or taxi\. For Jewish car services near you, press 1\. For all taxis and car services near you, press 2\. For your saved car services, press 3\. For Uber, press 4\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
-  r = await c.press('3');
+  assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, Jewish car services first, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
+  r = await c.press('2');
   assert.match(r.text, /^Your saved car services\. For Town Car, press 1\. To add one, press 8\./);
   r = await c.press('1');
   assert.match(r.text, /Where should Town Car pick you up\? For Home, press 1\./);
@@ -414,24 +414,21 @@ test('more services: saved car service with a pickup place, local taxis near hom
   assert.match(r.xml, /<Number>\+17325550199<\/Number>/);
   const c2 = await login(srv);
   await c2.press('5'); await c2.press('1');
-  r = await c2.press('2');
-  assert.match(r.text, /^One moment, I am finding taxis and car services near you\. Taxis and car services near Lakewood, from Google Maps, Jewish car services first\. Press a number anytime to call one\. 1\. Heimish Car Service, rated 4\.7 by 60 people\. 2\. No Site Taxi, rated 4\.9 by 500 people\. 3\. Lakeview Taxi, rated 4\.8 by 320 people\. 4\. Quick Cab, rated 4\.5 by 40 people\. 5\. Route 9 Taxi/);
-  assert.doesNotMatch(r.text, /Bad Taxi/, 'low rating: left out');
-  r = await c2.press('*');
   r = await c2.press('1');
-  assert.match(r.text, /Jewish car services near Lakewood, as Google Maps finds them when I search for Jewish and heimish car services\. Press a number anytime to call one\. 1\. Heimish Car Service, rated 4\.7 by 60 people\./);
-  assert.doesNotMatch(r.text, /Route 9 Taxi/, 'a taxi Google returns for a Jewish search is not called Jewish outside a Jewish neighborhood unless its name says so');
-  r = await c2.press('*'); r = await c2.press('2');
-  r = await c2.press('3');
+  // Lakewood is a Jewish neighborhood: what Google finds for Jewish and
+  // heimish car services there comes first, in the one list.
+  assert.match(r.text, /^One moment, I am finding taxis and car services near you\. Taxis and car services near Lakewood, from Google Maps\. First, the 2 Jewish car services, as found when searching for Jewish and heimish car services there\. Press a number anytime to call one\. 1\. Heimish Car Service, rated 4\.7 by 60 people\. 2\. Route 9 Taxi, rated 4\.6 by 30 people\. 3\. No Site Taxi, rated 4\.9 by 500 people\. 4\. Lakeview Taxi, rated 4\.8 by 320 people\. 5\. Quick Cab/);
+  assert.doesNotMatch(r.text, /Bad Taxi/, 'low rating: left out');
+  r = await c2.press('4');
   r = await c2.press('9');
   assert.match(r.xml, /<Number>\+17325550101<\/Number>/);
   const before = srv.calls.taxiSearches;
   const c3 = await login(srv);
   await c3.press('5'); await c3.press('1');
-  r = await c3.press('2');
+  r = await c3.press('1');
   assert.equal(srv.calls.taxiSearches, before, 'the taxi list is kept, not looked up every call');
   const c4 = await login(srv);
-  await c4.press('5'); await c4.press('1'); await c4.press('4');
+  await c4.press('5'); await c4.press('1'); await c4.press('3');
   r = await c4.press('9');
   assert.match(r.xml, /callerId="\+15550001111"/, 'Uber sees the caller\'s own number');
   assert.match(r.xml, /<Number>\+18338738237<\/Number>/);
@@ -610,8 +607,8 @@ test('car services: add one by phone that is not on Google, it comes first', () 
   r = await c.sayWords('Lakeway');
   assert.match(r.text, /Lakeway\. Type its 10 digit phone number\./);
   r = await c.press('7325550188');
-  assert.match(r.text, /Saved Lakeway\. It is now on your list\. Call a car or taxi\. For Jewish car services near you, press 1\./);
-  r = await c.press('3');
+  assert.match(r.text, /Saved Lakeway\. It is now on your list\. Call a car or taxi\. For taxis and car services near you, Jewish car services first, press 1\./);
+  r = await c.press('2');
   assert.match(r.text, /^Your saved car services\. For Lakeway, press 1\./);
   r = await c.press('1');
   assert.match(r.xml, /<Number>\+17325550188<\/Number>/);
@@ -621,15 +618,16 @@ test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local
   const c = await login(srv);
   await c.press('5');
   let r = await c.press('1');
-  assert.match(r.text, /For all taxis and car services near you, press 2\./);
-  r = await c.press('2');
+  assert.match(r.text, /For taxis and car services near you, Jewish car services first, press 1\./);
+  assert.doesNotMatch(r.text, /For Jewish car services near you/, 'no separate key for Jewish car services');
+  r = await c.press('1');
   assert.match(r.text, /Type the 5 digit ZIP code where you want to be picked up/);
   assert.match(r.xml, /numDigits="5"/);
   r = await c.press('08701');
-  assert.match(r.text, /^One moment, I am finding taxis and car services near Lakewood\. Taxis and car services near Lakewood, from Google Maps, Jewish car services first\. Press a number anytime to call one\. 1\. Heimish Car Service/);
+  assert.match(r.text, /^One moment, I am finding taxis and car services near Lakewood\. Taxis and car services near Lakewood, from Google Maps\. First, the 2 Jewish car services, .* 1\. Heimish Car Service/);
   const c2 = await login(srv);
   await c2.press('5'); await c2.press('1');
-  r = await c2.press('2');
+  r = await c2.press('1');
   assert.match(r.text, /Taxis and car services near Lakewood/, 'the ZIP code is remembered');
   r = await c2.press('8');
   assert.match(r.text, /Type the 5 digit ZIP code/);
@@ -641,7 +639,7 @@ test('ask anything: a spoken question gets a short spoken answer, kept out of th
   let r = await c.press('8');
   assert.match(r.text, /^Assistant\. Ask me anything, or tell me what to do/);
   assert.match(r.xml, /input="dtmf speech"/);
-  r = await c.sayWords('what is the weather tomorrow in monsey');
+  r = await c.sayWords('how many people live in monsey');
   assert.match(r.text, /One moment, I am looking that up\. Tomorrow in Monsey it will be sunny, with a high of 41 degrees/);
   assert.doesNotMatch(r.text, /\*/, 'no markdown read aloud');
   assert.match(r.text, /To continue, just talk\. To go back, press star\.$/);
@@ -662,7 +660,7 @@ test('the assistant is a chat: just keep talking; the last 10 are remembered; an
   const c = await login(srv);
   c.classic = false;
   await c.press('8');
-  let r = await c.sayWords('what is the weather tomorrow in monsey');
+  let r = await c.sayWords('how many people live in monsey');
   for (let i = 2; i <= 12; i++) {
     r = await c.sayWords('and the day after');
     assert.doesNotMatch(r.text, /press 1|follow up|conversation is complete/);
@@ -673,7 +671,7 @@ test('the assistant is a chat: just keep talking; the last 10 are remembered; an
   assert.match(r.text, /^Please ask your next question, or press star to go back\./);
   r = await c.press('1');
   assert.match(r.text, /^New conversation\. Go ahead, I am listening\./);
-  r = await c.sayWords('what is the weather tomorrow in monsey');
+  r = await c.sayWords('how many people live in monsey');
   assert.equal(srv.calls.asks[12].messages.length, 1, 'a new conversation starts fresh');
   // Said in the middle of the chat, "go to my shopping list" is done.
   const asks = srv.calls.asks.length;

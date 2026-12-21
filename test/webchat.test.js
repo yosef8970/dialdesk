@@ -133,9 +133,9 @@ test('taxis near you: car services that are not on Google Maps are found on the 
     const c = new Call(srv);
     c.classic = false;
     await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2');
-    const r = await c.press('2');
-    assert.match(r.text, /from Google Maps and the web, Jewish car services first\./);
-    assert.match(r.text, /6\. Lakeway Car Service, found on the web\./);
+    const r = await c.press('1');
+    assert.match(r.text, /from Google Maps and the web\. First, the \d Jewish car services/);
+    assert.match(r.text, /3\. Lakeway Car Service, found on the web\./);
     assert.doesNotMatch(r.text, /Made Up Cars/, 'a number that is not in the search results is never used');
     assert.doesNotMatch(r.text, /Yelp|BEST 10/);
     assert.ok(srv.calls.webTaxi.some((q) => /Lakewood, NJ/.test(q)));
@@ -147,8 +147,8 @@ test('book a ride on a car service website: fills the form, pays the driver, boo
   try {
     const c = new Call(srv);
     c.classic = false;
-    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2'); await c.press('2');
-    let r = await c.press('3'); // Lakeview Taxi has a website
+    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2'); await c.press('1');
+    let r = await c.press('5'); // Lakeview Taxi has a website
     assert.match(r.text, /Lakeview Taxi\. To call them, press 1\. To book on their website, press 2\./);
     r = await c.press('2');
     assert.match(r.text, /Opening the Lakeview Taxi website/);
@@ -198,8 +198,8 @@ test('booking stops when the website wants a card, and offers the call or an age
   try {
     const c = new Call(srv);
     c.classic = false;
-    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2'); await c.press('2');
-    await c.press('3'); await c.press('2');
+    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2'); await c.press('1');
+    await c.press('5'); await c.press('2');
     const { id, k } = srv.calls.github[0].body.inputs;
     await runnerRequest({ p: 'chatsync', id, k, st: 'failed', why: 'card' }, { store: srv.store });
     let r = await c.silence();

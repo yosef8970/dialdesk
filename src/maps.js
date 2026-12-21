@@ -74,6 +74,18 @@ const CLOTHES = /\b(cloth|shoe|dress|suit|hat|wig|sheitel|children|kids|boys|gir
 const MEALS = /\b(restaurant|pizza|pizzeria|cafe|caf\u00e9|coffee|bakery|bagel|deli|delicatessen|grill|steak|sushi|ice cream|frozen yogurt|donut|doughnut|diner|bistro|eatery|takeout|take out|caterer|catering|bar|pub|tavern|brewery|winery|burger|chicken|wings|taco|burrito|bbq|barbecue|seafood|sandwich|food court|meal|fast food|buffet|ramen|noodle|kitchen|shawarma|falafel)\b/i;
 const NOT_KOSHER = /\b(kosher[- ]style|mcdonald|burger king|wendy|taco bell|kfc|kentucky fried|popeyes|chick-fil-a|subway|jersey mike|jimmy john|arby|sonic drive|white castle|five guys|shake shack|chipotle|panera|olive garden|red lobster|applebee|chili's|outback|texas roadhouse|longhorn|cracker barrel|ihop|denny|waffle house|buffalo wild|hooters|domino|pizza hut|papa john|little caesars|sbarro|panda express|p\.?f\.? chang|cheesecake factory|red robin|ruby tuesday|tgi friday|bob evans|golden corral|boston market|steak ?n ?shake|qdoba|moe's|jack in the box|carl's jr|hardee|culver|zaxby|wingstop|raising cane|el pollo|del taco|krystal|bojangles|church's|long john silver|captain d|crab|lobster|oyster|clam|shrimp|pork|bacon|ham|bbq|barbecue|smokehouse|steakhouse|brewery|tavern|pub|saloon|wine bar|sports bar|bar & grill|bar and grill|beer|taproom)\b/i;
 const CLOTHING = /\b(clothing|clothes|boutique|apparel|fashion|shoe|footwear|dress|bridal|suit|tuxedo|menswear|womenswear|children'?s wear|baby store|outlet|tailor|hat shop|accessories store)\b/i;
+// [name, lat, lng, miles]: large frum communities.
+const JEWISH_CENTERS = [
+  ['Lakewood NJ', 40.0821, -74.2097, 8], ['Jackson and Toms River NJ', 40.06, -74.28, 6], ['Monsey and Spring Valley NY', 41.111, -74.068, 6],
+  ['Kiryas Joel NY', 41.342, -74.168, 4], ['Borough Park', 40.634, -73.996, 3], ['Williamsburg', 40.708, -73.957, 2.5], ['Flatbush and Midwood', 40.62, -73.96, 3],
+  ['Crown Heights', 40.668, -73.944, 2], ['Five Towns and Far Rockaway', 40.62, -73.74, 4], ['Passaic and Clifton NJ', 40.857, -74.128, 3], ['Teaneck and Bergenfield NJ', 40.89, -74.01, 3.5],
+  ['Kew Gardens Hills', 40.73, -73.82, 2.5], ['Staten Island Willowbrook', 40.6, -74.14, 3], ['Highland Park and Edison NJ', 40.5, -74.42, 3],
+  ['Baltimore Park Heights', 39.36, -76.69, 4], ['Silver Spring MD', 39.03, -77.05, 3], ['Cleveland Heights OH', 41.5, -81.56, 3], ['Chicago West Rogers Park', 42.0, -87.7, 3],
+  ['Detroit Oak Park MI', 42.46, -83.18, 3], ['Miami Beach FL', 25.82, -80.13, 5], ['Boca Raton FL', 26.36, -80.13, 5], ['Los Angeles Pico Robertson and Hancock Park', 34.06, -118.37, 4],
+  ['Waterbury CT', 41.56, -73.05, 3], ['Scranton PA', 41.41, -75.66, 3], ['Philadelphia Bala Cynwyd', 40.0, -75.23, 3], ['Toronto Bathurst', 43.74, -79.44, 4],
+  ['Montreal Outremont', 45.52, -73.61, 3], ['London Stamford Hill', 51.57, -0.07, 3], ['Golders Green and Hendon', 51.58, -0.21, 3], ['Manchester Broughton', 53.51, -2.26, 3],
+  ['Antwerp', 51.21, 4.42, 2], ['Jerusalem', 31.78, 35.21, 8], ['Bnei Brak', 32.08, 34.83, 3], ['Beit Shemesh', 31.73, 34.99, 4],
+];
 const JEWISH_STORE = /\b(kosher|jewish|judaica|sefarim|seforim|yeshiva|heimish|haimish|frum|tznius|tzniut|tzanua|modest|modesty|sheitel|shaitel|wigs?|kallah|chassidish|chasidish|shabbos|shabbat|yom tov|hebrew|israel|mazel|mazal|chai|shalom|simcha|bais|beis|beth|lubavitch|bobov|satmar|vizhnitz|belz|ger|borsalino|kapote|bekishe|talis|tallis|tefillin|mitzvah)\b/i;
 const CHAINS = /\b(walmart|target|kohl'?s|macy'?s|jcpenney|jc penney|marshalls|t\.?j\.? ?maxx|tj maxx|homegoods|ross|burlington|old navy|gap|h&m|h & m|zara|uniqlo|primark|children'?s place|carter'?s|oshkosh|gymboree|janie and jack|nordstrom|dillard'?s|saks|bloomingdale'?s|lord & taylor|century 21|neiman marcus|belk|boscov'?s|bealls|sears|dsw|famous footwear|payless|foot locker|skechers|nike|adidas|new balance|clarks|stride rite|rack room|shoe carnival|men'?s wearhouse|jos\.? a\.? bank|brooks brothers|banana republic|j\.? ?crew|ann taylor|loft|talbots|chico'?s|lands'? end|ll ?bean|l\.l\. bean|express|forever 21|citi trends|rainbow|gabe'?s|five below|costco|bj'?s|sam'?s club|amazon|dick'?s|academy sports|bob'?s stores|sierra|off ?5th|nordstrom rack|columbia|north face|timberland|ugg|crocs|aldo|steve madden|vans|converse|polo|ralph lauren|tommy hilfiger|calvin klein|levi'?s|lacoste|hanes|jockey|torrid|lane bryant|catherines|dress barn|cato|maurices|christopher & banks|justice|abercrombie kids)\b/i;
 
@@ -736,10 +748,14 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   // In a Jewish neighborhood (many shuls close by), car services Google
   // finds for "Jewish car service" and "heimish car service" come first,
   // then the others. Nothing is called Jewish that Google did not find so.
+  // Well-known frum neighborhoods count without a search (Google's shul
+  // search there can come back short); elsewhere, 3 or more orthodox shuls
+  // within 4 miles.
   async function jewishArea(lat, lng) {
+    if (JEWISH_CENTERS.some(([, a, b, r]) => miles(lat, lng, a, b) <= r)) return true;
     if (!rawProvider.searchLite) return false;
-    const r = await rawProvider.searchLite('orthodox synagogue', { lat, lng, radius: 4000, pages: 1 }).catch(() => []);
-    return r.filter((d) => Number.isFinite(d.lat) && miles(lat, lng, d.lat, d.lng) <= 4).length >= 4;
+    const r = await rawProvider.searchLite('orthodox synagogue', { lat, lng, radius: 6500, pages: 1 }).catch(() => []);
+    return r.filter((d) => Number.isFinite(d.lat) && miles(lat, lng, d.lat, d.lng) <= 4).length >= 3;
   }
   async function taxis(lat, lng, max = 18) {
     const qs = ['taxi', 'car service', 'taxi service', 'transportation service'];

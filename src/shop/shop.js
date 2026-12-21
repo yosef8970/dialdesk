@@ -199,13 +199,16 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
   }
 
   // One item's prices, without putting it on the list ("say an item").
-  async function priceOne(name) {
+  async function priceOne(name, extra = {}) {
     const n = cleanName(name);
     if (!n || hasCard(n) || blocked(n)) return null;
+    const brand = cleanExtra(extra.brand, 30);
+    const details = cleanExtra(extra.details, 60);
+    if ([brand, details].some((x) => x && (hasCard(x) || blocked(x)))) return null;
     const l = await getList();
-    const item = { id: 'look', name: n, qty: 1, skip: false, store: null, brand: '', details: '', upc: '' };
+    const item = { id: 'look', name: n, qty: 1, skip: false, store: null, brand, details, upc: '' };
     const offers = await loadOffers([item]);
-    return { name: n, alts: alternatives('look', offers, { stores: l.stores }) };
+    return { name: label(item), alts: alternatives('look', offers, { stores: l.stores }) };
   }
 
   // ---- spending ----

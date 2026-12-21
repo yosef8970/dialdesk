@@ -245,7 +245,7 @@ test('long lists say 5, then "For more, press 9": folders, stores, outings, bank
 
 test('no key said twice: saved car services, shopping help, detailed help', () => withServer(async (srv) => {
   const count = (t, k) => (t.match(new RegExp(`press ${k}\\b`, 'g')) || []).length;
-  let { r } = await walk(srv, ['2', '2', '3']);
+  let { r } = await walk(srv, ['2', '2', '2']);
   assert.equal(count(r.text, 8), 1, r.text);
   ({ r } = await walk(srv, ['3', '0']));
   assert.equal(count(r.text, 1), 1, r.text);

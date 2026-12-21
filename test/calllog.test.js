@@ -213,9 +213,9 @@ test('asked in the wrong menu: sent to the right one, and star comes back', () =
   const c = await signIn(srv);
   await c.press('3');
   let r = await c.sayWords('call a taxi');
-  assert.match(r.text, /^Call a car or taxi\./);
+  assert.match(r.text, /Taxis and car services near/);
   r = await c.press('*');
-  assert.match(r.text, /^Shopping\./);
+  assert.match(r.text, /^Shopping\./, 'star goes back to where the caller asked');
   const m = await signIn(srv);
   await m.press('6');
   r = await m.sayWords('do I have new emails');

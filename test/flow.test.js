@@ -227,7 +227,7 @@ test('Shabbos times: candle lighting Friday and when Shabbos ends, not today\'s 
   }, HOME, { now: () => Date.parse('2026-12-19T18:00:00Z') });
 });
 
-test('call a car: Jewish car services on 1, every taxi on 2, saved on 3, Uber on 4; "a Jewish taxi" goes straight there', async () => {
+test('call a car: one list on 1 with Jewish car services first, saved on 2, Uber on 3; "a Jewish taxi" goes straight to the list', async () => {
   assert.deepEqual(rules('call me a jewish taxi'), { do: 'car', jewish: 1 });
   assert.deepEqual(rules('i need a heimish car service'), { do: 'car', jewish: 1 });
   assert.deepEqual(rules('call a taxi'), { do: 'car' });
@@ -235,13 +235,13 @@ test('call a car: Jewish car services on 1, every taxi on 2, saved on 3, Uber on
     let c = await login(srv);
     await c.press('2');
     let r = await c.press('2');
-    assert.match(r.text, /^Call a car or taxi\. For Jewish car services near you, press 1\. For all taxis and car services near you, press 2\. For your saved car services, press 3\. For Uber, press 4\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
+    assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, Jewish car services first, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
     r = await c.press('1');
-    assert.match(r.text, /Jewish car services near Lakewood, as Google Maps finds them when I search for Jewish and heimish car services\. Press a number anytime to call one\. 1\. Heimish Car Service/);
+    assert.match(r.text, /Taxis and car services near Lakewood, from Google Maps\. First, the \d Jewish car services?, .*Press a number anytime to call one\. 1\. Heimish Car Service/);
     r = await c.press('*');
     assert.match(r.text, /^Call a car or taxi\./, 'star goes back to the car menu');
     c = await login(srv);
     r = await c.sayWords('call me a Jewish taxi');
-    assert.match(r.text, /Jewish car services near Lakewood/);
+    assert.match(r.text, /First, the \d Jewish car services?/);
   }, { ...HOME, DIALDESK_CONNECT: 'on' });
 });

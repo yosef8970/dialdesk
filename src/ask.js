@@ -228,13 +228,16 @@ async function webTaxis(place, { apiKey = '', serpKey = '', fetchImpl = fetch, t
       return r.ok ? await r.json() : {};
     } catch { return {}; } finally { clearTimeout(tm); }
   };
-  const pages = await Promise.all([one(`car service ${where}`), one(`taxi ${where} phone number`)]);
+  // The third search finds the Jewish car services; their numbers are
+  // marked jw, so they can come first where Jewish people live.
+  const pages = await Promise.all([one(`car service ${where}`), one(`taxi ${where} phone number`), one(`jewish car service ${where}`)]);
   const rows = [];
-  for (const j of pages) {
-    for (const l of (j.local_results && j.local_results.places) || []) rows.push({ title: l.title || '', text: `${l.title || ''} ${l.phone || ''} ${l.type || ''}`, link: l.website || '' });
-    for (const o of j.organic_results || []) rows.push({ title: o.title || '', text: `${o.title || ''}. ${o.snippet || ''} ${JSON.stringify(o.rich_snippet || '')}`.slice(0, 600), link: o.link || '' });
-  }
+  pages.forEach((j, n) => {
+    for (const l of (j.local_results && j.local_results.places) || []) rows.push({ jw: n === 2, title: l.title || '', text: `${l.title || ''} ${l.phone || ''} ${l.type || ''}`, link: l.website || '' });
+    for (const o of j.organic_results || []) rows.push({ jw: n === 2, title: o.title || '', text: `${o.title || ''}. ${o.snippet || ''} ${JSON.stringify(o.rich_snippet || '')}`.slice(0, 600), link: o.link || '' });
+  });
   const digits = (t) => { const out = []; for (const m of String(t).matchAll(PHONE)) out.push(m[1] + m[2] + m[3]); return out; };
+  const jwPhones = new Set(rows.filter((r) => r.jw).flatMap((r) => digits(r.text)));
   const inResults = new Set(rows.flatMap((r) => digits(r.text)));
   const site = (l) => (/^https:\/\//.test(l) && !DIRECTORY.test(l) && !/facebook|instagram|yelp|google\./i.test(l) ? l.slice(0, 200) : '');
   // Without the AI: a result titled like a car service with one phone number.
@@ -265,7 +268,7 @@ async function webTaxis(place, { apiKey = '', serpKey = '', fetchImpl = fetch, t
     } catch { /* keep the plain list */ } finally { clearTimeout(tm); }
   }
   const seen = new Set();
-  return found.filter((x) => !seen.has(x.number) && seen.add(x.number) && !badText(x.name)).slice(0, 12);
+  return found.filter((x) => !seen.has(x.number) && seen.add(x.number) && !badText(x.name)).slice(0, 15).map((x) => (jwPhones.has(x.number) ? { ...x, jw: 1 } : x));
 }
 
 module.exports = { ask, spoken, serpSearch, findChatPage, webTaxis, BLOCKED, REFUSE, SYSTEM, PERSONAL, CHOICE, CRISIS };

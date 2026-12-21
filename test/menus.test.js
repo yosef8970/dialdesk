@@ -125,12 +125,19 @@ test('the assistant (8): listens right away, star goes back, an action said is d
   assert.equal((srv.calls.asks || []).length, asks, 'an action is not sent to the AI');
 }));
 
-test('the assistant: the weather in another town is looked up, with no ZIP code to type', () => withServer(HOME, async (srv) => {
+test('the weather in another town is found by name, with no ZIP code to type', () => withServer(HOME, async (srv) => {
   const c = await signIn(srv);
   await c.press('8');
-  let r = await c.sayWords('what is the weather tomorrow in monsey');
-  if (/One moment/.test(r.text) && !/Monsey it will/.test(r.text)) r = await c.post(c.next, {});
-  assert.match(r.text, /Tomorrow in Monsey it will be sunny/);
+  const r = await c.sayWords('what is the weather tomorrow in monsey');
+  assert.match(r.text, /^Weather for Monsey, New York\./);
+  assert.doesNotMatch(r.text, /Enter a 5 digit/);
+}));
+
+test('a place with no US town of that name goes to the assistant, still with no ZIP code', () => withServer(HOME, async (srv) => {
+  const c = await signIn(srv);
+  await c.press('8');
+  let r = await c.sayWords('what is the weather in boro park');
+  if (/One moment/.test(r.text)) r = await c.post(c.next, {});
   assert.doesNotMatch(r.text, /ZIP code/);
 }));
 
