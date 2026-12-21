@@ -83,13 +83,13 @@ test('speech hints: saved names on "say what you want", senders on "emails from"
   await c.press('1');
   await c.press('1');                  // the new-email list is heard
   await c.press('*');
-  r = await c.press('3');
+  r = await c.press('4');
   assert.match(hintsOf(r.xml), /Jane Doe/, 'a recent sender');
   assert.match(hintsOf(r.xml), /Shloimie/, 'an address-book name');
   // Ask a question and the phone finder.
   c = await login(srv);
   await c.press('4');
-  r = await c.press('2');
+  r = await c.press('1');
   assert.match(hintsOf(r.xml), /pharmacy.*Walgreens/);
 }, { ...HOME, DIALDESK_SPEECH: 'on', DIALDESK_CONNECT: 'on' }));
 
@@ -114,7 +114,7 @@ test('at most 5 choices are said on the minyan and shopping menus; 0 gives all o
   c = await login(srv);
   r = await c.press('3');
   assert.ok(count(r.text) <= 5, r.text);
-  assert.match(r.text, /For more choices, press 0\./);
+  assert.match(r.text, /press 0 for your list and all the choices\./);
   r = await c.press('0');
-  assert.match(r.text, /^All choices\. .*For stores near you, press 5\. To talk to the shopping assistant, press 6\./);
+  assert.match(r.text, /All choices\. .*For stores near you, press 5\. To talk to the shopping assistant, press 6\./);
 }, { ...HOME, ZINC_API_KEY: 'zn_test_fake', ACCOUNT_SID: 'ACfake' }));

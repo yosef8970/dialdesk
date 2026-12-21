@@ -92,6 +92,7 @@ function fakeGoogle(mailbox, calls) {
         const q = u.searchParams.get('q') || '';
         let list = mailbox;
         const from = q.match(/from:\(([^)]+)\)/);
+        if (from && calls.searchFail) return json({ error: { code: 503 } }, 503);
         if (from) list = mailbox.filter((m) => JSON.stringify(m.payload.headers).toLowerCase().includes(from[1].toLowerCase()));
         if (/(^|\s)category:promotions/.test(q)) list = [];
         if (q.includes('bill')) list = mailbox.filter((m) => m.id === 'm0000002');
@@ -159,9 +160,10 @@ function fakeGoogle(mailbox, calls) {
       const b = init && init.body ? JSON.parse(init.body) : {};
       if (String(b.system || '').includes('local taxi and car services')) { (calls.taxiAi = calls.taxiAi || []).push(b); return json({ content: [{ type: 'text', text: '[{"name":"Lakeway Car Service","phone":"7325550177","website":"https://lakeway.example/"},{"name":"Made Up Cars","phone":"7325550000","website":""}]' }] }); }
       if (String(b.system || '').includes('live chat web page')) { (calls.chatFinds = calls.chatFinds || []).push(b); return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} }); }
-      if (String(b.system || '').includes('information line')) {
+      if (String(b.system || '').includes('Dialdesk assistant')) {
         (calls.asks = calls.asks || []).push(b);
         if (JSON.stringify(b.messages || '').includes('start a live chat') || String(b.system || '').includes('live chat web page')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} });
+        if (JSON.stringify(b.messages || '').includes('official customer service phone number for: trump account')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'The Trump Accounts program line at the Treasury is 844-555-0142, from its official .gov website.' }], usage: {} });
         return calls.aiFail ? json({}, 500) : json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tomorrow in **Monsey** it will be sunny, with a high of 41 degrees, says the National Weather Service.' }], usage: { server_tool_use: { web_search_requests: 1 } } });
       }
       return calls.aiFail ? json({}, 500) : json({ content: [{ type: 'text', text: 'Jane asks whether dinner on Friday at 7 is still on.' }] });
@@ -419,22 +421,43 @@ class Call {
   // 1 car -> 2 2, 2 letter -> 7 1, 3 address book -> 4 4. Packages
   // were 7: they are now Email (1), then 5.
   async press(digits) {
-    const atMain = this.classic !== false && this.last && /Email and packages, 1\.|Email, 1\. Directions|Email, 1\. Getting around|For email and packages, press 1\.|Main menu\.|welcome to Dialdesk|How may I help\?/.test(this.last.text || '');
+    const atMain = this.classic !== false && this.last && /Email and packages, 1\.|Email, 1\. Directions|Email, 1\. Getting around|For email, packages and letters, press 1\.|Main menu\.|welcome to Dialdesk|How may I help\?/.test(this.last.text || '');
+    // The classic Email menu: 2 folders, 3 from someone, 4 packages,
+    // 5 continue, 6 alerts. Now 2 writes an email, 3 packages, 4 from
+    // someone, 5 folders, 6 letters, 7 continue, 8 alerts.
+    const mail = this.mail; this.mail = false;
+    if (mail && this.classic !== false) {
+      const to = { 2: '5', 3: '4', 4: '3', 5: '7', 6: '8' }[digits];
+      if (to) return this.press2(to);
+    }
+    // The classic "Ask and call" (old 4, reached by 8): 1 ask, 2 find a
+    // number, 3 a company, 4 address book, 5 speed dial. Now Calls and
+    // contacts (4): 1 find, 2 company, 3 book, 4 speed; ask is main 8.
+    const ask = this.ask; this.ask = false;
+    if (ask && this.classic !== false) {
+      if (digits === '1') { await this.post(this.next, { Digits: '*' }); return this.post(this.next, { Digits: '8' }); }
+      const to = { 2: '1', 3: '2', 4: '3', 5: '4' }[digits];
+      if (to) return this.press2(to);
+    }
+    if (atMain && digits === '1' && !this.svc) this.mail = true;
     if (this.svc) {
       this.svc = false;
-      const map = { 1: ['2', '2'], 2: ['7', '1'], 3: ['4', '4'] }[digits];
+      const map = { 1: ['2', '2'], 2: ['1', '6'], 3: ['4', '3'] }[digits];
       if (map) { await this.post(this.next, { Digits: map[0] }); return this.post(this.next, { Digits: map[1] }); }
     }
     if (atMain && digits === '5') { this.svc = true; return { ...this.last, text: 'More services. To call a car, press 1. To write a letter, press 2. For your address book, press 3. To go back, press star.' }; }
     // Weather was 6 in the classic menu; 6 is now the minyan finder.
     // Ask was also 8 in the classic menu; 8 is now "say what you want".
-    if (atMain && digits === '8') return this.post(this.next, { Digits: '4' });
+    if (atMain && digits === '8') { this.ask = true; return this.post(this.next, { Digits: '4' }); }
     // Weather is now Today (5), then 1.
     if (atMain && digits === '6') { await this.post(this.next, { Digits: '5' }); return this.post(this.next, { Digits: '1' }); }
     // Shopping is now 3 by itself; money is in Letters and money (7, then 2).
     if (atMain && digits === '3') return this.post(this.next, { Digits: '3' });
-    const two = atMain && { 2: ['2', '1'], 4: ['7', '2'], 7: ['1', '4'] }[digits];
+    const two = atMain && { 2: ['2', '1'], 4: ['7', '2'], 7: ['1', '3'] }[digits];
     if (two) { await this.post(this.next, { Digits: two[0] }); return this.post(this.next, { Digits: two[1] }); }
+    return this.press2(digits);
+  }
+  async press2(digits) {
     const r = await this.post(this.next, { Digits: digits });
     // Sending or ordering asks for the confirmation PIN (src/security.js).
     // Older tests enter it here; set call.autoStepUp = false to test it.

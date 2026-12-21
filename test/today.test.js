@@ -98,8 +98,8 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }]);
   const c = await login(srv);
   let r = await c.press('8');
-  assert.match(r.text, /^Say what you want\. For example: Mincha near home\./);
-  assert.match(r.xml, /input="speech"/);
+  assert.match(r.text, /^Assistant\. Ask me anything, or tell me what to do, like: call Mom, send an email, or Mincha near home\. To go back, press star\./);
+  assert.match(r.xml, /input="dtmf speech"/);
   r = await c.sayWords('the news please');
   assert.match(r.text, /^Dialdesk does not read the news\. For the weather, press 1\./);
   r = await c.press('*');
@@ -132,11 +132,11 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   assert.doesNotMatch(r.text, /^Best price for your shopping list\./, 'the item asked about is priced, not the whole list');
 }, { DIALDESK_WEATHER_LAT: '40.7128', DIALDESK_WEATHER_LON: '-74.0060', DIALDESK_WEATHER_PLACE: 'Home', DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
 
-test('speed dial: 4, then 5, lists saved phone numbers; one key connects', () => withServer(async (srv) => {
+test('speed dial: 4, then 4, lists saved phone numbers; one key connects', () => withServer(async (srv) => {
   await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }, { name: 'Dr Cohen', phone: '7325550177' }, { name: 'Shoprite', email: 'x@y.com' }]);
   const c = await login(srv);
   await c.press('4');
-  let r = await c.press('5');
+  let r = await c.press('4');
   assert.match(r.text, /^Speed dial\. For Mom, press 1\. For Dr Cohen, press 2\. To go back, press star\.$/);
   r = await c.press('2');
   assert.match(r.text, /Connecting you to Dr Cohen/);
@@ -177,7 +177,7 @@ test('live tracking: newest scan, the place said plainly, a monthly limit, resul
 test('packages on the phone: live status (2), the carrier line with the number (6), the full number (7), and any typed number', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('1');
-  r = await c.press('4');
+  r = await c.press('3');
   assert.match(r.text, /To check any tracking number, press 7\./);
   r = await c.press('1');
   assert.match(r.text, /To hear where it is right now, press 2\. To call the post office, press 6\. For the next package, press 3\. For more choices, press 0\. To go back, press star\.$/);
@@ -193,7 +193,7 @@ test('packages on the phone: live status (2), the carrier line with the number (
   // A number from a paper slip, typed in.
   const c2 = await login(srv);
   await c2.press('1');
-  await c2.press('4');
+  await c2.press('3');
   r = await c2.press('7');
   assert.match(r.text, /^Type the tracking number, then pound\./);
   r = await c2.press('9400111899223197428490');
@@ -207,7 +207,7 @@ test('packages on the phone: live status (2), the carrier line with the number (
 test('packages without the Ship24 key say how to get live tracking, and still offer the carrier line', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('1');
-  await c.press('4');
+  await c.press('3');
   let r = await c.press('7');
   r = await c.press('123456789012');
   assert.match(r.text, /That looks like a FedEx number\. Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9\. To call FedEx, press 6\./);
@@ -372,13 +372,13 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   c = await login(srv);
   await c.silence();
   r = await c.silence();
-  assert.match(r.text, /^Here are your choices\. Email, 1\. Getting around, 2\. Shopping, 3\..*Letters and money, 7\./);
+  assert.match(r.text, /^Here are your choices\. Email, 1\. Getting around, 2\. Shopping, 3\..*Calls and contacts, 4\..*Money, 7\. Ask the assistant, 8\./);
   assert.doesNotMatch(r.xml, /input="dtmf speech"/, 'after two pauses, keys only');
   c = await login(srv);
   r = await c.press('0');
   assert.match(r.text, /^Help\. Here are your choices\. Email, 1\./);
   r = await c.press('0');
-  assert.match(r.text, /^Here are your options in detail\. For email and packages, press 1\./);
+  assert.match(r.text, /^Here are your options in detail\. For email, packages and letters, press 1\./);
   c = await login(srv);
   r = await c.press('5');
   assert.match(r.text, /For the weather, press 1\. For the markets and dollar rates, press 2\./);

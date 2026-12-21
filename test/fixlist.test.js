@@ -97,7 +97,7 @@ test('alerts by phone: star after a kind goes back to the alerts menu, even when
   await srv.store.set('alerts', { t: D + 3000 * 1000, items: [{ k: 'bills', s: 'PSE&G: a bill of 10 dollars.', d: D }], seen: [] });
   const c = await login(srv);
   await c.press('1');
-  let r = await c.press('6');
+  let r = await c.press('8');
   assert.match(r.text, /^Account alerts\./);
   r = await c.press('4');                       // orders: on, but nothing yet
   assert.match(r.text, /no/i);
@@ -226,7 +226,7 @@ test('paged(): 5 choices, then "For more, press 9"; 9 gives the rest; short menu
 
 test('long lists say 5, then "For more, press 9": folders, stores, outings, banks', () => withServer(async (srv) => {
   for (const [keys, more, last] of [
-    [['1', '2'], /For All mail, press 6\. For Sent, press 7\./, '7'],
+    [['1', '5'], /For All mail, press 6\. For Sent, press 7\./, '7'],
     [['3', '5'], /For hardware, press 6\. For clothing, press 7\. To say a store name, press 8\./, '8'],
     [['2', '4', '1'], /For teens, press 6\./, '6'],
     [['7', '2', '3'], /For TD Bank, press 6\./, '6'],

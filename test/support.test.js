@@ -61,7 +61,7 @@ test('by phone: a checked company, its line slowly, the call with the gas-leak n
     const c = new Call(srv);
     await c.dial(); await c.press(PIN);
     let r = await c.press('8');
-    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 3\./);
+    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 2\./);
     r = await c.press('3');
     r = await c.sayWords('P S E and G');
     assert.match(r.text, /^P S E and G, electric and gas utility\. For a gas leak, leave the building first and call 8 0 0, 8 8 0, 7 7 3 4\. Checked December 17, 2026 on their own website\./);

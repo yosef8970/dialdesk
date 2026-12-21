@@ -1,5 +1,5 @@
 'use strict';
-// Contact a company, without logging in (Ask, call or chat: 4, then 3).
+// Contact a company, without logging in (Calls and contacts: 4, then 2).
 //
 // For a company on our checked list (src/support-data.js) the caller hears
 // only what that company really has, from its own support pages:

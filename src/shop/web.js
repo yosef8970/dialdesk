@@ -39,7 +39,7 @@ function addShowMe(html) {
   }).join('<section class="card"><h2>');
 }
 
-const PHONE_KEYS = [['1', 'Email and packages: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 your folders, 3 find emails from someone, 4 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 5 continue where you left off, 6 account alerts (Zelle, bank and card, bills and autopay, orders, travel; choose them on the Accounts page). In an email: 1 hear it all, 2 next, 3 reply by voice, 0 more choices (4 previous, 5 repeat, 6 summary, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, or 2 email the details), 4 trips, outings and things to do (near home, or say a place like the Catskills, or type a ZIP code)'], ['3', 'Shopping: best price, your list, add an item, your orders, 0 for more (the shopping assistant, stores near you: kosher food places only)'], ['4', 'Ask and call: 1 ask a question out loud (talk back and forth like a chat, with no key to press; up to 7 questions make one conversation, then a new one starts; it is erased when you go back, or within 10 minutes after you hang up; information only), 2 find a phone number and call it (or type any number to call it), 3 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip on this page, under Services), 4 your address book, 5 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Letters and money: 1 write a letter and mail, email or fax it, 2 pay someone (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself), 4 bank balances (after you link a bank on the Accounts page): first your totals (all cash, what you owe on all credit cards, and the net), then 1 for each account by its last 4 digits, 2 for recent activity (charges and deposits). Concierge and errand agents like Shopasgo are turned off'], ['8', 'Just say what you want, like "Mincha near home", "call Mom", "where is my package", "the weather", or any question'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
+const PHONE_KEYS = [['1', 'Email, packages and letters: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 write an email (say it, hear it back, choose who gets it), 3 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 4 find emails from someone, 5 your folders, 6 send a letter by mail or fax, 7 continue where you left off, 8 account alerts (Zelle, bank and card, bills and autopay, orders, travel; choose them on the Accounts page). In an email: 1 hear it all, 2 next, 3 reply by voice, 0 more choices (4 previous, 5 repeat, 6 summary, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (your car services first, add one with 8, more local taxis with 9 from Google Maps and the web, or Uber; for a car service with a booking page, press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, or 2 email the details), 4 trips, outings and things to do (near home, or say a place like the Catskills, or type a ZIP code)'], ['3', 'Shopping: best price, your list, add an item, your orders, 0 for more (the shopping assistant, stores near you: kosher food places only)'], ['4', 'Calls and contacts: 1 find a phone number and call it (or type any number to call it), 2 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip on this page, under Services), 3 your address book, 4 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Money: 1 bank balances (after you link a bank on the Accounts page): first your totals (all cash, what you owe on all credit cards, and the net), then 1 for each account by its last 4 digits, 2 for recent activity (charges and deposits); 2 pay someone (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself). Concierge and errand agents like Shopasgo are turned off'], ['8', 'Ask the assistant: ask any question out loud, or say what you want done, like "Mincha near home", "call Mom", "send an email" or "where is my package". Talk back and forth like a chat, with no key to press; the conversation is erased when you go back, or within 10 minutes after you hang up. It gives information, not personal advice'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -159,7 +159,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         auditLog.record('accounts-saved', { n: on.length, off });
         log('web-settings', { what: 'accounts', n: on.length });
         if (off) return 'Saved. All account features are turned off on the phone.';
-        return on.length ? 'Saved. On your next call press 1, then 6, or just say "did I get a Zelle".' : 'Saved. No account alerts are turned on.';
+        return on.length ? 'Saved. On your next call press 1, then 8, or just say "did I get a Zelle".' : 'Saved. No account alerts are turned on.';
       }
       case 'banklink': case 'bankdone': case 'banktest': case 'bankdel': case 'bankcheck': {
         // Phase 3: read-only bank balances through Plaid (sandbox until the
@@ -186,14 +186,14 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
             for (const g of got) n = await plaidLib.addBank({ plaid, store, publicToken: g.publicToken, name: g.name, now });
             auditLog.record('bank-linked', { n });
             log('web-settings', { what: 'bank-linked' });
-            return 'Linked. On your next call press 7, then 4, or just say "what\'s my balance".';
+            return 'Linked. On your next call press 7, then 1, or just say "what\'s my balance".';
           }
           if (a === 'banktest') {
             if (plaid.mode !== 'sandbox') return 'Test banks are only in test mode.';
             const t = await plaid.sandboxToken();
             await plaidLib.addBank({ plaid, store, publicToken: t.publicToken, name: t.name, now });
             auditLog.record('bank-linked', { test: true });
-            return 'A test bank was linked (fake money). On the phone press 7, then 4.';
+            return 'A test bank was linked (fake money). On the phone press 7, then 1.';
           }
           if (a === 'bankdel') {
             const ok = await plaidLib.removeBank({ plaid, store, id: String(p.id || '') });
@@ -395,7 +395,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (bad) return `Check ${String(bad.name || '').trim() || 'a row'}: it needs a name, street, city, a 2-letter state like NJ, and a 5-digit ZIP code.`;
         await store.set('settings', { ...old, mailTo: filled.map(postmailLib.cleanMailAddress) });
         log('web-settings', { what: 'mailto', n: filled.length });
-        return 'Saved. On your next call press 7, then 1.';
+        return 'Saved. On your next call press 1, then 6.';
       }
       case 'bookdel': {
         const book = (await store.get('book').catch(() => null)) || [];
@@ -411,7 +411,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (bad) return `Check ${bad.name || 'a row'}: it needs a name and a 10-digit fax number.`;
         await store.set('settings', { ...old, faxTo: rows.map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'faxto' });
-        return 'Saved. On your next call press 7, then 1, then 1 to say a letter, and choose fax.';
+        return 'Saved. On your next call press 1, then 6, then 1 to say a letter, and choose fax.';
       }
       case 'faxkey': {
         const key = String(p.faxkey || '').trim();
@@ -445,7 +445,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (!r || !r.ok) return r && (r.status === 401 || r.status === 403) ? 'Ship24 did not accept that key. Copy it again.' : 'Could not check the key right now. Try again in a minute.';
         await putSecret('ship24Key', key);
         log('web-connect', { what: 'tracking' });
-        return 'Live package tracking is connected. On the phone: press 1, then 4, choose a package, and press 2.';
+        return 'Live package tracking is connected. On the phone: press 1, then 3, choose a package, and press 2.';
       }
       case 'ghchat': {
         const key = String(p.ghkey || '').trim();
@@ -456,7 +456,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
         if (!r || !r.ok) return r && r.status === 404 ? 'GitHub could not find the chat file in that repository with this key. Check the repository name, and that the key is for that repository.' : r && (r.status === 401 || r.status === 403) ? 'GitHub did not accept that key. Copy it again.' : 'Could not check the key right now. Try again in a minute.';
         const s0 = await getSecrets(); s0.githubToken = key; s0.chatRepo = repo; await store.set('secrets', s0);
         log('web-connect', { what: 'webchat' });
-        return 'Website chat is connected. On the phone: press 4, then 3.';
+        return 'Website chat is connected. On the phone: press 4, then 2.';
       }
       case 'pgkey': {
         const key = String(p.pgkey || '').trim();
@@ -737,7 +737,7 @@ ${todo.length ? `<ol class="steps"><li>Click <b>Open ${esc(bank)}</b>. It opens 
     return list;
   }
 
-  // Contact a company (Ask, call or chat: 4, then 3): what callers said after
+  // Contact a company (Calls and contacts: 4, then 2): what callers said after
   // calling a company, and numbers they typed. Tips are never called on
   // their own: check them on the company's own website first.
   async function supportTips(f) {
@@ -746,7 +746,7 @@ ${todo.length ? `<ol class="steps"><li>Click <b>Open ${esc(bank)}</b>. It opens 
     const tips = Array.isArray(box.tips) ? box.tips : [];
     const stats = (await Promise.all(COMPANIES.map(async (c) => ({ c, st: await store.get('srstat:' + c.id).catch(() => null) })))).filter((x) => x.st && (x.st.ok || x.st.bad));
     const phone = (d) => String(d).replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
-    return `<section class="card"><h2>Tips from your calls (Contact a company)</h2><p class="muted">On the phone, press 4, then 3, and say a company. After a call, you can press 1 (I reached a person), 2 (I did not) or 3 (type a better number). A typed number is never called by itself: check it on the company's own website first.</p>
+    return `<section class="card"><h2>Tips from your calls (Contact a company)</h2><p class="muted">On the phone, press 4, then 2, and say a company. After a call, you can press 1 (I reached a person), 2 (I did not) or 3 (type a better number). A typed number is never called by itself: check it on the company's own website first.</p>
 ${stats.length ? `<ul>${stats.map(({ c, st }) => `<li><b>${esc(c.name)}</b>: reached a person ${Number(st.ok) || 0} times, not ${Number(st.bad) || 0} times${(st.bad || 0) >= 3 && (st.bad || 0) > (st.ok || 0) ? ' <span class="off">(callers hear: this number may be out of date)</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted">No calls reported yet.</p>'}
 ${tips.length ? `<h3>Numbers callers typed</h3><ul>${tips.slice().reverse().map((x) => `<li><b>${esc(x.name)}</b>: ${esc(phone(x.number))} <span class="muted">(${esc(x.at)})</span></li>`).join('')}</ul>${f('srclear', '<button class="ghost">Clear the tips</button>')}` : ''}</section>`;
   }
@@ -764,7 +764,7 @@ ${found === null ? '<p class="muted">This needs Google Maps, on the Connect page
     const mrows = [0, 1, 2, 3, 4, 5].map((i) => st.mailTo[i] || { name: '', line1: '', line2: '', city: '', state: '', zip: '' });
     return `<section class="card"><h2>Cars, letters and your address book on the phone</h2>
 <p><b>Call a car: press 2, then 2.</b> Your own car services come first (from this page, or added by phone with 8), then <b>Uber</b> (its call-to-ride line; it knows you by the phone you call from and texts you the ride details, so call Dialdesk from your mobile). Press <b>9</b> for <b>more taxis and car services near you</b>, from Google Maps near your home ZIP code (with a phone number, badly rated ones left out), plus ones that are only on the web. If a car service has a booking page on its website, you can press <b>2</b> to <b>book on the website</b>: Dialdesk fills in your name and phone number, asks you for the pickup, drop off, day and time, always picks paying the driver, reads it back, and books only after you press 1. It never types a card number or logs in; if the website wants one, it stops and offers to call them or connect you to one of your agents. Press <b>8</b> to add one that is not on the list, like a local car service that is not on Google. If you saved places (Settings), it asks where to pick you up and tells you what to say.</p>
-<p><b>Write a letter: press 7, then 1.</b> Press <b>1</b> to <b>say a new letter</b> in your own words. The AI writes it up neatly and reads it back. Then choose: <b>1 mail it by USPS</b> (to a mailing address below, about $1–2), <b>2 email it</b> (to someone in your address book, free), or <b>3 fax it</b> (to a fax number below, about 1 to 2 cents a page). Nothing is sent until you press 1 to confirm. Or press <b>2</b> to mail a <b>PDF from your email</b>: pick the email, pick a mailing address you saved below, and press 1. PostGrid prints it and mails it by USPS First-Class (about $1–2 a letter, paid on your own PostGrid account; set it up on the Connect page). Your delivery address (Orders page) is the return address. Up to 5 mailed letters and 10 faxes a month.</p>
+<p><b>Write a letter: press 1, then 6.</b> Press <b>1</b> to <b>say a new letter</b> in your own words. The AI writes it up neatly and reads it back. Then choose: <b>1 mail it by USPS</b> (to a mailing address below, about $1–2), or <b>2 fax it</b> (to a fax number below, about 1 to 2 cents a page). To send an email instead, press 1, then 2 on the phone: say it, and choose who gets it. Nothing is sent until you press 1 to confirm. Or press <b>2</b> to mail a <b>PDF from your email</b>: pick the email, pick a mailing address you saved below, and press 1. PostGrid prints it and mails it by USPS First-Class (about $1–2 a letter, paid on your own PostGrid account; set it up on the Connect page). Your delivery address (Orders page) is the return address. Up to 5 mailed letters and 10 faxes a month.</p>
 <p><b>Forwarding emails</b> is in Email (key 1): in any email, press <b>8</b>, pick a person, press 1.</p></section>
 ${finder}
 ${await supportTips(f)}
@@ -772,7 +772,7 @@ ${await supportTips(f)}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
 <section class="card"><h2>My agents (get help from a person: press 7, then 3)</h2>${env.DIALDESK_CONCIERGE === 'on' ? '' : '<p><b>Turned off.</b> Concierge and errand agents are not connected by phone. Names saved here are kept.</p>'}<p class="muted">Services with a real person who helps you over the phone, like Shopasgo or ProClick, or your bank's phone line. When something needs a card number or a log-in, Dialdesk connects your call to them and you type it to them, on their line. Dialdesk only connects the call: it does not record it, hear what you type or keep it. You can also add one by phone (press 7, 3, then 8).</p>${f('agents', `${grows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="gn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Shopasgo' : ''}"></label><label>Phone number<input name="gp${i}" maxlength="20" value="${esc(r.number)}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
-<section class="card"><h2>Mailing addresses (for letters: press 7, then 1)</h2>${f('mailto', `${mrows.map((r, i) => `<div class="grid"><label>Name<input name="mn${i}" maxlength="40" value="${esc(r.name)}" placeholder="${i === 0 ? 'County Clerk' : ''}"></label><label>Street<input name="ma${i}" maxlength="60" value="${esc(r.line1)}"></label><label>Apt / suite<input name="mb${i}" maxlength="60" value="${esc(r.line2)}"></label><label>City<input name="mc${i}" maxlength="40" value="${esc(r.city)}"></label><label>State<input name="ms${i}" maxlength="2" value="${esc(r.state)}" placeholder="${i === 0 ? 'NJ' : ''}" class="sm"></label><label>ZIP<input name="mz${i}" maxlength="10" inputmode="numeric" value="${esc(r.zip)}" class="sm"></label></div>`).join('')}
+<section class="card"><h2>Mailing addresses (for letters: press 1, then 6)</h2>${f('mailto', `${mrows.map((r, i) => `<div class="grid"><label>Name<input name="mn${i}" maxlength="40" value="${esc(r.name)}" placeholder="${i === 0 ? 'County Clerk' : ''}"></label><label>Street<input name="ma${i}" maxlength="60" value="${esc(r.line1)}"></label><label>Apt / suite<input name="mb${i}" maxlength="60" value="${esc(r.line2)}"></label><label>City<input name="mc${i}" maxlength="40" value="${esc(r.city)}"></label><label>State<input name="ms${i}" maxlength="2" value="${esc(r.state)}" placeholder="${i === 0 ? 'NJ' : ''}" class="sm"></label><label>ZIP<input name="mz${i}" maxlength="10" inputmode="numeric" value="${esc(r.zip)}" class="sm"></label></div>`).join('')}
 <p class="muted">To remove one, clear its row, then save.</p><button class="big">Save</button>`)}</section>
 <section class="card"><h2>Fax numbers (for letters you say on the phone)</h2>${f('faxto', `${frows.map((r, i) => `<div class="grid"><label>Name<input name="fn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Doctor office' : ''}"></label><label>Fax number<input name="fp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
@@ -807,15 +807,15 @@ ${await minyanSection(f)}
     return `<section class="card"><h2>Find a minyan (press 6 on the phone)</h2>${today}<p class="muted">Press 6 to find a minyan near home, near any 5-digit ZIP code, or near any place you say, like an airport, a hospital or a city anywhere in the world. Dialdesk searches Google Maps and the web for every shul, Chabad house and minyan group there (also WhatsApp groups and informal minyanim, when a website mentions them), then reads their websites for Shacharis, Mincha and Maariv times and phone numbers. You can also say a shul's name: with one match you hear its times, address, phone and nusach at once; if shuls in several cities have that name, it asks which city. Say a city, and it asks which shul you want (press 1 for a short list). You hear the website each time came from, and press 4 to be connected. Nothing is made up; websites can be out of date, so call to confirm. Reading websites is free; the web search uses the flights key (Connect page, box 8), 2 searches per place, and each place is remembered for 3 days.</p></section>`;
   }
 
-  // Contacts added on the phone (press 4, then 4). Shown here, removable.
+  // Contacts added on the phone (press 4, then 3). Shown here, removable.
   async function bookSection(f) {
     const book = (await store.get('book').catch(() => null)) || [];
     const list = Array.isArray(book) ? book.filter((x) => x && x.name) : [];
     const line = (x) => [x.line1 ? `${esc(x.line1)}, ${esc(x.city)}, ${esc(x.state)} ${esc(x.zip)}` : '', x.email ? esc(x.email) : '', x.phone ? 'phone ' + esc(x.phone) : '', x.fax ? 'fax ' + esc(x.fax) : ''].filter(Boolean).join(' · ');
     const body = list.length
       ? f('bookdel', `<ul class="zelle">${list.map((x, i) => `<li><label class="chk"><input type="checkbox" name="bd${i}"> <b>${esc(x.name)}</b></label> <span class="muted">${line(x)}</span></li>`).join('')}</ul><button class="ghost">Remove the checked ones</button>`)
-      : '<p class="muted">None yet. On the phone, press 4, then 4, then 1 to add a person or place by voice.</p>';
-    return `<section class="card"><h2>Added by phone (address book: press 4, then 4)</h2><p class="muted">These work for letters, email, fax and calls, the same as the lists above.</p>${body}</section>`;
+      : '<p class="muted">None yet. On the phone, press 4, then 3, then 1 to add a person or place by voice.</p>';
+    return `<section class="card"><h2>Added by phone (address book: press 4, then 3)</h2><p class="muted">These work for letters, email, fax and calls, the same as the lists above.</p>${body}</section>`;
   }
 
   const pill = (on, yes = 'ON', no = 'OFF') => `<span class="pill ${on ? 'on' : 'off'}">${on ? yes : no}</span>`;
@@ -927,14 +927,14 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
     return `<section class="card"><h2>1. AI ${st(aiOn)}</h2><p class="muted">Needed for: Ask a question, email summaries and attachments, writing letters, the shopping assistant, and finding phone numbers and chat pages on the web. About $1–3 a month.</p>${ai}</section>
 <section class="card"><h2>2. Real orders ${st(liveOn)}</h2>${orders}</section>
 <section class="card"><h2>3. Email ${st(mailOn)}</h2><p class="muted">Hear your Gmail on the phone (key 1).</p>${mail}</section>
-<section class="card"><h2>4. Mail letters by USPS ${st(pgOn)}</h2><p class="muted">Optional. Say a letter on the phone, or mail a PDF from your email, as a real letter (press 7, then 1). PostGrid charges about $1–2 a letter, on your own account; no monthly fee.</p>${pg}</section>
+<section class="card"><h2>4. Mail letters by USPS ${st(pgOn)}</h2><p class="muted">Optional. Say a letter on the phone, or mail a PDF from your email, as a real letter (press 1, then 6). PostGrid charges about $1–2 a letter, on your own account; no monthly fee.</p>${pg}</section>
 <section class="card"><h2>5. Fax ${st(faxOn)}</h2><p class="muted">Optional. Fax a letter you say on the phone. Telnyx charges about 1 to 2 cents a page plus $1 a month for the fax number, on your own account.</p>${faxOn ? '<p class="on">✓ Faxing is connected.</p>' : `<ol><li>Open <a href="https://telnyx.com/sign-up" target="_blank" rel="noreferrer">telnyx.com/sign-up</a> and make an account. Add a payment method and a little money (Billing).</li>
 <li>Open <a href="https://portal.telnyx.com/#/call-control/fax" target="_blank" rel="noreferrer">portal.telnyx.com/#/call-control/fax</a> (Fax → <b>Fax API applications</b>).</li>
 <li>Click <b>Add new app</b>, name it <b>Dialdesk</b>. For <b>Webhook URL</b> type your website address (for example https://mydialdesk.com/shop). Click <b>Next</b> through the steps and <b>Save</b>.</li>
 <li>Click <b>Numbers</b> → <b>Search &amp; Buy</b>, buy one US number (about $1 a month), and in its settings choose the <b>Dialdesk</b> fax app.</li>
 <li>Open <a href="https://portal.telnyx.com/#/api-keys" target="_blank" rel="noreferrer">portal.telnyx.com/#/api-keys</a>, click <b>Create API Key</b>, and copy it (it starts with KEY).</li>
 <li>Paste it below and click <b>Connect fax</b>. This page checks the app and number for you.</li></ol>${f('faxkey', '<input name="faxkey" type="password" autocomplete="new-password" placeholder="KEY..." class="md" data-go> <button>Connect fax</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
-<section class="card"><h2>6. Website chat by phone ${st(chatOn)}</h2><p class="muted">Optional. Chat with a company's live agent on its website, by phone (press 4, then 3). Needs the AI (box 1) too. A hidden browser runs for free on your own GitHub account. Only chats that need no log-in.</p>${chatOn ? '<p class="on">✓ Website chat is connected.</p>' : `<ol><li>Your private repository with the chat files must be ready (Claude sets it up for you).</li>
+<section class="card"><h2>6. Website chat by phone ${st(chatOn)}</h2><p class="muted">Optional. Chat with a company's live agent on its website, by phone (press 4, then 2). Needs the AI (box 1) too. A hidden browser runs for free on your own GitHub account. Only chats that need no log-in.</p>${chatOn ? '<p class="on">✓ Website chat is connected.</p>' : `<ol><li>Your private repository with the chat files must be ready (Claude sets it up for you).</li>
 <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">github.com/settings/personal-access-tokens/new</a>. Name it <b>Dialdesk chat</b>. Expiration: <b>1 year</b>.</li>
 <li>Under <b>Repository access</b> choose <b>Only select repositories</b>, and pick your chat repository.</li>
 <li>Under <b>Permissions</b> → <b>Repository permissions</b>, set <b>Actions</b> to <b>Read and write</b>.</li>

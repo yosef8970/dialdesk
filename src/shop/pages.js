@@ -59,14 +59,14 @@ const PAGES = {
 <ol>
 <li>You call your Dialdesk number from any phone: a landline, a flip phone or a kosher phone.</li>
 <li>You type your PIN. After 3 wrong tries, the call ends.</li>
-<li>The main menu opens. Press 1 for email and packages, 2 for getting around (directions, a car, flights or trips), 3 for shopping, 4 to ask, call or chat, 5 for today's weather and markets, 6 for minyan and zmanim, and 7 for letters, faxes and sending money. Press 8 to just say what you want, 9 to hang up, and 0 for help. Star goes back one step.</li>
+<li>The main menu opens. Press 1 for email, packages and letters, 2 for getting around (directions, a car, flights or trips), 3 for shopping, 4 for calls and contacts (find a number, reach a company, your address book, speed dial), 5 for today's weather and markets, 6 for minyan and zmanim, and 7 for money (bank balances and paying someone). Press 8 for the assistant: ask anything or say what you want. 9 hangs up, and 0 is help. Star goes back one step.</li>
 <li>Dialdesk speaks the answer: your newest emails, directions with live traffic, the weather, where a package is, or a short answer to a question you asked out loud.</li>
 </ol>
 <h2>Built for how people really talk</h2>
 <ul>
 <li><b>Each menu knows its own words.</b> In the minyan menu, "school" is heard as "shul" and "minion" as "minyan". Names are matched by how they sound, so Lutzk, Lutsk or Lutz all find the same shul.</li>
 <li><b>It asks when it isn't sure.</b> Say the same thing twice and Dialdesk asks which word you meant. A misspelled shopping item, or a name that only sounds like someone in your address book, gets "Did you mean ...?" before anything happens.</li>
-<li><b>Information only.</b> Ask anything gives facts, in professional words. It is not a friend or a therapist, and it does not decide things for you, like what to make for supper, but it gives kosher recipes. Anyone in danger is given 9 1 1 and the 988 crisis line.</li>
+<li><b>A real assistant, with rules.</b> Press 8 and ask anything, like a chat: it searches the web for current facts and answers in clear, professional words. It gives information, not personal advice: it will not choose your supper or your shul, but it gives kosher recipes and lists of ideas. It does not discuss intimacy, private women's matters, psychology or feelings. Anyone in danger is given 9 1 1 and the 988 crisis line.</li>
 <li><b>Start by talking.</b> Right after your PIN, just say what you want. Press 0 to hear the choices instead. To keep costs low, the main menu listens only once a call; after that, press 8 to talk.</li>
 <li><b>Smarter shul search.</b> A shul's name near home wins over a far-away city with the same name. If a town nearby has the same name as a shul, Dialdesk asks which one you meant. "Bobov in Boro Park" looks for that shul in that place.</li>
 <li><b>Never calls the wrong person.</b> If two saved names fit what you said, like Avi Cohen and Ari Cohen, Dialdesk asks which one before it dials. Dashes in names don't matter.</li>

@@ -54,7 +54,7 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
     const c = new Call(srv);
     await c.dial(); await c.press(PIN);
     let r = await c.press('8');
-    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 3\./);
+    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 2\./);
     r = await c.press('3');
     assert.match(r.text, /Contact a company, without logging in\. Say the company/);
     r = await c.sayWords('Acme');
@@ -99,9 +99,9 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
     r = await c.press('5');
     assert.match(r.text, /The chat said: Agent Dana: How can I help\?/);
     r = await c.press('9');
-    assert.match(r.text, /The chat is ended\. Ask and call\./);
+    assert.match(r.text, /The chat is ended\. Calls and contacts\./);
     // Calling a number typed on the keypad, from the phone finder.
-    r = await c.press('2');
+    r = await c.press('1');
     assert.match(r.text, /[Tt]o call a number you know, type it now, 10 digits/);
     r = await c.press('7325550100');
     assert.match(r.text, /Connecting calls is turned off on your website, in Settings/);
@@ -165,7 +165,9 @@ test('book a ride on a car service website: fills the form, pays the driver, boo
     r = await c.sayWords('5 Oak Street Lakewood');
     assert.match(r.text, /asks for the day/);
     assert.match(r.text, /Or type the month and day, 4 digits/);
-    r = await c.press('1220');
+    // Two days from now, so the date is never in the past.
+    const soon = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + 2 * 86400000)).replace('/', '');
+    r = await c.press(soon);
     assert.match(r.text, /asks for the time/);
     r = await c.press('0330');
     assert.match(r.text, /3 30\. For A M, press 1\. For P M, press 2\./);
@@ -175,7 +177,7 @@ test('book a ride on a car service website: fills the form, pays the driver, boo
     assert.match(r.text, /Filling it in\./);
     const fv = await srv.store.get('chatform:' + id);
     assert.strictEqual(fv.Time, '15:30');
-    assert.match(fv.Date, /^20\d\d-12-20$/);
+    assert.match(fv.Date, new RegExp(`^20\\d\\d-${soon.slice(0, 2)}-${soon.slice(2)}$`));
     assert.strictEqual(fv.Passengers, '2');
     assert.strictEqual(fv._done, 1);
     assert.ok(!fv._go, 'nothing is booked yet');

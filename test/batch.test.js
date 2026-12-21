@@ -263,10 +263,10 @@ test('0, 0, 0 at the main menu: where to find each thing, in short pages; a firs
   let r = await c.press('0');
   assert.match(r.text, /^Where to find things\. The next minyan near home: 6, then 1\. Shacharis, Mincha or Maariv: 6, then 2, 3 or 4\. Zmanim: 6, then 5/);
   const seen = [r.text];
-  for (let i = 0; i < 3; i++) { r = await c.press('0'); seen.push(r.text); }
+  for (let i = 0; i < 4; i++) { r = await c.press('0'); seen.push(r.text); }
   for (const t of seen) assert.ok(words(t) <= 75, `page: ${words(t)} words`);
   assert.match(seen.join(' '), /A taxi or car service: 2, then 2/);
-  assert.match(seen.join(' '), /Find a phone number: 4, then 2/);
+  assert.match(seen.join(" "), /Find a phone number: 4, then 1/, seen.join("\n"));
   assert.match((await c.press('0')).text, /^Where to find things/, 'it starts again');
   assert.match((await c.press('2')).text, /^Getting around\./);
 }));

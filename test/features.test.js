@@ -276,7 +276,7 @@ test('email: attachment opened with 8; continue where you left off', () => withS
   r = await c.press('*');                     // back to the list
   assert.match(r.text, /Press a number anytime to open one/);
   r = await c.press('*');                     // back to email home
-  assert.match(r.text, /To continue where you left off, press 5\./);
-  r = await c.press('5');
+  assert.match(r.text, /To continue where you left off, press 7\./);
+  r = await c.press('7');
   assert.match(r.text, /^Continuing\. Message 2 of/);
 }, SCRIPT_MAIL));

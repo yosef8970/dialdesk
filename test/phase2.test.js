@@ -91,12 +91,12 @@ async function login(srv) {
   return c;
 }
 
-test('by phone: Email, then 6; bills read one at a time; Zelle asks the PIN again first', () => withServer(async (srv) => {
+test('by phone: Email, then 8; bills read one at a time; Zelle asks the PIN again first', () => withServer(async (srv) => {
   await prefill(srv.store, ['zelle', 'bills']);
   const c = await login(srv);
   let r = await c.press('1');
-  assert.match(r.text, /For account alerts, press 6\./);
-  r = await c.press('6');
+  assert.match(r.text, /For account alerts, press 8\./);
+  r = await c.press('8');
   assert.match(r.text, /^Account alerts\. Zelle, press 1\. Bills and autopay, press 3\. To check your email for new alerts, press 9\. To go back, press star\.$/);
   r = await c.press('3');
   assert.match(r.text, /^Bills and autopay\. 2 alerts\. Alert 1 of 2\. JCP&L: a bill of 112 dollars and 40 cents, due Dec 28\./);
@@ -141,7 +141,7 @@ test('not set up, or the off switch: said plainly, and nothing is read', async (
     const c = await login(srv);
     let r = await c.press('1');
     assert.doesNotMatch(r.text, /account alerts/);
-    r = await c.press('6');
+    r = await c.press('8');
     assert.match(r.text, /Account alerts are not turned on yet\. To choose them, open your Dialdesk website and go to the Accounts page\./);
   });
   await withServer(async (srv) => {
@@ -179,7 +179,7 @@ test('website Accounts page: choose alerts once, see counts, safety and recent e
   assert.match(r.body, /Saved keys are <b>encrypted<\/b>/);
   assert.match(r.body, /Connect your email first/);
   r = await post({ a: 'accounts', k: r.k, p: 'accounts', al_zelle: 'on', al_travel: 'on' });
-  assert.match(r.body, /Saved\. On your next call press 1, then 6/);
+  assert.match(r.body, /Saved\. On your next call press 1, then 8/);
   assert.deepEqual((await store.get('accounts')).on, ['zelle', 'travel']);
   assert.match(r.body, /Accounts page saved/);
   r = await post({ a: 'alertsnow', k: r.k, p: 'accounts' });

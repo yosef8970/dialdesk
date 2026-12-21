@@ -74,7 +74,7 @@ test('by phone: the email list never reads an indecent subject; phone finder ref
     assert.ok(!/XXX/i.test(r.text));
     await c.press('*'); await c.press('*'); await c.press('*');
     await c.press('4');
-    await c.press('2');
+    await c.press('1');
     r = await c.sayWords('strip club in Lakewood');
     assert.match(r.text, /^I am sorry, I cannot help with that on this line\./);
   } finally { await srv.close(); }

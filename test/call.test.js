@@ -103,7 +103,7 @@ test('three silences in a menu hang up politely', () => withServer(async (srv) =
 test('wrong keys are explained and the menu repeats; 0 is help everywhere', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('8');
-  assert.match(r.text, /^Ask and call\./);
+  assert.match(r.text, /^Calls and contacts\./);
   r = await c.press('7');
   assert.match(r.text, /not an option/);
   r = await c.press('*');
@@ -113,10 +113,10 @@ test('wrong keys are explained and the menu repeats; 0 is help everywhere', () =
   assert.match(r.text, /^More services\. To call a car, press 1\./);
 }));
 
-test('email home says the new-mail count first, then four short choices; folders on 2', () => withServer(async (srv) => {
+test('email home says the new-mail count first, then the choices; folders on 5', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('1');
-  assert.match(r.text, /^One moment\. Email\. You have 4 new emails\. To hear them, press 1\. For folders, press 2\. To find emails from someone, press 3\. For your packages, press 4\. To go back, press star\.$/);
+  assert.match(r.text, /^One moment\. Email\. You have 4 new emails\. To hear them, press 1\. To write an email, press 2\. To track your packages, press 3\. To find emails from someone, press 4\. For folders, press 5\. To send a letter by mail or fax, press 6\. To go back, press star\.$/);
   r = await c.press('2');
   // 5 at a time (src/paged.js); 9 says the rest.
   for (const s of ['For Important, press 1.', 'For Personal, press 2.', 'For Bills, press 3.', 'For Orders and deliveries, press 4.', 'For Promotions, press 5.', 'For more, press 9.']) assert.ok(r.text.includes(s), `missing: ${s}`);
@@ -516,7 +516,6 @@ test('mail a PDF from an email by USPS: saved address, cost read back, sent only
   assert.match(r.text, /^Done\. It goes to County Clerk by U S P S first class/);
   assert.equal(srv.calls.letters.length, 1);
   assert.deepEqual(srv.calls.letters[0], { to: 'County Clerk', toZip: '08753', from: '1 Elm St', pdf: 9, cls: 'first_class', place: 'insert_blank_page' });
-  r = await c.press('1');
   r = await c.press('2');
   assert.match(r.text, /You already mailed 1 letters this month, your limit\./);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), POSTGRID_API_KEY: 'live_sk_testtesttest', DIALDESK_MAIL_LIMIT: '1', DIALDESK_MAIL_TO: JSON.stringify([{ name: 'County Clerk', line1: '33 Washington St', city: 'Toms River', state: 'NJ', zip: '08753' }]) }));
@@ -525,7 +524,7 @@ test('mailing documents stays off until a PostGrid key is connected', () => with
   const c = await login(srv);
   await c.press('5');
   const r = await c.press('2');
-  assert.match(r.text, /^Sending letters needs someone to send to\. To add a mailing address, an email address or a fax number by phone, go to the main menu and press 4, then 4/);
+  assert.match(r.text, /^Sending letters by mail or fax needs a mailing address or a fax number\. .*press 4, then 3\. You have 4 new emails/);
 }));
 
 test('a slow email script gets "One moment" and a second try, not an error', () => withServer(async (srv) => {
@@ -539,12 +538,12 @@ test('a slow email script gets "One moment" and a second try, not an error', () 
   assert.match(r.text, /One moment\. Still loading\. One more moment\. Sorry, that service is slow to answer right now\. Please try again in a minute\. Back at the main menu\./);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32) }));
 
-test('say a letter on the phone, hear it, then mail, email or fax it, each only after pressing 1', () => withServer(async (srv) => {
+test('say a letter on the phone, hear it, then mail or fax it; write an email the same way; each only after pressing 1', () => withServer(async (srv) => {
   await srv.store.set('list', { address: { first: 'Sam', last: 'Lee', line1: '1 Elm St', city: 'Lakewood', state: 'NJ', zip: '08701', phone: '7325550100' } });
   const c = await login(srv);
   await c.press('5');
   let r = await c.press('2');
-  assert.match(r.text, /^Write and send a letter\. To say a new letter, press 1\./);
+  assert.match(r.text, /^Letters by mail or fax\. To say a new letter, press 1\./);
   const say = async () => {
     r = await c.press('1');
     assert.match(r.text, /Say your letter now/);
@@ -554,7 +553,7 @@ test('say a letter on the phone, hear it, then mail, email or fax it, each only 
     r = await c.press('1');
     r = await c.sayWords('my date of birth is march 3 1960 thank you');
     r = await c.press('2');
-    assert.match(r.text, /^Here is your letter\. .+ To mail it by U S P S, press 1\. To email it, press 2\. To fax it, press 3\. To hear it again, press 4\. To change it, press 5\./);
+    assert.match(r.text, /^Here is your letter\. .+ To mail it by U S P S, press 1\. To fax it, press 2\. To hear it again, press 4\. To change it, press 5\./);
   };
   // 1. Mail
   await say();
@@ -566,23 +565,31 @@ test('say a letter on the phone, hear it, then mail, email or fax it, each only 
   r = await c.press('1');
   assert.match(r.text, /^Done\. Your letter goes to County Clerk/);
   assert.match(srv.calls.letters[0].html, /Dear County Clerk,.*birth certificate.*march 3 1960.*Sincerely,<\/p><p>Sam Lee/i);
-  // 2. Email (after sending, the caller is back on Letters and money)
-  r = await c.press('1');
-  await say();
+  // 2. Email: Email, then 2 (write an email). After sending a letter, the
+  // caller is back on Letters; star goes to Email.
+  r = await c.press('*');
+  assert.match(r.text, /^Email\. You have 4 new emails/);
   r = await c.press('2');
+  assert.match(r.text, /^Write an email\. Say your email now/);
+  r = await c.sayWords('please send me a copy of my birth certificate');
+  r = await c.press('2');
+  assert.match(r.text, /^Here is your email\. .+ To choose who gets it, press 1\./);
+  assert.doesNotMatch(r.text, /U S P S|fax/);
+  r = await c.press('1');
   assert.match(r.text, /^Who should I email it to\? For Jane, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /Email it to Jane, at j a n e, at e x a m p l e dot com\? To send it, press 1\./);
   assert.equal(srv.calls.sends, undefined);
   r = await c.press('1');
-  assert.match(r.text, /^Done\. Your letter was emailed to Jane\./);
+  assert.match(r.text, /^Done\. Your email was sent to Jane\. You have 4 new emails/);
   assert.equal(srv.calls.sends[0].to, 'jane@example.com');
-  assert.equal(srv.calls.sends[0].subject, 'A letter from Sam Lee');
-  assert.match(srv.calls.sends[0].text, /^Dear Jane,\n\n.*birth certificate[\s\S]*Sincerely,\nSam Lee$/);
+  assert.equal(srv.calls.sends[0].subject, 'A message from Sam Lee');
+  assert.match(srv.calls.sends[0].text, /birth certificate/);
+  r = await c.press('6');
+  assert.match(r.text, /^Letters by mail or fax\./);
   // 3. Fax
-  r = await c.press('1');
   await say();
-  r = await c.press('3');
+  r = await c.press('2');
   assert.match(r.text, /^Who should I fax it to\? For Doctor, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /Fax it to Doctor, at 7 3 2/);
@@ -630,51 +637,51 @@ test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local
 
 test('ask anything: a spoken question gets a short spoken answer, kept out of the logs', () => withServer(async (srv) => {
   const c = await login(srv);
+  c.classic = false;
   let r = await c.press('8');
-  assert.match(r.text, /^Ask and call\. To ask a question/);
-  r = await c.press('1');
-  assert.match(r.text, /Say your question/);
-  assert.match(r.xml, /input="speech"/);
+  assert.match(r.text, /^Assistant\. Ask me anything, or tell me what to do/);
+  assert.match(r.xml, /input="dtmf speech"/);
   r = await c.sayWords('what is the weather tomorrow in monsey');
   assert.match(r.text, /One moment, I am looking that up\. Tomorrow in Monsey it will be sunny, with a high of 41 degrees/);
   assert.doesNotMatch(r.text, /\*/, 'no markdown read aloud');
-  assert.match(r.text, /To continue, just ask your next question\. To go back, press star\.$/);
+  assert.match(r.text, /To continue, just talk\. To go back, press star\.$/);
   assert.match(r.xml, /input="dtmf speech"/, 'it listens for the next question right away');
   const body = srv.calls.asks[0];
   assert.equal(body.model, 'claude-haiku-5-5');
   assert.equal(body.tools[0].type, 'web_search_20260318');
-  assert.equal(body.tools[0].max_uses, 1);
+  assert.equal(body.tools[0].max_uses, 2);
   r = await c.press('5');
   assert.match(r.text, /^Tomorrow in Monsey/);
-  r = await c.sayWords('who should I vote for in the election');
-  assert.match(r.text, /cannot help with that on this line/);
-  assert.equal(srv.calls.asks.length, 1, 'politics is stopped before any paid call');
-  assert.doesNotMatch(JSON.stringify(srv.logs || []), /monsey|election/i);
+  r = await c.sayWords('should I go to school today');
+  assert.match(r.text, /That choice is yours to make/);
+  assert.equal(srv.calls.asks.length, 1, 'a personal choice is stopped before any paid call');
+  assert.doesNotMatch(JSON.stringify(srv.logs || []), /monsey|school/i);
 }, { ANTHROPIC_API_KEY: 'sk-test' }));
 
-test('ask anything is a chat: just keep asking, 7 questions make a conversation, then a new one starts', () => withServer(async (srv) => {
+test('the assistant is a chat: just keep talking; the last 10 are remembered; an action is done, not answered', () => withServer(async (srv) => {
   const c = await login(srv);
+  c.classic = false;
   await c.press('8');
-  await c.press('1');
   let r = await c.sayWords('what is the weather tomorrow in monsey');
-  for (let i = 2; i <= 7; i++) {
+  for (let i = 2; i <= 12; i++) {
     r = await c.sayWords('and the day after');
-    assert.doesNotMatch(r.text, /press 1|follow up/);
+    assert.doesNotMatch(r.text, /press 1|follow up|conversation is complete/);
     const sent = srv.calls.asks[i - 1].messages;
-    assert.equal(sent.length, (i - 1) * 2 + 1, `question ${i} carries the ${i - 1} before it`);
+    assert.equal(sent.length, Math.min(i - 1, 10) * 2 + 1, `question ${i} carries up to 10 before it`);
   }
-  assert.match(r.text, /That was question 7, so this conversation is complete\. Your next question starts a new conversation\./);
-  r = await c.sayWords('what is the weather tomorrow in monsey');
-  assert.equal(srv.calls.asks[7].messages.length, 1, 'question 8 starts a new conversation');
   r = await c.silence();
   assert.match(r.text, /^Please ask your next question, or press star to go back\./);
-  r = await c.press('*');
-  assert.match(r.text, /^Ask and call\./);
-  // No monthly cap: many more questions still get answers.
-  await srv.store.set(Object.keys(srv.store.dump ? srv.store.dump() : {}).find((k) => k.startsWith('asks:')) || 'asks:x', 500);
-  await c.press('1');
+  r = await c.press('1');
+  assert.match(r.text, /^New conversation\. Go ahead, I am listening\./);
   r = await c.sayWords('what is the weather tomorrow in monsey');
-  assert.doesNotMatch(r.text, /used all/);
+  assert.equal(srv.calls.asks[12].messages.length, 1, 'a new conversation starts fresh');
+  // Said in the middle of the chat, "go to my shopping list" is done.
+  const asks = srv.calls.asks.length;
+  r = await c.sayWords('read my shopping list');
+  assert.equal(srv.calls.asks.length, asks, 'an action is not sent to the AI');
+  assert.match(r.text, /list/i);
+  r = await c.press('*');
+  assert.doesNotMatch(r.text, /^Assistant/);
 }, { ANTHROPIC_API_KEY: 'sk-test' }));
 
 test('find a phone number by name and town, then call it', () => withServer(async (srv) => {
@@ -692,7 +699,7 @@ test('phone finder: a company not on the map is looked up on the web', () => wit
   const c = await login(srv);
   await c.press('8');
   await c.press('2');
-  const r = await c.sayWords('zzz no such place airline');
+  const r = await c.sayWords('zzz no such place');
   assert.match(r.text, /I did not find it on the map\. One moment, I am looking on the web\./);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
 
@@ -730,10 +737,10 @@ test('address book by phone: add an address, an email and a phone number, then u
   for (const bad of ['Rivky', 'cohen', '5550188', 'Main St']) assert.ok(!logs.includes(bad), `log leaked ${bad}`);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
 
-test('address book: a contact added by phone can get an emailed letter', () => withServer(async (srv) => {
+test('address book: a contact added by phone can get an email written by voice', () => withServer(async (srv) => {
   const c = await login(srv);
   c.classic = false;
-  await c.press('4'); await c.press('4'); await c.press('1');
+  await c.press('4'); await c.press('3'); await c.press('1');
   await c.sayWords('Dovid');
   await c.press('2');
   await c.sayWords('dovid at example dot com');
@@ -742,14 +749,13 @@ test('address book: a contact added by phone can get an emailed letter', () => w
   assert.match(r.text, /^Done\. Address book\./);
   await c.press('*');
   await c.press('*');
-  await c.press('7');
-  r = await c.press('1');
-  assert.match(r.text, /Write and send a letter/);
-  r = await c.press('1');
+  await c.press('1');
+  r = await c.press('2');
+  assert.match(r.text, /^Write an email\./);
   r = await c.sayWords('please call me back tomorrow');
   r = await c.press('2');
-  assert.match(r.text, /To email it, press 2/);
-  r = await c.press('2');
+  assert.match(r.text, /To choose who gets it, press 1/);
+  r = await c.press('1');
   assert.match(r.text, /Who should I email it to\? .*For Dovid, press \d\./);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32) }));
 
@@ -772,12 +778,12 @@ test('card numbers: never stored, sent anywhere or repeated (shopping, ask, phon
   assert.equal(JSON.stringify(await srv.store.get('list')), before, 'nothing added');
   // Ask: nothing goes to the answer service.
   const c2 = await login(srv);
+  c2.classic = false;
   await c2.press('8');
-  await c2.press('1');
   const asks = (srv.calls.asks || []).length;
   r = await c2.sayWords('my card number is 4111 1111 1111 1111');
   assert.match(r.text, /never takes card numbers/);
-  assert.match(r.text, /Say your question/);
+  assert.match(r.text, /Ask me anything/);
   assert.equal((srv.calls.asks || []).length, asks);
   // Phone finder: nothing goes to Google.
   const c3 = await login(srv);

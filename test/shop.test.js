@@ -61,6 +61,8 @@ test('spoken items: amounts in words or digits', () => {
 test('phone: best price is one short sentence, store names only on request, then order with 1', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('3');
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say the item you are looking for/);
+  r = await c.silence();
   assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. 3 items on your list: paper towels, 2 AA batteries and laundry detergent\. For the best price, press 1\. For your list, press 2\. To add an item, press 3\./);
   r = await c.press('1');
   assert.match(r.text, /^Best total, \d+ dollars/);
@@ -168,6 +170,7 @@ test('a failed order says so plainly and nothing is recorded as bought', () => w
 test('empty list: says so and keeps the menu short', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('3');
+  r = await c.silence();
   assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. Your list is empty\./);
   r = await c.press('1');
   assert.match(r.text, /^Your list is empty\. For the best price, press 1\./);

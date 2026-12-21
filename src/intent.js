@@ -1,5 +1,5 @@
 'use strict';
-// "Just say what you want" (main menu 8): one sentence, like "Mincha near
+// The assistant (main menu 8): one sentence, like "Mincha near
 // home", "call Mom", "where is my package" or "is it going to rain", goes
 // straight to the right place. Plain word rules handle almost everything
 // for free; only a sentence they do not understand goes to the AI (Claude
@@ -115,6 +115,8 @@ function rules(speech) {
   if (al) return { do: 'alerts', kind: al };
   // "send 500 dollars to Jane": money requests go to the money menu, never to a question.
   if (/\b(send|wire|pay|transfer|give|zelle)\b.{0,30}(\bdollars?\b|\bbucks\b|\bmoney\b|\$\s?\d)/.test(t)) return { do: 'money', said: 1 };
+  // "send an email to Mom", "write an email": say a new email.
+  if (/\b(send|write|compose|start)\s+(an?\s+)?(new\s+)?(e ?mail|e-mail)\b|\b(e ?mail|e-mail)\s+(mom|dad|my \w+)\b/.test(t) && !/\b(from|did|has|have)\b/.test(t)) return { do: 'writemail' };
   // "did Jane write me", "has Jane emailed me".
   const wrote = t.match(/^(?:did|has|have) (.{2,40}?) (?:write|written|wrote|email|emailed|e-?mailed|send|sent) me(?: (?:anything|an email|a message|back))?$/);
   if (wrote) return { do: 'mailfrom', name: (raw.match(/^(?:did|has|have)\s+(.{2,40}?)\s+(?:write|written|wrote|email|emailed|e-?mailed|send|sent)\b/i) || [])[1] || wrote[1] };
@@ -206,7 +208,7 @@ function alertKind(t) {
   return null;
 }
 
-const KINDS = ['balance', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['balance', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {

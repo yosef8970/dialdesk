@@ -20,8 +20,11 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   const base = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0 });
   const practice = () => (shop && shop.practice ? 'Practice mode, nothing is really bought. ' : '');
 
-  async function start(s, ctx, pre = '') {
+  // The way in is short and listens right away: say an item, like on a
+  // smartphone search box. A pause, a wrong key or 0 gives all the keys.
+  async function start(s, ctx, pre = '', full = false) {
     if (!shop) return ctx.menu({ ...base(s), s: 'info' }, 'Shopping is not set up yet. To go back, press star.');
+    if (speech && shop.priceOne && !full && !pre) return ctx.menu({ ...base(s), s: 'sh' }, `Shopping. ${practice()}Say the item you are looking for, and I will find its best price. Or press 0 for your list and all the choices. To go back, press star.`, SAY);
     const l = await shop.getList();
     return ctx.menu({ ...base(s), s: 'sh' }, `${pre}Shopping. ${practice()}${speech && shop.priceOne ? 'Say any item to hear its best price. ' : ''}${listLine(l.items)}${HOME}`, SAY);
   }
@@ -455,7 +458,11 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   }
 
   async function render(s, opt, ctx) {
-    if (opt.help && s.s === 'sh') return ctx.menu({ ...base(s), s: 'sh', hp: s.hp }, `${HOME_ALL} Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it.`);
+    if (opt.help && s.s === 'sh') {
+      const l = await shop.getList();
+      return ctx.menu({ ...base(s), s: 'sh', hp: s.hp }, `${speech && shop.priceOne ? 'Say any item to hear its best price. ' : ''}${listLine(l.items)}${HOME_ALL} Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it.`, SAY);
+    }
+    if (opt.reprompt && s.s === 'sh') return start(s, ctx, '', true);
     if (opt.help) return start({ ...s, hp: undefined }, ctx, 'Help. Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it. ');
     switch (s.s) {
       case 'shb': return best(s, ctx);

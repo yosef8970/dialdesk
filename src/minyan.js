@@ -783,7 +783,7 @@ function createMinyanPhone(deps = {}) {
     'At an airport, ask for the chapel or the interfaith prayer room.',
     'In a hotel, ask the front desk if there is a Jewish group staying.',
     'A kosher restaurant or grocery nearby usually knows too.',
-    'To find a phone number by name, go to Ask, call or chat, then 2.',
+    'To find a phone number by name, from the main menu press 4, then 1.',
   ];
   // One short tip at a time, so no message runs long.
   function tip(s, ctx, pre = '') {

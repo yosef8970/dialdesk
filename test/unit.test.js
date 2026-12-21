@@ -64,11 +64,11 @@ test('Ask anything is information only: no small talk, mood or therapy; no choos
   const o = { apiKey: 'k', fetchImpl, search: false };
   for (const q of ['how are you doing', 'I feel so lonely today', 'be my therapist', 'can you cheer me up']) {
     const r = await ask(q, o);
-    assert.match(r.text, /^This line gives information only/, q);
+    assert.match(r.text, /^I give information only/, q);
   }
-  for (const q of ['what should I make for supper today', "what's for dinner", 'you decide what we eat tonight']) {
+  for (const q of ['what should I make for supper today', "what's for dinner", 'you decide what we eat tonight', 'in what shul should I daven today', 'should I go to school today']) {
     const r = await ask(q, o);
-    assert.match(r.text, /^That choice is yours to make\./, q);
+    assert.match(r.text, /^That choice is yours to make/, q);
   }
   assert.match((await ask('I want to kill myself', o)).text, /9 8 8, the Suicide and Crisis Lifeline/);
   assert.equal(called, 0, 'none of these reach the AI');

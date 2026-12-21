@@ -49,7 +49,9 @@ exports.handler = async function (context, event, callback) {
     const params = { ...event, t: event.t };
     res.setBody(await loadApp(context).handle(params));
   } catch (e) {
-    console.log(JSON.stringify({ dialdesk: 'fatal', kind: e.kind || 'config' }));
+    // Names and places only, never values: like "ivr.js:1746".
+    const at = (/([\w.-]+\.js):(\d+)/.exec(String((e && e.stack) || '').split('\n').slice(1).join(' ')) || []).slice(1, 3).join(':');
+    console.log(JSON.stringify({ dialdesk: 'fatal', kind: e.kind || 'config', at }));
     res.setBody('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Dialdesk is not available right now. Goodbye.</Say><Hangup/></Response>');
   }
   return callback(null, res);

@@ -111,13 +111,13 @@ async function linkTestBank(srv) {
   await plaidLib.addBank({ plaid, store: srv.store, publicToken: t.publicToken, name: t.name });
 }
 
-test('by phone: 7, then 4 asks the confirmation PIN, then reads balances and charges', () => withServer(async (srv) => {
+test('by phone: 7, then 1 asks the confirmation PIN, then reads balances and charges', () => withServer(async (srv) => {
   await linkTestBank(srv);
   const c = await login(srv);
   let r = await c.press('7');
-  assert.match(r.text, /For your bank balances and recent charges, press 4\./);
+  assert.match(r.text, /^Money\. For your bank balances and recent activity, press 1\./);
   assert.doesNotMatch(r.text, /Shopasgo/);
-  r = await c.press('4');
+  r = await c.press('1');
   assert.match(r.text, /^Bank balances are private\. To confirm, enter your confirmation PIN/);
   assert.equal(srv.plaidSeen.length, 0, 'nothing is read before the PIN');
   r = await c.press(PIN);
@@ -130,7 +130,7 @@ test('by phone: 7, then 4 asks the confirmation PIN, then reads balances and cha
   assert.match(r.text, /Recent activity: United Airlines, 500 dollars\./);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|100 dollars|United/);
   r = await c.press('*');
-  assert.match(r.text, /^Letters and money\./);
+  assert.match(r.text, /^Money\./);
 }, { DIALDESK_CONCIERGE: '' }));
 
 test('by voice: "what\'s my balance"; and with no bank linked it says where to link one', () => withServer(async (srv) => {
@@ -145,16 +145,20 @@ test('by voice: "what\'s my balance"; and with no bank linked it says where to l
   assert.match(r.text, /Bank balances are private/);
 }));
 
-test('no Plaid keys: no bank option on the phone', () => withServer(async (srv) => {
+test('no Plaid keys: key 1 stays in its place and says balances are not set up', () => withServer(async (srv) => {
   const c = await login(srv);
-  const r = await c.press('7');
-  assert.doesNotMatch(r.text, /bank balances/);
+  await c.press('7');
+  const r = await c.press('1');
+  assert.match(r.text, /^Bank balances are not set up\. To hear them by phone, link your bank on your website, on the Accounts page\. Money\./);
+  assert.equal((srv.plaidSeen || []).length, 0);
 }, { PLAID_CLIENT_ID: '', PLAID_SECRET: '' }));
 
 test('real-bank keys without approval stay off', () => withServer(async (srv) => {
   const c = await login(srv);
-  const r = await c.press('7');
-  assert.doesNotMatch(r.text, /bank balances/);
+  await c.press('7');
+  const r = await c.press('1');
+  assert.match(r.text, /^Bank balances are not set up\./);
+  assert.equal((srv.plaidSeen || []).length, 0);
 }, { PLAID_ENV: 'production' }));
 
 test('the pause switch and the caller list from the website', async () => {

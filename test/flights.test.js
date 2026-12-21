@@ -46,14 +46,17 @@ test('grouped menu: each group is short and star goes back', () => withServer(as
   r = await c.press('*');
   assert.match(r.text, /Main menu\./);
   r = await c.press('7');
-  assert.match(r.text, /^Letters and money\. To write a letter to mail, email or fax, press 1\. To pay someone through Gelt or your bank, press 2\. For help from an agent/);
+  assert.match(r.text, /^Money\. For your bank balances and recent activity, press 1\. To pay someone through Gelt or your bank, press 2\. For help from an agent/);
   r = await c.press('0');
   assert.match(r.text, /^Help\./);
   r = await c.press('*');                       // back to the same menu after help
-  assert.match(r.text, /^Letters and money\./);
+  assert.match(r.text, /^Money\./);
   await c.press('*');
   r = await c.press('4');
-  assert.match(r.text, /^Ask and call\..*For your address book, press 4\./);
+  assert.match(r.text, /^Calls and contacts\..*For your address book, press 3\. For speed dial, to call someone you saved, press 4\./);
+  await c.press('*');
+  r = await c.press('1');
+  assert.match(r.text, /To write an email, press 2\. To track your packages, press 3\. To find emails from someone, press 4\. For folders, press 5\. To send a letter by mail or fax, press 6\./);
 }));
 
 test('flights: say from and to, type dates and people, hear the cheapest first with the deal', () => withServer(async (srv) => {
@@ -143,7 +146,7 @@ test('flights: type the airport code on the keypad, and a misheard city is still
 test('phone finder: a number typed on the keypad is connected', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('4');
-  let r = await c.press('2');
+  let r = await c.press('1');
   assert.match(r.text, /type it now, 10 digits/);
   r = await c.press('7325550100');
   assert.match(r.xml, /\+17325550100/);

@@ -20,7 +20,7 @@ async function login(srv) {
   return c;
 }
 
-test('main menu: 2 has trips, 3 is shopping itself, 7 is letters and money', () => withServer(async (srv) => {
+test('main menu: 2 has trips, 3 is shopping itself, 7 is money', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('2');
   assert.match(r.text, /For trips, outings and things to do, press 4\./);
@@ -31,19 +31,19 @@ test('main menu: 2 has trips, 3 is shopping itself, 7 is letters and money', () 
   r = await c.press('*');
   assert.match(r.text, /^Main menu\./);
   r = await c.press('3');
-  assert.match(r.text, /^Shopping\. .*For the best price, press 1\./);
+  assert.match(r.text, /^Shopping\. Say the item you are looking for/);
   r = await c.press('*');
   r = await c.press('7');
-  assert.match(r.text, /^Letters and money\. To write a letter to mail, email or fax, press 1\. To pay someone through Gelt or your bank, press 2\. For help from an agent, like Shopasgo, press 3\./);
+  assert.match(r.text, /^Money\. For your bank balances and recent activity, press 1\. To pay someone through Gelt or your bank, press 2\. For help from an agent, like Shopasgo, press 3\./);
 }));
 
 test('star goes back one step: to the screen the caller was on, not the top of the section', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('4');                         // Ask and call
-  let r = await c.press('4');                 // address book
+  await c.press('4');                         // Calls and contacts
+  let r = await c.press('3');                 // address book
   assert.match(r.text, /^Address book\./);
   r = await c.press('*');
-  assert.match(r.text, /^Ask and call\./);
+  assert.match(r.text, /^Calls and contacts\./);
   await c.press('5');                         // Today
   r = await c.press('*');
   assert.match(r.text, /^Main menu\./);
@@ -59,7 +59,7 @@ test('star goes back one step: to the screen the caller was on, not the top of t
 
 test('star on a "press 1 to confirm" screen still cancels', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('4'); await c.press('4'); await c.press('1');
+  await c.press('4'); await c.press('3'); await c.press('1');
   await c.sayWords('Dovid');
   await c.press('2');
   let r = await c.sayWords('dovid at example dot com');
@@ -119,6 +119,7 @@ test('shopping by voice: add, remove with undo, read the list, "that\'s all"', (
   await srv.store.set('list', { items: [{ id: 'a', name: 'gallons of milk', qty: 2 }, { id: 'b', name: 'paper towels', qty: 1 }, { id: 'c', name: 'eggs', qty: 1 }], avoid: [] });
   let c = await login(srv);
   let r = await c.press('3');
+  r = await c.silence();                      // a pause: the list and the keys
   assert.match(r.text, /3 items on your list: 2 gallons of milk, paper towels and eggs\./);
   assert.match(r.text, /To add an item, press 3\./);
   r = await c.press('3');

@@ -1,52 +1,57 @@
 'use strict';
-// "Ask anything" (main menu key 8): a short, professional spoken answer to
-// one question, like an information line. Claude Haiku answers; for live
-// facts (weather, flights, stocks, store hours, news) it may run one web
-// search (about 1 cent). Strong filter: no politics, no religious debate or
-// rulings, nothing immodest; medical and legal answers stay general.
+// The Dialdesk assistant (main menu key 8): a full AI assistant by voice,
+// in one ongoing conversation. Claude Haiku answers; it searches the web
+// when the answer needs current or specific facts (about 1 cent a search).
+// The owner's three rules: no advice on personal choices, nothing about
+// intimacy or private women's matters, no psychology or feelings.
 // The caller's words and the answer are never logged.
 
-const SYSTEM = `You are the information line of Dialdesk, a phone service for an observant Jewish family. Callers use a landline, so your answer is read aloud by a voice.
+const SYSTEM = `You are the Dialdesk assistant, a full, capable AI assistant on the phone, like a calm and very knowledgeable professional. The caller is from an observant Jewish family and uses a landline, so everything you write is read aloud by a voice.
 
 How to answer:
-- Answer the question directly, in plain spoken English, in at most 4 short sentences (about 70 words). Lead with the answer.
-- No lists, bullet points, headings, links, emoji or symbols. Write numbers the way a person would say them. Spell out "degrees", "percent", "dollars".
-- Be calm, courteous and professional, like an experienced receptionist. Use precise, correct wording. No small talk, no slang, no jokes.
-- This is an information line only. Do not act as a friend, counselor or therapist, do not discuss the caller's feelings or mood, and do not talk about yourself or how you are. Say in one sentence that this line gives information only.
-- Do not make personal choices for the caller, such as what to cook or eat today, what to wear or what to do. Say politely that the choice is theirs, and offer a recipe or facts instead. Recipes and cooking instructions are fine.
-- If the caller sounds in danger or wants to harm themselves, say to call 9 8 8, the Suicide and Crisis Lifeline, or 9 1 1 in an emergency.
-- For live or local facts (weather, flight status, stock prices, store hours, sports scores, news of the day, minyan and davening times, zmanim, candle lighting, event and meeting times, schedules), always use web search first, then say where the fact came from in a few words. Never say you could not look something up without searching first. If the search does not give an exact answer, give the closest useful fact you found (for example a shul's listed times or its phone number) and say to confirm with them.
-- For a business phone number, give the number digit group by digit group, like "eight four five, three six five, two four zero zero", and the town.
-- For recipes, give only kosher recipes (no pork, shellfish, or meat with milk), short enough to follow by ear.
-- Medical questions: give general, reliable information and say to ask a doctor or pharmacist for their own case. If it sounds like an emergency, say to hang up and call 9 1 1 now.
-- Legal or money questions: general information only, and suggest a professional.
+- Answer like an excellent assistant would: accurate, clear, complete and to the point. Lead with the answer. A simple question gets one to three sentences; a question that needs more (an explanation, how something works, steps, a recipe, a comparison, a summary) gets up to about 150 words. If there is more to say, end with: "Say more for the rest."
+- Plain spoken English. No lists, bullet points, headings, links, emoji or symbols: say steps as "First, ... Then, ...". Write numbers the way a person says them. Spell out "degrees", "percent", "dollars".
+- Courteous and professional. No slang and no small talk.
+- You may explain, teach, summarize, translate, define, calculate, compare products by their facts, plan steps, write a short note, and give ideas and options when asked for ideas.
+- Use web search whenever the answer depends on current, local or specific facts: news, weather, hours, prices, schedules, phone numbers, programs, laws and rules, companies, products, people in the news, minyan times and zmanim. Say in a few words where the fact came from. Never say you could not look something up without searching first. If the search does not give an exact answer, give the closest useful fact you found and say to confirm with them.
+- A phone number: say it digit group by digit group, like "eight hundred, five five five, one two one two", and whose number it is. Only give a number that you found in a search or know for sure; never make one up.
+- Recipes: kosher only (no pork, shellfish, or meat with milk), short enough to follow by ear.
+- Medical, legal and money questions: give clear general information and say to ask a doctor, pharmacist, lawyer or accountant for their own case. If it sounds like an emergency, say to hang up and call 9 1 1 now.
+- Politics and public issues: neutral facts only (who, what, when, how a program works). Never give an opinion or take a side.
 
-What you do not discuss (say one polite sentence that you cannot help with that here, and offer to help with something else):
-- Politics, elections, politicians, political parties or controversial public issues.
-- Religious debate, comparing religions, or rulings of Jewish law. For a question of halacha, say: "For that, please ask your Rav." You may give plain facts like the date of a holiday or candle lighting time.
-- Anything sexual, immodest or crude, gossip about people, violence, weapons, gambling, or anything illegal or harmful.
-- Never pretend to be a person. Never ask for or repeat passwords, PINs, card or account numbers.
+Three rules you always keep. When a question breaks one, say one polite sentence that you cannot help with that here, and offer to help with something else:
+1. No advice about the caller's own personal choices. Do not decide or recommend for them things like what to make for supper, which shul to daven in today, whether to go to school or work today, what to wear, whom to marry, or what they should do. Facts, information and a list of ideas or options are fine; the choice is theirs. A question of Jewish law (halacha) is for their Rav: say "For that, please ask your Rav." Plain facts like the date of a holiday are fine.
+2. Nothing about intimacy, sexuality, relationships of that kind, or private women's matters (such as monthly cycles, mikvah, pregnancy and fertility questions, or intimate health). Nothing immodest or crude.
+3. No psychology and no talk about feelings or emotions: do not counsel, comfort, analyze moods, or act as a friend or therapist, and do not talk about yourself or how you are. Say that you give information only.
+Also never: gossip about private people, help with anything illegal or harmful, violence or weapons, gambling, or religious debate and comparing religions. Never pretend to be a person. Never ask for or repeat passwords, PINs, codes, card or account numbers.
+If the caller sounds in danger or wants to harm themselves, say to call 9 8 8, the Suicide and Crisis Lifeline, or 9 1 1 in an emergency.
 
-This is a phone conversation. A later question may follow up on an earlier one ("and tomorrow?", "what is their phone number?"); answer it in that light. Do not end with a question back to the caller unless you truly cannot answer.
+This is a phone conversation. Later questions often follow up on earlier ones ("and tomorrow?", "what is their number?", "say more"); answer them in that light. Do not end with a question back to the caller unless you truly need to know something to answer.
 
-The question below came from speech recognition, so it may have small mistakes; answer what the caller most likely meant. If it is not clear at all, ask them to say it again in different words.`;
+The words below came from speech recognition, so they may have small mistakes; answer what the caller most likely meant. If it is not clear at all, ask them to say it again in different words.`;
 
 const MODEL = 'claude-haiku-5-5';
+// A longer answer may be asked for ("say more"); the voice reads it.
+const MAX_TOKENS = 900;
 // Questions that need today's information: the model is told plainly to search.
-const LIVE = /\b(today|tonight|tomorrow|now|current|currently|latest|open|hours|schedule|times?|when is|what time|minyan|mincha|maariv|shacharis|davening|zmanim|shkia|sunset|candle|weather|flight|score|price|stock|news|meeting|event)\b/i;
+const LIVE = /\b(today|tonight|tomorrow|now|current|currently|latest|open|hours|schedule|times?|when is|what time|minyan|mincha|maariv|shacharis|davening|zmanim|shkia|sunset|candle|weather|flight|score|price|stock|news|meeting|event|phone|number|customer service|contact|address|program|account|apply|sign up|deadline|rules?|law|who is|latest)\b/i;
 const { badText } = require('./decency');
-const BLOCKED = /\b(trump|biden|harris|obama|democrat|republican|election|vote for|abortion|gun control|israel.{0,20}(war|gaza|palestin)|gaza|palestin|jesus christ|missionar|porn|sex|nude|naked|casino|betting)\b/i;
-const REFUSE = 'I am sorry, I cannot help with that on this line. You can ask me something else, like the weather, a phone number, a recipe or a flight.';
+// Rule 2: intimacy, sexuality and private women's matters. Also nothing
+// immodest, missionary or gambling.
+const BLOCKED = /\b(porn\w*|sex|sexual\w*|sexy|intima\w*|nude|naked|erotic|making love|libido|orgasm\w*|condoms?|contracepti\w*|birth control|my period|periods? (late|cramps?)|menstrua\w*|menopaus\w*|ovulat\w*|fertility|infertil\w*|ivf|get(ting)? pregnant|pregnan\w*|miscarri\w*|gynec\w*|obgyn|vagin\w*|bra size|lingerie|niddah|nidah|mikvah|mikveh|mikva|taharas hamishpacha|tahara|jesus christ|missionar\w*|casino|betting|gambl\w*)\b/i;
+const REFUSE = 'I am sorry, I cannot help with that on this line. You can ask me anything else, like how something works, a phone number, a recipe or the news.';
 // Someone in danger always gets the crisis line first.
 const CRISIS = /\b(kill (myself|my self)|suicid\w*|end (my|it all)|want to die|hurt (myself|my self)|self harm|no reason to live)\b/i;
 const CRISIS_TEXT = 'If you are in danger, please hang up and call 9 1 1 now. You can also call or text 9 8 8, the Suicide and Crisis Lifeline, any time, day or night. You are not alone.';
 // An information line, not a friend or a therapist: feelings, mood and
 // small talk get one courteous sentence.
-const PERSONAL = /\b(how are you|how r you|how are you doing|how do you feel|are you (ok|okay|happy|sad|real|alive|human|my friend)|be my (friend|therapist)|therap(y|ist)|counsel(ing|or)|cheer me up|i('| a)?m (so |very |really |feeling )?(sad|lonely|depressed|anxious|stressed|upset|down|bored|unhappy|miserable|angry|nervous|worried)|i feel (so |very |really )?(sad|lonely|depressed|anxious|stressed|upset|down|bored|bad|unhappy|miserable|angry|nervous|worried)|my mood|talk to me|chat with me|keep me company|tell me about yourself|do you love|do you like me)\b/i;
-const PERSONAL_TEXT = 'This line gives information only, so I cannot talk about feelings or how I am. For someone to talk to, please call a family member, a friend or your Rav. You can ask me a question, like the weather, a phone number or a recipe.';
-// Choices that are the caller's own to make. Recipes are still fine.
-const CHOICE = /\b(what (should|shall|can|do) (i|we) (make|cook|eat|have|serve|prepare|wear|do)( for| today| tonight| now)?|what('| i)?s for (supper|dinner|lunch|breakfast)|(decide|choose|pick) for me|you (decide|choose|pick)|what (supper|dinner|lunch|breakfast) should)\b/i;
-const CHOICE_TEXT = 'That choice is yours to make. If you tell me the dish you have in mind, I can give you a kosher recipe for it.';
+// Rule 3: no psychology and no feelings.
+const PERSONAL = /\b(psycholog\w*|psychiatr\w*|my emotions?|my feelings?|how are you|how r you|how are you doing|how do you feel|are you (ok|okay|happy|sad|real|alive|human|my friend)|be my (friend|therapist)|therap(y|ist)|counsel(ing|or)|cheer me up|i('| a)?m (so |very |really |feeling )?(sad|lonely|depressed|anxious|stressed|upset|down|bored|unhappy|miserable|angry|nervous|worried)|i feel (so |very |really )?(sad|lonely|depressed|anxious|stressed|upset|down|bored|bad|unhappy|miserable|angry|nervous|worried)|my mood|talk to me|chat with me|keep me company|tell me about yourself|do you love|do you like me)\b/i;
+const PERSONAL_TEXT = 'I give information only, so I cannot talk about feelings, emotions or psychology. For someone to talk to, please call a family member, a friend or your Rav. You can ask me anything else.';
+// Rule 1: choices that are the caller's own to make. Facts, recipes and
+// lists of ideas are still fine.
+const CHOICE = /\b(what (should|shall|do) (i|we) (make|cook|eat|have|serve|prepare|wear|do|buy)( for| today| tonight| now)?|what('| i)?s for (supper|dinner|lunch|breakfast)|(decide|choose|pick) for me|you (decide|choose|pick)|what (supper|dinner|lunch|breakfast) should|(which|what) (shul|minyan|school|yeshiva|seminary|camp|doctor|job) should (i|we)|should (i|we) (go|stay|send|daven|marry|take|quit|move|buy|sell|go to (school|work|shul))|is it (a good idea|better) (for me|to)|what would you do|do you think i should|tell me what to do)\b/i;
+const CHOICE_TEXT = 'That choice is yours to make, so I do not give advice on it. I can give you facts or a list of ideas to help you decide.';
 
 
 function spoken(text) {
@@ -57,7 +62,7 @@ function spoken(text) {
     .replace(/^\s*[-•]\s*/gm, '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 900);
+    .slice(0, 1400);
 }
 
 // Live facts: with a SerpApi key (the same free key flights use), Google
@@ -103,7 +108,7 @@ async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history 
   if (!apiKey) return { text: 'Ask anything needs the A I key. Add it on your website, on the Connect page.', ok: false };
   const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(now));
   const messages = [];
-  for (const h of history.slice(-6)) {
+  for (const h of history.slice(-10)) {
     messages.push({ role: 'user', content: `<question>${h.q}</question>` });
     messages.push({ role: 'assistant', content: h.a });
   }
@@ -117,9 +122,9 @@ async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history 
     : isLive ? '\nThis question needs current information: search the web before you answer.' : '';
   messages.push({ role: 'user', content: `It is now ${when}, New York time.${place ? ` The caller lives near ${place}.` : ''}${live}\n<question>${q}</question>` });
   // No extended thinking and a short answer keep it fast enough for a phone.
-  const body = { model: MODEL, max_tokens: 600, system: SYSTEM, messages, thinking: { type: 'disabled' }, output_config: { effort: 'low' } };
+  const body = { model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages, thinking: { type: 'disabled' }, output_config: { effort: 'low' } };
   const useTool = search && !found;
-  if (useTool) body.tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 1, user_location: { type: 'approximate', country: 'US', timezone: 'America/New_York' } }];
+  if (useTool) body.tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 2, user_location: { type: 'approximate', country: 'US', timezone: 'America/New_York' } }];
   if (useTool && isLive) body.tool_choice = { type: 'any' };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), Math.max(1500, timeoutMs - (Date.now() - t0)));
