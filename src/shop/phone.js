@@ -32,13 +32,14 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // question about brands, or an item to price (not added to the list).
   async function shopSaid(s, ctx, said) {
     const t = String(said || '').toLowerCase().replace(/[.!?]/g, '').trim();
+    if (isFiller(t)) return start(s, ctx, 'I did not catch the item. ');
     if (/^(?:please )?(?:add|put|buy)\b/.test(t)) return addSaid(s, ctx, said);
     if (/^(?:please )?(?:remove|delete|take off|take)\b/.test(t)) return removeSaid(s, ctx, said.replace(/^(?:please )?(?:remove|delete|take off|take)\s+/i, '').replace(/\s+(?:from|off) (?:my |the )?list$/i, ''));
     if (/\b(?:my list|on the list|what(?:'s| is) on)\b/.test(t)) return listPage({ ...base(s), s: 'shl' }, ctx, 0);
     if (/\b(?:my orders?|order status|where is my order)\b/.test(t)) return orderStatus(s, ctx);
     if (/\b(?:assistant|help me shop)\b/.test(t)) return assistantStart(s, ctx);
     const p = parseSpoken(said.replace(/^(?:(?:what(?:'s| is) )?the )?(?:best |cheapest )?price (?:of |for )?|^how much (?:is|are|does|do) (?:a |an |the )?|\s+cost$/gi, ''));
-    if (!p.name || !shop.priceOne) return start(s, ctx, 'I did not catch the item. ');
+    if (!p.name || isFiller(p.name) || !shop.priceOne) return start(s, ctx, 'I did not catch the item. ');
     // Looking it up can take a few seconds: "One moment" first. The brand
     // and size said ride along, so the price is for that one.
     const full = label({ name: p.name, brand: p.brand, details: p.size });
@@ -424,7 +425,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
           return addPrompt(s, ctx, `${what} To change the amount, find it on your list. Add another, or press star when done. `);
         }
         if (k === '1' && s.id) return brandMenu(s, ctx, s.id);
-        if (!said) return addPrompt(s, ctx, 'I did not catch that. ');
+        if (!said || isFiller(said)) return addPrompt(s, ctx, 'I did not catch that. ');
         // Not an item: "remove milk", "read my list", "that's all", "the best price".
         const cmd = listCommand(said);
         if (cmd.do === 'remove') return removeSaid(s, ctx, cmd.item);
@@ -432,6 +433,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (cmd.do === 'done') return start(s, ctx, 'Done. ');
         if (cmd.do === 'best') return best(s, ctx);
         const { name, qty, brand, size } = parseSpoken(said);
+        if (isFiller(name)) return addPrompt(s, ctx, 'I did not catch that. ');
         const fx = fixItem(name);
         if (fx.changed && !brand && !size) return didYouMean(s, ctx, 'add', fx.text, name, { q: qty });
         return addSpoken(s, ctx, fx.changed ? fx.text : name, qty, { brand, size });
@@ -500,6 +502,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   async function addSaid(s, ctx, text) {
     if (!shop) return start(s, ctx);
     const p = parseSpoken(text);
+    if (isFiller(p.name)) return start(s, ctx, 'I did not catch the item. ');
     const r = await shop.addItem(p.name, p.qty, { brand: p.brand, details: p.size });
     if (!r.ok) return start(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
     log('shop-add', { voice: true, said: true });
@@ -529,6 +532,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     let added = '';
     if (!it) {
       const p = parseSpoken(text);
+      if (isFiller(p.name)) return start(s, ctx, 'I did not catch the item. ');
       const r = await shop.addItem(p.name, p.qty, { brand: p.brand, details: p.size });
       if (!r.ok) return start(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not look that up.') + ' ');
       it = r.item;
@@ -617,6 +621,13 @@ const BRANDS = ['Bounty', 'Charmin', 'Scott', 'Cottonelle', 'Angel Soft', 'Quilt
 const SIZE_UNIT = "(?:rolls?|mega rolls?|double rolls?|triple rolls?|family rolls?|ounces?|oz|fluid ounces?|fl oz|pounds?|lbs?|lb|liters?|litres?|ml|milliliters?|gallons?|quarts?|pints?|count|ct|packs?|pk|pieces?|sheets?|loads?|cans?|bottles?|bags?|boxes?|grams?|kg|kilos?|pods?|wipes|diapers|tablets?|capsules?|caplets?|bars?|cups?|feet|foot|inch(?:es)?)";
 const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, sixteen: 16, eighteen: 18, twenty: 20, 'twenty four': 24, thirty: 30, 'thirty two': 32, forty: 40, 'forty eight': 48, fifty: 50, sixty: 60, 'sixty four': 64, hundred: 100, half: 0.5 };
 const WNUM = Object.keys(NUMW).sort((a, b) => b.length - a.length).join('|');
+// Words that are not an item: "yes", "okay", "um", "thank you". Heard as
+// no answer, so the question is asked again.
+const FILLER = /^(?:(?:oh |um |uh |well |no |ok |okay |yes )?(?:yes|yeah|yep|yup|ya|ok|okay|o k|no|nope|nah|sure|alright|all right|fine|right|hello|hi|hey|what|huh|sorry|thanks|thank you|thank you very much|thanks a lot|never mind|nevermind|nothing|i don'?t know|wait|hold on|one moment|one second)|um+|uh+|uh huh|mm+|hmm+|hm+|er+|erm|ah+|oh+|eh|so|and|the|a|an)(?: please)?$/;
+function isFiller(text) {
+  const t = String(text || '').toLowerCase().replace(/[.,!?]/g, '').replace(/\s+/g, ' ').trim();
+  return !t || FILLER.test(t);
+}
 function parseSpoken(text) {
   let t = String(text).toLowerCase().replace(/[.!?]/g, '').replace(/,/g, ' ').replace(/\s+/g, ' ').replace(/^(please |add |i need |i want |get me |buy |order |look for |find |find me |i'?m looking for )+/g, '').trim();
   t = t.replace(/\s+(?:to|on|in(?:to)?) (?:my |the )?(?:shopping |grocery )?list$/, '').replace(/\s+please$/, '');
@@ -665,4 +676,4 @@ function parseSpoken(text) {
   return { name: t.trim(), qty, brand, size };
 }
 
-module.exports = { createShopPhone, parseSpoken, spokenStatus, listCommand, findItem };
+module.exports = { createShopPhone, isFiller, parseSpoken, spokenStatus, listCommand, findItem };

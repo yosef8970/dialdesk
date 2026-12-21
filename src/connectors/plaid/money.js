@@ -599,6 +599,6 @@ function warnings(set, nums, txs, nowMs, alertItems = [], sites = []) {
 
 module.exports = { fitTx, TX_BYTES,
   prevMonthOf: prevMonth, monthNameOf: monthName, TX_KEY, SET_KEY, DEFAULTS, KIND_NAME, CATS, CAT_GROUP, kindOf, squash, storeName, compact, pack, unpack, loadTx, saveTx, mergeTx, dropBank,
-  todayIso, addDays, spendSay, storeSay, txSay, recentSay, moneyInSay, pendingSay, biggestSay, amountSay, flowSay, paceSay, monthsSay, weeksSay, byAccountSay, subsSay, cardsSay, savingsSay, settings, setOne, budgetSay, emailBills, repeating, billsSay, warnings,
+  todayIso, addDays, daySay, dollars, spendSay, storeSay, txSay, recentSay, moneyInSay, pendingSay, biggestSay, amountSay, flowSay, paceSay, monthsSay, weeksSay, byAccountSay, subsSay, cardsSay, savingsSay, settings, setOne, budgetSay, emailBills, repeating, billsSay, warnings,
 };
 module.exports.lastMonth = (nowMs) => prevMonth(todayIso(nowMs));

@@ -66,7 +66,7 @@ const COOKIE = 'dd_shop';
 // as soon as something is pasted into a box marked data-go.
 // The login helper's script: makes its key and locks each password in the
 // owner's browser (src/sites.js). Nothing it locks is sent unlocked.
-const LOGIN_JS = "(function(){var C=window.crypto&&window.crypto.subtle;function b64(buf){var s='',a=new Uint8Array(buf);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s);}function unb64(t){var s=atob(t),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;}\ndocument.querySelectorAll('form[data-lk=keys]').forEach(function(f){var g=f.querySelector('#lkgen');if(!g)return;g.onclick=function(){if(!C){alert('This browser cannot make the key. Please use a current Chrome, Edge or Firefox.');return;}g.disabled=true;Promise.all([C.generateKey({name:'RSA-OAEP',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']),C.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])]).then(function(k){return Promise.all([C.exportKey('spki',k[0].publicKey),C.exportKey('spki',k[1].publicKey),C.exportKey('pkcs8',k[0].privateKey),C.exportKey('pkcs8',k[1].privateKey)]);}).then(function(x){f.querySelector('[name=enc]').value=b64(x[0]);f.querySelector('[name=sig]').value=b64(x[1]);f.querySelector('#lkout').value=btoa(JSON.stringify({e:b64(x[2]),s:b64(x[3])}));f.querySelector('#lkbox').hidden=false;g.hidden=true;}).catch(function(){g.disabled=false;alert('The key was not made. Please try again.');});};var cp=f.querySelector('#lkcopy');if(cp)cp.onclick=function(){var t=f.querySelector('#lkout');navigator.clipboard.writeText(t.value).then(function(){cp.textContent='Copied \\u2713';},function(){t.select();cp.textContent='Press Ctrl+C to copy';});};});\ndocument.querySelectorAll('form[data-lk=add]').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();var m=f.querySelector('#lkmsg'),u=f.querySelector('#lku'),p=f.querySelector('#lkp'),h;try{var x=new URL(f.querySelector('[name=url]').value.trim());if(x.protocol!=='https:')throw 0;h=x.hostname;}catch(_){m.textContent='The sign-in page must start with https://';return;}if(!C||!window.TextEncoder){m.textContent='This browser cannot lock the password, so nothing was sent.';return;}var iv=crypto.getRandomValues(new Uint8Array(12)),data=new TextEncoder().encode(JSON.stringify({u:u.value,p:p.value,h:h}));m.textContent='Locking...';Promise.all([C.importKey('spki',unb64(f.getAttribute('data-pub')),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']),C.generateKey({name:'AES-GCM',length:256},true,['encrypt'])]).then(function(k){return Promise.all([C.encrypt({name:'AES-GCM',iv:iv},k[1],data),C.exportKey('raw',k[1]).then(function(r){return C.encrypt({name:'RSA-OAEP'},k[0],r);})]);}).then(function(r){f.querySelector('[name=ct]').value=btoa(JSON.stringify({v:1,k:b64(r[1]),iv:b64(iv),d:b64(r[0])}));u.value='';p.value='';f.submit();}).catch(function(){m.textContent='The password was not locked, so nothing was sent.';});});});})();";
+const LOGIN_JS = "(function(){var C=window.crypto&&window.crypto.subtle;function b64(buf){var s='',a=new Uint8Array(buf);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s);}function unb64(t){var s=atob(t),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;}\ndocument.querySelectorAll('form[data-lk=keys]').forEach(function(f){var g=f.querySelector('#lkgen');if(!g)return;g.onclick=function(){if(!C){alert('This browser cannot make the key. Please use a current Chrome, Edge or Firefox.');return;}g.disabled=true;Promise.all([C.generateKey({name:'RSA-OAEP',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']),C.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])]).then(function(k){return Promise.all([C.exportKey('spki',k[0].publicKey),C.exportKey('spki',k[1].publicKey),C.exportKey('pkcs8',k[0].privateKey),C.exportKey('pkcs8',k[1].privateKey)]);}).then(function(x){f.querySelector('[name=enc]').value=b64(x[0]);f.querySelector('[name=sig]').value=b64(x[1]);f.querySelector('#lkout').value=btoa(JSON.stringify({e:b64(x[2]),s:b64(x[3])}));f.querySelector('#lkbox').hidden=false;g.hidden=true;}).catch(function(){g.disabled=false;alert('The key was not made. Please try again.');});};var cp=f.querySelector('#lkcopy');if(cp)cp.onclick=function(){var t=f.querySelector('#lkout');navigator.clipboard.writeText(t.value).then(function(){cp.textContent='Copied \\u2713';},function(){t.select();cp.textContent='Press Ctrl+C to copy';});};});\ndocument.querySelectorAll('form[data-lk=add]').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();var m=f.querySelector('.lkmsg'),u=f.querySelector('.lku'),p=f.querySelector('.lkp'),h;try{var x=new URL(f.querySelector('[name=url]').value.trim());if(x.protocol!=='https:')throw 0;h=x.hostname;}catch(_){m.textContent='The sign-in page must start with https://';return;}if(!C||!window.TextEncoder){m.textContent='This browser cannot lock the password, so nothing was sent.';return;}var iv=crypto.getRandomValues(new Uint8Array(12)),data=new TextEncoder().encode(JSON.stringify({u:u.value,p:p.value,h:h}));m.textContent='Locking...';Promise.all([C.importKey('spki',unb64(f.getAttribute('data-pub')),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']),C.generateKey({name:'AES-GCM',length:256},true,['encrypt'])]).then(function(k){return Promise.all([C.encrypt({name:'AES-GCM',iv:iv},k[1],data),C.exportKey('raw',k[1]).then(function(r){return C.encrypt({name:'RSA-OAEP'},k[0],r);})]);}).then(function(r){f.querySelector('[name=ct]').value=btoa(JSON.stringify({v:1,k:b64(r[1]),iv:b64(iv),d:b64(r[0])}));u.value='';p.value='';f.submit();}).catch(function(){m.textContent='The password was not locked, so nothing was sent.';});});});})();";
 const PAGE_JS = "document.querySelectorAll('.side details').forEach(function(d){if(window.innerWidth>860)d.open=true;});document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},function(){t.select();b.textContent='Press Ctrl+C to copy';});};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});document.querySelectorAll('select[data-by]').forEach(function(b){var m=JSON.parse(b.getAttribute('data-by'));var z=b.form.querySelector('select[name=details]');if(!z)return;var all=JSON.parse(z.getAttribute('data-all')||'[]');function f(){var l=m[b.value.toLowerCase()];l=(l&&l.length)?l:all;var v=z.value;z.innerHTML='';var o=document.createElement('option');o.value='';o.textContent='Any size';z.appendChild(o);l.forEach(function(x){var q=document.createElement('option');q.textContent=x;if(x===v)q.selected=true;z.appendChild(q);});var c=b.form.querySelector('.zc');if(c)c.textContent='('+l.length+' found'+(b.value?' for '+b.value:'')+')';}b.addEventListener('change',f);});" + LOGIN_JS;
 const jsHash = (js) => "'sha256-" + require('crypto').createHash('sha256').update(js).digest('base64') + "'";
 // The guide page's own script is allowed by its hash too.
@@ -113,7 +113,7 @@ const plaidLib = require('../connectors/plaid');
   }
   const csrf = (p) => sign('csrf|' + p).slice(0, 24);
 
-  async function handle({ params: raw = {}, cookie = '' }) {
+  async function handle({ params: raw = {}, cookie = '', posted }) {
     // A name given twice (in the link and in the form) arrives as a list:
     // the first value counts. No form field here is meant to repeat.
     const params = {};
@@ -130,6 +130,9 @@ const plaidLib = require('../connectors/plaid');
     // The bare web address always shows the public guide, even to a signed-in
     // owner; the owner's own page is behind the link at its top.
     if (!a && !params.p) return guidePage(base);
+    // The PIN comes only from the sign-in form's body, never from the web
+    // address (where the browser would keep it in its history).
+    if (a === 'login' && posted === false) return page(loginForm('Please sign in with this form. Your PIN never goes in the web address.'));
     if (a === 'login') return login(params);
     if (!sess) return page(loginForm());
     if (a && params.k !== csrf(sess)) return page(loginForm('Please sign in again.'));
@@ -149,7 +152,7 @@ const plaidLib = require('../connectors/plaid');
 
   async function login(params) {
     const lock = (await store.get('web-lock')) || { n: 0, until: 0 };
-    if (lock.until > now()) return page(loginForm('Too many tries. Wait 15 minutes.'));
+    if (lock.until > now()) return page(loginForm('Too many tries. Wait 15 minutes. Your phone line still works.'));
     if (session.checkPin(String(params.pin || '').replace(/\D/g, ''), pinHash)) {
       await store.set('web-lock', { n: 0, until: 0 });
       log('web-login', { ok: true });
@@ -260,9 +263,10 @@ const plaidLib = require('../connectors/plaid');
           return 'Saved. Now click "Test the key".';
         }
         if (a === 'siteadd') {
-          const r = await sitesLib.addSite(store, { name: p.name, url: p.url, read: p.read, ct: p.ct });
-          if (!r.ok) return ({ 'no-key': 'Make the helper\'s key first.', full: `You already have ${sitesLib.MAX_SITES} websites.`, name: 'Please type a name to say.', url: 'The sign-in page must start with https://.', read: 'The page to read must start with https://.', locked: 'The password was not locked, so nothing was saved. Please use a current Chrome, Edge or Firefox.' })[r.why] || 'Not saved.';
+          const r = await sitesLib.addSite(store, { name: p.name, url: p.url, read: p.read, ct: p.ct, id: p.id ? String(p.id) : undefined });
+          if (!r.ok) return ({ 'no-key': 'Make the helper\'s key first.', gone: 'That website was removed. Add it again below.', full: `You already have ${sitesLib.MAX_SITES} websites.`, name: 'Please type a name to say.', url: 'The sign-in page must start with https://.', read: 'The page to read must start with https://.', locked: 'The password was not locked, so nothing was saved. Please use a current Chrome, Edge or Firefox.' })[r.why] || 'Not saved.';
           auditLog.record('site-added', {});
+          if (p.id) return 'Saved again and locked. Daily checks of it are back on. Click "Check now" to try it (about 2 minutes), then reload this page.';
           return 'Saved and locked. Click "Check now" to try it (about 2 minutes), then reload this page.';
         }
         if (a === 'sitedel') { const ok = await sitesLib.removeSite(store, String(p.id || '')); if (ok) auditLog.record('site-removed', {}); return ok ? 'Removed. Its locked password is deleted.' : 'Already removed.'; }
@@ -270,7 +274,12 @@ const plaidLib = require('../connectors/plaid');
         if (!env.DIALDESK_GITHUB_TOKEN || !env.DIALDESK_CHAT_REPO) return 'Connect the website chat first, on the Connections page.';
         const v = await sitesLib.load(store);
         if (a === 'sitecheck' && !v.on) return 'The login helper is off.';
-        const ids = a === 'sitetest' ? [] : v.list.filter((x) => !p.id || x.id === p.id).map((x) => x.id);
+        // A password the website refused is never tried again (banks lock
+        // the account after a few), until the owner saves it again.
+        const fx = await sitesLib.facts(store);
+        const asked = a === 'sitetest' ? [] : v.list.filter((x) => !p.id || x.id === p.id);
+        const ids = asked.filter((x) => !sitesLib.wrongPw(fx[x.id])).map((x) => x.id);
+        if (a === 'sitecheck' && !ids.length) return asked.length === 1 ? `The website did not accept the password for ${asked[0].name} last time, so it is not tried again. Save it again below with the right user name and password.` : 'Nothing to check: the websites left did not accept their passwords last time. Save them again below.';
         try {
           const r = await sitesLib.startCheck({ store, token: env.DIALDESK_GITHUB_TOKEN, repo: env.DIALDESK_CHAT_REPO, base, ids, fetchImpl, jid: a === 'sitetest' ? 'test' : undefined });
           if (!r.ok) return r.status === 404 ? 'GitHub did not find the helper in your repository yet.' : 'GitHub did not start the helper. Please try again in a minute.';
@@ -756,6 +765,7 @@ ${f('accounts', `${boxes}<hr><p><b>Your bank or company not known yet?</b> <span
     const v = await sitesLib.load(store);
     const fx = await sitesLib.facts(store);
     const what = `<p>A hidden browser in your private GitHub repository signs in to your accounts on websites, like the electric company, the phone company or your bank, and reads the amount due, the due date or the balance. Then on the phone: press <b>7</b>, then <b>4</b>, or say <i>"check my website accounts"</i>. It checks by itself once a day too.</p>
+<p class="warn"><b>About banks:</b> some banks flag or lock sign-ins that come from cloud computers like this helper's, and many banks' terms do not allow automated sign-ins. For bank balances, use Plaid instead (Money, Banks and budget): it is the bank-approved way. Use the login helper for utilities, the phone company and store accounts.</p>
 <p class="muted">Your password is locked in this browser, on your computer, before it is sent. Dialdesk keeps only the locked copy and cannot open it; only the helper can, with the key you save in GitHub. It types the password only on the website you gave. It only reads: it never pays, transfers or sends anything. If a website asks for a code or shows a robot check, it stops; you check that one yourself. No AI sees the page.</p>`;
     const gen = f('sitekeys', `<input type="hidden" name="enc"><input type="hidden" name="sig">
 <p><button type="button" class="big" id="lkgen">Step 1: Make the helper's key</button></p>
@@ -764,15 +774,22 @@ ${f('accounts', `${boxes}<hr><p><b>Your bank or company not known yet?</b> <span
 <p><b>Step 4:</b> Come back here and click: <button>I saved it in GitHub</button></p></div>`, '', ' data-lk="keys"');
     if (!v.pub) return `${head}${what}${gen}</section>`;
     const key = v.keyOk ? '<p class="msg">The helper\'s key works.</p>' : `<p class="warn">Step 5: test that GitHub has the key. ${f('sitetest', '<button>Test the key</button>', 'inline')} Then wait one minute and reload this page.</p>`;
-    const list = v.list.length ? `<ul>${v.list.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">${esc(new URL(x.url).hostname)}</span><br><span class="muted">${esc(sitesLib.siteSay(x, fx[x.id], now()))}</span> ${f('sitecheck', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Check now</button>`, 'inline')} ${f('sitedel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Remove</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No website added yet.</p>';
-    const add = v.list.length >= sitesLib.MAX_SITES ? '' : `<h3>Add a website</h3>${f('siteadd', `<input type="hidden" name="ct">
-<label class="f">Name to say on the phone <input name="name" maxlength="40" placeholder="PSE&amp;G" class="md" required></label>
-<label class="f">Its sign-in page (the address in the browser when you sign in) <input name="url" maxlength="300" placeholder="https://www.example.com/login" required></label>
-<label class="f">Page to read, if not the first page after signing in <span class="muted">(optional, like the billing page)</span> <input name="read" maxlength="300" placeholder="https://www.example.com/billing"></label>
-<label class="f">User name or email <input id="lku" autocomplete="off" required></label>
-<label class="f">Password <input id="lkp" type="password" autocomplete="new-password" required></label>
+    // One form both adds a website and saves one again (with its id).
+    const lockForm = (x) => f('siteadd', `<input type="hidden" name="ct">${x ? `<input type="hidden" name="id" value="${esc(x.id)}">` : ''}
+<label class="f">Name to say on the phone <input name="name" maxlength="40" placeholder="PSE&amp;G" class="md" required${x ? ` value="${esc(x.name)}"` : ''}></label>
+<label class="f">Its sign-in page (the address in the browser when you sign in) <input name="url" maxlength="300" placeholder="https://www.example.com/login" required${x ? ` value="${esc(x.url)}"` : ''}></label>
+<label class="f">Page to read, if not the first page after signing in <span class="muted">(optional, like the billing page)</span> <input name="read" maxlength="300" placeholder="https://www.example.com/billing"${x && x.read ? ` value="${esc(x.read)}"` : ''}></label>
+<label class="f">User name or email <input class="lku" autocomplete="off" required></label>
+<label class="f">Password <input class="lkp" type="password" autocomplete="new-password" required></label>
 <p class="muted">The user name and password have no name in this form, so they are never sent as they are. The page locks them first; without that, nothing is sent.</p>
-<button class="big">Lock and save</button> <span id="lkmsg" class="muted"></span>`, '', ` data-lk="add" data-pub="${esc(v.pub.enc)}"`)}`;
+<button class="big">${x ? 'Lock and save again' : 'Lock and save'}</button> <span class="lkmsg muted"></span>`, '', ` data-lk="add" data-pub="${esc(v.pub.enc)}"`);
+    const one = (x) => {
+      const r = fx[x.id];
+      const stop = sitesLib.paused(r) ? `<p class="warn">${sitesLib.wrongPw(r) ? 'The website did not accept the password, so Dialdesk will not try it again (banks lock an account after a few wrong tries).' : 'The last check stopped.'} Daily checks of this one are paused until you save it again here.</p><details><summary>Save ${esc(x.name)} again</summary>${lockForm(x)}</details>` : '';
+      return `<li><b>${esc(x.name)}</b> <span class="muted">${esc(new URL(x.url).hostname)}</span><br><span class="muted">${esc(sitesLib.siteSay(x, r, now()))}</span> ${sitesLib.wrongPw(r) ? '' : f('sitecheck', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Check now</button>`, 'inline')} ${f('sitedel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Remove</button>`, 'inline')}${stop}</li>`;
+    };
+    const list = v.list.length ? `<ul>${v.list.map(one).join('')}</ul>` : '<p class="muted">No website added yet.</p>';
+    const add = v.list.length >= sitesLib.MAX_SITES ? '' : `<h3>Add a website</h3>${lockForm(null)}`;
     const sw = f('siteon', `<input type="hidden" name="on" value="${v.on ? 'off' : 'on'}"><button class="ghost">${v.on ? 'Turn the login helper off' : 'Turn the login helper on'}</button>`, 'inline');
     return `${head}${what}${key}${v.on ? '' : '<p class="warn">The login helper is turned off.</p>'}${list}${add}<p>${v.list.length ? f('sitecheck', '<button class="ghost">Check all now</button>', 'inline') : ''} ${sw}</p><details><summary>Start over with a new key</summary><p class="muted">This removes every saved website login. Then delete the old secret in GitHub and save the new one.</p>${gen}</details></section>`;
   }

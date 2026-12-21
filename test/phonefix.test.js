@@ -1,0 +1,45 @@
+'use strict';
+// Tester, December 21, phone: filler words at the shopping prompt are no
+// answer (never a price search or a list item); money key 4 always
+// explains the login helper.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, Call, PIN } = require('./sim');
+const { isFiller } = require('../src/shop/phone');
+
+async function withServer(env, fn) { const srv = await startServer(env); try { await fn(srv); } finally { await srv.close(); } }
+async function signIn(srv) { const c = new Call(srv); c.classic = false; await c.dial(); await c.press(PIN); return c; }
+
+test('filler words are no answer', () => {
+  for (const w of ['yes', 'Yes.', 'okay', 'OK', 'no', 'um', 'Umm', 'uh', 'thank you', 'Thank you.', 'thanks', 'hmm', 'yeah', 'sure', 'oh okay', 'no thank you', 'okay please', '']) assert.equal(isFiller(w), true, w);
+  for (const w of ['milk', 'yogurt', 'okra', 'nori', 'yes to carrot chips', 'paper towels', 'um bars']) assert.equal(isFiller(w), false, w);
+});
+
+test('shopping: "yes", "okay", "no", "um" or "thank you" is asked again, never priced or added', () => withServer({ DIALDESK_SPEECH: 'on', DIALDESK_CONNECT: 'on' }, async (srv) => {
+  const c = await signIn(srv);
+  let r = await c.press('3');
+  assert.match(r.text, /Say the item you are looking for/);
+  for (const w of ['yes', 'okay', 'no', 'um', 'thank you']) {
+    r = await c.sayWords(w);
+    assert.doesNotMatch(r.text, /checking prices for/i, w);
+    assert.match(r.text, /^I did not catch the item\. Shopping\./, w);
+  }
+  // At "say the next item" after adding one: no item named "yes".
+  r = await c.sayWords('add milk');
+  assert.match(r.text, /Added .*milk/i);
+  for (const w of ['yes', 'thank you', 'um']) {
+    r = await c.sayWords(w);
+    assert.doesNotMatch(r.text, /Size for|Added/, w);
+  }
+  const list = await srv.store.get('list');
+  const names = ((list && list.items) || []).map((x) => x.name.toLowerCase());
+  assert.ok(!names.some((n) => /^(yes|thank you|um|okay|no)$/.test(n)), names.join(','));
+}));
+
+test('money key 4 without the login helper says how to set it up', () => withServer({}, async (srv) => {
+  const c = await signIn(srv);
+  await c.press('7');
+  const r = await c.press('4');
+  assert.doesNotMatch(r.text, /That key is not an option/);
+  assert.match(r.text, /^The login helper is not set up\. .*go to Money, Bills on websites\. Money\./);
+}));

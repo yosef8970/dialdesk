@@ -17,5 +17,8 @@
   "dependencies": {
     "@hebcal/core": "5.4.11",
     "@photostructure/tz-lookup": "11.8.0"
+  },
+  "devDependencies": {
+    "tldts": "7.6.10"
   }
 }

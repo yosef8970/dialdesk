@@ -430,7 +430,7 @@ test('worker: unknown paths get a friendly 404 page, noindex', async () => {
 
 test('homepage: cost section links are readable (contrast 4.5 or more); copy boxes have labels; ask wording', () => {
   const g = require('fs').readFileSync(require('path').join(__dirname, '..', 'guide', 'index.html'), 'utf8');
-  assert.match(g, /\.cost a\{color:light-dark\(#7db3ff,#1f5fbf\)\}/);
+  assert.match(g, /\.cost a\{color:light-dark\(#7db3ff,#174a94\)\}/);
   assert.match(g, /Talk back and forth like a chat, with no key to press/);
   assert.doesNotMatch(g, /up to 4 follow-up/);
   assert.doesNotMatch(require('../src/shop/seo.js').toString ? require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'shop', 'seo.js'), 'utf8') : '', /up to 4 follow-up/);
@@ -500,4 +500,65 @@ test('site icon is allowed by the security rule (img-src self), on every page th
   const fn = require('fs').readFileSync(require('path').join(__dirname, '..', 'functions', 'shop.js'), 'utf8');
   assert.match(fn, /web\.CSP \|\|/);
   assert.match(fn, /img-src 'self'/);
+});
+
+test('worker: tracking links use the fast saved copy; clean-address redirects; HSTS; 405; POST to a public page shows it; no PIN in the address', async () => {
+  const code = require('../src/worker-code').workerCode('https://example.twil.io');
+  const mod = {};
+  new Function('module', code.replace('export default', 'module.exports ='))(mod);
+  const saved = new Map();
+  global.caches = { default: { match: async (k) => { const r = saved.get(k.url); return r ? r.clone() : undefined; }, put: async (k, r) => { saved.set(k.url, r); } } };
+  const seen = [];
+  const real = global.fetch;
+  global.fetch = async (u, o = {}) => { seen.push([String(u), o.method || 'GET']); return new Response('<html>page</html>', { status: 200, headers: { 'content-type': 'text/html' } }); };
+  const ctx = { waitUntil: (p) => p };
+  const go = (u, init) => mod.exports.fetch(new Request('https://mydialdesk.com' + u, init), {}, ctx);
+  try {
+    let r = await go('/landline');
+    assert.equal(r.headers.get('x-edge-cache'), 'miss');
+    await new Promise((f) => setTimeout(f, 5));
+    for (const q of ['?ref=producthunt', '?fbclid=abc', '?gclid=x', '?utm_source=mail&utm_campaign=jan', '?msclkid=1&mc_cid=2&mc_eid=3']) {
+      r = await go('/landline' + q);
+      assert.equal(r.headers.get('x-edge-cache'), 'hit', q);
+    }
+    r = await go('/landline?p=gmail');
+    assert.equal(r.headers.get('x-edge-cache'), null, 'other names are not served from the saved copy');
+    assert.equal(r.headers.get('strict-transport-security'), 'max-age=31536000');
+    for (const [from, to] of [['/landline/', '/landline'], ['/how-it-works/', '/how-it-works'], ['/guide/', '/guide'], ['/How-It-Works', '/how-it-works'], ['/LANDLINE?ref=x', '/landline?ref=x'], ['/index.html', '/']]) {
+      r = await go(from);
+      assert.equal(r.status, 301, from);
+      assert.equal(r.headers.get('location'), 'https://mydialdesk.com' + to, from);
+    }
+    assert.equal((await go('/nope/')).status, 404);
+    for (const m of ['OPTIONS', 'PUT', 'DELETE', 'PATCH']) {
+      r = await go('/', { method: m });
+      assert.equal(r.status, 405, m);
+      assert.equal(r.headers.get('allow'), 'GET, HEAD, POST');
+    }
+    seen.length = 0;
+    r = await go('/how-it-works', { method: 'POST', body: 'a=login&pin=1' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(seen, [['https://example.twil.io/shop?p=how', 'GET']], 'a POST to a public page is a plain look at that page');
+    seen.length = 0;
+    r = await go('/shop?a=login&pin=12345678');
+    assert.equal(r.status, 400);
+    assert.match(await r.text(), /Your PIN never goes in the address/);
+    assert.equal(seen.length, 0, 'not passed on');
+  } finally { global.fetch = real; delete global.caches; }
+});
+
+test('website: sign-in only from the form body; the lock message says the phone still works', async () => {
+  const PIN = '48291573';
+  const store = createMemoryStore();
+  const web = createWebApp({ DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_PIN_HASH: require('../src/session').hashPin(PIN) }, { store, fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }), client: null, log: () => {} });
+  let r = await web.handle({ params: { a: 'login', pin: PIN }, cookie: '', posted: false });
+  assert.equal(r.setCookie, undefined);
+  assert.match(r.body, /Your PIN never goes in the web address/);
+  r = await web.handle({ params: { a: 'login', pin: PIN }, cookie: '', posted: true });
+  assert.ok(r.setCookie);
+  for (let i = 0; i < 5; i++) r = await web.handle({ params: { a: 'login', pin: '1' }, cookie: '', posted: true });
+  r = await web.handle({ params: { a: 'login', pin: '1' }, cookie: '', posted: true });
+  assert.match(r.body, /Too many tries\. Wait 15 minutes\. Your phone line still works\./);
+  const fn = require('fs').readFileSync(require('path').join(__dirname, '..', 'functions', 'shop.js'), 'utf8');
+  assert.match(fn, /web\.handle\(\{ params, cookie, posted \}\)/);
 });

@@ -263,3 +263,11 @@ with these fixes already in place.
 ## Website layout (December 21)
 - Lay the website out like the phone: one section per main-menu key, a few tabs inside, account pages last. Each form saves only its own settings (a "part" list), so splitting a page never erases another page's settings.
 - `cat >` on a test file name that already exists replaces it. Check `ls test` before making a new test file, and check that the test count did not go down after a change.
+
+## Tester list, December 21 (login helper safety, Product Hunt day)
+- A failure that needs the owner (wrong password, code, robot check) must stop automatic retries until the owner acts. Retrying daily locks bank accounts and texts codes every morning.
+- "Same website" means the registered domain by the Public Suffix List with private suffixes (github.io, pages.dev), never "the last two parts". Check the frame that holds each box, and check before typing the user name too.
+- Never let a start request choose the server a helper talks to: pin it in the workflow.
+- Read amounts by type: a due date is a fact whose value is a date; a $0.00 or a credit is no bill. Say facts in words, never raw page text.
+- Test pages at 320 and 390 px wide in a real browser; one long word in a table made the homepage scroll sideways.
+- A faded parent (opacity) lowers link contrast: measure the color after fading.

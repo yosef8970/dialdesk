@@ -26,6 +26,13 @@ const FACTS_KEY = 'sitefacts';   // sealed: the last facts read for each site
 const JOB_TTL = 3600;
 const MAX_SITES = 8; // keys 1 to 8 on the phone
 const FRESH_MS = 20 * 3600 * 1000;
+// After one of these, the daily check leaves the site alone until the owner
+// saves it again on the website: banks lock an account after a few wrong
+// passwords, and a site that asks for a code would text one every morning.
+const PAUSE = /^(code|robot|wrong|blocked|keybad)$/;
+const paused = (r) => Boolean(r && PAUSE.test(String(r.st || '')));
+// A wrong password is never tried again, not even when asked for.
+const wrongPw = (r) => Boolean(r && r.st === 'wrong');
 
 // ---------- saved sites ----------
 async function load(store) {
@@ -79,16 +86,28 @@ function cleanLocked(ct) {
 }
 const cleanName = (s) => String(s || '').replace(/[^\p{L}\p{N} .,'&()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 
-async function addSite(store, { name, url, read, ct }) {
+async function addSite(store, { name, url, read, ct, id: again }) {
   const v = await load(store);
   if (!v.pub) return { ok: false, why: 'no-key' };
-  if (v.list.length >= MAX_SITES) return { ok: false, why: 'full' };
+  const old = again ? v.list.findIndex((x) => x.id === String(again)) : -1;
+  if (again && old < 0) return { ok: false, why: 'gone' };
+  if (old < 0 && v.list.length >= MAX_SITES) return { ok: false, why: 'full' };
   const u = cleanUrl(url); const r = read ? cleanUrl(read) : '';
   const locked = cleanLocked(ct); const n = cleanName(name);
   if (!n) return { ok: false, why: 'name' };
   if (!u) return { ok: false, why: 'url' };
   if (read && !r) return { ok: false, why: 'read' };
   if (!locked) return { ok: false, why: 'locked' };
+  if (old >= 0) {
+    // Saved again (a new password, or the same one after a code or robot
+    // check): the pause ends, and the last facts are kept for reference.
+    const id = v.list[old].id;
+    v.list[old] = { id, name: n, url: u, read: r, ct: locked, t: Date.now() };
+    await save(store, v);
+    const f = await facts(store);
+    if (f[id]) { f[id] = { t: 0, st: 'saved', facts: f[id].facts || [], ft: f[id].ft || 0 }; await store.set(FACTS_KEY, f); }
+    return { ok: true, id };
+  }
   const id = crypto.randomBytes(4).toString('hex');
   v.list.push({ id, name: n, url: u, read: r, ct: locked, t: Date.now() });
   await save(store, v);
@@ -121,7 +140,7 @@ function cleanFacts(raw) {
   try { a = JSON.parse(raw || '[]'); } catch { a = []; }
   return (Array.isArray(a) ? a : []).slice(0, 6).map((x) => ({
     l: String((x && x.l) || '').replace(/[^A-Za-z ]/g, '').trim().slice(0, 30),
-    v: String((x && x.v) || '').replace(/\d[\d\s-]{6,}\d/g, '').replace(/[^\w $.,/:-]/g, '').trim().slice(0, 40),
+    v: String((x && x.v) || '').replace(/\d[\d\s-]{6,}\d/g, (m) => (/^\d{4}-\d{2}-\d{2}$/.test(m) ? m : '')).replace(/[^\w $.,/:-]/g, '').trim().slice(0, 40),
   })).filter((x) => x.l && x.v && /\d/.test(x.v));
 }
 async function runnerRequest(params, { store, log = () => {}, now = Date.now }) {
@@ -134,12 +153,12 @@ async function runnerRequest(params, { store, log = () => {}, now = Date.now }) 
     if (!v.keyOk) { v.keyOk = now(); await save(store, v); log('sites', { step: 'key-ok' }); }
     if (jid === 'test' || !v.on) return { status: 200, body: JSON.stringify({ sites: [] }) };
     let ids;
+    const f = await facts(store);
     if (jid === 'all') {
-      const f = await facts(store);
-      ids = v.list.filter((x) => !f[x.id] || now() - f[x.id].t > FRESH_MS).map((x) => x.id);
+      ids = v.list.filter((x) => !paused(f[x.id]) && (!f[x.id] || now() - f[x.id].t > FRESH_MS)).map((x) => x.id);
     } else {
       const job = await store.get('sitejob:' + jid).catch(() => null);
-      ids = job && Array.isArray(job.ids) ? job.ids : [];
+      ids = (job && Array.isArray(job.ids) ? job.ids : []).filter((id) => !wrongPw(f[id]));
     }
     const sites = v.list.filter((x) => ids.includes(x.id)).map((x) => ({ id: x.id, url: x.url, read: x.read, ct: x.ct }));
     log('sites', { step: 'job', n: sites.length });
@@ -181,6 +200,7 @@ const WHY = {
   blocked: 'that page asked for something Dialdesk never does, so it stopped',
   keybad: 'the helper\'s key does not match. Set up the login helper again under Money, Bills on websites',
 };
+const PAUSED_SAY = 'Daily checks of this one are paused until you update it on your website';
 function ago(t, nowMs) {
   const m = Math.round((nowMs - t) / 60000);
   if (m < 2) return 'just now';
@@ -190,19 +210,46 @@ function ago(t, nowMs) {
   const d = Math.round(h / 24);
   return `${d} days ago`;
 }
+// A dollar value as read on a page: "$1,234.56", "-$25.00", "142.37 USD".
+// Signed cents (a credit is below 0), or null when it is not money.
+function centsOf(v) {
+  const s = String(v || '');
+  const m = /(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?/.exec(s);
+  if (!m) return null;
+  if (!/\$|usd|dollar/i.test(s) && !m[2]) return null;
+  const c = Number(m[1].replace(/,/g, '')) * 100 + Number(m[2] || 0);
+  return /^\s*-|\bcr\b|credit/i.test(s) ? -c : c;
+}
+// One fact, said the way bank balances are: "a credit of 25 dollars",
+// "nothing due", "Tuesday, January 5".
+function factSay(x, nowMs) {
+  const money = require('./connectors/plaid/money');
+  const label = String(x.l || '').charAt(0) + String(x.l || '').slice(1).toLowerCase();
+  const c = centsOf(x.v);
+  if (c != null) {
+    if (c === 0) return /due/i.test(label) ? 'Nothing is due' : `${label}: nothing due`;
+    return `${label}: ${c < 0 ? `a credit of ${money.dollars(c)}` : money.dollars(c)}`;
+  }
+  const iso = dueOf(x.v, nowMs);
+  if (iso) return `${label}: ${money.daySay(iso, money.todayIso(nowMs))}`;
+  return `${label}: ${x.v}`;
+}
+// Past due first: it matters most.
+const pastFirst = (facts) => (facts || []).slice().sort((a, b) => (/past due/i.test(b.l) ? 1 : 0) - (/past due/i.test(a.l) ? 1 : 0));
 function siteSay(site, f, nowMs) {
   if (!f) return `${site.name}: not checked yet.`;
-  const fx = (f.facts || []).map((x) => `${x.l}: ${x.v}`).join('. ');
-  if (f.st === 'ok') return `${site.name}, checked ${ago(f.t, nowMs)}. ${fx || 'No amount or date was found on the page.'}`;
+  if (f.st === 'saved') return `${site.name}: saved again, not checked yet.`;
+  const fx = pastFirst(f.facts).map((x) => factSay(x, nowMs)).join('. ');
+  if (f.st === 'ok') return `${site.name}, checked ${ago(f.t, nowMs)}. ${fx ? `${fx}.` : 'No amount or date was found on the page.'}`;
   const old = fx ? ` Last time, ${ago(f.ft, nowMs)}: ${fx}.` : '';
-  return `${site.name}: the last check, ${ago(f.t, nowMs)}, did not finish: ${WHY[f.st] || 'it stopped'}.${old}`;
+  return `${site.name}: the last check, ${ago(f.t, nowMs)}, did not finish: ${WHY[f.st] || 'it stopped'}.${paused(f) ? ` ${PAUSED_SAY}.` : ''}${old}`;
 }
 // For "bills due": a due date and an amount from a website account.
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 function dueOf(v, nowMs) {
-  let m = /\b([A-Za-z]{3})[a-z]*\.? (\d{1,2})(?:,? (\d{4}))?\b/.exec(v);
+  let m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(v);
   let mo; let d; let y;
-  if (m && MON[m[1].toLowerCase()]) { mo = MON[m[1].toLowerCase()]; d = +m[2]; y = m[3] ? +m[3] : 0; } else {
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; } else if ((m = /\b([A-Za-z]{3})[a-z]*\.? (\d{1,2})(?:,? (\d{4}))?\b/.exec(v)) && MON[m[1].toLowerCase()]) { mo = MON[m[1].toLowerCase()]; d = +m[2]; y = m[3] ? +m[3] : 0; } else {
     m = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/.exec(v);
     if (!m) return '';
     mo = +m[1]; d = +m[2]; y = m[3] ? +(m[3].length === 2 ? '20' + m[3] : m[3]) : 0;
@@ -216,14 +263,21 @@ function billsFromSites(v, f, nowMs) {
   for (const s of v.list) {
     const r = f[s.id];
     if (!r || !Array.isArray(r.facts)) continue;
-    const due = r.facts.find((x) => /due date|payment due|due by|due on/i.test(x.l));
-    const amt = r.facts.find((x) => /amount due|minimum|payment due|balance due|total due|statement balance|new balance/i.test(x.l) && /\$/.test(x.v));
+    // The due date is a fact whose value is a date ("Minimum Payment Due
+    // $35.00" is an amount, not a date).
+    const due = r.facts.find((x) => /due date|payment due|due by|due on|pay by/i.test(x.l) && centsOf(x.v) == null && dueOf(x.v, nowMs));
+    // The amount: the bill's own labels first; a plain balance only when
+    // there is nothing better (never the available balance or credit).
+    const isAmt = (re) => r.facts.find((x) => re.test(x.l) && !/available/i.test(x.l) && centsOf(x.v) != null);
+    const amt = [/total amount due/i, /amount due/i, /minimum payment/i, /payment due/i, /balance due/i, /statement balance/i, /new balance/i, /total due/i, /past due/i, /^(current |account )?balance$/i].reduce((got, re) => got || isAmt(re), null);
     const iso = due ? dueOf(due.v, nowMs) : '';
     if (!iso && !amt) continue;
-    const c = amt ? Math.round(Number(String(amt.v).replace(/[^0-9.]/g, '')) * 100) || 0 : 0;
+    const c = amt ? centsOf(amt.v) : 0;
+    // Paid ($0.00) or a credit on the account: no bill to warn about.
+    if (amt && c <= 0) continue;
     out.push({ co: s.name, a: c, due: iso, d: r.ft || r.t });
   }
   return out;
 }
 
-module.exports = { SITES_KEY, FACTS_KEY, MAX_SITES, load, facts, setKeys, addSite, removeSite, setOn, checkPub, cleanUrl, cleanLocked, cleanFacts, verify, runnerRequest, startCheck, siteSay, billsFromSites, dueOf, WHY };
+module.exports = { PAUSE, paused, wrongPw, centsOf, factSay, SITES_KEY, FACTS_KEY, MAX_SITES, load, facts, setKeys, addSite, removeSite, setOn, checkPub, cleanUrl, cleanLocked, cleanFacts, verify, runnerRequest, startCheck, siteSay, billsFromSites, dueOf, WHY };

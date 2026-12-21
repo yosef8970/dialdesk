@@ -68,9 +68,28 @@ function unlock(ct, encKey = KEY && KEY.enc) {
   aes.fill(0);
   return out;
 }
-// Same website: the last two parts of the name (secure.bank.com = bank.com).
-const root = (h) => String(h || '').toLowerCase().split('.').slice(-2).join('.');
-const sameSite = (url, h) => { try { const u = new URL(url); return u.protocol === 'https:' && root(u.hostname) === root(h); } catch { return false; } };
+// Same website: the same registered name, by the Public Suffix List
+// (tldts, pinned in login.yml), private suffixes included. So
+// secure.bank.com = www.bank.com, but evil-phish.co.uk is not natwest.co.uk,
+// evil.com.au is not bank.com.au, and attacker.github.io is not
+// myutility.github.io (likewise pages.dev, herokuapp.com and the rest).
+// Without the list, only the exact host name saved with the password counts.
+let tldts = null;
+try { tldts = require('tldts'); } catch { tldts = null; }
+function regDomain(host) {
+  const h = String(host || '').toLowerCase().replace(/\.$/, '');
+  if (!h || /^[\d.]+$/.test(h) || h.includes(':')) return null;
+  if (!tldts) return h;
+  return tldts.getDomain(h, { allowPrivateDomains: true }) || null;
+}
+const sameSite = (url, h) => {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:') return false;
+    const a = regDomain(u.hostname); const b = regDomain(h);
+    return Boolean(a && b && a === b);
+  } catch { return false; }
+};
 
 // ---------- the page ----------
 const CODE_WORDS = /\b(verification code|security code|one[- ]time (?:pass)?code|enter (?:the|your|a) (?:\d-digit )?code|we (?:sent|texted|emailed) (?:you )?a code|text(?:ed)? you a code|2-step|two-step|two-factor|2fa|authenticator app|confirm it'?s you|verify (?:it'?s|your identity))\b/i;
@@ -88,6 +107,19 @@ async function first(page, sel) {
   }
   return null;
 }
+// Like first(), with the address of the frame the box is in: a box inside
+// a frame from another website is never typed into.
+async function firstWithFrame(page, sel) {
+  for (const f of page.frames()) {
+    const c = f.locator(sel);
+    const n = Math.min(await c.count().catch(() => 0), 20);
+    for (let i = 0; i < n; i++) if (await visible(c.nth(i))) return { el: c.nth(i), at: f.url() };
+  }
+  return null;
+}
+// Typing is allowed only when the page AND the frame holding the box are on
+// the website the password was locked for.
+const mayType = (page, box, h) => Boolean(box) && sameSite(page.url(), h) && sameSite(box.at, h);
 async function robotWall(page) {
   if (ROBOT_TITLE.test(await page.title().catch(() => ''))) return true;
   for (const f of page.frames()) {
@@ -133,11 +165,13 @@ async function signIn(page, cred) {
     await sleep(1500);
     if (await robotWall(page)) return 'robot';
     if (await codeAsked(page)) return 'code';
-    const pw = await first(page, 'input[type="password"]');
-    const user = await first(page, USER_SEL);
+    const pwBox = await firstWithFrame(page, 'input[type="password"]');
+    const userBox = await firstWithFrame(page, USER_SEL);
+    const pw = pwBox && pwBox.el; const user = userBox && userBox.el;
     if (pw) {
-      // The password goes only to the website it was locked for.
-      if (!sameSite(page.url(), cred.h)) return 'blocked';
+      // The password (and the user name) go only to the website they were
+      // locked for: the page and the frame holding each box.
+      if (!mayType(page, pwBox, cred.h) || (user && !mayType(page, userBox, cred.h))) return 'blocked';
       if (user && !(await user.inputValue().catch(() => ''))) await user.fill(cred.u, { timeout: 4000 }).catch(() => {});
       await pw.fill(cred.p, { timeout: 4000 });
       if (!(await clickSubmit(page))) await pw.press('Enter').catch(() => {});
@@ -150,6 +184,8 @@ async function signIn(page, cred) {
       return 'ok';
     }
     if (user && round < 3) {
+      // User name first, password on the next page: the same check first.
+      if (!mayType(page, userBox, cred.h)) return 'blocked';
       await user.fill(cred.u, { timeout: 4000 }).catch(() => {});
       if (!(await clickSubmit(page))) await user.press('Enter').catch(() => {});
       continue;
@@ -170,23 +206,37 @@ async function signIn(page, cred) {
 }
 
 // ---------- the facts ----------
-const MONEY_LABELS = ['total amount due', 'amount due', 'minimum payment due', 'minimum payment', 'payment due', 'balance due', 'statement balance', 'new balance', 'current balance', 'available balance', 'account balance', 'total due', 'balance'];
+const MONEY_LABELS = ['past due amount', 'amount past due', 'past due', 'total amount due', 'amount due', 'minimum payment due', 'minimum payment', 'payment due', 'balance due', 'statement balance', 'new balance', 'current balance', 'available balance', 'account balance', 'total due', 'balance'];
 const DATE_LABELS = ['payment due date', 'due date', 'due by', 'due on', 'pay by'];
-const MONEY = /-?\$\s?\d{1,3}(?:,\d{3})*(?:\.\d{2})?|-?\$\s?\d+(?:\.\d{2})?/;
-const DATE = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2}(?:,? \d{4})?\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/i;
+// "$1,234.56", "-$25.00", "($25.00)", "$25.00 CR", "142.37 USD", "142.37".
+const MONEY = /\(?-?\$\s?\d{1,3}(?:,\d{3})+(?:\.\d{2})?\)?(?:\s?CR\b)?|\(?-?\$\s?\d+(?:\.\d{2})?\)?(?:\s?CR\b)?|(?<![\d.,/-])-?\d{1,3}(?:,\d{3})*\.\d{2}(?![\d/-])(?:\s?(?:USD|dollars)\b)?(?:\s?CR\b)?/i;
+const DATE = /\b\d{4}-\d{2}-\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2}(?:,? \d{4})?\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/i;
+const ALL_LABELS = MONEY_LABELS.concat(DATE_LABELS);
 const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+// A credit written as ($25.00) or $25.00 CR becomes -$25.00.
+function moneyValue(raw) {
+  const v = raw.replace(/\s+/g, ' ').trim();
+  const credit = /^\(.*\)$/.test(v) || /\bCR$/i.test(v);
+  const plain = v.replace(/^\(|\)$/g, '').replace(/\s?CR$/i, '').trim();
+  return credit && !plain.startsWith('-') ? '-' + plain : plain;
+}
 function readFacts(text) {
-  const t = text.replace(/\u00a0/g, ' ');
+  const t = text.replace(/\u00a0/g, ' ').replace(/\u2212/g, '-');
   const low = t.toLowerCase();
   const out = []; const seen = new Set();
-  const take = (labels, re) => {
+  const take = (labels, re, money) => {
     for (const l of labels) {
       let at = low.indexOf(l);
       while (at >= 0 && out.length < 6) {
-        const after = t.slice(at + l.length, at + l.length + 70);
+        // The value is the first one after the label, up to 160 letters on,
+        // but never past the next label (that value is the next label's).
+        let after = t.slice(at + l.length, at + l.length + 160);
+        const lowAfter = after.toLowerCase();
+        const stop = ALL_LABELS.map((x) => lowAfter.indexOf(x)).filter((i) => i > 0).sort((p, q) => p - q)[0];
+        if (stop) after = after.slice(0, stop);
         const m = re.exec(after);
         if (m && !seen.has(l) && ![...seen].some((x) => x.includes(l))) {
-          out.push({ l: title(l), v: m[0].replace(/\s+/g, ' ') });
+          out.push({ l: title(l), v: money ? moneyValue(m[0]) : m[0].replace(/\s+/g, ' ') });
           seen.add(l);
           break;
         }
@@ -194,8 +244,8 @@ function readFacts(text) {
       }
     }
   };
-  take(MONEY_LABELS, MONEY);
-  take(DATE_LABELS, DATE);
+  take(MONEY_LABELS, MONEY, true);
+  take(DATE_LABELS, DATE, false);
   return out.slice(0, 6);
 }
 
@@ -237,4 +287,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(() => { log('error'); process.exitCode = 1; });
-module.exports = { readFacts, sameSite, unlock, signIn, pageText };
+module.exports = { readFacts, sameSite, regDomain, mayType, unlock, signIn, pageText };

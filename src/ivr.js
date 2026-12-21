@@ -913,7 +913,8 @@ function createIvr(deps) {
     if (k === '1') return BAL_ON ? balMenu(s) : errMenu(s, 'Bank balances are not set up. To hear them by phone, link your bank on your website, under Money, Banks and budget. ');
     if (k === '2') return DESK ? payMenu(s) : errMenu(s, NO_MONEY);
     if (k === '3') return AGENTS ? agentMenu(s) : errMenu(s, NO_AGENTS);
-    if (k === '4' && SITES_ON) return sitesMenu(s);
+    // Like key 1 for banks: without the login helper, how to set it up.
+    if (k === '4') return SITES_ON ? sitesMenu(s) : errMenu(s, 'The login helper is not set up. It reads the amount due on your accounts on websites, like the electric or phone bill. To set it up, open your Dialdesk website and go to Money, Bills on websites. ');
     return errMenu(s, 'That key is not an option. ');
   }
 
@@ -1380,8 +1381,13 @@ function createIvr(deps) {
     const one = list[Number(k) - 1];
     if (k !== '9' && !one) return menu(s, `That key is not an option. ${SITE_NAV}`);
     if (!v.on) return errMenu(s, 'The login helper is turned off on your website. ');
+    // A password the website refused is never tried again (banks lock the
+    // account after a few), until the owner saves it again on the website.
+    const f = await sitesLib.facts(deps.store);
+    const ids = (one ? [one] : list).filter((x) => !sitesLib.wrongPw(f[x.id])).map((x) => x.id);
+    if (!ids.length) return menu(s, `${one ? `The website did not accept the password for ${one.name} last time` : 'The websites did not accept their passwords last time'}, so it is not tried again. It is paused until you update it on your website, under Money, Bills on websites. ${SITE_NAV}`);
     let r;
-    try { r = await sitesLib.startCheck({ store: deps.store, ...deps.webchat, base: cfg.baseUrl, ids: one ? [one.id] : list.map((x) => x.id) }); } catch { r = { ok: false }; }
+    try { r = await sitesLib.startCheck({ store: deps.store, ...deps.webchat, base: cfg.baseUrl, ids }); } catch { r = { ok: false }; }
     audit('site-check', {});
     if (!r.ok) return menu(s, `The helper did not start. Please try again in a few minutes. ${SITE_NAV}`);
     return goOn({ ...s, s: 'siw', sj: now(), si: one ? one.id : 'all', sw: 0, go: 1 }, `Checking ${one ? one.name : 'your website accounts'}. It takes about 2 minutes. Please hold, or press star to stop waiting.`);
@@ -1389,7 +1395,7 @@ function createIvr(deps) {
   // Waiting for the helper: quiet, with "Still checking" now and then.
   async function sitesWait(s) {
     const [v, f] = await Promise.all([sitesLib.load(deps.store), sitesLib.facts(deps.store)]);
-    const ids = s.si === 'all' ? v.list.map((x) => x.id) : [s.si];
+    const ids = s.si === 'all' ? v.list.filter((x) => !(sitesLib.wrongPw(f[x.id]) && f[x.id].t < s.sj)).map((x) => x.id) : [s.si];
     const done = ids.every((id) => f[id] && f[id].t >= s.sj);
     if (done) {
       const lines = v.list.filter((x) => ids.includes(x.id)).map((x) => sitesLib.siteSay(x, f[x.id], now())).join(' ');

@@ -106,7 +106,7 @@ test('helper requests must be signed; jobs give only locked copies; facts come b
   assert.match(money.billsSay([], [], Date.parse('2026-12-21T15:00:00Z'), { sites: bills }), /^From your accounts on websites: PSE&G, 112 dollars and 40 cents, due Tuesday, January 5\./);
   // A code request: said plainly, never typed.
   r = await sites.runnerRequest(signed(keys, 'siteres', 'all', { id, st: 'code', facts: '[]' }, `${id}|code|[]`), { store });
-  assert.match(sites.siteSay(v.list[0], (await sites.facts(store))[id], Date.now()), /it asked for a code, so it stopped\..* Last time, just now: Total Amount Due: \$112\.40/);
+  assert.match(sites.siteSay(v.list[0], (await sites.facts(store))[id], Date.now()), /it asked for a code, so it stopped\..* Last time, just now: Total amount due: 112 dollars and 40 cents\./);
 });
 
 test('the helper reads only amounts and dates from the page', () => {
@@ -136,7 +136,7 @@ test('website: make the key, test it, add a site (locked), check now starts GitH
   assert.match(gh[0].url, /someone\/dialdesk-chat\/actions\/workflows\/login\.yml\/dispatches$/);
   assert.equal(gh[0].body.inputs.jid, 'test');
   assert.match(r.body, /data-lk="add" data-pub="/);
-  assert.doesNotMatch(r.body, /<input[^>]*id="lkp"[^>]*name=/, 'the password box has no name, so it is never sent');
+  assert.doesNotMatch(r.body, /<input[^>]*class="lkp"[^>]*name=/, 'the password box has no name, so it is never sent');
   const ct = await lock(keys.enc, 'u', PASSWORD, 'www.verizon.com');
   r = await post({ a: 'siteadd', k: r.k, p: 'sites', name: 'Verizon', url: 'https://www.verizon.com/signin', ct });
   assert.match(r.body, /Saved and locked\./);
@@ -174,7 +174,7 @@ test('by phone: 7, 4 asks the PIN, reads each website account, and a check now w
     const facts = JSON.stringify([{ l: 'Amount Due', v: '$80.00' }]);
     await sites.runnerRequest(signed(keys, 'siteres', jid, { id, st: 'ok', facts }, `${id}|ok|${facts}`), { store: srv.store });
     if (!/Amount Due/.test(r.text)) r = await c.post(c.next, {});
-    assert.match(r.text, /PSE&G, checked just now\. Amount Due: \$80\.00/);
+    assert.match(r.text, /PSE&G, checked just now\. Amount due: 80 dollars/);
     assert.doesNotMatch(JSON.stringify(srv.logs), /Correct-Horse|PSE|80\.00/);
   } finally { await srv.close(); }
 });

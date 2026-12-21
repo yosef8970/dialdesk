@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       jid: { description: 'job id', required: true }
-      site: { description: 'Dialdesk address', required: true }
+      site: { description: 'not used: the Dialdesk address is the DIALDESK_SITE variable', required: false }
   schedule:
     - cron: '17 10 * * *'
 permissions:
@@ -21,7 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SITE: ${{ inputs.site || vars.DIALDESK_SITE || 'https://mydialdesk.com' }}
+      # Never taken from the start request, so a request cannot point the
+      # helper at another server.
+      SITE: ${{ vars.DIALDESK_SITE || 'https://mydialdesk.com' }}
       JID: ${{ inputs.jid || 'all' }}
       DIALDESK_LOGIN_KEY: ${{ secrets.DIALDESK_LOGIN_KEY }}
       CHROME_PATH: /usr/bin/google-chrome
@@ -32,6 +34,6 @@ jobs:
       - id: ask
         run: node login-runner.js ask "$SITE" "$JID"
       - if: steps.ask.outputs.n != '0'
-        run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+        run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1 tldts@7.6.10
       - if: steps.ask.outputs.n != '0'
         run: node login-runner.js run "$SITE" "$JID"
