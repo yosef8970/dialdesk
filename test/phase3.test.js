@@ -366,3 +366,44 @@ test('bank record always fits one store key: 10 banks with many accounts and cha
   assert.equal(small.items[0].last.nums.length, 3);
   assert.equal(small.items[0].tx.length, 3);
 });
+
+test('a bank that needs a new sign-in is named, and Sign in again fixes the same link (December 21: Robinhood)', async () => {
+  const seen = [];
+  const store = createMemoryStore();
+  const t = Date.parse('2026-12-21T22:20:00Z');
+  const base = multiPlaid(seen);
+  let locked = true; const bodies = [];
+  const fetchImpl = async (url, opts = {}) => {
+    const path = new URL(url).pathname; const body = JSON.parse(opts.body || '{}'); bodies.push({ path, body });
+    if (path === '/accounts/get' && body.access_token === 'access-pt-r' && locked) return { ok: false, status: 400, json: async () => ({ error_code: 'ITEM_LOGIN_REQUIRED' }) };
+    if (path === '/link/token/get' && body.link_token === 'link-1') return { ok: true, status: 200, json: async () => ({ link_sessions: [{ on_success: { public_token: 'pt-update', metadata: { institution: { name: 'Robinhood' } } } }] }) };
+    return base(url, opts);
+  };
+  const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'production', fetchImpl });
+  await plaidLib.addBank({ plaid, store, publicToken: 'pt-r', name: 'Robinhood', now: () => t });
+  await plaidLib.addBank({ plaid, store, publicToken: 'pt-w', name: 'Wells Fargo', now: () => t });
+  let r = await plaidLib.bankSummary({ plaid, store, now: () => t, force: true, waitMs: 300 });
+  assert.equal(r.relogin, 1);
+  assert.match(plaidLib.slowSay(r), /^Robinhood needs you to sign in again: .*click Sign in again next to Robinhood\.$/);
+  let b = await plaidLib.savedBanks(store, t);
+  assert.equal(b.items.find((x) => x.name === 'Robinhood').need, 'login');
+  // Update mode: the bank's own link, no products, and no new link made.
+  const it = b.items.find((x) => x.name === 'Robinhood');
+  const lt = await plaid.linkToken('dialdesk-owner', it.at);
+  const made = bodies.filter((x) => x.path === '/link/token/create').pop().body;
+  assert.equal(made.access_token, 'access-pt-r');
+  assert.equal(made.products, undefined);
+  b.pend.push({ lt: lt.linkToken, url: lt.url, t, mode: 'production', fix: it.id, name: 'Robinhood' });
+  await store.set(plaidLib.BANKS_KEY, plaidLib.fitBanks(b));
+  locked = false;
+  const out = await plaidLib.finishLinks({ plaid, store, now: () => t + 1000 });
+  assert.deepEqual(out.added, ['Robinhood (signed in again)']);
+  assert.ok(!bodies.some((x) => x.path === '/item/public_token/exchange' && x.body.public_token === 'pt-update'), 'nothing exchanged: same link');
+  b = await plaidLib.savedBanks(store, t + 1000);
+  assert.equal(b.items.length, 2);
+  assert.equal(b.items.find((x) => x.name === 'Robinhood').need, undefined);
+  // Asking again does not add it twice.
+  assert.deepEqual((await plaidLib.finishLinks({ plaid, store, now: () => t + 2000 })).added, []);
+  r = await plaidLib.bankSummary({ plaid, store, now: () => t + 3000, force: true, waitMs: 300 });
+  assert.equal(r.failed, 0);
+});

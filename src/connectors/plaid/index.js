@@ -53,8 +53,12 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
   }
   return {
     mode,
-    async linkToken(userId) {
-      const j = await call('/link/token/create', { client_name: 'Dialdesk', language: 'en', country_codes: ['US'], user: { client_user_id: userId }, products: ['transactions'], hosted_link: {} });
+    // With a bank's link: Plaid's "update mode", where the owner signs in to
+    // that bank again. It fixes the same link, so it uses no new link.
+    async linkToken(userId, accessToken) {
+      const body = { client_name: 'Dialdesk', language: 'en', country_codes: ['US'], user: { client_user_id: userId }, hosted_link: {} };
+      if (accessToken) body.access_token = accessToken; else body.products = ['transactions'];
+      const j = await call('/link/token/create', body);
       return { linkToken: j.link_token, url: j.hosted_link_url || '' };
     },
     // The banks added in this link page, and why any try did not finish
@@ -219,6 +223,18 @@ async function finishLinks({ plaid, store, now = () => Date.now(), log = () => {
     try { r = await plaid.linkResult(p.lt, true); } catch (e) { log('bank-error', { code: e.code || 'error', at: 'link-get' }); open += 1; continue; }
     tries = tries.concat(r.tries);
     const done = new Set(Array.isArray(p.done) ? p.done : []);
+    if (p.fix) {
+      // Signed in again: the same link works again; nothing to exchange.
+      if (r.got.length && !done.has('fixed')) {
+        const nb = await savedBanks(store, now());
+        const it = nb.items.find((x) => x.id === p.fix);
+        if (it) { delete it.need; nb.cache = null; await putBanks(store, nb); added.push(`${it.name || 'Your bank'} (signed in again)`); }
+        done.add('fixed');
+      }
+      p.done = [...done];
+      open += 1;
+      continue;
+    }
     for (const g of r.got) {
       const tag = bankTag(g.publicToken);
       if (done.has(tag)) continue;
@@ -403,7 +419,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
   });
   const got = await Promise.all(work);
   const accounts = []; const nums = []; const slow = []; const stale = [];
-  let charges = []; let failed = 0; let relogin = 0; let txs = null;
+  let charges = []; let failed = 0; let relogin = 0; let txs = null; const relog = [];
   const today = money.todayIso(now());
   for (const { it, bal, sync } of got) {
     const name = String(it.name || 'Your bank').slice(0, 60);
@@ -412,6 +428,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
       const n1 = []; const a1 = [];
       for (const a of bal.acc) { a1.push(accountSay(a)); const n = { ...accountNums(a), bk: name.slice(0, 30) }; n1.push(n); if (a.account_id) acct[a.account_id] = n; }
       it.last = { t: now(), nums: n1.slice(0, 20), acc: a1.slice(0, 20) };
+      delete it.need;
       accounts.push(...a1); nums.push(...n1);
       if (sync) {
         if (txs === null) txs = await money.loadTx(store);
@@ -424,8 +441,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
       failed++;
       const code = bal.late ? 'SLOW' : String((bal.err && bal.err.code) || 'error');
       // The bank wants the owner to sign in again (password changed, etc.).
-      if (/^(ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT)$/.test(code)) relogin++;
-      slow.push(name);
+      if (/^(ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT)$/.test(code)) { relogin++; it.need = 'login'; relog.push(name); } else slow.push(name);
       log('bank-error', { code });
       // Its last good numbers, marked with their time.
       if (it.last && Array.isArray(it.last.nums)) { nums.push(...it.last.nums.map((n) => ({ ...n, old: it.last.t }))); accounts.push(...(it.last.acc || [])); stale.push({ name, t: it.last.t }); }
@@ -433,7 +449,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
     charges = charges.concat(Array.isArray(it.tx) ? it.tx : []);
   }
   charges = charges.sort((x, y) => String(y.d).localeCompare(String(x.d))).slice(0, 5).map((x) => x.s);
-  const cache = { t: now(), accounts, nums: nums.slice(0, 60), charges, failed, relogin, slow, stale, banks: items.length };
+  const cache = { t: now(), at: now(), accounts, nums: nums.slice(0, 60), charges, failed, relogin, relog, slow, stale, banks: items.length };
   // Saved again just before writing: a link added meanwhile is kept.
   const fresh = await savedBanks(store);
   fresh.items = fresh.items.map((x) => items.find((y) => y.id === x.id) || x);
@@ -452,12 +468,14 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
 // "Chase did not answer, so its numbers are from 2:15 PM."
 function slowSay(r, timeSay = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })) {
   const slow = Array.isArray(r && r.slow) ? r.slow : [];
-  if (!slow.length) return '';
+  const relog = Array.isArray(r && r.relog) ? r.relog : [];
+  const need = relog.map((n) => `${n} needs you to sign in again: on your website's Accounts page, click Sign in again next to ${n}.`).join(' ');
+  if (!slow.length) return need;
   const stale = Array.isArray(r.stale) ? r.stale : [];
   return slow.map((n) => {
     const s = stale.find((x) => x.name === n);
     return s ? `${n} did not answer right now, so its numbers are from ${timeSay(s.t)}.` : `${n} did not answer right now, so it is not in these numbers.`;
-  }).join(' ');
+  }).join(' ') + (need ? ` ${need}` : '');
 }
 // One bank at a time: "Chase: checking ending in 1 2 3 4, ...".
 function byBankSay(nums) {

@@ -16,7 +16,7 @@ const kosher = require('./kosher');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', accounts: 'Accounts', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { accounts: 'accounts', alertsnow: 'accounts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', sitekeys: 'accounts', siteadd: 'accounts', sitedel: 'accounts', sitecheck: 'accounts', sitetest: 'accounts', siteon: 'accounts', security: 'settings', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const AFTER = { accounts: 'accounts', alertsnow: 'accounts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankfix: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', sitekeys: 'accounts', siteadd: 'accounts', sitedel: 'accounts', sitecheck: 'accounts', sitetest: 'accounts', siteon: 'accounts', security: 'settings', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -166,7 +166,7 @@ const plaidLib = require('../connectors/plaid');
         if (off) return 'Saved. All account features are turned off on the phone.';
         return on.length ? 'Saved. On your next call press 1, then 8, or just say "did I get a Zelle".' : 'Saved. No account alerts are turned on.';
       }
-      case 'banklink': case 'bankdone': case 'banktest': case 'bankdel': case 'bankcheck': {
+      case 'banklink': case 'bankdone': case 'banktest': case 'bankdel': case 'bankfix': case 'bankcheck': {
         // Phase 3: read-only bank balances through Plaid (sandbox until the
         // owner approves). Tokens go only into the encrypted vault.
         if (!plaid) return 'Bank linking is not set up yet.';
@@ -205,6 +205,18 @@ const plaidLib = require('../connectors/plaid');
             await plaidLib.addBank({ plaid, store, publicToken: t.publicToken, name: t.name, now });
             auditLog.record('bank-linked', { test: true });
             return 'A test bank was linked (fake money). On the phone press 7, then 1.';
+          }
+          if (a === 'bankfix') {
+            // Sign in to the same bank again (Plaid update mode): no new link is used.
+            const r = await plaidLib.savedBanks(store);
+            const it = r.items.find((x) => x.id === String(p.id || ''));
+            if (!it) return 'That bank is not linked anymore.';
+            const lt = await plaid.linkToken('dialdesk-owner', it.at);
+            if (!lt.url) return 'Plaid did not give a sign-in page. Please try again later.';
+            r.pend = r.pend.concat([{ lt: lt.linkToken, url: lt.url, t: now(), mode: plaid.mode, fix: it.id, name: String(it.name || '').slice(0, 60) }]);
+            await store.set(plaidLib.BANKS_KEY, plaidLib.fitBanks({ items: r.items, cache: r.cache, pend: r.pend, tries: r.tries }));
+            auditLog.record('bank-relogin-start', {});
+            return `Step 1 is ready below: click "Open Plaid to sign in to ${it.name || 'your bank'} again".`;
           }
           if (a === 'bankdel') {
             const ok = await plaidLib.removeBank({ plaid, store, id: String(p.id || '') });
@@ -682,7 +694,7 @@ ${await siteSection(f)}
     if (!env.DIALDESK_MASTER_KEY) return `${head}<p class="warn">Encryption is off, so no bank can be linked.</p></section>`;
     const b = await plaidLib.savedBanks(store);
     const mine = b.items.filter((x) => x.mode === plaid.mode);
-    const listOf = () => mine.length ? `<ul>${mine.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">linked ${esc(etTime(x.t))}</span> ${f('bankdel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Unlink</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No bank linked yet.</p>';
+    const listOf = () => mine.length ? `<ul>${mine.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">linked ${esc(etTime(x.t))}</span>${x.need === 'login' ? ` <span class="warn">needs you to sign in again</span> ${f('bankfix', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="small">Sign in again</button>`, 'inline')}` : ''} ${f('bankdel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Unlink</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No bank linked yet.</p>';
     // Banks finished in Plaid are added as soon as this page opens (Plaid's
     // part lasts only 30 minutes), even if "I finished linking" was missed.
     let auto = '';
@@ -696,10 +708,10 @@ ${await siteSection(f)}
       if (out) { const nb = await plaidLib.savedBanks(store); b.items = nb.items; b.tries = nb.tries; b.pend = nb.pend; b.pending = nb.pending; }
       mine.splice(0, mine.length, ...b.items.filter((x) => x.mode === plaid.mode));
     }
-    const pend = b.pending && now() - b.pending.t < 6 * 3600 * 1000 ? `<ol><li><a href="${esc(b.pending.url)}" target="_blank" rel="noreferrer"><b>Open Plaid to link your bank</b></a>. Sign in to your bank in Plaid's window. Dialdesk never sees your bank password or codes.${plaid.mode === 'sandbox' ? ' In test mode, pick First Platypus Bank and sign in with user_good and pass_good.' : ''}</li><li>When Plaid says you are done, come back and click:</li></ol>${f('bankdone', '<button class="big">I finished linking</button>')}` : '';
+    const pend = b.pending && now() - b.pending.t < 6 * 3600 * 1000 ? `<ol><li><a href="${esc(b.pending.url)}" target="_blank" rel="noreferrer"><b>${b.pending.fix ? `Open Plaid to sign in to ${esc(b.pending.name || 'your bank')} again` : 'Open Plaid to link your bank'}</b></a>. Sign in to your bank in Plaid's window. Dialdesk never sees your bank password or codes.${plaid.mode === 'sandbox' ? ' In test mode, pick First Platypus Bank and sign in with user_good and pass_good.' : ''}</li><li>When Plaid says you are done, come back and click:</li></ol>${f('bankdone', '<button class="big">I finished linking</button>')}` : '';
     const tryRows = (b.tries || []).filter((x) => x.code !== 'OK').slice(0, 8);
     const tries = tryRows.length ? `<details${(b.tries[0] && b.tries[0].code !== 'OK') ? ' open' : ''}><summary>Banks that did not link, and why (${tryRows.length})</summary><ul>${tryRows.map((x) => `<li><b>${esc(x.name || 'A bank')}</b>: ${esc(plaidLib.trySay(x.code))}</li>`).join('')}</ul><p class="muted">Plaid's free Trial allows up to 10 bank links. Link one bank at a time: after Plaid says it is done, come back here before opening Plaid again.</p></details>` : '';
-    const cache = b.cache && b.cache.accounts && b.cache.accounts.length ? `<p class="muted">Last check (${esc(etTime(b.cache.t))}):</p><ul>${b.cache.accounts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+    const cache = b.cache && b.cache.accounts && b.cache.accounts.length ? `<p class="muted">Last check (${esc(etTime(b.cache.at || b.cache.t))}):</p><ul>${b.cache.accounts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
     const ms = await moneyLib.settings(store).catch(() => ({ ...moneyLib.DEFAULTS }));
     const dv = (c) => (c ? String(Math.round(c / 100)) : '0');
     const budget = mine.length ? `<h3>Budget and warnings</h3><p class="muted">Whole dollars. 0 turns one off. You can also change these by phone: 7, 1, then 7.</p>${f('moneyset', `<label>Monthly budget $<input name="budget" inputmode="numeric" size="8" value="${esc(dv(ms.budget))}"></label> <label>Warn when checking is under $<input name="low" inputmode="numeric" size="7" value="${esc(dv(ms.low))}"></label> <label>Warn about any charge of $<input name="big" inputmode="numeric" size="7" value="${esc(dv(ms.big))}"> or more</label> <button>Save</button>`)}` : '';

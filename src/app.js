@@ -252,7 +252,7 @@ function notConnected() {
 function defaultLog(event, fields) {
   const safe = {};
   for (const [k, v] of Object.entries(fields || {})) {
-    if (typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && /^[a-z0-9-]{1,40}$/i.test(v))) safe[k] = v;
+    if (typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/i.test(v))) safe[k] = v;
   }
   console.log(JSON.stringify({ dialdesk: event, ...safe }));
 }

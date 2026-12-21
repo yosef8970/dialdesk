@@ -960,7 +960,7 @@ function createIvr(deps) {
     if (!r.accounts.length) return menu({ ...s, s: 'balerr' }, `${r.relogin ? RELOGIN : 'I cannot reach your bank right now. Please try again later.'} ${BAL_NAV}`);
     if (part !== 'sum') return balPage(s, part, r);
     const slow = plaidLib.slowSay(r);
-    const some = `${r.relogin ? ` ${RELOGIN}` : ''}${slow ? ` ${slow}` : ''}`;
+    const some = `${r.relogin && !(Array.isArray(r.relog) && r.relog.length) ? ` ${RELOGIN}` : ''}${slow ? ` ${slow}` : ''}`;
     const head = r.banks > 1 ? `From your ${r.banks} banks. ` : '';
     const nums = Array.isArray(r.nums) ? r.nums : null;
     const body = nums ? plaidLib.rollupSay(plaidLib.rollup(nums)) : r.accounts.join(' ');
