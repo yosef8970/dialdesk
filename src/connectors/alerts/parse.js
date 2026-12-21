@@ -204,6 +204,37 @@ function claimedCompany(shown, addr) {
   return '';
 }
 
+// A bill's numbers, for "bills due" (src/connectors/plaid/money.js): the
+// company, the amount in cents, the due date as YYYY-MM-DD, paid, autopay.
+const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function dueIso(raw, sentMs) {
+  if (!raw) return '';
+  let m = /^([a-z]{3})[a-z]*\.? (\d{1,2})$/i.exec(raw.trim());
+  let mo; let da; let yr = 0;
+  if (m) { mo = MON[m[1].toLowerCase()]; da = Number(m[2]); } else {
+    m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/.exec(raw.trim());
+    if (!m) return '';
+    mo = Number(m[1]); da = Number(m[2]); yr = m[3] ? Number(m[3].length === 2 ? '20' + m[3] : m[3]) : 0;
+  }
+  if (!mo || mo > 12 || !da || da > 31) return '';
+  const sent = new Date(sentMs || Date.now());
+  if (!yr) {
+    // No year: the one that puts the date closest to when the email came
+    // ("Jan 5" in a December email is next January).
+    const y0 = sent.getUTCFullYear();
+    yr = [y0 - 1, y0, y0 + 1].sort((p, q) => Math.abs(Date.UTC(p, mo - 1, da) - sent) - Math.abs(Date.UTC(q, mo - 1, da) - sent))[0];
+  }
+  return `${yr}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+}
+function billFacts(company, t, sentMs) {
+  const m = /\$\s?(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d{2}))?/.exec(t);
+  const a = m ? Number(m[1].replace(/,/g, '')) * 100 + Number(m[2] || 0) : 0;
+  const paid = /\b(payment (?:received|posted)|thank you for your payment)\b/i.test(t);
+  const billReady = /\b(bill|statement) is (?:ready|available)|amount due|payment due|minimum payment\b/i.test(t);
+  const auto = !billReady && /\b(auto-?pay|automatic payment|payment scheduled)\b/i.test(t);
+  return { co: String(company || '').slice(0, 30), a, due: paid ? '' : dueIso(dueDate(t), sentMs), ...(paid ? { paid: 1 } : {}), ...(auto ? { auto: 1 } : {}) };
+}
+
 // msg: { from, subject, text, date } as the mail client gives it.
 function parseAlert(msg, { extra = {} } = {}) {
   const subject = String(msg.subject || '');
@@ -236,10 +267,10 @@ function parseAlert(msg, { extra = {} } = {}) {
   const body = `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
   const said = auth === null ? `An email from ${company} says: ${body} Dialdesk could not check that it is real, so do not call any number in it.` : body;
   const say = redact(`${said}${tail}`).replace(/\s+/g, ' ').trim();
-  return { k, s: say.slice(0, 340), d: Number(msg.date) || 0, ...(auth === null ? { u: 1 } : {}) };
+  return { k, s: say.slice(0, 340), d: Number(msg.date) || 0, ...(auth === null ? { u: 1 } : {}), ...(k === 'bills' && auth === true ? { b: billFacts(company, t, Number(msg.date) || 0) } : {}) };
 }
 
 // One Gmail search for every kind; promotions left out.
 const QUERY = 'newer_than:14d -category:promotions -category:social (zelle OR "you received" OR "you sent" OR "sent you" OR transaction OR purchase OR "card ending" OR "account ending" OR deposit OR withdrawal OR "available balance" OR "low balance" OR overdrawn OR overdraft OR "bill is ready" OR "statement is ready" OR "amount due" OR "payment due" OR autopay OR "payment received" OR "thank you for your payment" OR shipped OR "out for delivery" OR delivered OR "order confirmed" OR flight OR "gate change" OR "check in" OR itinerary)';
 
-module.exports = { parseAlert, claimedCompany, kindOf, money, dayOf, trustedRoot, authPassed, ownerDomain, KINDS, KIND_SAY, QUERY, TRUSTED };
+module.exports = { dueIso, billFacts, parseAlert, claimedCompany, kindOf, money, dayOf, trustedRoot, authPassed, ownerDomain, KINDS, KIND_SAY, QUERY, TRUSTED };

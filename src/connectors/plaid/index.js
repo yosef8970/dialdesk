@@ -14,6 +14,7 @@
 // logged or spoken; accounts are named by their last 4 digits.
 
 const { redact } = require('../redact');
+const money = require('./money');
 
 const HOSTS = { sandbox: 'https://sandbox.plaid.com', production: 'https://production.plaid.com' };
 const BANKS_KEY = 'banks';
@@ -79,15 +80,16 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
       return Array.isArray(j.accounts) ? j.accounts : [];
     },
     async sync(accessToken, cursor) {
-      let added = [];
+      let added = []; let modified = []; let removed = [];
       let next = cursor || undefined;
-      for (let page = 0; page < 3; page++) {
-        const j = await call('/transactions/sync', { access_token: accessToken, cursor: next, count: 100 });
-        added = added.concat(Array.isArray(j.added) ? j.added : []);
+      const arr = (v) => (Array.isArray(v) ? v : []);
+      for (let page = 0; page < 4; page++) {
+        const j = await call('/transactions/sync', { access_token: accessToken, cursor: next, count: 250 });
+        added = added.concat(arr(j.added)); modified = modified.concat(arr(j.modified)); removed = removed.concat(arr(j.removed));
         next = j.next_cursor || next;
         if (!j.has_more) break;
       }
-      return { added, cursor: next };
+      return { added, modified, removed, cursor: next };
     },
     async remove(accessToken) { await call('/item/remove', { access_token: accessToken }); },
   };
@@ -117,6 +119,7 @@ async function addBank({ plaid, store, publicToken, name, now = () => Date.now()
   return b.items.length;
 }
 
+const bankTag = (id) => require('crypto').createHash('sha256').update(String(id)).digest('hex').slice(0, 6);
 async function removeBank({ plaid, store, id }) {
   const b = await savedBanks(store);
   const it = b.items.find((x) => x.id === id);
@@ -125,6 +128,7 @@ async function removeBank({ plaid, store, id }) {
   b.items = b.items.filter((x) => x.id !== id);
   b.cache = null;
   await putBanks(store, b);
+  await money.dropBank(store, bankTag(id)).catch(() => {});
   return true;
 }
 
@@ -261,12 +265,18 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
   let charges = [];
   let failed = 0;
   let relogin = 0;
+  let txs = null;
+  const today = money.todayIso(now());
   for (const it of items) {
     try {
       const acc = await plaid.balances(it.at);
-      for (const a of acc) { accounts.push(accountSay(a)); nums.push(accountNums(a)); }
+      const acct = {};
+      for (const a of acc) { accounts.push(accountSay(a)); const n = accountNums(a); nums.push(n); if (a.account_id) acct[a.account_id] = n; }
       const s = await plaid.sync(it.at, it.cursor).catch(() => null);
       if (s) {
+        // The numbers for spending, budget and bills (sealed "banktx").
+        if (txs === null) txs = await money.loadTx(store);
+        txs = money.mergeTx(txs, s, acct, bankTag(it.id), today);
         it.cursor = s.cursor;
         const keep = (Array.isArray(it.tx) ? it.tx : []).concat(s.added.map((t) => ({ d: t.date, s: chargeSay(t) })));
         it.tx = keep.sort((x, y) => String(y.d).localeCompare(String(x.d))).slice(0, 20);
@@ -283,10 +293,15 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
   const cache = { t: now(), accounts, nums: nums.slice(0, 40), charges, failed, relogin };
   b.items = b.items.map((x) => items.find((y) => y.id === x.id) || x);
   b.cache = failed && !accounts.length ? b.cache : cache;
+  // Charges first: if this save fails, the cursor is not moved on, and
+  // the same charges come again next time.
+  if (txs !== null) {
+    try { await money.saveTx(store, txs); } catch { b.items = (await savedBanks(store)).items; }
+  }
   await putBanks(store, b);
   log('bank-check', { banks: items.length, failed });
   // No balance came back: an older saved balance is not shown as today's.
   return { linked: true, ...cache };
 }
 
-module.exports = { plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };
+module.exports = { bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };

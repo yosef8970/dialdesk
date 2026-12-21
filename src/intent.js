@@ -124,6 +124,8 @@ function rules(speech) {
   // Zelle", "bank alerts", "my balance", "autopay", "flight update".
   // "what's my balance", "recent charges": the bank (Phase 3), or the bank
   // alerts in email when no bank is linked.
+  const mon = moneyAsk(t);
+  if (mon) return mon;
   if (/\b(what('?s| is) )?my (bank )?balances?\b|\b(bank|account) balances?\b|\bhow much (money )?(do i have|is in my (bank|account|checking))\b|\b(my )?recent (charges|transactions)\b|\bwhat did i (spend|charge)\b/.test(t)) return { do: 'balance' };
   // Totals: "how much do I owe on my credit cards", "credit card balance",
   // "total cash", "my net".
@@ -254,6 +256,22 @@ function liveAgent(t) {
     return name;
   }
   if (new RegExp(lead + "\\s+(?:to|with)?\\s*(?:a |an |the )?" + AGENT_WORDS + "(?: please| now| right now)?$").test(t)) return '';
+  return null;
+}
+
+// Bank questions with a page of their own (src/connectors/plaid/money.js):
+// spending, a store, credit cards, savings, the budget, bills due.
+const SPEND_KINDS = /^(groceries|grocery|food|gas|restaurants?|takeout|take out|shopping|clothes|clothing|rent|utilities|travel|medical|doctors?|entertainment|tzedakah|charity|everything|stuff|things)$/;
+function moneyAsk(t) {
+  const at = /\bhow much (?:money )?(?:did|have|do) i (?:spend|spent|spending|pay|paid)(?: so far)? (?:at|in|on|to) (?:the )?([a-z0-9' &.-]{2,40}?)(?: this month| last month| so far| recently| lately)?\s*$/.exec(t);
+  if (at && !/^(this|last|the|my|a|total|all|average)\b/.test(at[1])) {
+    return SPEND_KINDS.test(at[1].trim()) ? { do: 'balance', part: 'spend' } : { do: 'balance', part: 'store', store: at[1].trim() };
+  }
+  if (/\bbills? (?:are |is )?(?:due|coming up|coming)\b|\bwhat bills\b|\bupcoming bills\b|\bwhen is my .{2,30} bill due\b|\bdo i have (?:any )?bills\b|\bbills? to pay\b/.test(t)) return { do: 'balance', part: 'bills' };
+  if (/\bbudget\b|\bhow much (?:do i have|is) left (?:to spend|this month)\b|\bmoney warnings?\b|\bbank warnings?\b/.test(t)) return { do: 'balance', part: 'budget' };
+  if (/\bhow much (?:money )?(?:did|have) i (?:spend|spent)\b|\bmy spending\b|\bspending (?:this|last) month\b|\bwhat did i spend\b|\bwhere (?:did|does) (?:all )?my money go\b|\bwhat (?:did|have) i spent? (?:money )?on\b/.test(t)) return { do: 'balance', part: 'spend' };
+  if (/\bsavings?\b.{0,30}\b(?:balance|combined|together|total|have|account)|\b(?:in|on) (?:my |all my |both )?savings\b|\bhow much (?:money )?(?:do i have |is )?in (?:my )?(?:savings|checking)\b/.test(t)) return { do: 'balance', part: 'savings' };
+  if (/\bcredit cards?\b.{0,25}\b(?:owe|balances?|total|debt|due|bill)\b|\b(?:owe|balance) on (?:my |the |these |both |all my )?(?:\w+ )?(?:credit )?cards?\b|\bhow much do i owe\b|\bwhat do i owe\b|\bcard balances?\b/.test(t)) return { do: 'balance', part: 'cards' };
   return null;
 }
 

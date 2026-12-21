@@ -1,0 +1,204 @@
+'use strict';
+// The money pages (src/connectors/plaid/money.js): spending this month, a
+// store, credit cards, savings, budget and warnings, bills due. Read-only,
+// with a fake Plaid: no network, no keys.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startServer, Call, PIN } = require('./sim');
+const plaidLib = require('../src/connectors/plaid');
+const money = require('../src/connectors/plaid/money');
+const { createMemoryStore } = require('../src/shop/store');
+const { sealedStore, localKeyring } = require('../src/connectors/vault');
+const intent = require('../src/intent');
+const parse = require('../src/connectors/alerts/parse');
+
+const MK = 'ef'.repeat(32);
+const KEYS = { PLAID_CLIENT_ID: 'test-client', PLAID_SECRET: 'test-secret-value', DIALDESK_MASTER_KEY: MK };
+const day = (n) => money.addDays(money.todayIso(Date.now()), n);
+const thisMonth = (d) => `${money.todayIso(Date.now()).slice(0, 7)}-${String(d).padStart(2, '0')}`;
+const lastMonth = (d) => `${money.lastMonth(Date.now())}-${String(d).padStart(2, '0')}`;
+const pfc = (primary, detailed = '') => ({ primary, detailed: detailed || primary });
+
+function txs() {
+  return [
+    { transaction_id: 't1', account_id: 'a1', merchant_name: 'SHOPRITE #123', name: 'SHOPRITE', amount: 120.25, date: thisMonth(1), personal_finance_category: pfc('FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES') },
+    { transaction_id: 't2', account_id: 'a2', merchant_name: 'Amazon', amount: 60, date: thisMonth(1), personal_finance_category: pfc('GENERAL_MERCHANDISE') },
+    { transaction_id: 't3', account_id: 'a2', merchant_name: 'Best Buy', amount: 650, date: day(-1), personal_finance_category: pfc('GENERAL_MERCHANDISE') },
+    { transaction_id: 't4', account_id: 'a1', name: 'Payment to card', amount: 300, date: thisMonth(1), personal_finance_category: pfc('LOAN_PAYMENTS', 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT') },
+    { transaction_id: 't5', account_id: 'a1', name: 'Payroll', amount: -2000, date: thisMonth(1), personal_finance_category: pfc('INCOME') },
+    { transaction_id: 't6', account_id: 'a1', merchant_name: 'Verizon', amount: 85, date: money.addDays(day(3), -60), personal_finance_category: pfc('RENT_AND_UTILITIES') },
+    { transaction_id: 't7', account_id: 'a1', merchant_name: 'Verizon', amount: 85, date: money.addDays(day(3), -30), personal_finance_category: pfc('RENT_AND_UTILITIES') },
+    { transaction_id: 't8', account_id: 'a1', merchant_name: 'ShopRite', amount: 99.75, date: lastMonth(2), personal_finance_category: pfc('FOOD_AND_DRINK', 'FOOD_AND_DRINK_GROCERIES') },
+  ];
+}
+function fakePlaid(seen = []) {
+  return async (url, init = {}) => {
+    const u = String(url);
+    const host = /^https:\/\/(sandbox|production)\.plaid\.com(\/.*)$/.exec(u);
+    if (!host) throw new Error('unexpected fetch ' + u);
+    const body = JSON.parse(init.body || '{}');
+    seen.push(host[2]);
+    const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    switch (host[2]) {
+      case '/sandbox/public_token/create': return ok({ public_token: 'public-sandbox-1' });
+      case '/item/public_token/exchange': return ok({ access_token: 'access-sandbox-SECRET', item_id: 'item-' + body.public_token });
+      case '/accounts/balance/get': return ok({ accounts: [
+        { account_id: 'a1', name: 'Checking', mask: '0000', type: 'depository', subtype: 'checking', balances: { available: 75, current: 80 } },
+        { account_id: 's1', name: 'Savings', mask: '1111', type: 'depository', subtype: 'savings', balances: { available: 1000, current: 1000 } },
+        { account_id: 's2', name: 'Savings 2', mask: '2222', type: 'depository', subtype: 'savings', balances: { available: null, current: 250.25 } },
+        { account_id: 'a2', name: 'Card', mask: '3333', type: 'credit', subtype: 'credit card', balances: { available: 100, current: 1900 } },
+        { account_id: 'a3', name: 'Card 2', mask: '4444', type: 'credit', subtype: 'credit card', balances: { available: 4500, current: 500 } },
+      ] });
+      case '/transactions/sync': return ok(body.cursor ? { added: [], modified: [], removed: [{ transaction_id: 't2' }], next_cursor: 'c2', has_more: false } : { added: txs(), next_cursor: 'c1', has_more: false });
+      case '/item/remove': return ok({ removed: true });
+      default: return { ok: false, status: 400, json: async () => ({ error_code: 'NOT_ALLOWED' }) };
+    }
+  };
+}
+
+test('spoken money questions go to their own page', () => {
+  const r = (q) => intent.rules(q);
+  assert.deepEqual(r('how much do i owe on my credit cards'), { do: 'balance', part: 'cards' });
+  assert.deepEqual(r('what is the balance on these 2 credit cards'), { do: 'balance', part: 'cards' });
+  assert.deepEqual(r('how much money do i have in my savings accounts combined'), { do: 'balance', part: 'savings' });
+  assert.deepEqual(r('how much did i spend at shoprite'), { do: 'balance', part: 'store', store: 'shoprite' });
+  assert.deepEqual(r('how much did i spend this month'), { do: 'balance', part: 'spend' });
+  assert.deepEqual(r('how much did i spend on groceries'), { do: 'balance', part: 'spend' });
+  assert.deepEqual(r('what bills are due'), { do: 'balance', part: 'bills' });
+  assert.deepEqual(r('how much is left in my budget'), { do: 'balance', part: 'budget' });
+  assert.deepEqual(r("what's my balance"), { do: 'balance' });
+});
+
+test('charges are kept as numbers, sealed and packed; card payments and income are not spending', async () => {
+  const raw = createMemoryStore();
+  const store = sealedStore(raw, localKeyring(MK), { sealedKeys: ['secrets', 'banks', 'banktx', 'moneyset'] });
+  const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'sandbox', fetchImpl: fakePlaid() });
+  const t = await plaid.sandboxToken();
+  await plaidLib.addBank({ plaid, store, publicToken: t.publicToken, name: 'Test' });
+  await plaidLib.bankSummary({ plaid, store, now: Date.now });
+  assert.doesNotMatch(JSON.stringify(await raw.get('banktx')), /ShopRite|SHOPRITE|Best Buy/i, 'saved only encrypted');
+  let l = await money.loadTx(store);
+  assert.equal(l.length, 8);
+  assert.equal(l.find((x) => x[3] === 'ShopRite')[2], 'g');
+  const sp = money.spendSay(l, Date.now());
+  assert.match(sp, /you spent 830 dollars in all\. Most of it on: shopping, 710 dollars\. groceries, 120 dollars\./);
+  assert.doesNotMatch(sp, /2,000|300 dollars/);
+  // A removed charge (a pending one the bank posted) is dropped.
+  await plaidLib.bankSummary({ plaid, store, now: Date.now, force: true });
+  l = await money.loadTx(store);
+  assert.equal(l.length, 7);
+  // Unlink: its charges go too.
+  const b = await plaidLib.savedBanks(store);
+  await plaidLib.removeBank({ plaid, store, id: b.items[0].id });
+  assert.equal((await money.loadTx(store)).length, 0);
+});
+
+test('cards, savings, a store, budget, warnings, bills', () => {
+  const acct = { a1: { type: 'depository', m4: '0000' }, a2: { type: 'credit', m4: '3333' } };
+  const l = money.mergeTx([], { added: txs() }, acct, 'b1', money.todayIso(Date.now()));
+  const nums = [
+    { type: 'depository', sub: 'checking', m4: '0000', av: 75, cur: 80, usd: 1 },
+    { type: 'depository', sub: 'savings', m4: '1111', av: 1000, cur: 1000, usd: 1 },
+    { type: 'depository', sub: 'savings', m4: '2222', av: null, cur: 250.25, usd: 1 },
+    { type: 'credit', sub: 'credit card', m4: '3333', av: 100, cur: 1900, usd: 1 },
+    { type: 'credit', sub: 'credit card', m4: '4444', av: 4500, cur: 500, usd: 1 },
+  ];
+  assert.match(money.cardsSay(nums), /^You owe 2,400 dollars on your 2 credit cards together\. Card ending in 3 3 3 3: you owe 1,900 dollars, 100 dollars of credit left\. Card ending in 4 4 4 4: you owe 500 dollars/);
+  assert.match(money.savingsSay(nums), /^Your 2 savings accounts together have 1,250 dollars and 25 cents\./);
+  const st = money.storeSay(l, 'shop rite', Date.now());
+  assert.match(st.text, /^This month at ShopRite, you spent 120 dollars and 25 cents, [A-Z]/);
+  assert.match(st.text, /dollars and 75 cents\.$/);
+  assert.equal(money.storeSay(l, 'costco', Date.now()).found, false);
+  const set = { budget: 80000, low: 10000, big: 50000 };
+  assert.match(money.budgetSay(set, l, Date.now()), /^Your monthly budget is 800 dollars\. You spent 830 dollars, which is 30 dollars over the budget/);
+  const w = money.warnings(set, nums, l, Date.now()).join(' ');
+  assert.match(w, /Your checking ending in 0 0 0 0 is low: 75 dollars\./);
+  assert.match(w, /credit card ending in 3 3 3 3 is close to its limit/);
+  assert.match(w, /A big charge: Best Buy, 650 dollars, yesterday\./);
+  assert.match(w, /30 dollars over your monthly budget/);
+  assert.doesNotMatch(w, /4 4 4 4/);
+  // Bills: from a checked bill email, and a charge that comes every month.
+  const sent = Date.now() - 86400000;
+  const bill = parse.parseAlert({ from: 'PSE&G <alerts@pseg.com>', fromAddr: 'alerts@pseg.com', subject: 'Your bill is ready', text: `Amount due $112.40. Due date ${day(2).slice(5).replace('-', '/')}`, date: sent, auth: 'dkim=pass header.d=pseg.com' });
+  assert.equal(bill.b.co, 'PSE&G');
+  assert.equal(bill.b.a, 11240);
+  const bs = money.billsSay([bill], l, Date.now());
+  assert.match(bs, /^From your email, 1 bill: PSE&G, 112 dollars and 40 cents, due /);
+  assert.match(bs, /Verizon, about 85 dollars, around /);
+  assert.match(money.warnings(set, nums, l, Date.now(), [bill]).join(' '), /The PSE&G bill of 112 dollars and 40 cents is due /);
+  const paid = parse.parseAlert({ from: 'PSE&G <alerts@pseg.com>', fromAddr: 'alerts@pseg.com', subject: 'Thank you for your payment', text: 'We received your payment of $112.40.', date: Date.now(), auth: 'dkim=pass header.d=pseg.com' });
+  assert.match(money.billsSay([bill, paid], l, Date.now()), /Paid, as the company emailed: PSE&G\./);
+});
+
+async function withServer(fn, env = {}) {
+  const seen = [];
+  const srv = await startServer({ ...KEYS, ...env }, { wrapFetch: (inner) => async (u, i) => (/plaid\.com/.test(String(u)) ? fakePlaid(seen)(u, i) : inner(u, i)) });
+  try { await fn(srv); } finally { await srv.close(); }
+}
+async function login(srv) {
+  const c = new Call(srv);
+  c.classic = false;
+  c.autoStepUp = false;
+  await c.dial();
+  await c.press(PIN);
+  return c;
+}
+async function linkBank(srv) {
+  const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'sandbox', fetchImpl: fakePlaid() });
+  const t = await plaid.sandboxToken();
+  await plaidLib.addBank({ plaid, store: srv.store, publicToken: t.publicToken, name: t.name });
+}
+const after = async (c, r) => (/One moment[^.]*\.\s*$/.test(r.text) ? c.post(c.next, {}) : r);
+
+test('by phone: warnings first, then spending, cards, savings, budget set by keypad, bills', () => withServer(async (srv) => {
+  await linkBank(srv);
+  const c = await login(srv);
+  await c.press('7');
+  await c.press('1');
+  let r = await after(c, await c.press(PIN));
+  assert.match(r.text, /Total cash in 3 bank accounts/);
+  assert.match(r.text, /Warnings: Your checking ending in 0 0 0 0 is low: 75 dollars\./);
+  r = await c.press('3');
+  assert.match(r.text, /^So far this month, .* you spent /);
+  assert.match(r.text, /For every kind of spending, press 1\. For last month, press 2\. For one store, press 3, then say its name\. To go back, press star\.$/);
+  r = await c.press('3');
+  assert.match(r.text, /Say the store's name/);
+  r = await c.sayWords('shoprite');
+  assert.match(r.text, /^This month at ShopRite, you spent 120 dollars and 25 cents/);
+  r = await c.press('*');
+  r = await c.press('4');
+  assert.match(r.text, /^You owe 2,400 dollars on your 2 credit cards together\./);
+  r = await c.press('*');
+  r = await c.press('6');
+  assert.match(r.text, /^Your 2 savings accounts together have 1,250 dollars and 25 cents\./);
+  r = await c.press('*');
+  r = await c.press('7');
+  assert.match(r.text, /^You have not set a monthly budget\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Enter your monthly budget in whole dollars, then press pound\./);
+  r = await c.press('2000#');
+  assert.match(r.text, /^The monthly budget is now 2,000 dollars\./);
+  assert.equal((await money.settings(srv.store)).budget, 200000);
+  r = await c.press('2');
+  r = await c.press('0#');
+  assert.match(r.text, /^The low balance warning is now off\./);
+  r = await c.press('*');
+  r = await c.press('8');
+  assert.match(r.text, /Verizon, about 85 dollars/);
+  assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|ShopRite|Best Buy|2,400/);
+}, { DIALDESK_CONCIERGE: '' }));
+
+test('by voice: "how much do I owe on my credit cards" goes to the cards page after the PIN', () => withServer(async (srv) => {
+  await linkBank(srv);
+  const c = await login(srv);
+  await c.press('8');
+  let r = await c.sayWords('how much do i owe on my credit cards');
+  assert.match(r.text, /Bank balances are private/);
+  r = await after(c, await c.press(PIN));
+  assert.match(r.text, /You owe 2,400 dollars on your 2 credit cards together\./);
+  const c2 = await login(srv);
+  await c2.press('8');
+  r = await after(c2, await c2.sayWords('how much did i spend at shoprite'));
+  if (/private/.test(r.text)) r = await after(c2, await c2.press(PIN));
+  assert.match(r.text, /This month at ShopRite/);
+}));

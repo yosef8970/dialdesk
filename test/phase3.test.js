@@ -123,12 +123,14 @@ test('by phone: 7, then 1 asks the confirmation PIN, then reads balances and cha
   r = await c.press(PIN);
   if (/One moment/.test(r.text)) r = await c.post(c.next, {});
   assert.match(r.text, /^Total cash in /);
-  assert.match(r.text, /For each account by its last 4 digits, press 1\. For recent activity, press 2\. To hear it again, press 5\. To check again, press 9\. To go back, press star\.$/);
+  assert.match(r.text, /For each account, press 1\. For recent activity, press 2\. For spending this month, press 3\. For credit cards, press 4\. For savings and checking, press 6\. For your budget and warnings, press 7\. For bills due, press 8\. To hear it again, press 5\. To check again, press 9\. To go back, press star\.$/);
   r = await c.press('1');
   assert.match(r.text, /ending in 0 0 0 0/);
   r = await c.press('2');
   assert.match(r.text, /Recent activity: United Airlines, 500 dollars\./);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|100 dollars|United/);
+  r = await c.press('*');
+  assert.match(r.text, /^For each account, press 1\./, 'star from a page: the bank choices');
   r = await c.press('*');
   assert.match(r.text, /^Money\./);
 }, { DIALDESK_CONCIERGE: '' }));

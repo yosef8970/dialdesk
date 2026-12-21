@@ -16,7 +16,7 @@ const kosher = require('./kosher');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', accounts: 'Accounts', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { accounts: 'accounts', alertsnow: 'accounts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankcheck: 'accounts', security: 'settings', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const AFTER = { accounts: 'accounts', alertsnow: 'accounts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', security: 'settings', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -64,7 +64,8 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
   const { workerCode } = require('../worker-code');
   const alertsLib = require('../connectors/alerts');
   const auditLog = require('../connectors/audit').createAudit({ store, now });
-  const plaidLib = require('../connectors/plaid');
+  const moneyLib = require('../connectors/plaid/money');
+const plaidLib = require('../connectors/plaid');
   const plaidMode = plaidLib.plaidMode(env);
   const plaid = plaidLib.fromEnv(env, fetchImpl);
   // The email connection the phone uses (read-only here).
@@ -206,6 +207,19 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
           log('bank-error', { code: e.code || 'error' });
           return e.code === 'MAX_ITEMS' ? `You already have ${plaidLib.MAX_ITEMS} banks linked, the most allowed.` : 'Plaid did not answer. Please try again in a minute.';
         }
+      }
+      case 'moneyset': {
+        // Budget and warnings for the bank pages (whole dollars; 0 is off).
+        const out = [];
+        for (const w of ['budget', 'low', 'big']) {
+          const v = String(p[w] ?? '').replace(/[$,\s]/g, '');
+          if (v === '') continue;
+          if (!/^\d{1,7}$/.test(v)) return 'Please type whole dollars only, like 2500.';
+          await moneyLib.setOne(store, w, Number(v));
+          out.push(w);
+        }
+        auditLog.record('money-setting', { n: out.length });
+        return 'Saved. On the phone, press 7, then 1, then 7 to hear your budget.';
       }
       case 'alertsnow': {
         const gm = mailClient();
@@ -601,9 +615,13 @@ ${await bankSection(f)}
     const list = mine.length ? `<ul>${mine.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">linked ${esc(etTime(x.t))}</span> ${f('bankdel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Unlink</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No bank linked yet.</p>';
     const pend = b.pending && now() - b.pending.t < 6 * 3600 * 1000 ? `<ol><li><a href="${esc(b.pending.url)}" target="_blank" rel="noreferrer"><b>Open Plaid to link your bank</b></a>. Sign in to your bank in Plaid's window. Dialdesk never sees your bank password or codes.${plaid.mode === 'sandbox' ? ' In test mode, pick First Platypus Bank and sign in with user_good and pass_good.' : ''}</li><li>When Plaid says you are done, come back and click:</li></ol>${f('bankdone', '<button class="big">I finished linking</button>')}` : '';
     const cache = b.cache && b.cache.accounts && b.cache.accounts.length ? `<p class="muted">Last check (${esc(etTime(b.cache.t))}):</p><ul>${b.cache.accounts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
-    return `${head}<p>On the phone: press <b>7</b>, then <b>4</b>, or say <i>"what's my balance"</i>. It asks your confirmation PIN first, then reads each account by its last 4 digits and your last 5 charges.</p>
-<p class="muted">Read-only: Dialdesk can only hear balances and recent activity. It can never move money. The bank link is saved encrypted, and Unlink removes it.</p>
-${list}${pend}${cache}
+    const ms = await moneyLib.settings(store).catch(() => ({ ...moneyLib.DEFAULTS }));
+    const dv = (c) => (c ? String(Math.round(c / 100)) : '0');
+    const budget = mine.length ? `<h3>Budget and warnings</h3><p class="muted">Whole dollars. 0 turns one off. You can also change these by phone: 7, 1, then 7.</p>${f('moneyset', `<label>Monthly budget $<input name="budget" inputmode="numeric" size="8" value="${esc(dv(ms.budget))}"></label> <label>Warn when checking is under $<input name="low" inputmode="numeric" size="7" value="${esc(dv(ms.low))}"></label> <label>Warn about any charge of $<input name="big" inputmode="numeric" size="7" value="${esc(dv(ms.big))}"> or more</label> <button>Save</button>`)}` : '';
+    return `${head}<p>On the phone: press <b>7</b>, then <b>1</b>, or say <i>"what's my balance"</i>, <i>"how much do I owe on my credit cards"</i>, <i>"how much is in my savings"</i>, <i>"how much did I spend this month"</i>, <i>"how much did I spend at ShopRite"</i> or <i>"what bills are due"</i>. It asks your confirmation PIN first.</p>
+<p>Then: totals and warnings first; 1 each account by its last 4 digits, 2 recent activity, 3 spending this month (by kind, last month, one store), 4 credit cards, 6 savings and checking, 7 budget and warnings, 8 bills due.</p>
+<p class="muted">Read-only: Dialdesk can only hear balances and charges. It can never move money. The bank link and the charges are saved encrypted, and Unlink removes them. Warnings are told when you call; Dialdesk does not call or text you.</p>
+${list}${pend}${cache}${budget}
 <p>${f('banklink', '<button class="big">Link a bank</button>', 'inline')} ${plaid.mode === 'sandbox' ? f('banktest', '<button class="ghost">Add a test bank (fake money)</button>', 'inline') : ''} ${mine.length ? f('bankcheck', '<button class="ghost">Check balances now</button>', 'inline') : ''}</p></section>`;
   }
 
