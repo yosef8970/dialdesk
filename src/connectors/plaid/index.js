@@ -165,19 +165,94 @@ function chargeSay(t) {
   return redact(`${what}${t.pending ? ', pending' : ''}. ${dayOf(t.date)}.`.replace(/\.\s*\.$/, '.'));
 }
 
+// Numbers only, for the totals: no names, no account numbers, just the
+// type and the last 4 digits. Kept in the encrypted "banks" record.
+function accountNums(a) {
+  const bal = a.balances || {};
+  const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  return {
+    type: String(a.type || '').toLowerCase().slice(0, 20),
+    sub: String(a.subtype || '').toLowerCase().slice(0, 30),
+    m4: String(a.mask || '').replace(/\D/g, '').slice(-4),
+    av: num(bal.available),
+    cur: num(bal.current),
+    usd: !bal.iso_currency_code || bal.iso_currency_code === 'USD' ? 1 : 0,
+  };
+}
+
+const cents = (v) => Math.round(v * 100);
+// Totals over every linked account (any number of banks).
+//  cash: checking, savings and other bank (depository) accounts. "avail"
+//        uses each account's available balance (current when there is
+//        none); "cur" uses current (available when there is none).
+//  credit: what is owed on all credit cards together (current balance).
+//  net: cash (available) minus credit cards. Loans and investments are
+//       left out, and said so; so is any account with no balance.
+function rollup(nums) {
+  const r = { cash: { avail: 0, cur: 0, n: 0, both: false }, credit: { owed: 0, n: 0 }, net: 0, skipped: 0, other: 0, kinds: {} };
+  let ca = 0; let cc = 0; let cr = 0;
+  for (const a of Array.isArray(nums) ? nums : []) {
+    if (!a || !a.usd) { r.skipped += 1; continue; }
+    if (a.type === 'depository') {
+      if (a.av == null && a.cur == null) { r.skipped += 1; continue; }
+      ca += cents(a.av != null ? a.av : a.cur);
+      cc += cents(a.cur != null ? a.cur : a.av);
+      if (a.av != null && a.cur != null && cents(a.av) !== cents(a.cur)) r.cash.both = true;
+      r.cash.n += 1;
+      const k = /savings/.test(a.sub) ? 'savings' : /checking/.test(a.sub) ? 'checking' : 'other bank';
+      r.kinds[k] = (r.kinds[k] || 0) + 1;
+    } else if (a.type === 'credit') {
+      if (a.cur == null) { r.skipped += 1; continue; }
+      cr += cents(a.cur);
+      r.credit.n += 1;
+    } else r.other += 1;
+  }
+  r.cash.avail = ca / 100; r.cash.cur = cc / 100; r.credit.owed = cr / 100; r.net = (ca - cr) / 100;
+  return r;
+}
+const signed = (v) => `${Number(v) < 0 ? 'minus ' : ''}${dollars(v)}`;
+function rollupSay(r) {
+  const parts = [];
+  if (r.cash.n) {
+    // Name checking and savings only when there is more than one account.
+    const k = r.cash.n > 1 ? ['checking', 'savings'].filter((w) => r.kinds[w]).map((w) => `, ${r.kinds[w]} ${w}`).join('') : '';
+    parts.push(`Total cash in ${r.cash.n} bank account${r.cash.n === 1 ? '' : 's'}${k}: ${signed(r.cash.avail)}${r.cash.both ? ` available, ${signed(r.cash.cur)} current` : ''}.`);
+  } else parts.push('No checking or savings account is linked.');
+  if (r.credit.n) {
+    const o = r.credit.owed;
+    parts.push(o < 0 ? `On your ${r.credit.n === 1 ? 'credit card' : `${r.credit.n} credit cards combined`}, you have a credit of ${dollars(o)}.` : `You owe ${dollars(o)} on your ${r.credit.n === 1 ? 'credit card' : `${r.credit.n} credit cards combined`}.`);
+  } else parts.push('No credit card is linked.');
+  if (r.cash.n && r.credit.n) parts.push(`Net, cash minus credit cards: ${signed(r.net)}.`);
+  if (r.skipped) parts.push(`${r.skipped === 1 ? '1 account' : `${r.skipped} accounts`} had no balance from the bank, so ${r.skipped === 1 ? 'it is' : 'they are'} not in these totals.`);
+  if (r.other) parts.push(`Loans and investment accounts are not counted.`);
+  return parts.join(' ');
+}
+// One line per account: its type and last 4 digits only.
+function breakdownSay(nums) {
+  const label = (a) => (a.type === 'credit' ? 'Credit card' : a.type === 'depository' ? (/savings/.test(a.sub) ? 'Savings' : /checking/.test(a.sub) ? 'Checking' : 'Bank account') : a.type === 'loan' ? 'Loan' : 'Account');
+  return (Array.isArray(nums) ? nums : []).map((a) => {
+    const end = a.m4 ? ` ending in ${a.m4.split('').join(' ')}` : '';
+    if (a.type === 'credit' || a.type === 'loan') return a.cur == null ? `${label(a)}${end}: no balance right now.` : `${label(a)}${end}: you owe ${dollars(a.cur)}.`;
+    const v = a.av != null ? a.av : a.cur;
+    if (v == null) return `${label(a)}${end}: no balance right now.`;
+    return `${label(a)}${end}: ${signed(v)}${a.av != null ? ' available' : ''}.`;
+  }).join(' ');
+}
+
 // Balances and the last charges, from the 15-minute cache or from Plaid.
 async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {}, force = false }) {
   const b = await savedBanks(store);
   const items = b.items.filter((x) => plaid && x.mode === plaid.mode);
   if (!items.length) return { linked: false, accounts: [], charges: [] };
-  if (!force && b.cache && now() - b.cache.t < FRESH_MS) return { linked: true, ...b.cache, cached: true };
+  if (!force && b.cache && Array.isArray(b.cache.nums) && now() - b.cache.t < FRESH_MS) return { linked: true, ...b.cache, cached: true };
   const accounts = [];
+  const nums = [];
   let charges = [];
   let failed = 0;
   for (const it of items) {
     try {
       const acc = await plaid.balances(it.at);
-      for (const a of acc) accounts.push(accountSay(a));
+      for (const a of acc) { accounts.push(accountSay(a)); nums.push(accountNums(a)); }
       const s = await plaid.sync(it.at, it.cursor).catch(() => null);
       if (s) {
         it.cursor = s.cursor;
@@ -191,7 +266,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
     }
   }
   charges = charges.sort((x, y) => String(y.d).localeCompare(String(x.d))).slice(0, 5).map((x) => x.s);
-  const cache = { t: now(), accounts, charges, failed };
+  const cache = { t: now(), accounts, nums: nums.slice(0, 40), charges, failed };
   b.items = b.items.map((x) => items.find((y) => y.id === x.id) || x);
   b.cache = failed && !accounts.length ? b.cache : cache;
   await putBanks(store, b);
@@ -199,4 +274,4 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
   return { linked: true, ...cache };
 }
 
-module.exports = { plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, accountSay, chargeSay, dollars, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };
+module.exports = { plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };

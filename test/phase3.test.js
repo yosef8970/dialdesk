@@ -122,9 +122,12 @@ test('by phone: 7, then 4 asks the confirmation PIN, then reads balances and cha
   assert.equal(srv.plaidSeen.length, 0, 'nothing is read before the PIN');
   r = await c.press(PIN);
   if (/One moment/.test(r.text)) r = await c.post(c.next, {});
-  assert.match(r.text, /Plaid Checking ending in 0 0 0 0: 100 dollars available\./);
+  assert.match(r.text, /^Total cash in /);
+  assert.match(r.text, /For each account by its last 4 digits, press 1\. For recent charges, press 2\. To hear it again, press 5\. To check again, press 9\. To go back, press star\.$/);
+  r = await c.press('1');
+  assert.match(r.text, /ending in 0 0 0 0/);
+  r = await c.press('2');
   assert.match(r.text, /Recent charges: United Airlines, 500 dollars\./);
-  assert.match(r.text, /To hear it again, press 5\. To check again, press 9\. To go back, press star\.$/);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|100 dollars|United/);
   r = await c.press('*');
   assert.match(r.text, /^Letters and money\./);

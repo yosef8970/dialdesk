@@ -817,6 +817,7 @@ function createIvr(deps) {
   // here can move money.
   const plaidLib = require('./connectors/plaid');
   const BAL_NAV = 'To hear it again, press 5. To check again, press 9. To go back, press star.';
+  const BAL_KEYS = 'For each account by its last 4 digits, press 1. For recent charges, press 2. ' + BAL_NAV;
   async function balMenu(s, pre = '') {
     if (!deps.plaid) return errMenu(s, pre + 'Bank balances are not set up. ');
     const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
@@ -843,19 +844,31 @@ function createIvr(deps) {
     if (!r) return menu({ ...s, s: 'bal', bf: undefined }, 'I cannot reach your bank right now. Please try again later. To try again, press 9. To go back, press star.');
     return balShow({ ...s, s: 'bal', bf: undefined }, r);
   }
-  function balShow(s, r) {
+  // Totals first (cash, credit cards, net), then each account or the
+  // recent charges on request. The numbers come from the encrypted cache.
+  function balShow(s, r, part = 'sum') {
     if (!r.accounts.length) return menu(s, `I cannot reach your bank right now. Please try again later. ${BAL_NAV}`);
-    const acc = r.accounts.join(' ');
-    const ch = r.charges.length ? ` Recent charges: ${r.charges.join(' ')}` : ' No recent charges yet.';
     const some = r.failed ? ' One of your banks did not answer.' : '';
-    return menu(s, `${acc}${ch}${some} ${BAL_NAV}`);
+    const nums = Array.isArray(r.nums) ? r.nums : null;
+    let body;
+    if (part === 'each') body = nums ? plaidLib.breakdownSay(nums) : r.accounts.join(' ');
+    else if (part === 'ch') body = r.charges.length ? `Recent charges: ${r.charges.join(' ')}` : 'No recent charges yet.';
+    else body = nums ? plaidLib.rollupSay(plaidLib.rollup(nums)) : r.accounts.join(' ');
+    return menu({ ...s, bp: part === 'sum' ? undefined : part }, `${body}${some} ${BAL_KEYS}`);
   }
   async function balKey(s, k) {
     if (k === '*') return errMenu({ ...s, bf: undefined });
     if (!stepUpFresh(s, now())) return balMenu(s);
     if (k === '9') return goOn({ ...s, s: 'balload', go: 1, bf: 1 }, 'One moment, I am checking your bank again.');
-    if (k === '5') return balLoad(s);
-    return menu(s, `That key is not an option. ${BAL_NAV}`);
+    if (k === '5' || k === '1' || k === '2') {
+      const r = await Promise.race([
+        plaidLib.bankSummary({ plaid: deps.plaid, store: deps.store, now, log }),
+        new Promise((res) => setTimeout(() => res(null), 7000)),
+      ]).catch(() => null);
+      if (!r) return menu(s, `I cannot reach your bank right now. ${BAL_NAV}`);
+      return balShow(s, r, k === '1' ? 'each' : k === '2' ? 'ch' : (s.bp || 'sum'));
+    }
+    return menu(s, `That key is not an option. ${BAL_KEYS}`);
   }
   const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
   const fctx = {

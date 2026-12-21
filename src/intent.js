@@ -100,6 +100,9 @@ function rules(speech) {
   // "what's my balance", "recent charges": the bank (Phase 3), or the bank
   // alerts in email when no bank is linked.
   if (/\b(what('?s| is) )?my (bank )?balances?\b|\b(bank|account) balances?\b|\bhow much (money )?(do i have|is in my (bank|account|checking))\b|\b(my )?recent (charges|transactions)\b|\bwhat did i (spend|charge)\b/.test(t)) return { do: 'balance' };
+  // Totals: "how much do I owe on my credit cards", "credit card balance",
+  // "total cash", "my net".
+  if (/\bhow much do i owe\b|\bcredit cards? (balances?|totals?|debt)\b|\b(total|all my) (cash|money)\b|\bcash (total|balance)\b|\bmy net\b|\bnet (worth|total|balance)\b|\bwhat do i owe\b/.test(t)) return { do: 'balance' };
   const al = alertKind(t);
   if (al) return { do: 'alerts', kind: al };
   // "send 500 dollars to Jane": money requests go to the money menu, never to a question.
