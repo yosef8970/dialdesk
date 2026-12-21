@@ -10,7 +10,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:status": "node scripts/test-status.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "fresh": "bash scripts/fresh-install.sh"
   },
   "license": "UNLICENSED",
   "dependencies": {

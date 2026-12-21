@@ -110,7 +110,10 @@ function rules(speech) {
     const when = /\b(?:start|starts|begin|begins|beginning|come in)\b/.test(t) ? 'start' : /\b(?:over|end|ends|ending|out|finish|finishes|break)\b/.test(t) ? 'end' : '';
     return when ? { do: 'fast', when } : { do: 'fast' };
   }
-  if (/\b(zmanim|zman|shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|(?:shabbos|shabbat|shabbes) (?:start|starts|begin|begins|come in|comes in|end|ends|over|out|is over|is out)|when (?:does|is) (?:shabbos|shabbat|shabbes)|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman|licht ?(?:bentchen|benchen|bentshen|bensching|benching)|light bench(?:en|ing)|motzei (?:shabbos|shabbat)|motzaei (?:shabbos|shabbat)|krias|kriyas|zman (?:tefil+ah?|tfil+ah?)|latest shacharis)\b/.test(t)) {
+  // "Will it rain motzei Shabbos": a weather word wins over the zmanim.
+  const WX = /\b(weather|forecast|rain|raining|rainy|snow|snowing|temperature|how (hot|cold)|umbrella)\b/;
+  if (WX.test(t)) t = t.replace(/\b(?:motzei|motzai|motza'?ei|motzoei|motzee) (?:shabbos|shabbat|shabbes)\b/g, 'motzei shabbos');
+  if (!WX.test(t) && /\b(zmanim|zman|shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|(?:shabbos|shabbat|shabbes) (?:start|starts|begin|begins|come in|comes in|end|ends|over|out|is over|is out)|when (?:does|is) (?:shabbos|shabbat|shabbes)|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman|licht ?(?:bentchen|benchen|bentshen|bensching|benching)|light bench(?:en|ing)|motzei (?:shabbos|shabbat)|motzaei (?:shabbos|shabbat)|krias|kriyas|zman (?:tefil+ah?|tfil+ah?)|latest shacharis)\b/.test(t)) {
     // One zman asked for ("when is shkia"): just that one.
     const one = ZMAN.find(([, re]) => re.test(t));
     return one && !/\bzmanim\b/.test(t) ? { do: 'zmanim', place: placeAfter(t) || 'home', which: one[0] } : { do: 'zmanim', place: placeAfter(t) || 'home' };
@@ -147,7 +150,7 @@ function rules(speech) {
   if (/\b(did|has|have|is|when will) (my|the) .{0,30}\b(orders?|packages?|box) (ship|shipped|arrive|arrived|come|coming|been shipped|been delivered|delivered)\b/.test(t) || /\bdid my .{0,30}\b(ship|arrive|come)\b/.test(t)) return { do: 'packages' };
   if (/\b(packages?|parcels?|deliver(y|ies)|tracking|track my|shipment|shipping)\b/.test(t) || /\bwhere(?:'s| is) my (order|stuff|box)\b/.test(t)) return { do: 'packages' };
   if (/\b(weather|forecast|rain|raining|snow|snowing|temperature|how (hot|cold)|umbrella)\b/.test(t)) {
-    const day = (t.match(/\b(tonight|tomorrow night|tomorrow|today|this weekend|weekend|shabbos|shabbat|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/) || [])[1];
+    const day = (t.match(/\b(motzei shabbos|tonight|tomorrow night|tomorrow|today|this weekend|weekend|shabbos|shabbat|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/) || [])[1];
     // "the weather in Lakewood tomorrow": the town, wherever it is said.
     const pl = t.match(/\b(?:in|for|at|around)\s+([a-z][a-z .'-]{1,40}?)(?:\s+(?:tonight|tomorrow night|tomorrow|today|this weekend|the weekend|weekend|on \w+|for \w+|next week|this week|right now|now|please|going to be|gonna be|be like|like))*\s*$/);
     const place = pl && !/^(?:home|my (?:house|home|area|town|neighborhood)|here|the (?:morning|afternoon|evening|night|day|week|weekend)|today|tonight|tomorrow|shabbos|shabbat|the weekend|weekend|sunday|monday|tuesday|wednesday|thursday|friday|saturday|general|degrees|fahrenheit|celsius)$/.test(pl[1].trim()) ? pl[1].trim() : '';

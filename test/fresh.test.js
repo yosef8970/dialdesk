@@ -1,0 +1,250 @@
+'use strict';
+// The tester's December 21 list: a brand-new line must never hit the
+// problems the first line had. A fresh install with nothing connected
+// (the first call from the website's steps, then every main-menu key), the
+// public pages kept in step with the phone's main menu, and the Worker's
+// edge cache (public pages only, never /shop). All with fakes: no network.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { startServer, Call, PIN } = require('./sim');
+const { workerCode } = require('../src/worker-code');
+
+// A line with only the basic Twilio settings: no email, AI, Maps or extras.
+const BARE = { GMAIL_CLIENT_ID: '', GMAIL_CLIENT_SECRET: '', GMAIL_REFRESH_TOKEN: '', ANTHROPIC_API_KEY: '', DIALDESK_FAVORITE_SENDERS: '', DIALDESK_LIVE_AGENTS: '', DIALDESK_CONCIERGE: '', DIALDESK_SEC_CACHE_MS: '' };
+const BAD = /slow to answer|went wrong|try again in a minute|error/i;
+
+async function bare(fn) {
+  const srv = await startServer(BARE);
+  try { await fn(srv); } finally { await srv.close(); }
+}
+async function signIn(srv) {
+  const c = new Call(srv); c.classic = false;
+  await c.dial(); await c.press(PIN);
+  return c;
+}
+
+test('fresh install: the first call from the website (PIN, 5, 1, ZIP) gives the weather', () => bare(async (srv) => {
+  const c = await signIn(srv);
+  let r = await c.press('5');
+  assert.match(r.text, /^Today is /);
+  r = await c.press('1');
+  assert.match(r.text, /Enter a 5 digit ZIP code/);
+  r = await c.press('08701');
+  assert.match(r.text, /^Weather for Lakewood, New Jersey\. Today: /);
+  assert.doesNotMatch(r.text, BAD);
+}));
+
+test('fresh install: every main-menu key answers, and what is not connected says where to connect it', () => bare(async (srv) => {
+  // [keys, what the caller must hear]
+  const want = [
+    [['1'], /Email is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connect page/],
+    [['2'], /^Getting around\. /],
+    [['2', '1'], /Directions need Google Maps, on your website, on the Connect page/],
+    [['2', '2'], /Connecting calls is turned off on your website, in Settings/],
+    [['2', '3'], /Flights need a free Serp A P I key\. Add it on your website, on the Connect page/],
+    [['2', '4'], /Trips and outings need Google Maps, on your website, on the Connect page/],
+    [['3'], /^Shopping\. /],
+    [['4'], /^Calls and contacts\. /],
+    [['4', '1'], /Finding a phone number by name needs Google Maps, on your website, on the Connect page/],
+    [['5'], /^Today is /],
+    [['6'], /^Minyan and zmanim\. /],
+    [['7'], /^Money\. /],
+    [['7', '1'], /Bank balances are not set up\. To hear them by phone, link your bank on your website, on the Accounts page/],
+    [['8'], /^Assistant\. /],
+    [['0'], /^Help\. Here are your choices\. /],
+  ];
+  for (const [keys, re] of want) {
+    const c = await signIn(srv);
+    let r;
+    for (const k of keys) r = await c.press(k);
+    assert.match(r.text, re, keys.join(' '));
+    assert.doesNotMatch(r.text, BAD, keys.join(' '));
+  }
+  // The assistant with no AI key says where to add it.
+  const c = await signIn(srv);
+  await c.press('8');
+  const r = await c.sayWords('what is the capital of France');
+  assert.match(r.text, /Ask anything needs the A I key\. Add it on your website, on the Connect page/);
+  assert.doesNotMatch(r.text, BAD);
+  // 9 hangs up.
+  const h = await (await signIn(srv)).press('9');
+  assert.match(h.xml, /<Hangup\/>/);
+}));
+
+// ---------- the public pages match the phone's main menu ----------
+
+async function phoneMenu() {
+  const srv = await startServer(BARE);
+  try {
+    const r = await (await signIn(srv)).press('0');
+    // "Email, 1. Getting around, 2. ... Hang up, 9."
+    const pairs = [...r.text.matchAll(/([A-Z][a-z]+(?: [a-z]+)*), (\d)\./g)].map((m) => [m[2], m[1]]);
+    return new Map(pairs);
+  } finally { await srv.close(); }
+}
+// The keypad picture uses one short word for each key.
+const SHORT = { 'Getting around': 'Travel', Shopping: 'Shop', 'Calls and contacts': 'Calls', 'Minyan and zmanim': 'Minyan', 'Ask the assistant': 'Assistant' };
+
+test('the homepage keypad, its picture text, /landline and llms.txt match the phone main menu (MAIN_PROMPT)', async () => {
+  const menu = await phoneMenu();
+  assert.deepEqual([...menu.keys()], ['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+  const g = fs.readFileSync(path.join(__dirname, '..', 'guide', 'index.html'), 'utf8');
+  const pad = JSON.parse(g.match(/const pad=(\[\[.*?\]\]);/)[1].replace(/'/g, '"'));
+  const padMap = new Map(pad);
+  for (const [k, label] of menu) assert.equal(padMap.get(k), SHORT[label] || label, `keypad key ${k}`);
+  assert.equal(padMap.get('0'), 'Help');
+  assert.equal(padMap.get('*'), 'Back');
+  const aria = g.match(/<svg viewBox="0 0 400 430" role="img" aria-label="([^"]+)"/)[1];
+  for (const [k, label] of menu) assert.match(aria, new RegExp(`\\b${k} ${(SHORT[label] || label).toLowerCase().replace('travel', '(travel|getting around)').replace('shop', 'shop(ping)?').replace('assistant', '(the )?assistant')}`), `picture text key ${k}`);
+  const land = require('../src/shop/pages').PAGES.landline.body;
+  for (const [k, label] of menu) {
+    const li = (land.match(new RegExp(`<li><b>${k}</b> ([^<]*)`)) || [])[1] || '';
+    const word = label === 'Ask the assistant' ? 'The assistant' : label;
+    assert.ok(li.startsWith(word), `/landline key ${k}: "${li.slice(0, 40)}" should start with "${word}"`);
+  }
+  assert.match(land, /<li><b>0<\/b> Help/);
+  assert.match(land, /<li><b>\*<\/b> Back/);
+  const { LLMS } = require('../src/shop/seo');
+  for (const [k, label] of menu) {
+    if (k === '9') { assert.match(LLMS, /^- 9 Hang up/m); continue; }
+    assert.match(LLMS, new RegExp(`^- ${k} ${label}[ :,]`, 'm'), `llms.txt key ${k}`);
+  }
+});
+
+test('public text no longer says email is read-only; the bank stays read-only; the prompt has Plaid, the trusted number and the error log', () => {
+  const g = fs.readFileSync(path.join(__dirname, '..', 'guide', 'index.html'), 'utf8');
+  const pages = require('../src/shop/pages').PAGES;
+  const all = g + Object.values(pages).map((p) => p.body).join('\n') + require('../src/shop/seo').LLMS;
+  assert.doesNotMatch(all, /read-only (?:access|email|Gmail)|Read-only email|connects read-only Gmail/i);
+  assert.match(pages.gmail.body, /sends an email \(a reply, a forward or a new one\) only after you hear it read back and confirm it on the phone\. It never deletes your emails\./);
+  assert.match(g, /Bank balances \(read-only\)<\/td><td>Plaid<\/td>/);
+  assert.match(g, /PLAID_ENV=production and DIALDESK_PLAID_LIVE_OK=yes/);
+  const prompt = g.match(/<pre id="ptext">([\s\S]*?)<\/pre>/)[1];
+  assert.match(prompt, /read-only bank balances through Plaid/);
+  assert.match(prompt, /save it as a trusted number/);
+  assert.match(prompt, /Monitor > Logs > Errors/);
+  assert.match(prompt, /record its version/);
+  assert.match(prompt, /Dialdesk never moves money and never signs in to a bank for you\. To pay someone, it connects your call to Gelt or your bank's own phone line, where you finish it yourself\. To hear balances, you link your bank yourself on Plaid's own page \(read-only\)\./);
+  // Maps: both places say Claude sets it up.
+  assert.match(g, /Google Cloud \(a Maps key; Claude sets it up with you\)/);
+  assert.match(g, /Claude sets up Google Maps for you\./);
+  // The two new questions, in the page and in its JSON-LD.
+  for (const q of ['I typed the wrong PIN too many times', 'How do I pause it?']) {
+    assert.ok(g.includes(`<summary>${q}</summary>`), q);
+    const ld = JSON.parse(g.match(/<script type="application\/ld\+json">(\{"@context":"https:\/\/schema.org","@type":"FAQPage".*?)<\/script>/)[1]);
+    assert.ok(ld.mainEntity.some((e) => e.name === q), q + ' in JSON-LD');
+  }
+  // The lock numbers come from the code.
+  const sec = fs.readFileSync(path.join(__dirname, '..', 'src', 'security.js'), 'utf8');
+  assert.match(sec, /LOCK_STEPS_MIN = \[1, 5, 15, 60\]/);
+  assert.match(sec, /GLOBAL_FAILS = 10;/);
+  assert.match(g, /locks that phone number for 1 minute, then 5, 15 and 60 minutes/);
+  // /how-it-works has Article JSON-LD.
+  const how = require('../src/shop/pages').render('how');
+  assert.equal(JSON.parse(how.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@type'], 'Article');
+});
+
+test('small phones: the top bar wraps; failed copy opens the prompt box and selects it', () => {
+  const g = fs.readFileSync(path.join(__dirname, '..', 'guide', 'index.html'), 'utf8');
+  assert.match(g, /@media \(max-width:400px\)\{nav \.wrap\{flex-wrap:wrap;/);
+  assert.match(g, /<details id="pdet"><summary>See the prompt Claude gets<\/summary>/);
+  assert.match(g, /if\(!ok\)\{const d=document\.getElementById\('pdet'\),pt=document\.getElementById\('ptext'\);d\.open=true;/);
+});
+
+// ---------- the Worker's edge cache ----------
+
+async function loadWorker() {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dd-worker-')), 'w.mjs');
+  fs.writeFileSync(file, workerCode('https://example.twil.io'));
+  return (await import('file://' + file)).default;
+}
+function fakeEdge() {
+  const saved = new Map();
+  const hits = [];
+  globalThis.caches = { default: {
+    match: async (req) => { const r = saved.get(req.url); return r ? r.clone() : undefined; },
+    put: async (req, res) => { saved.set(req.url, res.clone()); },
+  } };
+  globalThis.fetch = async (u, init = {}) => {
+    hits.push({ u: String(u), cookie: init.headers && (init.headers.get ? init.headers.get('cookie') : init.headers.cookie) });
+    return new Response('<p>page from https://example.twil.io</p>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  };
+  const waits = [];
+  const ctx = { waitUntil: (p) => waits.push(p) };
+  return { saved, hits, ctx, settle: () => Promise.all(waits.splice(0)) };
+}
+
+test('Worker: public pages are cached at the edge (5 minutes fresh, then stale while it reloads); /shop and forms never', async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    const w = await loadWorker();
+    const e = fakeEdge();
+    let r = await w.fetch(new Request('https://mydialdesk.com/', { headers: { cookie: 'dd=signed-in' } }), {}, e.ctx);
+    await e.settle();
+    assert.equal(r.headers.get('x-edge-cache'), 'miss');
+    assert.equal(r.headers.get('cache-control'), 'public, max-age=300, stale-while-revalidate=86400');
+    assert.equal(await r.text(), '<p>page from https://mydialdesk.com</p>');
+    assert.equal(e.hits.length, 1);
+    assert.equal(e.hits[0].u, 'https://example.twil.io/shop?p=guide');
+    assert.ok(!e.hits[0].cookie, 'no cookie goes to the private site from a cached page');
+    r = await w.fetch(new Request('https://mydialdesk.com/'), {}, e.ctx);
+    assert.equal(r.headers.get('x-edge-cache'), 'hit');
+    assert.equal(e.hits.length, 1, 'served from the edge');
+    for (const p of ['/how-it-works', '/gmail-on-a-kosher-phone', '/landline', '/guide', '/llms.txt', '/sitemap.xml']) {
+      await w.fetch(new Request('https://mydialdesk.com' + p), {}, e.ctx); await e.settle();
+      r = await w.fetch(new Request('https://mydialdesk.com' + p), {}, e.ctx);
+      assert.equal(r.headers.get('x-edge-cache'), 'hit', p);
+    }
+    // Old copy: served at once, and a new one loads in the background.
+    const real = Date.now;
+    try {
+      Date.now = () => real() + 301 * 1000;
+      const before = e.hits.length;
+      r = await w.fetch(new Request('https://mydialdesk.com/'), {}, e.ctx);
+      assert.equal(r.headers.get('x-edge-cache'), 'stale');
+      await e.settle();
+      assert.equal(e.hits.length, before + 1);
+    } finally { Date.now = real; }
+    // Never cached: /shop, a query, a form.
+    const n = e.saved.size;
+    for (const req of [new Request('https://mydialdesk.com/shop'), new Request('https://mydialdesk.com/shop?p=home'), new Request('https://mydialdesk.com/?x=1'), new Request('https://mydialdesk.com/', { method: 'POST', body: 'a=login' })]) {
+      r = await w.fetch(req, {}, e.ctx); await e.settle();
+      assert.equal(r.headers.get('x-edge-cache'), null, req.method + ' ' + req.url);
+    }
+    assert.equal(e.saved.size, n);
+    assert.ok(![...e.saved.keys()].some((k) => /\/shop/.test(k)));
+  } finally { globalThis.fetch = realFetch; delete globalThis.caches; }
+});
+
+// ---------- speed and words on the phone ----------
+
+test('after the PIN, storage calls run together: with 100 ms each, the main menu comes in under 3 rounds', async () => {
+  const { createMemoryStore } = require('../src/shop/store');
+  const base = createMemoryStore();
+  let on = false; let n = 0;
+  const slow = (k) => async (...a) => { if (on) n++; await new Promise((r) => setTimeout(r, 100)); return base[k](...a); };
+  const store = new Proxy(base, { get: (t, k) => (['get', 'set'].includes(k) ? slow(k) : t[k]) });
+  const srv = await startServer({ DIALDESK_CONNECT: 'on' }, { store });
+  try {
+    const c = new Call(srv); c.classic = false;
+    await c.dial();
+    on = true;
+    const t = Date.now();
+    const r = await c.press(PIN);
+    const ms = Date.now() - t;
+    assert.match(r.text, /How may I help you\?/);
+    assert.ok(n >= 6, 'the same work is still done');
+    assert.ok(ms < 330, `after the PIN took ${ms} ms (one after another was about 750)`);
+  } finally { await srv.close(); }
+});
+
+test('"will it rain motzei Shabbos" is the weather on Saturday night, not Shabbos times', () => {
+  const { rules } = require('../src/intent');
+  assert.deepEqual(rules('will it rain motzei Shabbos'), { do: 'weather', day: 'motzei shabbos' });
+  assert.deepEqual(rules('what is the weather motzai shabbat'), { do: 'weather', day: 'motzei shabbos' });
+  assert.equal(rules('when is motzei shabbos').do, 'zmanim');
+  assert.equal(rules('when does shabbos end').do, 'zmanim');
+});

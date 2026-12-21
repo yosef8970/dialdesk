@@ -318,7 +318,7 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   // The keys on the page are the real main menu keys.
   const { MAIN_PROMPT } = { MAIN_PROMPT: require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8').match(/const MAIN_PROMPT = [`'](.+?)[`'];/)[1] };
   assert.match(MAIN_PROMPT, /For email, packages and letters, press 1\. For directions.*press 2\..*weather and markets today, press 5\. For minyanim and zmanim, press 6\./);
-  assert.match(ll.body, /<b>5<\/b> Today: the weather/);
+  assert.match(ll.body, /<b>5<\/b> Today: the date and Hebrew date, the weather/);
   const sm = (await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body;
   assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/gmail-on-a-kosher-phone<\/loc>/);
   assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/landline<\/loc>/);
@@ -349,7 +349,7 @@ test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word fo
   const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: require('../src/shop/store').createMemoryStore() });
   const home = (await web.handle({ params: {}, cookie: '' })).body;
   const qs = [...home.matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/g)].map((m) => [m[1], m[2]]);
-  assert.equal(qs.length, 7);
+  assert.equal(qs.length, 9);
   assert.ok(!/const faqs=/.test(home));
   // The main menu has keys 1 to 6, plus 8 and 9: never "five".
   assert.ok(!/Five keys|only five choices|press 1-5/.test(home));

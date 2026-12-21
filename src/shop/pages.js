@@ -17,7 +17,7 @@ const PAGES = {
 <h2>How it works</h2>
 <p>You call your own Dialdesk number and type your PIN. Press 1 for email and packages. You hear your new emails as a short numbered list. Press a number to open one. You can hear a short summary or the whole email, reply by voice, or forward it.</p>
 <h2>Is it safe?</h2>
-<p>Dialdesk reads your Gmail with read-only access, so it can't delete or change your emails. Only someone with your 8-digit PIN gets past the first menu.</p>
+<p>Dialdesk reads your Gmail, and it sends an email (a reply, a forward or a new one) only after you hear it read back and confirm it on the phone. It never deletes your emails. Only someone with your 8-digit PIN gets past the first menu.</p>
 <h2>What does it cost?</h2>
 <p>About $2 a month for most people, paid straight to Twilio for your phone number and calls. Gmail is free. We don't make any money from Dialdesk.</p>
 <h2>How do I set it up?</h2>
@@ -34,11 +34,17 @@ const PAGES = {
 <p class="lead">You don't need a smartphone to hear your email or get directions. With Dialdesk, you call one number from your regular home phone, type your PIN, and press keys.</p>
 <h2>What you can do</h2>
 <ul>
-<li><b>1</b> Email and packages: hear new emails and reply by voice, and hear where your deliveries are.</li>
-<li><b>2</b> Getting around: directions by car, bus or walking, with live traffic.</li>
-<li><b>5</b> Today: the weather forecast for any ZIP code.</li>
+<li><b>1</b> Email, packages and letters: hear new emails and reply by voice, hear where your deliveries are, and send a letter by mail or fax.</li>
+<li><b>2</b> Getting around: directions by car, bus or walking with live traffic, a taxi or car service, flights, and trips.</li>
+<li><b>3</b> Shopping: your shopping list and the best price across stores.</li>
+<li><b>4</b> Calls and contacts: find a phone number, reach a company, your address book and speed dial.</li>
+<li><b>5</b> Today: the date and Hebrew date, the weather for any ZIP code, and the markets.</li>
 <li><b>6</b> Minyan and zmanim.</li>
+<li><b>7</b> Money: your bank balances (read-only, once you link your bank) and paying someone through Gelt or your bank's own phone line.</li>
+<li><b>8</b> The assistant: ask anything, or say what you want.</li>
+<li><b>9</b> Hang up.</li>
 <li><b>0</b> Help: explains the keys again.</li>
+<li><b>*</b> Back: one step back.</li>
 </ul>
 <p>Every menu is short and spoken slowly. Star always goes back. Most things work with the keypad alone.</p>
 <h2>Setting it up for a parent or grandparent</h2>
@@ -79,7 +85,7 @@ const PAGES = {
 <li><b>A PIN on every call.</b> Caller ID alone is never enough. The PIN is stored only as a scrypt hash, and 3 wrong tries end the call.</li>
 <li><b>Only real calls get in.</b> Twilio checks its signature on every request, so nobody else can fake a call to your service.</li>
 <li><b>Short sessions.</b> Each session is tied to one call. It ends after 10 minutes without a key press, or after 60 minutes in all.</li>
-<li><b>Read-only email.</b> Dialdesk connects to Gmail with read-only access. Email content is treated as untrusted: it can't trigger actions, and the AI that summarizes it has no tools.</li>
+<li><b>Email you approve.</b> Dialdesk reads your Gmail, and it sends a reply, a forward or a new email only after you hear it read back and confirm it on the phone. It never deletes emails. Email content is treated as untrusted: it can't trigger actions, and the AI that summarizes it has no tools.</li>
 <li><b>You approve every order.</b> Orders, letters and faxes only go out after Dialdesk reads you the details and you press 1. Orders are limited to $150 each and $300 a month, and the shopping assistant's AI stops at $20 a month. You can change these limits. Asking questions has no limit.</li>
 <li><b>Small logs.</b> Logs keep event names and counts only: no PINs, phone numbers, email addresses or message text.</li>
 <li><b>No surprise call costs.</b> Calls to Alaska cost about 10 cents a minute, and Dialdesk tells you before connecting. Numbers that cost international rates (the Caribbean, Guam, the Northern Mariana Islands, American Samoa) are never called.</li>
@@ -88,12 +94,13 @@ const PAGES = {
 <h2>What it costs</h2>
 <p>About $2 a month for the phone line: $1.15 a month for the Twilio number, plus less than 1 cent a minute for calls (about 2 cents a minute when Dialdesk connects you onward to someone). Weather, zmanim, minyan times, email and markets are free. Optional features, like asking questions, orders, letters and faxes, cost a little only when you use them. See the <a href="/#cost">full cost chart</a>.</p>
 <h2>Setting it up</h2>
-<p>Setup takes about 15 minutes. Claude does the technical part for you: it creates the service, connects read-only Gmail, and sets your PIN. Before it changes your Twilio number, it saves the number's old settings, so you can undo it at any time.</p>
+<p>Setup takes about 15 minutes. Claude does the technical part for you: it creates the service, connects your Gmail, and sets your PIN. Before it changes your Twilio number, it saves the number's old settings, so you can undo it at any time.</p>
 <h2>Who it's for</h2>
 <p>People who use a landline, a basic flip phone or a kosher phone. Older relatives who find smartphones hard to use. Anyone who'd rather keep a smartphone out of their day, but still needs email, directions and the weather.</p>
 <p><a class="cta" href="/">Start the free setup</a></p>`,
     button: 'Start the free setup',
     link: 'How it works',
+    ld: { '@context': 'https://schema.org', '@type': 'Article', headline: 'How Dialdesk works: a landline assistant built on Twilio and Claude', description: 'How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private.', url: 'https://mydialdesk.com/how-it-works', image: 'https://mydialdesk.com/og-image.png', inLanguage: 'en', author: { '@type': 'Organization', name: 'Dialdesk', url: 'https://mydialdesk.com/' }, publisher: { '@type': 'Organization', name: 'Dialdesk', url: 'https://mydialdesk.com/' }, dateModified: '2026-12-21' },
   },
 };
 
@@ -123,7 +130,7 @@ function render(key) {
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Dialdesk: your landline, made smart">
 <meta name="twitter:card" content="summary_large_image">
-${style}
+${p.ld ? `<script type="application/ld+json">${JSON.stringify(p.ld).replace(/</g, '\\u003c')}</script>\n` : ''}${style}
 <style>footer a{color:inherit}.cta{display:inline-block;background:var(--red);color:#fff;font-weight:800;padding:14px 22px;border-radius:10px;text-decoration:none}</style>
 </head>
 <body>

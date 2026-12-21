@@ -57,7 +57,8 @@ A home computer (for the setup, once), any phone (a landline or a basic cell pho
 - An 8-digit PIN protects the line.
 - Dialdesk reads your email. It sends a reply, a forward or a letter only when you choose it on the phone.
 - Nothing is bought until you hear the exact total and press 1 (limits: $150 an order, $300 a month).
-- Dialdesk never moves money, never signs in to a bank, and never asks for bank passwords, PINs or one-time codes.
+- Dialdesk never moves money and never signs in to a bank for you. To pay someone, it connects your call to Gelt or your bank's own phone line, where you finish it yourself. To hear balances, you link your bank yourself on Plaid's own page (read-only). The optional login helper is off until you set it up; it only reads amounts due and balances on websites you add, and never pays or moves money.
+- Dialdesk never asks for bank passwords, PINs or one-time codes by phone.
 - Keys and your PIN are typed in secure boxes, never in a chat, and never written to logs.
 - Your number's old settings are saved, so one step puts everything back.
 

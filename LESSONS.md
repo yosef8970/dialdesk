@@ -114,8 +114,10 @@ so a new setup, or a new feature, doesn't bring them back.
 - No robots that log in, no keypad relay of passwords or codes, no cloud
   browser on someone's account. The website chat helper only opens chats
   that need no log-in.
-- Email access is read-only. Email text is untrusted: it can't trigger
-  actions, and the AI that summarizes it has no tools.
+- Dialdesk reads email, and it sends a reply, a forward or a new email only
+  after the caller hears it read back and confirms it on the phone. It never
+  deletes email. Email text is still untrusted: it can never trigger an
+  action, and the AI that summarizes it has no tools.
 - Logs keep event names and counts only: no PINs, phone numbers, email
   addresses or message text.
 - Ship24: only the per-shipment Tracking API plan gives an API key. Its free
@@ -197,3 +199,47 @@ so a new setup, or a new feature, doesn't bring them back.
 - Give a map of the whole system on the phone: 0, 0, 0 at the main menu
   says where each thing is, and its first key goes there.
 
+## From our own line (December 21)
+
+Real problems on the first line, each with its fix. A new setup must start
+with these fixes already in place.
+
+- Every call started with 4 to 5 seconds of silence: 4 storage reads and the
+  whole code bundle loaded before the greeting. Fix: the first answer needs
+  no bundle and no storage (functions/voice.protected.js says it); load
+  everything after, while the caller types the PIN.
+- A call dropped after 11 seconds (Twilio error 11200, HTTP 504) when one
+  step was slow. Fix: an 8.5 second guard on every step ("That took too
+  long. Please try again."), and slow work goes into a follow-up request.
+- The website gave 7 errors (500) when the page name arrived as a list
+  (p=[guide]). Fix: accept a page name sent as a list.
+- After the PIN, 12 storage calls ran one after another. Fix: run them
+  together (Promise.all), and don't wait for writes that only count things.
+- The wrong-PIN lock can lock out the owner too. Fix: right after the PIN
+  works, ask for the owner's own phone number and save it as a trusted
+  number (Settings, Security box), so strangers' wrong PINs never lock it.
+- The Gmail script doesn't update itself. A new version needs a one-time
+  update, and the website must show "Update your email script" until it's
+  done. When the email script is set up, record its version, so later
+  updates can be noticed.
+- Bank and carrier alert emails are trusted only from known domains, with
+  DKIM/SPF passing (for example, Verizon sends from verizonwireless.com).
+- Jewish calendar edge cases to test: Adar I and II, Chanukah nights,
+  Hoshana Rabba, and the parsha on Thursday through Shabbos.
+- Public pages, pictures and llms.txt fell behind the menus. Fix: a test
+  (test/fresh.test.js) fails if the homepage keypad, /landline or llms.txt
+  don't match the phone's main menu (MAIN_PROMPT). Change the share picture
+  (guide/og-image.png, 1200x630) in the same commit.
+- After the first real test call, open Twilio's error log (Monitor > Logs >
+  Errors) and fix anything there, especially 11200 or 11205. Also check that
+  the greeting came in about 1 second, not 4.
+- "Will it rain motzei Shabbos" went to Shabbos times. A weather word wins:
+  it is the weather on Saturday night.
+- Fresh install check before each deploy: `bash scripts/fresh-install.sh`
+  (npm run fresh). A clean clone with no settings, npm test, the build, the
+  first call from the website (PIN, 5, 1, ZIP), and every main-menu key with
+  nothing connected. Each one must say where to connect it, never fail or
+  say "slow to answer".
+- The Worker keeps the public pages at Cloudflare's edge (5 minutes fresh,
+  then served at once while a new copy loads), because a cold first visit
+  took 3.5 seconds. Never cache /shop, a form, or anything signed in.

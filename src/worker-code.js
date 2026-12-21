@@ -9,8 +9,47 @@ const SITE = '${twilioBase}';
 const NOT_FOUND = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Page not found | Dialdesk</title><style>:root{color-scheme:light dark}body{margin:0;font:18px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;background:light-dark(#fff,#141416);color:light-dark(#18181b,#f1f1f3)}main{max-width:640px;margin:0 auto;padding:clamp(32px,8vw,96px) max(5vw,16px)}h1{font-size:clamp(30px,6vw,44px);line-height:1.1;margin:0 0 12px}p{color:light-dark(#55555c,#b4b4bc)}ul{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:10px}a{display:inline-block;color:light-dark(#1f6fd1,#7db3ff);font-weight:600;padding:6px 0}.b{background:#b3121c;color:#fff;text-decoration:none;border-radius:10px;padding:12px 20px}</style></head><body><main><h1>This page doesn&#39;t exist</h1><p>The address may be mistyped, or the page has moved.</p><ul><li><a class="b" href="/">Go to the homepage</a></li><li><a href="/how-it-works">How Dialdesk works</a></li><li><a href="/#steps">Set up your own Dialdesk</a></li></ul></main></body></html>';
 // Safe headers on every page and file.
 const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
+// Public pages kept at Cloudflare's edge: fresh for 5 minutes, then served at
+// once while a new copy loads in the background (kept up to a day). Only
+// these exact public addresses, only plain GET with no ?query, never /shop,
+// never a form, and never a page that sets a cookie.
+const PUBLIC = new Set(['/', '/guide', '/how-it-works', '/gmail-on-a-kosher-phone', '/landline', '/llms.txt', '/sitemap.xml', '/robots.txt']);
+const FRESH_S = 300;
+const KEEP_S = 86400;
+const BROWSER = 'public, max-age=' + FRESH_S + ', stale-while-revalidate=' + KEEP_S;
+async function edge(request, url, ctx) {
+  const cache = caches.default;
+  const key = new Request(url.origin + url.pathname);
+  const load = async () => {
+    // A plain request: no cookies or sign-in go to the private site.
+    const res = await handle(new Request(key.url, { headers: { 'user-agent': request.headers.get('user-agent') || '' } }));
+    if (res.status === 200 && !res.headers.has('set-cookie')) {
+      const keep = new Response(res.clone().body, res);
+      keep.headers.set('cache-control', 'public, max-age=' + KEEP_S);
+      keep.headers.set('x-edge-saved', String(Date.now()));
+      ctx.waitUntil(cache.put(key, keep));
+    }
+    return res;
+  };
+  let res = await cache.match(key);
+  let how = 'hit';
+  if (res) {
+    if (Date.now() - Number(res.headers.get('x-edge-saved') || 0) > FRESH_S * 1000) { how = 'stale'; ctx.waitUntil(load().catch(() => null)); }
+  } else { how = 'miss'; res = await load(); }
+  const out = new Response(res.body, res);
+  out.headers.delete('x-edge-saved');
+  out.headers.set('x-edge-cache', how);
+  if (res.status === 200) out.headers.set('cache-control', BROWSER);
+  return out;
+}
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (request.method === 'GET' && !url.search && PUBLIC.has(url.pathname)) return edge(request, url, ctx);
+    return handle(request);
+  },
+};
+async function handle(request) {
     const url = new URL(request.url);
     const mine = url.origin;
     // Files for search engines and AI tools.
@@ -50,8 +89,7 @@ export default {
     const text = (await res.text()).split(SITE).join(mine);
     headers.delete('content-length');
     return new Response(text, { status: res.status, headers });
-  },
-};
+}
 `;
 }
 module.exports = { workerCode };

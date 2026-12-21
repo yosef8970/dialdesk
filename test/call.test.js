@@ -290,7 +290,7 @@ test('banks: with connecting off, transfers stay off and nothing is dialed', () 
 test('maps say plainly when no maps key is set', () => withServer(async (srv) => {
   const c = await login(srv);
   const r = await c.press('2');
-  assert.match(r.text, /Maps are not connected right now/);
+  assert.match(r.text, /Directions need Google Maps, on your website, on the Connect page/);
 }));
 
 test('logs never contain PINs, message text, addresses or phone numbers', () => withServer(async (srv) => {

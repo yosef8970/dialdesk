@@ -481,21 +481,22 @@ function createIvr(deps) {
     if (digits && session.checkPin(digits, cfg.pinHash)) {
       log('auth-ok', {});
       audit('auth-ok', {});
-      await guard.succeeded(from);
       // fs: the first "How may I help you?" of the call, which listens for speech.
       const home = { c: st.c, st: st.st, s: 'main', auth: 1, n: 0, r: cfg.defaultRate ?? 2, fs: 1 };
+      // Everything after the PIN at once (the lock reset, a saved trip, the
+      // call count and the names for speech), not one after another.
+      // Twilio Sync keeps objects, not bare numbers.
+      const [, trip, calls, opts] = await Promise.all([
+        guard.succeeded(from).catch(() => {}),
+        deps.directions && deps.directions.tripStart && deps.store ? deps.directions.tripStart(home, ctx).catch(() => null) : null,
+        deps.store ? deps.store.get('call-count').then((c) => Number((c || {}).n) || 0, () => 0) : 0,
+        startOpts(),
+      ]);
+      // The count is saved without waiting (it only picks the short greeting).
+      if (deps.store) deps.store.set('call-count', { n: calls + 1 }).catch(() => {});
       // A saved trip: start with the next direction.
-      if (deps.directions && deps.directions.tripStart && deps.store) {
-        try { const t = await deps.directions.tripStart(home, ctx); if (t) return t; } catch { /* main menu */ }
-      }
+      if (trip) return trip;
       // After the first 5 calls, the short greeting: the caller knows it.
-      let calls = 0;
-      if (deps.store) {
-        // Twilio Sync keeps objects, not bare numbers.
-        try { calls = Number(((await deps.store.get('call-count')) || {}).n) || 0; } catch { calls = 0; }
-        await deps.store.set('call-count', { n: calls + 1 }).catch(() => {});
-      }
-      const opts = await startOpts();
       if (calls >= 5) return menu(home, `${greeting(true)} ${MAIN_SAY_SHORT}`, opts);
       return menu(home, `${greeting()} ${MAIN_SAY}`, opts);
     }
@@ -867,7 +868,7 @@ function createIvr(deps) {
   async function goKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
     if (k === '1') {
-      if (!deps.directions) return goMenu(s, 'Maps are not connected right now. ');
+      if (!deps.directions) return goMenu(s, 'Directions need Google Maps, on your website, on the Connect page. ');
       return deps.directions.start(s, ctx);
     }
     if (k === '2') return carMenu(s);
@@ -2780,7 +2781,8 @@ function createIvr(deps) {
     let want = day;
     if (/^tomorrow/.test(day)) want = wd(1);
     if (day === 'shabbos' || day === 'shabbat' || /weekend/.test(day)) want = 'saturday';
-    if (/night$/.test(day)) want += ' night';
+    if (day === 'motzei shabbos') want = 'saturday night';
+    else if (/night$/.test(day)) want += ' night';
     let i = names.findIndex((n) => n === want);
     if (i < 0 && want === 'saturday') i = names.findIndex((n) => n === 'friday night');
     // Tomorrow is the first daytime forecast after today's.
