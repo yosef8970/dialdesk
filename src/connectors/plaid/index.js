@@ -21,7 +21,7 @@ const BANKS_KEY = 'banks';
 const FRESH_MS = 15 * 60 * 1000;
 const MAX_ITEMS = 10;
 // Read-only endpoints only. The client refuses anything else.
-const ALLOWED = new Set(['/link/token/create', '/link/token/get', '/item/public_token/exchange', '/accounts/balance/get', '/transactions/sync', '/item/remove', '/sandbox/public_token/create']);
+const ALLOWED = new Set(['/link/token/create', '/link/token/get', '/item/public_token/exchange', '/accounts/get', '/transactions/sync', '/item/remove', '/sandbox/public_token/create']);
 
 function plaidMode(env = {}) {
   if (!env.PLAID_CLIENT_ID || !env.PLAID_SECRET) return { mode: 'off', why: 'no-keys' };
@@ -57,15 +57,19 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
       const j = await call('/link/token/create', { client_name: 'Dialdesk', language: 'en', country_codes: ['US'], user: { client_user_id: userId }, products: ['transactions'], hosted_link: {} });
       return { linkToken: j.link_token, url: j.hosted_link_url || '' };
     },
-    async linkResult(linkToken) {
+    // The banks added in this link page, and why any try did not finish
+    // (Plaid's error code and the bank's name only; never a password).
+    async linkResult(linkToken, withTries = false) {
       const j = await call('/link/token/get', { link_token: linkToken });
       const out = [];
+      const tries = [];
       for (const ses of Array.isArray(j.link_sessions) ? j.link_sessions : []) {
         const items = (ses && ses.results && ses.results.item_add_results) || [];
         for (const it of items) if (it && it.public_token) out.push({ publicToken: it.public_token, name: (it.institution && it.institution.name) || '' });
         if (!items.length && ses && ses.on_success && ses.on_success.public_token) out.push({ publicToken: ses.on_success.public_token, name: (ses.on_success.metadata && ses.on_success.metadata.institution && ses.on_success.metadata.institution.name) || '' });
+        tries.push(...sessionTries(ses));
       }
-      return out;
+      return withTries ? { got: out, tries } : out;
     },
     async sandboxToken() {
       const j = await call('/sandbox/public_token/create', { institution_id: 'ins_109508', initial_products: ['transactions'] });
@@ -75,8 +79,11 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
       const j = await call('/item/public_token/exchange', { public_token: publicToken });
       return { accessToken: j.access_token, itemId: j.item_id };
     },
+    // The balances the bank last sent Plaid (/accounts/get: free and fast).
+    // Not /accounts/balance/get, which asks the bank live: it can take 10
+    // seconds or more per bank, and Plaid bills it as its own product.
     async balances(accessToken) {
-      const j = await call('/accounts/balance/get', { access_token: accessToken });
+      const j = await call('/accounts/get', { access_token: accessToken });
       return Array.isArray(j.accounts) ? j.accounts : [];
     },
     async sync(accessToken, cursor) {
@@ -95,6 +102,54 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
   };
 }
 
+// One link page can hold several tries (one per bank). For each try that
+// did not add a bank: the bank's name and Plaid's error code, or "exit"
+// when the window was closed before the end.
+const CODE = (c) => String(c || '').replace(/[^A-Z0-9_]/gi, '').toUpperCase().slice(0, 40);
+const INST = (x) => String(x || '').replace(/[^\p{L}\p{N} .,'&()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+function sessionTries(ses) {
+  if (!ses || typeof ses !== 'object') return [];
+  const added = ((ses.results && ses.results.item_add_results) || []).filter((x) => x && x.public_token);
+  const ex = ses.exit || ses.on_exit || null;
+  const out = [];
+  const evs = Array.isArray(ses.events) ? ses.events : [];
+  const errs = evs.filter((e) => e && /ERROR/i.test(String(e.event_name || '')));
+  for (const e of errs) {
+    const m = e.event_metadata || e.metadata || {};
+    out.push({ name: INST(m.institution_name), code: CODE(m.error_code) || 'ERROR', t: String(e.timestamp || ses.started_at || '') });
+  }
+  if (ex && !added.length) {
+    const er = ex.error || null;
+    const md = ex.metadata || {};
+    const name = INST((md.institution && md.institution.name) || '');
+    const code = er ? CODE(er.error_code) || 'ERROR' : 'EXIT';
+    if (!out.some((o) => o.code === code && (!name || o.name === name))) out.push({ name, code, t: String(ses.finished_at || ses.started_at || '') });
+  }
+  for (const it of added) out.push({ name: INST(it.institution && it.institution.name), code: 'OK', t: String(ses.finished_at || '') });
+  return out;
+}
+// What each code means, in plain words, for the Accounts page.
+const TRY_SAY = {
+  OK: 'Linked.',
+  EXIT: 'The Plaid window was closed before the bank was linked.',
+  INVALID_CREDENTIALS: 'The bank said the user name or password was wrong. Try again with the sign-in you use on the bank\'s own website.',
+  INVALID_MFA: 'The bank\'s security code was not accepted. Try again and use a new code.',
+  ITEM_LOCKED: 'The bank locked the online account after too many tries. Unlock it on the bank\'s website, then try again.',
+  USER_SETUP_REQUIRED: 'The bank wants you to finish something on its own website first (like new terms). Sign in there once, then try again.',
+  INSTITUTION_DOWN: 'The bank was not answering Plaid. Please try again later.',
+  INSTITUTION_NOT_RESPONDING: 'The bank was not answering Plaid. Please try again later.',
+  INSTITUTION_NOT_AVAILABLE: 'The bank was not answering Plaid. Please try again later.',
+  INSTITUTION_NOT_SUPPORTED: 'Plaid does not support this bank for balances and charges.',
+  INSTITUTION_NO_LONGER_SUPPORTED: 'Plaid does not support this bank any more.',
+  PRODUCTS_NOT_SUPPORTED: 'This bank does not give Plaid charges and balances for this account.',
+  NO_ACCOUNTS: 'Plaid found no account it can read at this bank.',
+  INSTITUTION_REGISTRATION_REQUIRED: 'This bank needs extra approval in your Plaid account before it can be linked. Ask Claude to look at it with you.',
+  ADDITION_LIMIT: 'Your Plaid plan has no more bank links left.',
+  MAX_ITEMS: 'Dialdesk already has 10 banks, the most it keeps. Unlink one first.',
+  RATE_LIMIT_EXCEEDED: 'Too many tries in a short time. Wait an hour, then try again.',
+};
+const trySay = (code) => TRY_SAY[code] || `Plaid stopped with the message "${code.toLowerCase().replace(/_/g, ' ')}". Ask Claude what it means.`;
+
 function fromEnv(env = {}, fetchImpl) {
   const m = plaidMode(env);
   if (m.mode === 'off') return null;
@@ -102,11 +157,17 @@ function fromEnv(env = {}, fetchImpl) {
 }
 
 // ---------- saved banks (vault-sealed store key) ----------
-async function savedBanks(store) {
+async function savedBanks(store, nowMs = Date.now()) {
   const b = (store && (await store.get(BANKS_KEY).catch(() => null))) || {};
-  return { items: Array.isArray(b.items) ? b.items : [], cache: b.cache || null, pending: b.pending || null };
+  // pend: every link page opened in the last 6 hours (a newer one never
+  // drops an older one that still has a bank in it). tries: the last link
+  // tries and what happened, for the Accounts page.
+  const pend = (Array.isArray(b.pend) ? b.pend : []).concat(b.pending && b.pending.lt ? [b.pending] : []).filter((x) => x && x.lt && nowMs - Number(x.t || 0) < PEND_MS);
+  return { items: Array.isArray(b.items) ? b.items : [], cache: b.cache || null, pending: pend.length ? pend[pend.length - 1] : null, pend: dedupe(pend), tries: Array.isArray(b.tries) ? b.tries.slice(0, 12) : [] };
 }
-async function putBanks(store, b) { await store.set(BANKS_KEY, { items: b.items.slice(0, MAX_ITEMS), cache: b.cache || null, pending: b.pending || null }); }
+const PEND_MS = 6 * 3600 * 1000;
+const dedupe = (l) => { const seen = new Set(); return l.filter((x) => (seen.has(x.lt) ? false : seen.add(x.lt))).slice(-6); };
+async function putBanks(store, b) { await store.set(BANKS_KEY, { items: b.items.slice(0, MAX_ITEMS), cache: b.cache || null, pend: dedupe(Array.isArray(b.pend) ? b.pend : []), tries: (b.tries || []).slice(0, 12) }); }
 
 async function addBank({ plaid, store, publicToken, name, now = () => Date.now() }) {
   const b = await savedBanks(store);
@@ -114,9 +175,50 @@ async function addBank({ plaid, store, publicToken, name, now = () => Date.now()
   const { accessToken, itemId } = await plaid.exchange(publicToken);
   b.items = b.items.filter((x) => x.id !== itemId).concat([{ id: itemId, at: accessToken, name: String(name || 'Your bank').slice(0, 60), mode: plaid.mode, t: now() }]);
   b.cache = null;
-  b.pending = null;
   await putBanks(store, b);
   return b.items.length;
+}
+
+// Every open link page: adds each bank Plaid finished (one at a time, so
+// one bad bank never stops the others), and keeps what happened to each
+// try. Public tokens from Plaid last only 30 minutes, so this runs when
+// the owner clicks "I finished linking" and each time the Accounts page
+// opens. A link page is dropped once it is 6 hours old.
+async function finishLinks({ plaid, store, now = () => Date.now(), log = () => {} }) {
+  const b = await savedBanks(store, now());
+  const added = []; const failed = [];
+  let tries = [];
+  let open = 0;
+  for (const p of b.pend) {
+    if (p.mode && p.mode !== plaid.mode) continue;
+    let r;
+    try { r = await plaid.linkResult(p.lt, true); } catch (e) { log('bank-error', { code: e.code || 'error', at: 'link-get' }); open += 1; continue; }
+    tries = tries.concat(r.tries);
+    const done = new Set(Array.isArray(p.done) ? p.done : []);
+    for (const g of r.got) {
+      const tag = bankTag(g.publicToken);
+      if (done.has(tag)) continue;
+      try {
+        await addBank({ plaid, store, publicToken: g.publicToken, name: g.name, now });
+        added.push(g.name || 'Your bank');
+      } catch (e) {
+        failed.push({ name: g.name || 'A bank', code: e.code === 'MAX_ITEMS' ? 'MAX_ITEMS' : CODE(e.code) || 'ERROR' });
+        log('bank-error', { code: e.code || 'error', at: 'exchange' });
+      }
+      done.add(tag);
+    }
+    p.done = [...done].slice(-20);
+    open += 1;
+  }
+  const fresh = await savedBanks(store, now());
+  fresh.pend = b.pend;
+  // The newest tries first; a try is kept once (same bank, same code, same time).
+  const key = (x) => `${x.name}|${x.code}|${x.t}`;
+  const all = tries.concat(failed.map((f) => ({ ...f, t: new Date(now()).toISOString() }))).concat(fresh.tries);
+  const seen = new Set();
+  fresh.tries = all.filter((x) => (seen.has(key(x)) ? false : seen.add(key(x)))).sort((x, y) => String(y.t).localeCompare(String(x.t))).slice(0, 12);
+  await putBanks(store, fresh);
+  return { added, failed, open, tries: fresh.tries };
 }
 
 const bankTag = (id) => require('crypto').createHash('sha256').update(String(id)).digest('hex').slice(0, 6);
@@ -255,53 +357,90 @@ function breakdownSay(nums) {
 }
 
 // Balances and the last charges, from the 15-minute cache or from Plaid.
-async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {}, force = false }) {
+// Every bank is asked at the same time, with one time limit for all
+// (the phone has only a few seconds). A bank that does not answer in
+// time keeps its last numbers, said with the time they are from, and is
+// named, so one slow bank never hides the others.
+const BANK_WAIT_MS = 5500;
+const late = (ms) => new Promise((res) => setTimeout(() => res({ late: true }), ms));
+async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {}, force = false, waitMs = BANK_WAIT_MS }) {
   const b = await savedBanks(store);
   const items = b.items.filter((x) => plaid && x.mode === plaid.mode);
   if (!items.length) return { linked: false, accounts: [], charges: [] };
   if (!force && b.cache && Array.isArray(b.cache.nums) && now() - b.cache.t < FRESH_MS) return { linked: true, ...b.cache, cached: true };
-  const accounts = [];
-  const nums = [];
-  let charges = [];
-  let failed = 0;
-  let relogin = 0;
-  let txs = null;
+  const start = now();
+  const left = () => Math.max(300, waitMs - (now() - start));
+  const work = items.map(async (it) => {
+    const bal = await Promise.race([plaid.balances(it.at).then((acc) => ({ acc }), (e) => ({ err: e })), late(left())]);
+    if (bal.late || bal.err) return { it, bal };
+    // Charges too, in the time that is left; balances alone are fine.
+    const s = await Promise.race([plaid.sync(it.at, it.cursor).catch(() => null), late(left())]);
+    return { it, bal, sync: s && !s.late ? s : null };
+  });
+  const got = await Promise.all(work);
+  const accounts = []; const nums = []; const slow = []; const stale = [];
+  let charges = []; let failed = 0; let relogin = 0; let txs = null;
   const today = money.todayIso(now());
-  for (const it of items) {
-    try {
-      const acc = await plaid.balances(it.at);
+  for (const { it, bal, sync } of got) {
+    const name = String(it.name || 'Your bank').slice(0, 60);
+    if (bal.acc) {
       const acct = {};
-      for (const a of acc) { accounts.push(accountSay(a)); const n = accountNums(a); nums.push(n); if (a.account_id) acct[a.account_id] = n; }
-      const s = await plaid.sync(it.at, it.cursor).catch(() => null);
-      if (s) {
-        // The numbers for spending, budget and bills (sealed "banktx").
+      const n1 = []; const a1 = [];
+      for (const a of bal.acc) { a1.push(accountSay(a)); const n = { ...accountNums(a), bk: name.slice(0, 30) }; n1.push(n); if (a.account_id) acct[a.account_id] = n; }
+      it.last = { t: now(), nums: n1.slice(0, 20), acc: a1.slice(0, 20) };
+      accounts.push(...a1); nums.push(...n1);
+      if (sync) {
         if (txs === null) txs = await money.loadTx(store);
-        txs = money.mergeTx(txs, s, acct, bankTag(it.id), today);
-        it.cursor = s.cursor;
-        const keep = (Array.isArray(it.tx) ? it.tx : []).concat(s.added.map((t) => ({ d: t.date, s: chargeSay(t) })));
+        txs = money.mergeTx(txs, sync, acct, bankTag(it.id), today);
+        it.cursor = sync.cursor;
+        const keep = (Array.isArray(it.tx) ? it.tx : []).concat(sync.added.map((t) => ({ d: t.date, s: chargeSay(t) })));
         it.tx = keep.sort((x, y) => String(y.d).localeCompare(String(x.d))).slice(0, 20);
       }
-      charges = charges.concat(Array.isArray(it.tx) ? it.tx : []);
-    } catch (e) {
+    } else {
       failed++;
+      const code = bal.late ? 'SLOW' : String((bal.err && bal.err.code) || 'error');
       // The bank wants the owner to sign in again (password changed, etc.).
-      if (/^(ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT)$/.test(String(e.code || ''))) relogin++;
-      log('bank-error', { code: e.code || 'error' });
+      if (/^(ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT)$/.test(code)) relogin++;
+      slow.push(name);
+      log('bank-error', { code });
+      // Its last good numbers, marked with their time.
+      if (it.last && Array.isArray(it.last.nums)) { nums.push(...it.last.nums.map((n) => ({ ...n, old: it.last.t }))); accounts.push(...(it.last.acc || [])); stale.push({ name, t: it.last.t }); }
     }
+    charges = charges.concat(Array.isArray(it.tx) ? it.tx : []);
   }
   charges = charges.sort((x, y) => String(y.d).localeCompare(String(x.d))).slice(0, 5).map((x) => x.s);
-  const cache = { t: now(), accounts, nums: nums.slice(0, 40), charges, failed, relogin };
-  b.items = b.items.map((x) => items.find((y) => y.id === x.id) || x);
-  b.cache = failed && !accounts.length ? b.cache : cache;
+  const cache = { t: now(), accounts, nums: nums.slice(0, 60), charges, failed, relogin, slow, stale, banks: items.length };
+  // Saved again just before writing: a link added meanwhile is kept.
+  const fresh = await savedBanks(store);
+  fresh.items = fresh.items.map((x) => items.find((y) => y.id === x.id) || x);
+  // A full answer is kept 15 minutes; one with a slow bank only 2, so
+  // the next question tries that bank again.
+  fresh.cache = failed && !accounts.length ? fresh.cache : { ...cache, t: failed ? now() - FRESH_MS + 2 * 60 * 1000 : now() };
   // Charges first: if this save fails, the cursor is not moved on, and
   // the same charges come again next time.
   if (txs !== null) {
-    try { await money.saveTx(store, txs); } catch { b.items = (await savedBanks(store)).items; }
+    try { await money.saveTx(store, txs); } catch { fresh.items = (await savedBanks(store)).items; }
   }
-  await putBanks(store, b);
+  await putBanks(store, fresh);
   log('bank-check', { banks: items.length, failed });
-  // No balance came back: an older saved balance is not shown as today's.
   return { linked: true, ...cache };
 }
+// "Chase did not answer, so its numbers are from 2:15 PM."
+function slowSay(r, timeSay = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })) {
+  const slow = Array.isArray(r && r.slow) ? r.slow : [];
+  if (!slow.length) return '';
+  const stale = Array.isArray(r.stale) ? r.stale : [];
+  return slow.map((n) => {
+    const s = stale.find((x) => x.name === n);
+    return s ? `${n} did not answer right now, so its numbers are from ${timeSay(s.t)}.` : `${n} did not answer right now, so it is not in these numbers.`;
+  }).join(' ');
+}
+// One bank at a time: "Chase: checking ending in 1 2 3 4, ...".
+function byBankSay(nums) {
+  const by = new Map();
+  for (const a of Array.isArray(nums) ? nums : []) { const k = a.bk || 'Your bank'; if (!by.has(k)) by.set(k, []); by.get(k).push(a); }
+  if (!by.size) return 'No account is linked.';
+  return [...by.entries()].map(([k, l]) => `${k}: ${breakdownSay(l)}`).join(' ');
+}
 
-module.exports = { bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };
+module.exports = { bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, finishLinks, sessionTries, trySay, TRY_SAY, slowSay, byBankSay, BANK_WAIT_MS, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };

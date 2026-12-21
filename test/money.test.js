@@ -42,7 +42,7 @@ function fakePlaid(seen = []) {
     switch (host[2]) {
       case '/sandbox/public_token/create': return ok({ public_token: 'public-sandbox-1' });
       case '/item/public_token/exchange': return ok({ access_token: 'access-sandbox-SECRET', item_id: 'item-' + body.public_token });
-      case '/accounts/balance/get': return ok({ accounts: [
+      case '/accounts/get': return ok({ accounts: [
         { account_id: 'a1', name: 'Checking', mask: '0000', type: 'depository', subtype: 'checking', balances: { available: 75, current: 80 } },
         { account_id: 's1', name: 'Savings', mask: '1111', type: 'depository', subtype: 'savings', balances: { available: 1000, current: 1000 } },
         { account_id: 's2', name: 'Savings 2', mask: '2222', type: 'depository', subtype: 'savings', balances: { available: null, current: 250.25 } },
@@ -160,7 +160,7 @@ test('by phone: warnings first, then spending, cards, savings, budget set by key
   assert.match(r.text, /Warnings: Your checking ending in 0 0 0 0 is low: 75 dollars\./);
   r = await c.press('3');
   assert.match(r.text, /^So far this month, .* you spent /);
-  assert.match(r.text, /For every kind of spending, press 1\. For last month, press 2\. For one store, press 3, then say its name\. To go back, press star\.$/);
+  assert.match(r.text, /For every kind of spending, press 1\. For last month, press 2\. For one store, press 3, then say its name\. For the last 3 months, press 4\. For this week and last week, press 6\. For spending by card, press 7\. To hear if you are on track this month, press 8\. To go back, press star\.$/);
   r = await c.press('3');
   assert.match(r.text, /Say the store's name/);
   r = await c.sayWords('shoprite');
@@ -202,3 +202,64 @@ test('by voice: "how much do I owe on my credit cards" goes to the cards page af
   if (/private/.test(r.text)) r = await after(c2, await c2.press(PIN));
   assert.match(r.text, /This month at ShopRite/);
 }));
+
+// The owner asked for more money choices (Dec 21): recent activity with
+// deposits, pending, biggest and find by amount; subscriptions; money in
+// and out; on track; months, weeks and by card; and by voice.
+test('by phone: more money choices, and the new spoken requests', () => withServer(async (srv) => {
+  await linkBank(srv);
+  const c = await login(srv);
+  await c.press('7');
+  await c.press('1');
+  let r = await after(c, await c.press(PIN));
+  assert.match(r.text, /For more choices, like money in and out, press 9\./);
+  r = await c.press('2');
+  assert.match(r.text, /^Recent activity: /);
+  assert.match(r.text, /For money that came in, press 2\./);
+  r = await c.press('2');
+  assert.match(r.text, /^So far in \w+, 2,000 dollars came in, in 1 deposit\. Pay and other income: 2,000 dollars\./);
+  r = await c.press('4');
+  assert.match(r.text, /^The biggest charges in \w+: Best Buy, 650 dollars/);
+  r = await c.press('6');
+  assert.match(r.text, /^Enter the amount in whole dollars/);
+  r = await c.press('120#');
+  assert.match(r.text, /^Charges of about 120 dollars: Shoprite, 120 dollars and 25 cents|^Charges of about 120 dollars: ShopRite, 120 dollars and 25 cents/i);
+  r = await c.press('*');
+  assert.match(r.text, /^For each account, press 1\./, 'star: back to the bank choices');
+  r = await c.press('8');
+  r = await c.press('1');
+  assert.match(r.text, /Verizon, 85 dollars/);
+  assert.match(r.text, /a month in all/);
+  r = await c.press('*');
+  r = await c.press('9');
+  assert.match(r.text, /^More choices\. For money in and money out this month, press 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /pay and other income, 2,000 dollars\. Spending, /);
+  r = await c.press('3');
+  assert.match(r.text, /^You are spending about .* a day this month\. At this pace/);
+  r = await c.press('2');
+  assert.match(r.text, /: (Bank account|Checking|Savings|Credit card)/);
+  r = await c.press('*');
+  r = await c.press('3');
+  r = await c.press('7');
+  assert.match(r.text, /^This month, by card and account: /);
+  assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|ShopRite|Best Buy|2,000/);
+}, { DIALDESK_CONCIERGE: '' }));
+
+test('money pages: income is not spending; amounts, pending, subscriptions, weeks', () => {
+  const now = Date.now();
+  const today = money.todayIso(now);
+  const acct = { a1: { type: 'depository', m4: '0000' }, a2: { type: 'credit', m4: '3333' } };
+  const list = money.mergeTx([], { added: txs() }, acct, 'b1', today);
+  assert.equal(list.find((x) => x[3] === 'Payroll')[2], 'i');
+  assert.doesNotMatch(money.spendSay(list, now), /2,000/);
+  assert.match(money.amountSay(list, now, 8500), /Verizon, 85 dollars/);
+  assert.match(money.amountSay(list, now, 999900), /^I found no charge of about 9,999 dollars/);
+  assert.equal(money.pendingSay(list, now), 'No charges are pending right now.');
+  assert.match(money.subsSay(list, now), /^1 charge comes back every month, about 85 dollars a month in all: Verizon, 85 dollars/);
+  assert.match(money.weeksSay(list, now), /^In the last 7 days you spent /);
+  assert.match(money.monthsSay(list, now), /Spending by month: |only this month/);
+  const p0 = money.recentSay(list, now, 0, 3);
+  assert.equal(p0.more, true);
+  assert.match(money.recentSay(list, now, 5, 3).text, /^That is all the activity/);
+});

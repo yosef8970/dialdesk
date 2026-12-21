@@ -17,6 +17,7 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
         : await fetchImpl(url + '?' + qs, { redirect: 'follow', signal: ctrl.signal });
       if (!res.ok) throw new GmailError('api', res.status);
       const j = await res.json().catch(() => { throw new GmailError('api', 502); });
+      if (j.error === 'big') return j;
       if (j.error) throw new GmailError(j.error === 'denied' ? 'auth' : j.error === 'op' ? 'old-script' : 'api', 403);
       return j;
     } catch (e) {
@@ -69,6 +70,18 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
       if (!r.ok) throw new GmailError('api', 500);
       return true;
     },
+    // A new email with up to 3 attachments: files from emails you got
+    // (copied inside your own Google account) and P D F documents made on
+    // the phone. Called only after the caller presses 1.
+    async send2(to, subject, text, { files = [], docs = [] } = {}) {
+      if (!/^[^\s@<>,;]{1,64}@[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(to))) throw new GmailError('bad-to', 400);
+      const atts = files.filter((f) => f && /^[0-9a-zA-Z]{6,40}$/.test(String(f.m))).slice(0, 3).map((f) => ({ m: String(f.m), n: Math.max(0, Math.min(20, Number(f.n) || 0)) }));
+      const dd = docs.filter((d) => d && d.b64).slice(0, 3).map((d) => ({ name: String(d.name || 'Document.pdf').replace(/[^\w .()-]/g, '').slice(0, 60) || 'Document.pdf', b64: String(d.b64) }));
+      const r = await call({ op: 'send2', to: String(to), subject: String(subject).slice(0, 150), text: String(text).slice(0, 8000), atts: JSON.stringify(atts), docs: JSON.stringify(dd) }, true);
+      if (r.error === 'big') throw new GmailError('too-big', 413);
+      if (!r.ok) throw new GmailError('api', 500);
+      return true;
+    },
     ping: () => call({ op: 'ping' }),
   };
 }
@@ -76,7 +89,8 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
 // The script the owner pastes into script.google.com.
 function scriptCode(secret) {
   return `// Dialdesk email for your phone line. It reads your email, opens attachments,
-// and sends a reply or forwards an email only when you press 1 on the phone.
+// and sends a reply, an email (with attachments) or forwards an email only
+// when you press 1 on the phone.
 // It never deletes anything.
 var SECRET = '${secret}';
 function doPost(e) { return doGet(e); }
@@ -85,7 +99,7 @@ function doGet(e) {
   var out;
   try {
     if (p.s !== SECRET) out = { error: 'denied' };
-    else if (p.op === 'ping') out = { ok: true, v: 5 };
+    else if (p.op === 'ping') out = { ok: true, v: 6 };
     else if (p.op === 'list') {
       var threads = GmailApp.search(p.q || 'in:inbox', 0, 50);
       var msgs = GmailApp.getMessagesForThreads(threads);
@@ -110,6 +124,23 @@ function doGet(e) {
     } else if (p.op === 'send' && e.postData && /^[^\\s@<>,;]+@[^\\s@<>,;]+\\.[a-z]{2,}$/i.test(String(p.to || ''))) {
       GmailApp.sendEmail(String(p.to), String(p.subject || 'A letter').slice(0, 150), String(p.text || '').slice(0, 8000) + '\\n\\n(Sent by phone)');
       out = { ok: true };
+    } else if (p.op === 'send2' && e.postData && /^[^\\s@<>,;]+@[^\\s@<>,;]+\\.[a-z]{2,}$/i.test(String(p.to || ''))) {
+      var files = [];
+      var atts = JSON.parse(p.atts || '[]').slice(0, 3);
+      for (var i = 0; i < atts.length; i++) {
+        if (!/^[0-9a-zA-Z]{6,40}$/.test(String(atts[i].m))) continue;
+        var f = GmailApp.getMessageById(String(atts[i].m)).getAttachments()[Number(atts[i].n) || 0];
+        if (f) files.push(f.copyBlob());
+      }
+      var docs = JSON.parse(p.docs || '[]').slice(0, 3);
+      for (var j = 0; j < docs.length; j++) files.push(Utilities.newBlob(Utilities.base64Decode(String(docs[j].b64)), 'application/pdf', String(docs[j].name || 'Document.pdf').slice(0, 60)));
+      var size = 0;
+      for (var k = 0; k < files.length; k++) size += files[k].getBytes().length;
+      if (size > 20000000) out = { error: 'big' };
+      else {
+        GmailApp.sendEmail(String(p.to), String(p.subject || 'A message').slice(0, 150), String(p.text || '').slice(0, 8000) + '\\n\\n(Sent by phone)', { attachments: files });
+        out = { ok: true };
+      }
     } else out = { error: 'op' };
   } catch (err) { out = { error: 'failed' }; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);

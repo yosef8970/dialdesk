@@ -39,7 +39,7 @@ function addShowMe(html) {
   }).join('<section class="card"><h2>');
 }
 
-const PHONE_KEYS = [['1', 'Email, packages and letters: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 write an email (say it, hear it back, choose who gets it), 3 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 4 find emails from someone, 5 your folders, 6 send a letter by mail or fax, 7 continue where you left off, 8 account alerts (Zelle, bank and card, bills and autopay, orders, travel; choose them on the Accounts page). In an email: 1 hear it all, 2 next, 3 reply by voice, 0 more choices (4 previous, 5 repeat, 6 summary, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (1 taxis and car services near you, Jewish car services first, 2 your saved car services, 3 Uber, 8 add one; for a car service with a booking page, choose it and press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, or 2 email the details), 4 trips, outings and things to do (near home, or say a place like the Catskills, or type a ZIP code)'], ['3', 'Shopping: best price, your list, add an item, your orders, 0 for more (the shopping assistant, stores near you: kosher food places only)'], ['4', 'Calls and contacts: 1 find a phone number and call it (or type any number to call it), 2 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip on this page, under Services), 3 your address book, 4 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Money: 1 bank balances (after you link a bank on the Accounts page): first your totals (all cash, what you owe on all credit cards, and the net), then 1 for each account by its last 4 digits, 2 for recent activity (charges and deposits); 2 pay someone (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself). Concierge and errand agents like Shopasgo are turned off'], ['8', 'Ask the assistant: ask any question out loud, or say what you want done, like "Mincha near home", "call Mom", "send an email" or "where is my package". Talk back and forth like a chat, with no key to press; the conversation is erased when you go back, or within 10 minutes after you hang up. It gives information, not personal advice'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
+const PHONE_KEYS = [['1', 'Email, packages and letters: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 write an email (say it, hear it back, 6 add an attachment: a file from an email you got, or a document you say, sent as a P D F; then choose who gets it), 3 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 4 find emails from someone, 5 your folders, 6 send a letter by mail or fax, 7 continue where you left off, 8 account alerts (Zelle, bank and card, bills and autopay, orders, travel; choose them on the Accounts page). In an email: 1 hear it all, 2 next, 3 reply by voice, 0 more choices (4 previous, 5 repeat, 6 summary, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (1 taxis and car services near you, Jewish car services first, 2 your saved car services, 3 Uber, 8 add one; for a car service with a booking page, choose it and press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, or 2 email the details), 4 trips, outings and things to do (near home, or say a place like the Catskills, or type a ZIP code)'], ['3', 'Shopping: best price, your list, add an item, your orders, 0 for more (the shopping assistant, stores near you: kosher food places only)'], ['4', 'Calls and contacts: 1 find a phone number and call it (or type any number to call it), 2 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip on this page, under Services), 3 your address book, 4 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Money: 1 bank balances (after you link a bank on the Accounts page): first your totals (all cash, what you owe on all credit cards, and the net), then 1 each account (and bank by bank), 2 recent activity (money that came in, pending, biggest charges, find a charge by amount), 3 spending (by kind, months, weeks, by card, on track), 4 credit cards, 6 savings and checking, 7 budget, 8 bills and subscriptions, 9 more (money in and out); 2 pay someone (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself). Concierge and errand agents like Shopasgo are turned off'], ['8', 'Ask the assistant: ask any question out loud, or say what you want done, like "Mincha near home", "call Mom", "send an email" or "where is my package". Talk back and forth like a chat, with no key to press; the conversation is erased when you go back, or within 10 minutes after you hang up. It gives information, not personal advice'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -175,23 +175,29 @@ const plaidLib = require('../connectors/plaid');
           if (a === 'banklink') {
             const r = await plaidLib.savedBanks(store);
             if (r.items.length >= plaidLib.MAX_ITEMS) return `You already have ${plaidLib.MAX_ITEMS} banks linked, the most allowed.`;
+            // A bank finished in an earlier Plaid window is added first, so
+            // opening a new window never loses it.
+            await plaidLib.finishLinks({ plaid, store, now, log }).catch(() => null);
             const lt = await plaid.linkToken('dialdesk-owner');
             if (!lt.url) return 'Plaid did not give a link page. Please try again later.';
-            r.pending = { lt: lt.linkToken, url: lt.url, t: now() };
-            await store.set(plaidLib.BANKS_KEY, r);
+            const r2 = await plaidLib.savedBanks(store);
+            r2.pend = r2.pend.concat([{ lt: lt.linkToken, url: lt.url, t: now(), mode: plaid.mode }]);
+            await store.set(plaidLib.BANKS_KEY, { items: r2.items, cache: r2.cache, pend: r2.pend, tries: r2.tries });
             auditLog.record('bank-link-start', {});
             return 'Step 1 is ready below: click "Open Plaid to link your bank".';
           }
           if (a === 'bankdone') {
             const r = await plaidLib.savedBanks(store);
-            if (!r.pending || now() - r.pending.t > 6 * 3600 * 1000) return 'That link page expired. Click "Link a bank" again.';
-            const got = await plaid.linkResult(r.pending.lt);
-            if (!got.length) return 'Plaid has not finished yet. Finish in the Plaid window, then click "I finished linking" again.';
-            let n = 0;
-            for (const g of got) n = await plaidLib.addBank({ plaid, store, publicToken: g.publicToken, name: g.name, now });
-            auditLog.record('bank-linked', { n });
-            log('web-settings', { what: 'bank-linked' });
-            return 'Linked. On your next call press 7, then 1, or just say "what\'s my balance".';
+            if (!r.pend.length) return 'That link page expired. Click "Link a bank" again.';
+            const out = await plaidLib.finishLinks({ plaid, store, now, log });
+            if (out.added.length) {
+              auditLog.record('bank-linked', { n: out.added.length });
+              log('web-settings', { what: 'bank-linked', n: out.added.length });
+            }
+            const bad = out.failed.length ? ` Not linked: ${out.failed.map((x) => `${x.name} (${plaidLib.trySay(x.code)})`).join(' ')}` : '';
+            if (out.added.length) return `Linked: ${out.added.join(', ')}.${bad} On your next call press 7, then 1, or just say "what's my balance". To add another bank, click "Link a bank" again.`;
+            if (bad) return bad.trim();
+            return 'No new bank came back from Plaid yet. If the Plaid window is still open, finish there, then click "I finished linking" again. What happened to each try is listed below.';
           }
           if (a === 'banktest') {
             if (plaid.mode !== 'sandbox') return 'Test banks are only in test mode.';
@@ -206,7 +212,7 @@ const plaidLib = require('../connectors/plaid');
             return ok ? 'Unlinked. Dialdesk no longer has access to that bank.' : 'That bank was already unlinked.';
           }
           const r = await plaidLib.bankSummary({ plaid, store, now, log, force: true });
-          return r.linked ? `Checked: ${r.accounts.length} account${r.accounts.length === 1 ? '' : 's'}.` : 'No bank is linked yet.';
+          return r.linked ? `Checked ${r.banks || 1} bank${r.banks === 1 ? '' : 's'}: ${r.accounts.length} account${r.accounts.length === 1 ? '' : 's'}.${r.slow && r.slow.length ? ` ${plaidLib.slowSay(r)}` : ''}` : 'No bank is linked yet.';
         } catch (e) {
           log('bank-error', { code: e.code || 'error' });
           return e.code === 'MAX_ITEMS' ? `You already have ${plaidLib.MAX_ITEMS} banks linked, the most allowed.` : 'Plaid did not answer. Please try again in a minute.';
@@ -676,16 +682,31 @@ ${await siteSection(f)}
     if (!env.DIALDESK_MASTER_KEY) return `${head}<p class="warn">Encryption is off, so no bank can be linked.</p></section>`;
     const b = await plaidLib.savedBanks(store);
     const mine = b.items.filter((x) => x.mode === plaid.mode);
-    const list = mine.length ? `<ul>${mine.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">linked ${esc(etTime(x.t))}</span> ${f('bankdel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Unlink</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No bank linked yet.</p>';
+    const listOf = () => mine.length ? `<ul>${mine.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">linked ${esc(etTime(x.t))}</span> ${f('bankdel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Unlink</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No bank linked yet.</p>';
+    // Banks finished in Plaid are added as soon as this page opens (Plaid's
+    // part lasts only 30 minutes), even if "I finished linking" was missed.
+    let auto = '';
+    if (b.pend.length) {
+      const out = await Promise.race([plaidLib.finishLinks({ plaid, store, now, log }), new Promise((res) => setTimeout(() => res(null), 6000))]).catch(() => null);
+      if (out && out.added.length) {
+        auditLog.record('bank-linked', { n: out.added.length, auto: true });
+        log('web-settings', { what: 'bank-linked', n: out.added.length, auto: 1 });
+        auto = `<p class="msg">Just linked: ${esc(out.added.join(', '))}.</p>`;
+      }
+      if (out) { const nb = await plaidLib.savedBanks(store); b.items = nb.items; b.tries = nb.tries; b.pend = nb.pend; b.pending = nb.pending; }
+      mine.splice(0, mine.length, ...b.items.filter((x) => x.mode === plaid.mode));
+    }
     const pend = b.pending && now() - b.pending.t < 6 * 3600 * 1000 ? `<ol><li><a href="${esc(b.pending.url)}" target="_blank" rel="noreferrer"><b>Open Plaid to link your bank</b></a>. Sign in to your bank in Plaid's window. Dialdesk never sees your bank password or codes.${plaid.mode === 'sandbox' ? ' In test mode, pick First Platypus Bank and sign in with user_good and pass_good.' : ''}</li><li>When Plaid says you are done, come back and click:</li></ol>${f('bankdone', '<button class="big">I finished linking</button>')}` : '';
+    const tryRows = (b.tries || []).filter((x) => x.code !== 'OK').slice(0, 8);
+    const tries = tryRows.length ? `<details${(b.tries[0] && b.tries[0].code !== 'OK') ? ' open' : ''}><summary>Banks that did not link, and why (${tryRows.length})</summary><ul>${tryRows.map((x) => `<li><b>${esc(x.name || 'A bank')}</b>: ${esc(plaidLib.trySay(x.code))}</li>`).join('')}</ul><p class="muted">Plaid's free Trial allows up to 10 bank links. Link one bank at a time: after Plaid says it is done, come back here before opening Plaid again.</p></details>` : '';
     const cache = b.cache && b.cache.accounts && b.cache.accounts.length ? `<p class="muted">Last check (${esc(etTime(b.cache.t))}):</p><ul>${b.cache.accounts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
     const ms = await moneyLib.settings(store).catch(() => ({ ...moneyLib.DEFAULTS }));
     const dv = (c) => (c ? String(Math.round(c / 100)) : '0');
     const budget = mine.length ? `<h3>Budget and warnings</h3><p class="muted">Whole dollars. 0 turns one off. You can also change these by phone: 7, 1, then 7.</p>${f('moneyset', `<label>Monthly budget $<input name="budget" inputmode="numeric" size="8" value="${esc(dv(ms.budget))}"></label> <label>Warn when checking is under $<input name="low" inputmode="numeric" size="7" value="${esc(dv(ms.low))}"></label> <label>Warn about any charge of $<input name="big" inputmode="numeric" size="7" value="${esc(dv(ms.big))}"> or more</label> <button>Save</button>`)}` : '';
     return `${head}<p>On the phone: press <b>7</b>, then <b>1</b>, or say <i>"what's my balance"</i>, <i>"how much do I owe on my credit cards"</i>, <i>"how much is in my savings"</i>, <i>"how much did I spend this month"</i>, <i>"how much did I spend at ShopRite"</i> or <i>"what bills are due"</i>. It asks your confirmation PIN first.</p>
-<p>Then: totals and warnings first; 1 each account by its last 4 digits, 2 recent activity, 3 spending this month (by kind, last month, one store), 4 credit cards, 6 savings and checking, 7 budget and warnings, 8 bills due.</p>
+<p>Then: totals from all your banks and warnings first; 1 each account by its last 4 digits (then 1 bank by bank), 2 recent activity (more, money that came in, pending, biggest charges, find a charge by amount, one store), 3 spending (by kind, last month, one store, last 3 months, this week, by card, on track), 4 credit cards, 6 savings and checking, 7 budget and warnings, 8 bills due (then 1 subscriptions and monthly charges), 9 more (money in and out, each bank, on track, check again).</p>
 <p class="muted">Read-only: Dialdesk can only hear balances and charges. It can never move money. The bank link and the charges are saved encrypted, and Unlink removes them. Warnings are told when you call; Dialdesk does not call or text you.</p>
-${list}${pend}${cache}${budget}
+${auto}${listOf()}${tries}${pend}${cache}${budget}
 <p>${f('banklink', '<button class="big">Link a bank</button>', 'inline')} ${plaid.mode === 'sandbox' ? f('banktest', '<button class="ghost">Add a test bank (fake money)</button>', 'inline') : ''} ${mine.length ? f('bankcheck', '<button class="ghost">Check balances now</button>', 'inline') : ''}</p></section>`;
   }
 
@@ -980,7 +1001,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
       const j = r && r.ok ? await r.json().catch(() => null) : null;
       mailV = j && j.ok ? (Number(j.v) || 1) : 0;
     }
-    const update = mailOn && mailV >= 1 && mailV < 5 ? `<div class="todo card"><b>Update your email script (one time)</b> so Dialdesk can check that bank and company alerts really come from them (and so you can reply by voice, hear attachments, forward emails, and email letters you say on the phone):<ol>
+    const update = mailOn && mailV >= 1 && mailV < 6 ? `<div class="todo card"><b>Update your email script (one time)</b> so you can add attachments to emails you write by phone (and so Dialdesk can check that bank and company alerts really come from them, and you can reply by voice, hear attachments, forward emails, and email letters you say on the phone):<ol>
 <li>Open <a href="https://script.google.com/home" target="_blank" rel="noreferrer">script.google.com/home</a> and click your Dialdesk project (it may be called Untitled project).</li>
 <li>Click in its code box, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
 <li>Click in the box below, press <b>Ctrl+A</b>, <b>Ctrl+C</b>; go back and press <b>Ctrl+V</b>. Click save 💾.</li>

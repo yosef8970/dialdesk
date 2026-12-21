@@ -142,6 +142,7 @@ function fakeGoogle(mailbox, calls) {
       const hdr = (m, n) => (m.payload.headers.find((h) => h.name === n) || {}).value || '';
       const atts = (m) => (m.payload.parts || []).filter((x) => x.filename).map((x) => x.filename);
       if (op === 'list') { const q = prm.get('q') || ''; const list = q.includes('bill') ? mailbox.filter((m) => m.id === 'm0000002') : q.includes('in:sent') ? [] : mailbox; return json({ ids: list.map((m) => m.id), more: false }); }
+      if (op === 'send2' && init.method === 'POST') { if (calls.oldScript) return json({ error: 'op' }); (calls.sends = calls.sends || []).push({ to: prm.get('to'), subject: prm.get('subject'), text: prm.get('text'), atts: JSON.parse(prm.get('atts') || '[]'), docs: JSON.parse(prm.get('docs') || '[]') }); return json({ ok: true }); }
       if (op === 'send' && init.method === 'POST') { (calls.sends = calls.sends || []).push({ to: prm.get('to'), subject: prm.get('subject'), text: prm.get('text') }); return json({ ok: true }); }
       const m = mailbox.find((x) => x.id === prm.get('id'));
       if (!m) return json({ error: 'failed' });

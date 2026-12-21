@@ -813,3 +813,58 @@ test('phone finder: "911" says to hang up and dial 9 1 1, with no search and no 
   assert.doesNotMatch(r.xml, /<Dial/);
   assert.equal(srv.calls.slice(before).filter((x) => /maps|places|search/.test(x.url)).length, 0);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
+
+// The owner asked (Dec 21) to add attachments to an email written by
+// phone: a file from an email they got, or a document they say (a P D F).
+test('write an email with attachments: a file from email and a spoken document; old script says to update', () => withServer(async (srv) => {
+  await srv.store.set('list', { address: { first: 'Sam', last: 'Lee', line1: '1 Elm St', city: 'Lakewood', state: 'NJ', zip: '08701', phone: '7325550100' } });
+  const c = await login(srv);
+  c.classic = false;
+  let r = await c.press('1');
+  assert.match(r.text, /To write an email, press 2/);
+  r = await c.press('2');
+  assert.match(r.text, /^Write an email\./);
+  r = await c.sayWords('here is the menu for friday');
+  r = await c.press('2');
+  assert.match(r.text, /To choose who gets it, press 1\. To add an attachment, press 6\./);
+  r = await c.press('6');
+  assert.match(r.text, /^Add an attachment\. For a file from an email you got, press 1\. To say a document now/);
+  r = await c.press('1');
+  assert.match(r.text, /^Files in your email\. 1\. menu, a P D F, from Jane/);
+  r = await c.press('1');
+  assert.match(r.text, /^Attached\. Here is your email\. .* It has 1 attachment: menu, a P D F\./);
+  r = await c.press('6');
+  r = await c.press('2');
+  assert.match(r.text, /^Say the document now/);
+  assert.equal(r.gather.input, 'speech');
+  r = await c.sayWords('shopping list two challahs and grape juice');
+  assert.match(r.text, /^Saved\. To add more, press 1\. To attach it, press 2\./);
+  r = await c.press('2');
+  assert.match(r.text, /^Attached as Document\. Here is your email\. .* It has 2 attachments: menu, a P D F, Document, a P D F\. .*To take the attachments off, press 7\./);
+  r = await c.press('1');
+  r = await c.press('1');
+  assert.match(r.text, /Email it to Jane, at .*, with the 2 attachments\? To send it, press 1\./);
+  assert.equal(srv.calls.sends, undefined, 'nothing sent before pressing 1');
+  r = await c.press('1');
+  assert.match(r.text, /^Done\. Your email was sent to Jane\./);
+  const sent = srv.calls.sends[0];
+  assert.equal(sent.to, 'jane@example.com');
+  assert.match(sent.text, /menu for friday/);
+  assert.deepEqual(sent.atts, [{ m: 'm0000001', n: 0 }]);
+  assert.equal(sent.docs.length, 1);
+  assert.equal(sent.docs[0].name, 'Document.pdf');
+  assert.match(Buffer.from(sent.docs[0].b64, 'base64').toString('latin1'), /^%PDF-1\.4[\s\S]*challahs/i);
+  // An email script from before attachments: nothing is sent, and it says how to update.
+  srv.calls.oldScript = true;
+  r = await c.press('2');
+  r = await c.sayWords('one more note');
+  r = await c.press('2');
+  r = await c.press('6');
+  r = await c.press('1');
+  r = await c.press('1');
+  r = await c.press('1');
+  r = await c.press('1');
+  r = await c.press('1');
+  assert.match(r.text, /needs the new email script\. Update it on your website, on the Connect page\. Nothing was sent\./);
+  assert.equal(srv.calls.sends.length, 1);
+}, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), ANTHROPIC_API_KEY: '' }));

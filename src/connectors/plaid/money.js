@@ -26,14 +26,16 @@ const KIND_NAME = {
   m: 'medical', p: 'personal care', v: 'services and insurance', h: 'home', e: 'entertainment', a: 'travel',
   d: 'charity and government', b: 'bank fees', l: 'loan and mortgage payments', o: 'other',
 };
-// x: money moved between your own accounts, credit card payments and
-// income. Not spending (a card payment would count the same charge twice).
+// x: money moved between your own accounts and credit card payments.
+// i: income (pay, benefits, interest). Neither is spending (a card
+// payment would count the same charge twice).
 function kindOf(t) {
   const pfc = t.personal_finance_category || {};
   const p = String(pfc.primary || '').toUpperCase();
   const d = String(pfc.detailed || '').toUpperCase();
   if (p) {
-    if (p === 'INCOME' || p === 'TRANSFER_IN' || p === 'TRANSFER_OUT') return 'x';
+    if (p === 'INCOME') return 'i';
+    if (p === 'TRANSFER_IN' || p === 'TRANSFER_OUT') return 'x';
     if (p === 'LOAN_PAYMENTS') return /CREDIT_CARD/.test(d) ? 'x' : 'l';
     if (p === 'FOOD_AND_DRINK') return /GROCER/.test(d) ? 'g' : 'r';
     if (p === 'TRANSPORTATION') return /GAS/.test(d) ? 'f' : 't';
@@ -42,7 +44,8 @@ function kindOf(t) {
   }
   // Older category lists ("Food and Drink", "Supermarkets and Groceries").
   const c = (Array.isArray(t.category) ? t.category : []).join(' ').toLowerCase();
-  if (/\btransfer\b|\bpayroll\b|\bdeposit\b|credit card|\bpayment\b/.test(c)) return 'x';
+  if (/\bpayroll\b|\binterest earned\b/.test(c)) return 'i';
+  if (/\btransfer\b|\bdeposit\b|credit card|\bpayment\b/.test(c)) return 'x';
   if (/supermarkets|groceries/.test(c)) return 'g';
   if (/food and drink|restaurants/.test(c)) return 'r';
   if (/gas stations/.test(c)) return 'f';
@@ -142,7 +145,7 @@ const spell4 = (m) => String(m || '').split('').join(' ');
 const list = (a) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 
 // ---------- spending ----------
-const isSpend = (x) => x[KIND] !== 'x';
+const isSpend = (x) => x[KIND] !== 'x' && x[KIND] !== 'i';
 function monthTx(txs, ym) { return txs.filter((x) => monthOf(x[D]) === ym && isSpend(x)); }
 function totals(txs) {
   let all = 0; const by = {};
@@ -331,6 +334,158 @@ function billsSay(alertItems, txs, nowMs, { emailOn = true, sites = [] } = {}) {
   return parts.join(' ');
 }
 
+
+// ---------- more money pages (7, 1 on the phone) ----------
+// One charge, said in full: "ShopRite, 45 dollars and 12 cents, yesterday,
+// card ending in 1 2 3 4, pending."
+function txSay(x, today) {
+  const card = x[M4] ? `, ${x[FL].includes('c') ? 'card' : 'account'} ending in ${spell4(x[M4])}` : '';
+  const pend = x[FL].includes('p') ? ', pending' : '';
+  if (x[AMT] < 0) return `${x[KIND] === 'i' ? 'Money in' : 'A deposit or refund'}${x[NAME] ? ` from ${x[NAME]}` : ''}, ${dollars(x[AMT])}, ${daySay(x[D], today)}${card}${pend}.`;
+  return `${x[NAME] || 'A charge'}, ${dollars(x[AMT])}, ${daySay(x[D], today)}${card}${pend}.`;
+}
+const NO_TX = 'Your bank has not sent any charges yet. Banks can take a few hours after linking. Please check again later.';
+// Recent activity, 5 at a time, newest first (page 0, 1, 2...).
+function recentSay(txs, nowMs, page = 0, per = 5) {
+  if (!txs.length) return { text: NO_TX, more: false };
+  const today = todayIso(nowMs);
+  const l = txs.filter((x) => x[KIND] !== 'x' || x[AMT] < 0);
+  const part = l.slice(page * per, page * per + per);
+  if (!part.length) return { text: 'That is all the activity I have, from the last 3 months.', more: false };
+  return { text: `${page ? 'More activity' : 'Recent activity'}: ${part.map((x) => txSay(x, today)).join(' ')}`, more: l.length > (page + 1) * per };
+}
+// Money that came in this month: pay and other income first, then
+// deposits, refunds and transfers in.
+function moneyInSay(txs, nowMs) {
+  if (!txs.length) return NO_TX;
+  const today = todayIso(nowMs);
+  const ym = monthOf(today);
+  const ins = txs.filter((x) => monthOf(x[D]) === ym && x[AMT] < 0);
+  if (!ins.length) return `No money came in so far in ${monthName(ym)}.`;
+  const sum = (l) => l.reduce((t, x) => t - x[AMT], 0);
+  const pay = ins.filter((x) => x[KIND] === 'i');
+  const other = ins.filter((x) => x[KIND] !== 'i');
+  const parts = [`So far in ${monthName(ym)}, ${dollars(sum(ins))} came in, in ${ins.length} ${ins.length === 1 ? 'deposit' : 'deposits'}.`];
+  if (pay.length) parts.push(`Pay and other income: ${dollars(sum(pay))}.`);
+  if (other.length) parts.push(`Refunds, deposits and transfers from your own accounts: ${dollars(sum(other))}.`);
+  parts.push(`The last ones: ${ins.slice(0, 4).map((x) => txSay(x, today)).join(' ')}`);
+  return parts.join(' ');
+}
+function pendingSay(txs, nowMs) {
+  const today = todayIso(nowMs);
+  const l = txs.filter((x) => x[FL].includes('p'));
+  if (!l.length) return 'No charges are pending right now.';
+  const out = l.filter((x) => x[AMT] > 0).reduce((t, x) => t + x[AMT], 0);
+  return `${l.length === 1 ? '1 charge is' : `${l.length} charges are`} pending${out ? `, ${dollars(out)} in all` : ''}. ${l.slice(0, 8).map((x) => txSay(x, today)).join(' ')}`;
+}
+function biggestSay(txs, nowMs, n = 5) {
+  if (!txs.length) return NO_TX;
+  const today = todayIso(nowMs);
+  const ym = monthOf(today);
+  const l = txs.filter((x) => monthOf(x[D]) === ym && isSpend(x) && x[AMT] > 0).sort((a, b) => b[AMT] - a[AMT]).slice(0, n);
+  if (!l.length) return `No charges so far in ${monthName(ym)}.`;
+  return `The biggest charges in ${monthName(ym)}: ${l.map((x) => txSay(x, today)).join(' ')}`;
+}
+// "Find a charge of 45 dollars": within a dollar, the last 3 months.
+function amountSay(txs, nowMs, cents) {
+  const today = todayIso(nowMs);
+  const c = Math.round(Number(cents) || 0);
+  if (c <= 0) return 'I did not get an amount.';
+  const l = txs.filter((x) => Math.abs(Math.abs(x[AMT]) - c) <= 100).sort((a, b) => Math.abs(Math.abs(a[AMT]) - c) - Math.abs(Math.abs(b[AMT]) - c) || (a[D] < b[D] ? 1 : -1)).slice(0, 5);
+  if (!l.length) return `I found no charge of about ${roundDollars(c)} in the last 3 months.`;
+  return `Charges of about ${roundDollars(c)}: ${l.map((x) => txSay(x, today)).join(' ')}`;
+}
+// Money in and money out this month, and the difference.
+function flowSay(txs, nowMs) {
+  if (!txs.length) return NO_TX;
+  const today = todayIso(nowMs);
+  const ym = monthOf(today);
+  const m = txs.filter((x) => monthOf(x[D]) === ym);
+  const inc = m.filter((x) => x[KIND] === 'i' && x[AMT] < 0).reduce((t, x) => t - x[AMT], 0);
+  const spent = totals(m.filter(isSpend)).all;
+  const net = inc - spent;
+  return `So far in ${monthName(ym)}: pay and other income, ${roundDollars(inc)}. Spending, ${roundDollars(spent)}. ${net >= 0 ? `You kept ${roundDollars(net)} more than you spent.` : `You spent ${roundDollars(-net)} more than came in.`} Transfers between your own accounts and credit card payments are not counted.`;
+}
+// On track: spending per day so far, and where the month ends at this pace.
+function paceSay(txs, nowMs, set = {}) {
+  if (!txs.length) return NO_TX;
+  const today = todayIso(nowMs);
+  const ym = monthOf(today);
+  const day = Number(today.slice(8, 10));
+  const len = (() => { const d = new Date(`${ym}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.getUTCDate(); })();
+  const spent = totals(monthTx(txs, ym)).all;
+  const per = spent / day;
+  const end = Math.round(per * len);
+  const parts = [`You are spending about ${roundDollars(per)} a day this month. At this pace, ${monthName(ym)} will end near ${roundDollars(end)}.`];
+  const last = monthTx(txs, prevMonth(today));
+  const oldest = txs.length ? txs[txs.length - 1][D] : today;
+  if (last.length && oldest <= `${prevMonth(today)}-03`) parts.push(`All of ${monthName(prevMonth(today))} was ${roundDollars(totals(last).all)}.`);
+  if (set.budget) parts.push(end > set.budget ? `That is ${roundDollars(end - set.budget)} over your budget of ${roundDollars(set.budget)}.` : `That is within your budget of ${roundDollars(set.budget)}.`);
+  return parts.join(' ');
+}
+// The last 3 whole months that the saved charges cover.
+function monthsSay(txs, nowMs) {
+  if (!txs.length) return NO_TX;
+  const today = todayIso(nowMs);
+  const oldest = txs[txs.length - 1][D];
+  const out = [];
+  let ym = prevMonth(today);
+  for (let i = 0; i < 3; i++) { if (oldest <= `${ym}-03`) out.push(`${monthName(ym)}, ${roundDollars(totals(monthTx(txs, ym)).all)}`); ym = prevMonth(`${ym}-01`); }
+  const now = `So far in ${monthName(monthOf(today))}, ${roundDollars(totals(monthTx(txs, monthOf(today))).all)}.`;
+  return out.length ? `Spending by month: ${out.join('. ')}. ${now}` : `I have only this month's charges so far. ${now}`;
+}
+// The last 7 days and the 7 before.
+function weeksSay(txs, nowMs) {
+  if (!txs.length) return NO_TX;
+  const today = todayIso(nowMs);
+  const a = addDays(today, -6); const b = addDays(today, -13);
+  const w1 = totals(txs.filter((x) => isSpend(x) && x[D] >= a)).all;
+  const w0 = totals(txs.filter((x) => isSpend(x) && x[D] >= b && x[D] < a)).all;
+  const diff = w1 - w0;
+  return `In the last 7 days you spent ${roundDollars(w1)}. The 7 days before: ${roundDollars(w0)}. ${Math.abs(diff) < 100 ? 'About the same.' : diff > 0 ? `That is ${roundDollars(diff)} more this week.` : `That is ${roundDollars(-diff)} less this week.`}`;
+}
+// Spending this month on each card or account, by its last 4 digits.
+function byAccountSay(txs, nowMs) {
+  if (!txs.length) return NO_TX;
+  const today = todayIso(nowMs);
+  const m = monthTx(txs, monthOf(today));
+  if (!m.length) return 'No spending so far this month.';
+  const by = new Map();
+  for (const x of m) { const k = `${x[FL].includes('c') ? 'c' : 'a'}${x[M4]}`; by.set(k, (by.get(k) || 0) + x[AMT]); }
+  return `This month, by card and account: ${[...by.entries()].sort((p, q) => q[1] - p[1]).map(([k, v]) => `${k[0] === 'c' ? 'Card' : 'Account'}${k.slice(1) ? ` ending in ${spell4(k.slice(1))}` : ''}, ${roundDollars(v)}`).join('. ')}.`;
+}
+// Every charge that comes back each month (subscriptions, phone, gym),
+// and what they come to in a month.
+function subsSay(txs, nowMs) {
+  if (!txs.length) return NO_TX;
+  const today = todayIso(nowMs);
+  const by = new Map();
+  for (const x of txs) {
+    if (!isSpend(x) || x[AMT] <= 0 || x[FL].includes('p') || !x[NAME]) continue;
+    const k = squash(x[NAME]);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(x);
+  }
+  const out = [];
+  for (const l of by.values()) {
+    const s = l.slice().sort((a, b) => (a[D] < b[D] ? -1 : 1));
+    if (s.length < 2 || s.length > 5) continue;
+    const a = s[s.length - 2]; const b = s[s.length - 1];
+    const gap = daysBetween(a[D], b[D]);
+    if (gap < 26 || gap > 35) continue;
+    // Groceries, gas, restaurants and stores come back often but are not
+    // monthly charges; a monthly charge is about the same each time.
+    if ('grfsta'.includes(b[KIND])) continue;
+    if (Math.abs(a[AMT] - b[AMT]) > Math.max(300, 0.1 * Math.max(a[AMT], b[AMT]))) continue;
+    if (daysBetween(b[D], today) > 40) continue;
+    out.push({ name: b[NAME], a: b[AMT], last: b[D] });
+  }
+  if (!out.length) return 'I found no charges that come back every month yet. I need at least 2 months of charges to find them.';
+  out.sort((x, y) => y.a - x.a);
+  const sum = out.reduce((t, x) => t + x.a, 0);
+  return `${out.length === 1 ? '1 charge comes' : `${out.length} charges come`} back every month, about ${roundDollars(sum)} a month in all: ${out.slice(0, 12).map((x) => `${x.name}, ${dollars(x.a)}, last on ${daySay(x.last)}`).join('. ')}. These are found from past charges. To stop one, call that company or use its website.`;
+}
+
 // ---------- warnings ----------
 function warnings(set, nums, txs, nowMs, alertItems = [], sites = []) {
   const today = todayIso(nowMs);
@@ -362,6 +517,6 @@ function warnings(set, nums, txs, nowMs, alertItems = [], sites = []) {
 
 module.exports = {
   TX_KEY, SET_KEY, DEFAULTS, KIND_NAME, kindOf, storeName, compact, pack, unpack, loadTx, saveTx, mergeTx, dropBank,
-  todayIso, addDays, spendSay, storeSay, cardsSay, savingsSay, settings, setOne, budgetSay, emailBills, repeating, billsSay, warnings,
+  todayIso, addDays, spendSay, storeSay, txSay, recentSay, moneyInSay, pendingSay, biggestSay, amountSay, flowSay, paceSay, monthsSay, weeksSay, byAccountSay, subsSay, cardsSay, savingsSay, settings, setOne, budgetSay, emailBills, repeating, billsSay, warnings,
 };
 module.exports.lastMonth = (nowMs) => prevMonth(todayIso(nowMs));

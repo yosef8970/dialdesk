@@ -295,7 +295,7 @@ function createIvr(deps) {
     if (digits === '*' && bctx && bctx.inBs && bctx.inBs.length && !bctx.q) {
       const [prev, ...rest] = bctx.inBs;
       const entry = st.ent && st.ent === `${st.s}:${st.d}`;
-      if (!prev.x && !NO_BACK.test(st.s || '') && !(st.s === 'bal' && st.bp) && (entry || !/^(dir|mn|fl|sr)/.test(st.s || ''))) {
+      if (!prev.x && !NO_BACK.test(st.s || '') && !(st.s === 'bal' && st.bp) && !/^bal(ac|each|bl|more|err|find)$/.test(st.s || '') && (entry || !/^(dir|mn|fl|sr)/.test(st.s || ''))) {
         bctx.pop = rest;
         log('back', { from: st.s, to: prev.s });
         try { return await render({ ...prev, c: st.c, st: st.st, auth: st.auth, r: st.r, n: 0 }); } catch { bctx.pop = undefined; }
@@ -558,6 +558,10 @@ function createIvr(deps) {
       case 'mlsay': return letterHeard(s, speech, digits);
       case 'mlmore': return letterMoreKey(s, digits);
       case 'mlread': return letterReadKey(s, digits);
+      case 'matt': return attKey(s, digits);
+      case 'mattp': return attPickKey(s, digits);
+      case 'mattsay': return attDocHeard(s, speech, digits);
+      case 'mattdoc': return attDocKey(s, digits);
       case 'lto': return letterToKey(s, digits);
       case 'lok': return letterOkKey(s, digits);
       case 'ml': return mailPickKey(s, digits);
@@ -584,6 +588,12 @@ function createIvr(deps) {
       case 'balst': return balStoreSaid(s, speech, digits);
       case 'balbg': return balBudgetKey(s, digits);
       case 'balamt': return balAmountKey(s, digits);
+      case 'balerr': return balErrKey(s, digits);
+      case 'baleach': return balEachKey(s, digits);
+      case 'balac': return balActKey(s, digits);
+      case 'balfind': return balFindKey(s, digits);
+      case 'balbl': return balBillKey(s, digits);
+      case 'balmore': return balMoreKey(s, digits);
       case 'sites': return sitesKey(s, digits);
       case 'siwk': return sitesWaitKey(s, digits);
       case 'siw': return sitesWait(s);
@@ -891,12 +901,16 @@ function createIvr(deps) {
   // here can move money.
   const plaidLib = require('./connectors/plaid');
   const moneyLib = require('./connectors/plaid/money');
-  const BAL_NAV = 'To hear it again, press 5. To check again, press 9. To go back, press star.';
-  const BAL_KEYS = 'For each account, press 1. For recent activity, press 2. For spending this month, press 3. For credit cards, press 4. For savings and checking, press 6. For your budget and warnings, press 7. For bills due, press 8. ' + BAL_NAV;
+  const BAL_NAV = 'To try again, press 9. To go back, press star.';
+  const BAL_KEYS = 'For each account, press 1. For recent activity and deposits, press 2. For spending, press 3. For credit cards, press 4. For savings and checking, press 6. For your budget and warnings, press 7. For bills and subscriptions, press 8. For more choices, like money in and out, press 9. To hear it again, press 5. To go back, press star.';
   const PAGE_NAV = 'To hear it again, press 5. For the other bank choices, press star.';
+  const EACH_KEYS = 'To hear them bank by bank, press 1. To hear it again, press 5. For the other bank choices, press star.';
+  const ACT_KEYS = 'For more activity, press 1. For money that came in, press 2. For pending charges, press 3. For the biggest charges this month, press 4. To find a charge by its amount, press 6. For one store, press 7. To hear it again, press 5. For the other bank choices, press star.';
+  const BILL_KEYS = 'For every charge that comes back each month, like subscriptions, press 1. To hear it again, press 5. For the other bank choices, press star.';
+  const MORE_KEYS = 'More choices. For money in and money out this month, press 1. For each bank, press 2. To hear if you are on track this month, press 3. For the last 3 months, press 4. For this week and last week, press 6. For spending by card, press 7. To check your banks again now, press 9. To go back, press star.';
   // The page a spoken request asked for ("how much do I owe on my credit
   // cards"): bw, and the store's name for "at ShopRite": bm.
-  const BAL_PAGES = { spend: 'sp', store: 'st', cards: 'cards', savings: 'sav', budget: 'bg', bills: 'bills', each: 'each', ch: 'ch' };
+  const BAL_PAGES = { spend: 'sp', store: 'st', cards: 'cards', savings: 'sav', budget: 'bg', bills: 'bills', each: 'each', ch: 'ch', in: 'in', pend: 'pend', big: 'big', subs: 'subs', flow: 'flow', pace: 'pace', months: 'months', weeks: 'weeks', bybank: 'bybank', amount: 'amt' };
   async function balMenu(s, pre = '') {
     if (!deps.plaid) return errMenu(s, pre + 'Bank balances are not set up. ');
     const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
@@ -921,7 +935,7 @@ function createIvr(deps) {
     // A page asked for by voice, or the page being repeated (no key pressed).
     const want = BAL_PAGES[s.bw] || (s.s === 'bal' && s.bp) || '';
     const t = { ...s, s: 'bal', bf: undefined, bw: undefined };
-    if (!r) return menu(t, 'I cannot reach your bank right now. Please try again later. To try again, press 9. To go back, press star.');
+    if (!r) return menu({ ...t, s: 'balerr' }, `I cannot reach your bank right now. ${BAL_NAV}`);
     if (want && r.accounts.length) return balPage(t, want, r, s.bm || '');
     return balShow(t, r);
   }
@@ -943,24 +957,45 @@ function createIvr(deps) {
   // other pages on request. Nothing here can move money.
   const RELOGIN = 'Your bank needs you to sign in again. Open the Accounts page on your website to reconnect it.';
   async function balShow(s, r, part = 'sum') {
-    if (!r.accounts.length) return menu(s, `${r.relogin ? RELOGIN : 'I cannot reach your bank right now. Please try again later.'} ${BAL_NAV}`);
+    if (!r.accounts.length) return menu({ ...s, s: 'balerr' }, `${r.relogin ? RELOGIN : 'I cannot reach your bank right now. Please try again later.'} ${BAL_NAV}`);
     if (part !== 'sum') return balPage(s, part, r);
-    const some = r.relogin ? ` ${RELOGIN}` : r.failed ? ' One of your banks did not answer.' : '';
+    const slow = plaidLib.slowSay(r);
+    const some = `${r.relogin ? ` ${RELOGIN}` : ''}${slow ? ` ${slow}` : ''}`;
+    const head = r.banks > 1 ? `From your ${r.banks} banks. ` : '';
     const nums = Array.isArray(r.nums) ? r.nums : null;
     const body = nums ? plaidLib.rollupSay(plaidLib.rollup(nums)) : r.accounts.join(' ');
     let warn = '';
     try { const d = await moneyData(r); const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts, d.sites); if (w.length) warn = ` Warnings: ${w.join(' ')}`; } catch { /* the totals alone */ }
-    return menu({ ...s, s: 'bal', bp: undefined }, `${body}${warn}${some} ${BAL_KEYS}`);
+    return menu({ ...s, s: 'bal', bp: undefined }, `${head}${body}${warn}${some} ${BAL_KEYS}`);
   }
   async function balPage(s, part, r, said = '') {
     const d = await moneyData(r);
     const t = { ...s, bm: undefined };
     switch (part) {
-      case 'each': return menu({ ...t, s: 'bal', bp: 'each' }, `${Array.isArray(r.nums) ? plaidLib.breakdownSay(r.nums) : r.accounts.join(' ')} ${PAGE_NAV}`);
-      case 'ch': return menu({ ...t, s: 'bal', bp: 'ch' }, `${r.charges.length ? `Recent activity: ${r.charges.join(' ')}` : 'No recent activity yet.'} ${PAGE_NAV}`);
+      case 'each': return menu({ ...t, s: 'baleach', bp: 'each' }, `${Array.isArray(r.nums) ? plaidLib.breakdownSay(r.nums) : r.accounts.join(' ')} ${EACH_KEYS}`);
+      case 'bybank': return menu({ ...t, s: 'baleach', bp: 'bybank' }, `${plaidLib.byBankSay(r.nums)} ${plaidLib.slowSay(r)} ${EACH_KEYS}`.replace(/\s+/g, ' '));
+      case 'ch': case 'chmore': {
+        const pg = part === 'chmore' ? (Number(s.bg2) || 0) : 0;
+        const o = d.txs.length ? moneyLib.recentSay(d.txs, now(), pg) : { text: r.charges.length ? `Recent activity: ${r.charges.join(' ')}` : 'No recent activity yet.', more: false };
+        return menu({ ...t, s: 'balac', bp: part, bg2: pg }, `${o.text} ${ACT_KEYS}`);
+      }
+      case 'in': return menu({ ...t, s: 'balac', bp: 'in' }, `${moneyLib.moneyInSay(d.txs, now())} ${ACT_KEYS}`);
+      case 'pend': return menu({ ...t, s: 'balac', bp: 'pend' }, `${moneyLib.pendingSay(d.txs, now())} ${ACT_KEYS}`);
+      case 'big': return menu({ ...t, s: 'balac', bp: 'big' }, `${moneyLib.biggestSay(d.txs, now())} ${ACT_KEYS}`);
+      case 'amt': {
+        const c = Math.round(Number(said) * 100);
+        if (!c) return amtFindAsk(t);
+        return menu({ ...t, s: 'balac', bp: 'ch' }, `${moneyLib.amountSay(d.txs, now(), c)} ${ACT_KEYS}`);
+      }
+      case 'subs': return menu({ ...t, s: 'balbl', bp: 'subs' }, `${moneyLib.subsSay(d.txs, now())} ${BILL_KEYS}`);
+      case 'flow': return menu({ ...t, s: 'balmore', bp: 'flow' }, `${moneyLib.flowSay(d.txs, now())} ${MORE_KEYS}`);
+      case 'pace': return menu({ ...t, s: 'balmore', bp: 'pace' }, `${moneyLib.paceSay(d.txs, now(), d.set)} ${MORE_KEYS}`);
+      case 'months': return menu({ ...t, s: 'balmore', bp: 'months' }, `${moneyLib.monthsSay(d.txs, now())} ${MORE_KEYS}`);
+      case 'weeks': return menu({ ...t, s: 'balmore', bp: 'weeks' }, `${moneyLib.weeksSay(d.txs, now())} ${MORE_KEYS}`);
+      case 'bycard': return menu({ ...t, s: 'balmore', bp: 'bycard' }, `${moneyLib.byAccountSay(d.txs, now())} ${MORE_KEYS}`);
       case 'cards': return menu({ ...t, s: 'bal', bp: 'cards' }, `${moneyLib.cardsSay(d.nums)} ${PAGE_NAV}`);
       case 'sav': return menu({ ...t, s: 'bal', bp: 'sav' }, `${moneyLib.savingsSay(d.nums)} ${PAGE_NAV}`);
-      case 'bills': return menu({ ...t, s: 'bal', bp: 'bills' }, `${moneyLib.billsSay(d.alerts, d.txs, now(), { emailOn: d.billsOn, sites: d.sites })} ${PAGE_NAV}`);
+      case 'bills': return menu({ ...t, s: 'balbl', bp: 'bills' }, `${moneyLib.billsSay(d.alerts, d.txs, now(), { emailOn: d.billsOn, sites: d.sites })} ${BILL_KEYS}`);
       case 'sp': case 'spall': case 'splast': {
         const month = part === 'splast' ? moneyLib.lastMonth(now()) : '';
         return menu({ ...t, s: 'balsp', bp: part }, `${moneyLib.spendSay(d.txs, now(), { all: part !== 'sp', month })} ${SPEND_KEYS}`);
@@ -977,7 +1012,7 @@ function createIvr(deps) {
       default: return balShow(t, r);
     }
   }
-  const SPEND_KEYS = 'For every kind of spending, press 1. For last month, press 2. For one store, press 3, then say its name. To go back, press star.';
+  const SPEND_KEYS = 'For every kind of spending, press 1. For last month, press 2. For one store, press 3, then say its name. For the last 3 months, press 4. For this week and last week, press 6. For spending by card, press 7. To hear if you are on track this month, press 8. To go back, press star.';
   const BUDGET_KEYS = 'To set your monthly budget, press 1. To change the low balance warning, press 2. To change the big charge warning, press 3. To go back, press star.';
   function storeAsk(s, pre = '') {
     return menu({ ...s, s: 'balst' }, `${pre}Say the store's name, like ShopRite or Amazon.`, { input: 'speech', timeout: 6, speechTimeout: 'auto' });
@@ -985,22 +1020,82 @@ function createIvr(deps) {
   async function balKey(s, k) {
     if (k === '*') return s.bp ? menu({ ...s, bp: undefined }, BAL_KEYS) : errMenu({ ...s, bf: undefined });
     if (!stepUpFresh(s, now())) return balMenu(s);
-    if (k === '9') return goOn({ ...s, s: 'balload', go: 1, bf: 1 }, 'One moment, I am checking your bank again.');
+    if (k === '9') return menu({ ...s, s: 'balmore', bp: undefined }, MORE_KEYS);
     const page = { 1: 'each', 2: 'ch', 3: 'sp', 4: 'cards', 6: 'sav', 7: 'bg', 8: 'bills', 5: s.bp || 'sum' }[k];
     if (!page) return menu(s, `That key is not an option. ${s.bp ? PAGE_NAV : BAL_KEYS}`);
+    return balGo(s, page);
+  }
+  // Opens one page; "I cannot reach your bank" offers 9 to try again.
+  async function balGo(s, page, said = '') {
     const r = await bankNow();
-    if (!r) return menu(s, `I cannot reach your bank right now. ${BAL_NAV}`);
-    return balShow({ ...s, s: 'bal' }, r, page);
+    if (!r) return menu({ ...s, s: 'balerr' }, `I cannot reach your bank right now. ${BAL_NAV}`);
+    if (page === 'sum') return balShow({ ...s, s: 'bal' }, r);
+    if (!r.accounts.length) return balShow({ ...s, s: 'bal' }, r);
+    return balPage({ ...s, s: 'bal' }, page, r, said);
+  }
+  function balTop(s) { return menu({ ...s, s: 'bal', bp: undefined, bg2: undefined }, BAL_KEYS); }
+  async function balErrKey(s, k) {
+    if (k === '*') return errMenu({ ...s, bf: undefined, bp: undefined });
+    if (k === '9') return goOn({ ...s, s: 'balload', go: 1, bf: 1 }, 'One moment, I am checking your bank again.');
+    return menu(s, `That key is not an option. ${BAL_NAV}`);
+  }
+  async function balEachKey(s, k) {
+    if (k === '*') return balTop(s);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const page = { 1: 'bybank', 5: s.bp || 'each' }[k];
+    // Any other key works as on the bank choices (2 recent activity...).
+    if (!page) return balKey({ ...s, s: 'bal', bp: undefined }, k);
+    return balGo(s, page);
+  }
+  async function balActKey(s, k) {
+    if (k === '*') return balTop(s);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    if (k === '6') return amtFindAsk(s);
+    if (k === '7') return storeAsk({ ...s, s: 'balsp' });
+    if (k === '1') return balGo({ ...s, bg2: s.bp === 'ch' || s.bp === 'chmore' ? (Number(s.bg2) || 0) + 1 : 0 }, s.bp === 'ch' || s.bp === 'chmore' ? 'chmore' : 'ch');
+    const page = { 2: 'in', 3: 'pend', 4: 'big', 5: s.bp || 'ch' }[k];
+    if (!page) return menu(s, `That key is not an option. ${ACT_KEYS}`);
+    return balGo(s, page);
+  }
+  function amtFindAsk(s, pre = '') {
+    return menu({ ...s, s: 'balfind' }, `${pre}Enter the amount in whole dollars, then press pound. I will find charges within a dollar of it. To cancel, press star.`, { numDigits: 7, finishOnKey: '#', timeout: 12 });
+  }
+  async function balFindKey(s, k) {
+    if (k === '*') return menu({ ...s, s: 'balac' }, ACT_KEYS);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const d = String(k || '').replace(/[^0-9]/g, '');
+    if (!d || Number(d) <= 0) return amtFindAsk(s, 'I did not get a number. ');
+    return balGo(s, 'amt', d);
+  }
+  async function balBillKey(s, k) {
+    if (k === '*') return balTop(s);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const page = { 1: 'subs', 5: s.bp || 'bills' }[k];
+    if (!page) return balKey({ ...s, s: 'bal', bp: undefined }, k);
+    return balGo(s, page);
+  }
+  async function balMoreKey(s, k) {
+    if (k === '*') return balTop(s);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    if (k === '9') return goOn({ ...s, s: 'balload', go: 1, bf: 1, bp: undefined }, 'One moment, I am checking your banks again.');
+    const page = { 1: 'flow', 2: 'bybank', 3: 'pace', 4: 'months', 6: 'weeks', 7: 'bycard' }[k] || (k === '5' ? s.bp : '');
+    if (!page) return k === '5' ? menu(s, MORE_KEYS) : menu(s, `That key is not an option. ${MORE_KEYS}`);
+    return balGo(s, page);
   }
   async function balSpendKey(s, k) {
     if (k === '*') return menu({ ...s, s: 'bal', bp: undefined }, BAL_KEYS);
     if (!stepUpFresh(s, now())) return balMenu(s);
     if (k === '3') return storeAsk(s);
-    const page = { 1: 'spall', 2: 'splast', 5: s.bp || 'sp' }[k];
+    const page = { 1: 'spall', 2: 'splast', 4: 'months', 6: 'weeks', 7: 'bycard', 8: 'pace', 5: s.bp || 'sp' }[k];
     if (!page) return menu(s, `That key is not an option. ${SPEND_KEYS}`);
-    const r = await bankNow();
-    if (!r) return menu(s, `I cannot reach your bank right now. ${BAL_NAV}`);
-    return balPage(s, page, r);
+    if (['months', 'weeks', 'bycard', 'pace'].includes(page)) {
+      const r = await bankNow();
+      if (!r) return menu({ ...s, s: 'balerr' }, `I cannot reach your bank right now. ${BAL_NAV}`);
+      const d = await moneyData(r);
+      const say = { months: moneyLib.monthsSay(d.txs, now()), weeks: moneyLib.weeksSay(d.txs, now()), bycard: moneyLib.byAccountSay(d.txs, now()), pace: moneyLib.paceSay(d.txs, now(), d.set) }[page];
+      return menu({ ...s, s: 'balsp', bp: s.bp || 'sp' }, `${say} ${SPEND_KEYS}`);
+    }
+    return balGo({ ...s, s: 'balsp' }, page);
   }
   async function balStoreSaid(s, speech, k) {
     if (k === '*') return menu({ ...s, s: 'balsp' }, SPEND_KEYS);
@@ -1531,19 +1626,19 @@ function createIvr(deps) {
     if (k === '*') return s.ew ? emailHome({ ...s, ew: undefined }) : mailMenu(s);
     if (!speech) return letterSay(s, 'I did not catch that. ');
     const d = await getDraft(s);
-    await putDraft(s, { said: ((d.said || '') + ' ' + speech).trim().slice(0, 6000) });
+    await putDraft(s, { said: ((d.said || '') + ' ' + speech).trim().slice(0, 6000), att: d.att });
     log('letter', { step: 'heard' });
     return menu({ ...s, s: 'mlmore' }, `Saved. To add more, press 1. To hear your ${s.ew ? 'email' : 'letter'}, press 2. To start over, press 3. To cancel, press star.`);
   }
   async function letterMoreKey(s, k) {
     if (k === '*') { await putDraft(s, {}); return s.ew ? emailHome({ ...s, ew: undefined }, 'Cancelled. ') : mailMenu(s, 'Cancelled. '); }
     if (k === '1') return letterSay(s, 'Go ahead. ');
-    if (k === '3') { await putDraft(s, {}); return letterSay(s, 'Starting over. '); }
+    if (k === '3') { const d0 = await getDraft(s); await putDraft(s, { att: d0.att }); return letterSay(s, 'Starting over. '); }
     if (k !== '2') return menu(s, 'That key is not an option. To add more, press 1. To hear your letter, press 2. To start over, press 3.');
     const d = await getDraft(s);
     if (!d.said) return letterSay(s, `There is nothing in your ${s.ew ? 'email' : 'letter'} yet. `);
     const w = deps.writeLetter ? await deps.writeLetter(d.said) : { text: require('./letter').tidy(d.said), ai: false };
-    await putDraft(s, { said: d.said, text: w.text });
+    await putDraft(s, { said: d.said, text: w.text, att: d.att });
     log('letter', { step: 'written', ai: w.ai });
     if (late()) return goOn({ ...s, s: 'mlread', go: 1 }, 'Your letter is ready.');
     return letterRead({ ...s, s: 'mlread' });
@@ -1556,12 +1651,81 @@ function createIvr(deps) {
   async function letterRead(s, pre = '') {
     const d = await getDraft(s);
     if (!d.text) return s.ew ? writeEmail(s) : mailMenu(s, 'Your letter is gone. Please say it again. ');
-    return menu({ ...s, s: 'mlread', lm: undefined, mt: undefined }, `${pre}Here is your ${s.ew ? 'email' : 'letter'}. ${d.text} ${sendChoices(s)} To hear it again, press 4. To change it, press 5. To cancel, press star.`, { timeout: 8 });
+    const att = s.ew ? attList(d) : [];
+    const attSay = att.length ? ` It has ${att.length === 1 ? '1 attachment' : `${att.length} attachments`}: ${att.map((a) => a.name).join(', ')}.` : '';
+    const attKeys = s.ew && canAttach() ? `${att.length < ATT_MAX ? ' To add an attachment, press 6.' : ''}${att.length ? ' To take the attachments off, press 7.' : ''}` : '';
+    return menu({ ...s, s: 'mlread', lm: undefined, mt: undefined }, `${pre}Here is your ${s.ew ? 'email' : 'letter'}. ${d.text}${attSay} ${sendChoices(s)}${attKeys} To hear it again, press 4. To change it, press 5. To cancel, press star.`, { timeout: 8 });
+  }
+  // ---------- attachments on an email written by phone ----------
+  // A file from an email you got (copied inside your own Google account
+  // by your email script), or a document you say, attached as a P D F.
+  // Nothing is sent until you press 1.
+  const ATT_MAX = 3;
+  const canAttach = () => !!(deps.gmail && deps.gmail.send2 && deps.gmail.list && deps.gmail.get);
+  const attList = (d) => (Array.isArray(d && d.att) ? d.att : []).slice(0, ATT_MAX);
+  const ATT_KEYS = 'For a file from an email you got, press 1. To say a document now, and I will attach it as a P D F, press 2. To go back to your email, press star.';
+  function attMenu(s, pre = '') { return menu({ ...s, s: 'matt' }, `${pre}Add an attachment. ${ATT_KEYS}`); }
+  const fileSay = (n) => { const m = /^(.*?)(?:\.([a-z0-9]{2,5}))?$/i.exec(String(n || 'a file')); const t = { pdf: 'a P D F', doc: 'a Word file', docx: 'a Word file', jpg: 'a picture', jpeg: 'a picture', png: 'a picture', heic: 'a picture', xls: 'a spreadsheet', xlsx: 'a spreadsheet', txt: 'a text file' }[String(m[2] || '').toLowerCase()]; return `${String(m[1] || 'a file').replace(/[_-]+/g, ' ').slice(0, 50)}${t ? `, ${t}` : ''}`; };
+  async function attKey(s, k) {
+    if (k === '*') return letterRead(s);
+    if (k === '1') return attPickMenu(s);
+    if (k === '2') { const d = await getDraft(s); await putDraft(s, { ...d, docSaid: '' }); return attDocSay(s); }
+    return attMenu(s, 'That key is not an option. ');
+  }
+  async function attPickMenu(s, pre = '') {
+    const found = [];
+    try {
+      const { ids } = await deps.gmail.list('has:attachment newer_than:60d');
+      for (const id of ids.slice(0, 6)) {
+        const m = await deps.gmail.get(id);
+        (m.attachments || []).forEach((name, n) => { if (found.length < 6 && name) found.push({ id, n, name: String(name).slice(0, 80), from: niceFrom(m.from), date: m.date }); });
+        if (found.length >= 6) break;
+      }
+    } catch (e) { log('email-attach', { step: 'list', kind: e.kind || 'internal' }); return attMenu(s, 'I could not read your email right now. '); }
+    if (!found.length) return attMenu(s, 'I found no emails with attachments in the last two months. ');
+    const lines = found.map((f, i) => `${i + 1}. ${fileSay(f.name)}, from ${f.from}, ${dayWord(f.date, now())}.`).join(' ');
+    return menu({ ...s, s: 'mattp', mq: found.map((f) => ({ id: f.id, n: f.n, name: f.name })) }, `${pre}Files in your email. ${lines} To attach one, press its number. To go back, press star.`);
+  }
+  async function attPickKey(s, k) {
+    if (k === '*') return attMenu({ ...s, mq: undefined });
+    const pick = (s.mq || [])[Number(k) - 1];
+    if (!pick) return attPickMenu(s, 'That key is not an option. ');
+    const d = await getDraft(s);
+    const att = attList(d).concat([{ k: 'm', m: pick.id, n: pick.n, name: fileSay(pick.name) }]).slice(0, ATT_MAX);
+    await putDraft(s, { ...d, att });
+    log('email-attach', { step: 'added', kind: 'file' });
+    return letterRead({ ...s, mq: undefined }, 'Attached. ');
+  }
+  function attDocSay(s, pre = '') {
+    return menu({ ...s, s: 'mattsay' }, `${pre}Say the document now, in your own words. When you stop talking, I will write it up neatly.`, SAY);
+  }
+  async function attDocHeard(s, speech, k) {
+    if (k === '*') return attMenu(s);
+    if (!speech) return attDocSay(s, 'I did not catch that. ');
+    const d = await getDraft(s);
+    await putDraft(s, { ...d, docSaid: ((d.docSaid || '') + ' ' + speech).trim().slice(0, 6000) });
+    return menu({ ...s, s: 'mattdoc' }, 'Saved. To add more, press 1. To attach it, press 2. To cancel, press star.');
+  }
+  async function attDocKey(s, k) {
+    if (k === '*') { const d = await getDraft(s); await putDraft(s, { ...d, docSaid: '' }); return letterRead(s, 'No document was attached. '); }
+    if (k === '1') return attDocSay(s, 'Go ahead. ');
+    if (k !== '2') return menu(s, 'That key is not an option. To add more, press 1. To attach it, press 2. To cancel, press star.');
+    const d = await getDraft(s);
+    if (!d.docSaid) return attDocSay(s, 'There is nothing in the document yet. ');
+    const w = deps.writeLetter ? await deps.writeLetter(d.docSaid) : { text: require('./letter').tidy(d.docSaid), ai: false };
+    const nDoc = attList(d).filter((a) => a.k === 'd').length;
+    const name = nDoc ? `Document ${nDoc + 1}` : 'Document';
+    const att = attList(d).concat([{ k: 'd', name: `${name}, a P D F`, file: `${name}.pdf`, text: String(w.text || '').slice(0, 8000) }]).slice(0, ATT_MAX);
+    await putDraft(s, { ...d, docSaid: '', att });
+    log('email-attach', { step: 'added', kind: 'doc', ai: w.ai });
+    return letterRead(s, `Attached as ${name}. `);
   }
   const toList = (lm) => (lm === 'm' ? MAIL_TO : lm === 'e' ? FWD_TO : FAX_TO);
   async function letterReadKey(s, k) {
     if (k === '4') return letterRead(s);
-    if (k === '5') { await putDraft(s, {}); return letterSay(s, 'Say the whole letter again. '); }
+    if (s.ew && canAttach() && k === '6') { const d = await getDraft(s); return attList(d).length >= ATT_MAX ? letterRead(s, `It already has ${ATT_MAX} attachments, the most. `) : attMenu(s); }
+    if (s.ew && canAttach() && k === '7') { const d = await getDraft(s); await putDraft(s, { ...d, att: [] }); return letterRead(s, 'The attachments are off. '); }
+    if (k === '5') { const d0 = await getDraft(s); await putDraft(s, { att: d0.att }); return letterSay(s, `Say the whole ${s.ew ? 'email' : 'letter'} again. `); }
     if (k === '*') { await putDraft(s, {}); return s.ew ? emailHome({ ...s, ew: undefined }, 'Not sent. ') : mailMenu(s, 'Not sent. '); }
     const lm = s.ew ? (k === '1' ? 'e' : '') : k === '1' ? 'm' : k === '2' ? 'f' : '';
     const ok = lm === 'm' ? canMailIt() : lm === 'e' ? canEmailIt() : lm === 'f' ? canFaxIt() : false;
@@ -1583,7 +1747,7 @@ function createIvr(deps) {
       const practice = deps.postMail.live ? '' : ' This is practice mode, so nothing is really mailed.';
       return menu(t, `Mail it to ${to.name}, ${to.line1}, ${to.city}, by U S P S first class, for about 1 to 2 dollars?${practice} To send it, press 1. To cancel, press star.`);
     }
-    if (s.lm === 'e') return menu(t, `Email it to ${to.name}, at ${spellEmail(to.email)}? To send it, press 1. To cancel, press star.`);
+    if (s.lm === 'e') { const n = s.ew ? attList(await getDraft(s)).length : 0; return menu(t, `Email it to ${to.name}, at ${spellEmail(to.email)}${n ? `, with ${n === 1 ? 'the attachment' : `the ${n} attachments`}` : ''}? To send it, press 1. To cancel, press star.`); }
     if ((await faxesUsed()) >= FAX_LIMIT) return letterRead(s, `You already sent ${FAX_LIMIT} faxes this month, your limit. `);
     return menu(t, `Fax it to ${to.name}, at ${sayDigits(to.number)}? It costs about 2 cents. To send it, press 1. To cancel, press star.`);
   }
@@ -1609,8 +1773,14 @@ function createIvr(deps) {
       }
       if (s.lm === 'e') {
         const subject = s.ew ? (myName ? `A message from ${myName}` : 'A message') : (myName ? `A letter from ${myName}` : 'A letter');
-        await deps.gmail.send(to.email, subject, L.letterText({ body: d.text, toName: to.name, fromName: myName }));
-        log('letter', { step: 'sent', how: 'email' });
+        const att = s.ew ? attList(d) : [];
+        if (att.length) {
+          if (!deps.gmail.send2) return letterRead(s, 'Sending attachments needs the new email script. Update it on your website, on the Connect page. Nothing was sent. ');
+          const docs = att.filter((a) => a.k === 'd').map((a) => ({ name: a.file || 'Document.pdf', b64: require('./pdf').textPdf(a.text || '').pdf.toString('base64') }));
+          const files = att.filter((a) => a.k === 'm').map((a) => ({ m: a.m, n: a.n }));
+          await deps.gmail.send2(to.email, subject, L.letterText({ body: d.text, toName: to.name, fromName: myName }), { files, docs });
+        } else await deps.gmail.send(to.email, subject, L.letterText({ body: d.text, toName: to.name, fromName: myName }));
+        log('letter', { step: 'sent', how: 'email', att: att.length });
         await putDraft(s, {});
         return s.ew ? emailHome(back, `Done. Your email was sent to ${to.name}. `) : mailMenu(back, `Done. Your letter was emailed to ${to.name}. `);
       }
@@ -1623,7 +1793,7 @@ function createIvr(deps) {
       return mailMenu(back, `Done. Your fax is on its way to ${to.name}. It usually arrives in a few minutes. `);
     } catch (e) {
       log('letter', { step: 'failed', how: s.lm, kind: e.kind || 'internal', status: e.status || 0 });
-      const why = needsPay(e) ? onlineOnly(s.lm === 'fax' || e.kind === 'fax' ? 'Your Telnyx fax account' : 'Your PostGrid account', s.lm === 'fax' || e.kind === 'fax' ? 'telnyx.com, under Billing' : 'postgrid.com, under Billing') + 'Nothing was sent. ' : e.kind === 'old-script' ? 'Emailing letters needs the new email script. Update it on your website, on the Connect page. ' : e.kind === 'fax-setup' ? 'Your fax account is not finished. See the Connect page on your website. ' : 'Sorry, it did not go through. Nothing was sent. ';
+      const why = needsPay(e) ? onlineOnly(s.lm === 'fax' || e.kind === 'fax' ? 'Your Telnyx fax account' : 'Your PostGrid account', s.lm === 'fax' || e.kind === 'fax' ? 'telnyx.com, under Billing' : 'postgrid.com, under Billing') + 'Nothing was sent. ' : e.kind === 'old-script' ? 'This needs the new email script. Update it on your website, on the Connect page. Nothing was sent. ' : e.kind === 'too-big' ? 'The attachments are too big to email together. Take one off with 7, then try again. Nothing was sent. ' : e.kind === 'fax-setup' ? 'Your fax account is not finished. See the Connect page on your website. ' : 'Sorry, it did not go through. Nothing was sent. ';
       return letterRead(s, why);
     }
   }
@@ -2947,7 +3117,7 @@ function createIvr(deps) {
       case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1', '1'], 'Directions.');
       case 'sites': return SITES_ON ? sitesMenu({ ...m, s: 'g3', sn: it.name ? String(it.name).slice(0, 30) : undefined }) : menu(m, 'The login helper is not set up. To set it up, open the Accounts page on your website. ' + MAIN_KEYS);
       case 'balance':
-        if (BAL_ON) return balMenu({ ...m, s: 'g3', bw: it.part || undefined, bm: it.part === 'store' && it.store ? String(it.store).slice(0, 40) : undefined });
+        if (BAL_ON) return balMenu({ ...m, s: 'g3', bw: it.part || undefined, bm: it.part === 'store' && it.store ? String(it.store).slice(0, 40) : it.part === 'amount' && it.amt ? String(it.amt).slice(0, 7) : undefined });
         return alertsKey({ ...m, s: 'al', ab: 'main' }, String(alertsLib.KINDS.indexOf(it.part === 'bills' ? 'bills' : 'bank') + 1));
       case 'alerts': {
         const kk = alertsLib.KINDS.indexOf(it.kind);
@@ -3216,6 +3386,9 @@ function createIvr(deps) {
       case 'balload': return balLoad(s);
       case 'bal': return balLoad(s);
       case 'balsp': case 'balbg': return balLoad({ ...s, bw: s.s === 'balsp' ? 'spend' : 'budget' });
+      case 'balerr': case 'balmore': return stepUpFresh(s, now()) ? menu(s, s.s === 'balerr' ? BAL_NAV : MORE_KEYS) : balMenu(s);
+      case 'baleach': case 'balac': case 'balbl': return balLoad({ ...s, s: 'bal', bp: s.bp || (s.s === 'baleach' ? 'each' : s.s === 'balac' ? 'ch' : 'bills') });
+      case 'balfind': return stepUpFresh(s, now()) ? amtFindAsk(s) : balMenu(s);
       case 'balst': return storeAsk(s);
       case 'sites': return sitesShow(s);
       case 'siw': return sitesWait(s);
@@ -3292,6 +3465,10 @@ function createIvr(deps) {
         return menu(s, 'To add more, press 1. To hear your letter, press 2. To start over, press 3. To cancel, press star.');
       case 'mlread':
         return letterRead(s, opt.help ? 'Help. Nothing is sent until you press 1. Add mailing addresses, email addresses and fax numbers on your website. ' : '');
+      case 'matt': return attMenu(s, opt.help ? 'Help. A file from an email you got is copied inside your own Gmail. A document you say is written up neatly and attached as a P D F. Nothing is sent until you press 1. ' : '');
+      case 'mattp': return attPickMenu(s);
+      case 'mattsay': return attDocSay(s);
+      case 'mattdoc': return menu(s, 'To add more, press 1. To attach it, press 2. To cancel, press star.');
       case 'lto':
         return letterToMenu(s, opt.help ? 'Help. These are saved on your website. ' : '');
       case 'lok':

@@ -29,7 +29,7 @@ function fakePlaid(seen = []) {
       case '/link/token/create': return ok({ link_token: 'link-sandbox-1', hosted_link_url: 'https://secure.plaid.com/hl/abc' });
       case '/link/token/get': return ok({ link_sessions: linked ? [{ results: { item_add_results: [{ public_token: 'public-sandbox-2', institution: { name: 'Tartan Bank' } }] } }] : null });
       case '/item/public_token/exchange': linked = true; return ok({ access_token: 'access-sandbox-SECRET-' + body.public_token, item_id: 'item-' + body.public_token });
-      case '/accounts/balance/get': return ok({ accounts: [
+      case '/accounts/get': return ok({ accounts: [
         { account_id: 'a1', name: 'Plaid Checking', mask: '0000', type: 'depository', balances: { available: 100, current: 110 } },
         { account_id: 'a2', name: 'Plaid Credit Card', mask: '3333', type: 'credit', balances: { current: 410.5 } },
       ] });
@@ -123,11 +123,11 @@ test('by phone: 7, then 1 asks the confirmation PIN, then reads balances and cha
   r = await c.press(PIN);
   if (/One moment/.test(r.text)) r = await c.post(c.next, {});
   assert.match(r.text, /^Total cash in /);
-  assert.match(r.text, /For each account, press 1\. For recent activity, press 2\. For spending this month, press 3\. For credit cards, press 4\. For savings and checking, press 6\. For your budget and warnings, press 7\. For bills due, press 8\. To hear it again, press 5\. To check again, press 9\. To go back, press star\.$/);
+  assert.match(r.text, /For each account, press 1\. For recent activity and deposits, press 2\. For spending, press 3\. For credit cards, press 4\. For savings and checking, press 6\. For your budget and warnings, press 7\. For bills and subscriptions, press 8\. For more choices, like money in and out, press 9\. To hear it again, press 5\. To go back, press star\.$/);
   r = await c.press('1');
   assert.match(r.text, /ending in 0 0 0 0/);
   r = await c.press('2');
-  assert.match(r.text, /Recent activity: United Airlines, 500 dollars\./);
+  assert.match(r.text, /Recent activity: United Airlines, 500 dollars[.,]/);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|100 dollars|United/);
   r = await c.press('*');
   assert.match(r.text, /^For each account, press 1\./, 'star from a page: the bank choices');
@@ -205,9 +205,9 @@ test('website Accounts page: test bank, Plaid link, unlink; sandbox label', asyn
   assert.match(r.body, /href="https:\/\/secure\.plaid\.com\/hl\/abc"/);
   assert.match(r.body, /user_good and pass_good/);
   r = await post({ a: 'bankdone', k: r.k, p: 'accounts' });
-  assert.match(r.body, /Plaid has not finished yet/);
+  assert.match(r.body, /No new bank came back from Plaid yet/);
   r = await post({ a: 'bankcheck', k: r.k, p: 'accounts' });
-  assert.match(r.body, /Checked: 2 accounts\./);
+  assert.match(r.body, /Checked 1 bank: 2 accounts\./);
   assert.match(r.body, /Plaid Checking ending in 0 0 0 0/);
   const id = (await plaidLib.savedBanks(store)).items[0].id;
   r = await post({ a: 'bankdel', k: r.k, p: 'accounts', id });
@@ -252,4 +252,97 @@ test('Settings: Security box with ON/OFF, caller-list safety check, pause switch
   assert.match(r.body, /<span class="pill off">PAUSED<\/span>/);
   r = await post({ a: 'security', k: r.k, p: 'settings', allow: '' });
   assert.match(r.body, /Saved\. Trusted numbers: \d+\. Caller list OFF\. Phone line ON\./);
+});
+
+
+// The owner's report (Dec 21): about 10 banks tried, only some linked, and
+// on the phone only 1 of 5 answered. Each bank is now added on its own,
+// a new Plaid window never drops an earlier one, the page says why a bank
+// did not link, and the phone asks every bank at the same time.
+function multiPlaid(seen, { slow = new Set(), badExchange = new Set() } = {}) {
+  let n = 0;
+  return async (url, opts = {}) => {
+    const body = JSON.parse(opts.body || '{}');
+    const path = new URL(url).pathname;
+    seen.push(path);
+    const ok = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (path === '/link/token/create') { n += 1; return ok({ link_token: `link-${n}`, hosted_link_url: `https://secure.plaid.com/hl/${n}` }); }
+    if (path === '/link/token/get') {
+      if (body.link_token === 'link-1') return ok({ link_sessions: [
+        { results: { item_add_results: [{ public_token: 'pt-a', institution: { name: 'Bank A' } }, { public_token: 'pt-b', institution: { name: 'Bank B' } }] } },
+        { exit: { error: { error_code: 'INSTITUTION_REGISTRATION_REQUIRED' }, metadata: { institution: { name: 'Big OAuth Bank' } } }, finished_at: '2026-12-21T19:00:00Z' },
+        { exit: { metadata: { institution: { name: 'Closed Window Bank' } } }, finished_at: '2026-12-21T19:01:00Z' },
+      ] });
+      if (body.link_token === 'link-2') return ok({ link_sessions: [{ results: { item_add_results: [{ public_token: 'pt-c', institution: { name: 'Bank C' } }, { public_token: 'pt-bad', institution: { name: 'Bank Bad' } }] } }] });
+      return ok({ link_sessions: [] });
+    }
+    if (path === '/item/public_token/exchange') {
+      if (badExchange.has(body.public_token)) return { ok: false, status: 400, json: async () => ({ error_code: 'INVALID_PUBLIC_TOKEN' }) };
+      return ok({ access_token: `access-${body.public_token}`, item_id: `item-${body.public_token}` });
+    }
+    if (path === '/accounts/get') {
+      if (slow.has(body.access_token)) return new Promise(() => {});
+      const m = String(body.access_token).slice(-1).toUpperCase();
+      return ok({ accounts: [{ account_id: `acc-${m}`, name: 'Checking', mask: `${m.charCodeAt(0)}11`.slice(-4), type: 'depository', subtype: 'checking', balances: { available: 100, current: 100 } }] });
+    }
+    if (path === '/transactions/sync') return ok({ added: [], next_cursor: 'c', has_more: false });
+    return { ok: false, status: 400, json: async () => ({ error_code: 'NOT_ALLOWED' }) };
+  };
+}
+
+test('linking many banks: each added on its own, older Plaid windows kept, reasons shown', async () => {
+  const seen = [];
+  const store = createMemoryStore();
+  let t = Date.parse('2026-12-21T18:50:00Z');
+  const now = () => t;
+  const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'production', fetchImpl: multiPlaid(seen, { badExchange: new Set(['pt-bad']) }) });
+  // Two Plaid windows opened, one after the other, before "I finished".
+  for (let i = 0; i < 2; i++) {
+    const lt = await plaid.linkToken('owner');
+    const b = await plaidLib.savedBanks(store);
+    b.pend.push({ lt: lt.linkToken, url: lt.url, t: now(), mode: 'production' });
+    await store.set(plaidLib.BANKS_KEY, b);
+  }
+  const out = await plaidLib.finishLinks({ plaid, store, now });
+  assert.deepEqual(out.added.sort(), ['Bank A', 'Bank B', 'Bank C']);
+  assert.deepEqual(out.failed.map((x) => x.name), ['Bank Bad']);
+  const b = await plaidLib.savedBanks(store);
+  assert.equal(b.items.length, 3);
+  const codes = b.tries.map((x) => `${x.name}:${x.code}`);
+  assert.ok(codes.includes('Big OAuth Bank:INSTITUTION_REGISTRATION_REQUIRED'));
+  assert.ok(codes.includes('Closed Window Bank:EXIT'));
+  assert.match(plaidLib.trySay('INSTITUTION_REGISTRATION_REQUIRED'), /extra approval/);
+  assert.match(plaidLib.trySay('EXIT'), /closed before/);
+  // Running again adds nothing twice.
+  const again = await plaidLib.finishLinks({ plaid, store, now });
+  assert.equal(again.added.length, 0);
+  assert.equal((await plaidLib.savedBanks(store)).items.length, 3);
+  // Nothing secret in the saved reasons.
+  assert.doesNotMatch(JSON.stringify(b.tries), /access-|pt-/);
+  // After 6 hours an old Plaid window is dropped.
+  t += 7 * 3600 * 1000;
+  assert.equal((await plaidLib.savedBanks(store, t)).pend.length, 0);
+});
+
+test('phone bank check: every bank asked at once; a slow bank keeps its last numbers and is named', async () => {
+  const seen = [];
+  const store = createMemoryStore();
+  const t = Date.parse('2026-12-21T19:10:00Z');
+  const slow = new Set();
+  const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'production', fetchImpl: multiPlaid(seen, { slow }) });
+  for (const p of ['pt-a', 'pt-b', 'pt-c', 'pt-d', 'pt-e']) await plaidLib.addBank({ plaid, store, publicToken: p, name: `Bank ${p.slice(-1).toUpperCase()}`, now: () => t });
+  let r = await plaidLib.bankSummary({ plaid, store, now: () => t, force: true, waitMs: 300 });
+  assert.equal(r.banks, 5);
+  assert.equal(r.failed, 0);
+  assert.equal(r.nums.length, 5);
+  assert.ok(!seen.includes('/accounts/balance/get'), 'the free saved balances, not the paid live check');
+  // Now 4 banks are slow: the check still ends in time, with their last numbers.
+  ['access-pt-b', 'access-pt-c', 'access-pt-d', 'access-pt-e'].forEach((x) => slow.add(x));
+  const start = Date.now();
+  r = await plaidLib.bankSummary({ plaid, store, now: () => t + 60000, force: true, waitMs: 300 });
+  assert.ok(Date.now() - start < 2000, 'all banks asked at the same time');
+  assert.equal(r.failed, 4);
+  assert.equal(r.nums.length, 5);
+  assert.match(plaidLib.slowSay(r), /^Bank B did not answer right now, so its numbers are from /);
+  assert.match(plaidLib.byBankSay(r.nums), /^Bank A: Checking ending in .*Bank B: Checking ending in/);
 });

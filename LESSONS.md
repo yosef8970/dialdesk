@@ -243,3 +243,9 @@ with these fixes already in place.
 - The Worker keeps the public pages at Cloudflare's edge (5 minutes fresh,
   then served at once while a new copy loads), because a cold first visit
   took 3.5 seconds. Never cache /shop, a form, or anything signed in.
+
+## From the owner's banks (December 21)
+- The phone asked each bank for a live balance one after another, and gave up after 7 seconds; Plaid's live balance can take 10 seconds or more for one bank. With 5 banks only the first answered, and the unfinished requests failed on the next call. Now every bank is asked at the same time with one time limit, using the balances Plaid already has (free and fast); a slow bank keeps its last numbers and is named with their time.
+- A bank finished in Plaid gives a token that lasts only 30 minutes. Clicking "Link a bank" again before "I finished linking" used to drop the earlier window, and one bad bank stopped the rest. Now every Plaid window of the last 6 hours is kept, each bank is added on its own, banks are added as soon as the Accounts page opens, and the page lists each bank that did not link and why.
+- Groceries and stores that come back every month are not subscriptions; a monthly charge is the same kind and about the same amount each time.
+- An email script from before a feature answers "op"; a new feature that sends gets its own op, so an old script refuses it (and the caller hears how to update) instead of sending without the attachments.

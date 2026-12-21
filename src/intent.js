@@ -275,6 +275,18 @@ function moneyAsk(t) {
   if (at && !/^(this|last|the|my|a|total|all|average)\b/.test(at[1])) {
     return SPEND_KINDS.test(at[1].trim()) ? { do: 'balance', part: 'spend' } : { do: 'balance', part: 'store', store: at[1].trim() };
   }
+  // "Find a charge of 45 dollars", "was I charged 19.99".
+  const amt = /\b(?:find|look for|search for|was i charged|is there|did i get charged)\b.{0,25}?\b(?:charge|payment|transaction)?\s*(?:of|for)?\s*\$?(\d{1,6}(?:\.\d{1,2})?)\s*(?:dollars?|bucks)?\b/.exec(t);
+  if (amt && /\b(charge|charged|payment|transaction|dollars?|bucks)\b/.test(t)) return { do: 'balance', part: 'amount', amt: Math.round(Number(amt[1])) || 1 };
+  if (/\bsubscriptions?\b|\bmonthly charges\b|\bcharges? (?:that )?(?:come|comes) (?:back )?every month\b|\brecurring\b/.test(t)) return { do: 'balance', part: 'subs' };
+  if (/\bpending (?:charges?|transactions?)\b|\bwhat(?:'s| is) pending\b/.test(t)) return { do: 'balance', part: 'pend' };
+  if (/\b(?:biggest|largest|highest|big) (?:charges?|purchases?|expenses?)\b/.test(t)) return { do: 'balance', part: 'big' };
+  if (/\bmoney (?:in and (?:money )?out|coming in)\b|\bcash ?flow\b|\bincome and (?:spending|expenses)\b/.test(t)) return { do: 'balance', part: 'flow' };
+  if (/\b(?:did|has) (?:my )?(?:pay ?check|paycheck|salary|pay|social security|deposit)\b.{0,20}\b(?:come|come in|arrive|clear|go in)\b|\bwhat (?:money )?came in\b|\bhow much (?:money )?came in\b|\bmy deposits\b|\brecent deposits\b|\bany deposits\b/.test(t)) return { do: 'balance', part: 'in' };
+  if (/\bon track\b|\bhow am i doing (?:this month|with money)\b|\bspending pace\b/.test(t)) return { do: 'balance', part: 'pace' };
+  if (/\blast (?:3|three) months\b|\bmonth by month\b/.test(t)) return { do: 'balance', part: 'months' };
+  if (/\bthis week\b.{0,20}\bspen[dt]\b|\bspen[dt]\b.{0,20}\bthis week\b|\bweekly spending\b/.test(t)) return { do: 'balance', part: 'weeks' };
+  if (/\b(?:each|every|all my) banks?\b|\bbank by bank\b/.test(t)) return { do: 'balance', part: 'bybank' };
   if (/\bbills? (?:are |is )?(?:due|coming up|coming)\b|\bwhat bills\b|\bupcoming bills\b|\bwhen is my .{2,30} bill due\b|\bdo i have (?:any )?bills\b|\bbills? to pay\b/.test(t)) return { do: 'balance', part: 'bills' };
   if (/\bbudget\b|\bhow much (?:do i have|is) left (?:to spend|this month)\b|\bmoney warnings?\b|\bbank warnings?\b/.test(t)) return { do: 'balance', part: 'budget' };
   if (/\bhow much (?:money )?(?:did|have) i (?:spend|spent)\b|\bmy spending\b|\bspending (?:this|last) month\b|\bwhat did i spend\b|\bwhere (?:did|does) (?:all )?my money go\b|\bwhat (?:did|have) i spent? (?:money )?on\b/.test(t)) return { do: 'balance', part: 'spend' };
