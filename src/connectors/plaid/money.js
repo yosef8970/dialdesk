@@ -300,10 +300,15 @@ function repeating(txs, nowMs) {
   }
   return out.sort((x, y) => (x.next < y.next ? -1 : 1)).slice(0, 6);
 }
-function billsSay(alertItems, txs, nowMs, { emailOn = true } = {}) {
+function billsSay(alertItems, txs, nowMs, { emailOn = true, sites = [] } = {}) {
   const today = todayIso(nowMs);
   const mail = emailOn ? emailBills(alertItems, nowMs) : [];
   const parts = [];
+  // From the login helper (src/sites.js): read on the company's own website.
+  const web = (sites || []).filter((b) => b && b.co && (!b.due || daysBetween(today, b.due) >= -10));
+  if (web.length) {
+    parts.push(`From your accounts on websites: ${web.map((b) => `${b.co}${b.a ? `, ${dollars(b.a)}` : ''}${b.due ? `, ${daysBetween(today, b.due) < 0 ? 'was due' : 'due'} ${daySay(b.due, today)}` : ''}`).join('. ')}.`);
+  }
   const open = mail.filter((b) => !b.paid).sort((x, y) => (x.due || '9') < (y.due || '9') ? -1 : 1);
   const paid = mail.filter((b) => b.paid);
   if (open.length) {
@@ -315,7 +320,7 @@ function billsSay(alertItems, txs, nowMs, { emailOn = true } = {}) {
     }).join('. ') + '.');
   }
   if (paid.length) parts.push(`Paid, as the company emailed: ${list(paid.map((b) => b.co))}.`);
-  const seen = new Set(mail.map((b) => squash(b.co)));
+  const seen = new Set(mail.concat(web).map((b) => squash(b.co)));
   const rep = repeating(txs, nowMs).filter((r) => ![...seen].some((s) => s && (squash(r.name).includes(s) || s.includes(squash(r.name)))));
   if (rep.length) parts.push(`From your bank, charges that come every month and are coming up: ${rep.map((r) => `${r.name}, about ${roundDollars(r.a)}, around ${daySay(r.next, today)}`).join('. ')}. These are guesses from past charges.`);
   if (!parts.length) {
@@ -327,7 +332,7 @@ function billsSay(alertItems, txs, nowMs, { emailOn = true } = {}) {
 }
 
 // ---------- warnings ----------
-function warnings(set, nums, txs, nowMs, alertItems = []) {
+function warnings(set, nums, txs, nowMs, alertItems = [], sites = []) {
   const today = todayIso(nowMs);
   const out = [];
   for (const a of nums || []) {
@@ -347,7 +352,7 @@ function warnings(set, nums, txs, nowMs, alertItems = []) {
     if (spent > set.budget) out.push(`You are ${roundDollars(spent - set.budget)} over your monthly budget.`);
     else if (spent >= 0.8 * set.budget) out.push(`You have used ${Math.round((spent / set.budget) * 100)} percent of your monthly budget.`);
   }
-  for (const b of emailBills(alertItems, nowMs)) {
+  for (const b of emailBills(alertItems, nowMs).concat(sites || [])) {
     if (b.paid || !b.due || b.auto) continue;
     const n = daysBetween(today, b.due);
     if (n >= 0 && n <= 3) out.push(`The ${b.co} bill${b.a ? ` of ${dollars(b.a)}` : ''} is due ${daySay(b.due, today)}.`);

@@ -469,7 +469,7 @@ test('site icon: all 4 public pages link it; the worker passes the icon files wi
 test('website: key boxes do not get filled by the browser password saver', () => {
   const w = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'shop', 'web.js'), 'utf8');
   assert.doesNotMatch(w, /type="password" autocomplete="off"/);
-  assert.equal((w.match(/type="password" autocomplete="new-password"/g) || []).length, 6);
+  assert.equal((w.match(/type="password" autocomplete="new-password"/g) || []).length, 7);
 });
 
 test('public text: no claim of a monthly question limit; landline sign-up tip; readable key numbers; pending setup steps have enough contrast', () => {

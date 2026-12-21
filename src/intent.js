@@ -263,6 +263,11 @@ function liveAgent(t) {
 // spending, a store, credit cards, savings, the budget, bills due.
 const SPEND_KINDS = /^(groceries|grocery|food|gas|restaurants?|takeout|take out|shopping|clothes|clothing|rent|utilities|travel|medical|doctors?|entertainment|tzedakah|charity|everything|stuff|things)$/;
 function moneyAsk(t) {
+  // The login helper: "check my website accounts", "check my PSE&G account".
+  if (/\b(website|online) accounts?\b|\blogin helper\b/.test(t)) return { do: 'sites' };
+  if (/\b(?:check|look at) my (?:bank|checking|savings)(?: accounts?)?\b/.test(t)) return { do: 'balance', part: /savings/.test(t) ? 'savings' : undefined };
+  const acct = /\b(?:check|what'?s on|what is on|look at|read) my ([a-z0-9&' .-]{2,30}?) (?:account|website)\b/.exec(t);
+  if (acct && !/\b(bank|checking|savings|credit|card|email|gmail|e mail)\b/.test(acct[1])) return { do: 'sites', name: acct[1].trim() };
   const at = /\bhow much (?:money )?(?:did|have|do) i (?:spend|spent|spending|pay|paid)(?: so far)? (?:at|in|on|to) (?:the )?([a-z0-9' &.-]{2,40}?)(?: this month| last month| so far| recently| lately)?\s*$/.exec(t);
   if (at && !/^(this|last|the|my|a|total|all|average)\b/.test(at[1])) {
     return SPEND_KINDS.test(at[1].trim()) ? { do: 'balance', part: 'spend' } : { do: 'balance', part: 'store', store: at[1].trim() };
@@ -285,7 +290,7 @@ function alertKind(t) {
   return null;
 }
 
-const KINDS = ['balance', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['balance', 'sites', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {

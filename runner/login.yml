@@ -1,0 +1,37 @@
+# Dialdesk login helper: the hidden browser that signs in to your accounts
+# on websites and reads the amount due, the due date or the balance.
+# Goes in your PRIVATE repository as .github/workflows/login.yml, with
+# login-runner.js next to chat-runner.js at the top of the repository.
+# It needs the repository secret DIALDESK_LOGIN_KEY, made on your Dialdesk
+# website (Accounts page). Dialdesk starts it when you ask by phone; it
+# also checks once a day.
+name: login
+on:
+  workflow_dispatch:
+    inputs:
+      jid: { description: 'job id', required: true }
+      site: { description: 'Dialdesk address', required: true }
+  schedule:
+    - cron: '17 10 * * *'
+permissions:
+  contents: read
+concurrency: { group: login, cancel-in-progress: false }
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE: ${{ inputs.site || vars.DIALDESK_SITE || 'https://mydialdesk.com' }}
+      JID: ${{ inputs.jid || 'all' }}
+      DIALDESK_LOGIN_KEY: ${{ secrets.DIALDESK_LOGIN_KEY }}
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: ask
+        run: node login-runner.js ask "$SITE" "$JID"
+      - if: steps.ask.outputs.n != '0'
+        run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+      - if: steps.ask.outputs.n != '0'
+        run: node login-runner.js run "$SITE" "$JID"

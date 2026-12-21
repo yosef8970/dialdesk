@@ -1,5 +1,7 @@
 'use strict';
-// Tier 2 "blind worker": DESIGN ONLY, NOT ACTIVE.
+// Tier 2 "blind worker": this registry stub stays off. The working login
+// helper, approved by the owner on Dec 21, 2026, is src/sites.js with
+// runner/login-runner.js (a GitHub Action in the owner's private repo).
 //
 // It would log into a non-financial website for the owner with a password
 // from the vault and read back one fact. It stays off: the registry loads it

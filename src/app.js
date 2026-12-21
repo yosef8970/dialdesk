@@ -117,6 +117,7 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     plaid: require('./connectors/plaid').fromEnv(env, fetchImpl),
     plaidMode: require('./connectors/plaid').plaidMode(env).mode,
     vaultOn: !!env.DIALDESK_MASTER_KEY,
+    sitesOn: env.DIALDESK_TIER2 !== 'off' && !!env.DIALDESK_MASTER_KEY && !!(env.DIALDESK_GITHUB_TOKEN && env.DIALDESK_CHAT_REPO),
     webchat: env.DIALDESK_GITHUB_TOKEN && env.DIALDESK_CHAT_REPO ? { token: env.DIALDESK_GITHUB_TOKEN, repo: env.DIALDESK_CHAT_REPO, fetchImpl } : null,
     fax: require('./fax').createFax({ apiKey: env.TELNYX_API_KEY, fetchImpl }),
     flights: require('./flights').createFlights({ apiKey: env.SERPAPI_API_KEY, fetchImpl, store: (shopping && shopping.store) || null, log, now }),
@@ -201,6 +202,11 @@ function createLiveWebApp(env, opts = {}) {
         if (!store) return { status: 404, body: '{}' };
         try { return await require('./webchat').runnerRequest(req.params, { store, log: opts.log || defaultLog }); } catch { return { status: 500, body: '{}' }; }
       }
+      // The login helper (src/sites.js): signed by its own key, no sign-in.
+      if (req.params && (req.params.p === 'sitejob' || req.params.p === 'siteres')) {
+        if (!store || env.DIALDESK_TIER2 === 'off') return { status: 404, body: '{}' };
+        try { return await require('./sites').runnerRequest(req.params, { store, log: opts.log || defaultLog }); } catch { return { status: 500, body: '{}' }; }
+      }
       if (req.params && req.params.p === 'tick') {
         const { createTripWatch } = require('./tripwatch');
         let r = 'error';
@@ -223,7 +229,7 @@ function vaultStore(env, store) {
   if (!store || !ring) return store;
   // Not audited per read: the phone line reloads keys every 15 seconds.
   return sealedStore(store, ring, {
-    sealedKeys: ['secrets', 'banks', 'banktx', 'moneyset'],
+    sealedKeys: ['secrets', 'banks', 'banktx', 'moneyset', 'sites', 'sitefacts'],
     onUnreadable: (k, kind) => {
       defaultLog('secret-unreadable', { key: k, kind });
       require('./connectors/audit').createAudit({ store }).record('secret-unreadable', { key: k }).catch(() => {});

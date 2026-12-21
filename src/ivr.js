@@ -84,7 +84,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(alload|balload|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(alload|balload|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   // Screens where a spoken item or shul name is expected, and the section each is in.
   const OFF_TOPIC_FROM = { sh: 'shop', shpo: 'shop', mncity: 'minyan' };
   const SECTION_OF = { email: 'mail', mailfrom: 'mail', packages: 'mail', weather: 'today', today: 'today', markets: 'today', stock: 'today', zmanim: 'minyan', minyan: 'minyan', flights: 'go', car: 'go', directions: 'go', outings: 'go', balance: 'money', money: 'money', letter: 'mail', writemail: 'mail', alerts: 'mail', shop: 'shop', list: 'shop', unlist: 'shop', bestprice: 'shop', orders: 'shop' };
@@ -583,6 +583,9 @@ function createIvr(deps) {
       case 'balst': return balStoreSaid(s, speech, digits);
       case 'balbg': return balBudgetKey(s, digits);
       case 'balamt': return balAmountKey(s, digits);
+      case 'sites': return sitesKey(s, digits);
+      case 'siwk': return sitesWaitKey(s, digits);
+      case 'siw': return sitesWait(s);
       case 'emenu': return emailMenuKey(s, digits);
       case 'efold': return folderKey(s, digits);
       case 'reply': return replyHeard(s, digits, speech);
@@ -854,9 +857,11 @@ function createIvr(deps) {
   const BAL_ON = !!deps.plaid;
   const BAL_KEY = 'For your bank balances and recent activity, press 1. ';
   // Letters are in the Email menu (1, then 6).
+  const SITES_ON = !!deps.sitesOn && !!deps.store;
+  const SITE_KEY = SITES_ON ? 'For your accounts on websites, like your electric bill, press 4. ' : '';
   const ERR_PROMPT = DESK
-    ? `Money. ${BAL_KEY}To pay someone through Gelt or your bank, press 2. ${AGENTS ? 'For help from an agent, like Shopasgo, press 3. ' : ''}To go back, press star.`
-    : `Money. ${BAL_KEY}To go back, press star.`;
+    ? `Money. ${BAL_KEY}To pay someone through Gelt or your bank, press 2. ${AGENTS ? 'For help from an agent, like Shopasgo, press 3. ' : ''}${SITE_KEY}To go back, press star.`
+    : `Money. ${BAL_KEY}${SITE_KEY}To go back, press star.`;
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
   function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
   async function goKey(s, k) {
@@ -875,6 +880,7 @@ function createIvr(deps) {
     if (k === '1') return BAL_ON ? balMenu(s) : errMenu(s, 'Bank balances are not set up. To hear them by phone, link your bank on your website, on the Accounts page. ');
     if (k === '2') return DESK ? payMenu(s) : errMenu(s, NO_MONEY);
     if (k === '3') return AGENTS ? agentMenu(s) : errMenu(s, NO_AGENTS);
+    if (k === '4' && SITES_ON) return sitesMenu(s);
     return errMenu(s, 'That key is not an option. ');
   }
 
@@ -928,7 +934,9 @@ function createIvr(deps) {
       alertsLib.accountSettings(deps.store).catch(() => ({ on: [] })),
     ]);
     const billsOn = acc.on.includes('bills');
-    return { txs, set, alerts: billsOn ? al.items : [], billsOn, nums: Array.isArray(r && r.nums) ? r.nums : [] };
+    let sites = [];
+    if (SITES_ON) { try { const [v, f] = await Promise.all([sitesLib.load(deps.store), sitesLib.facts(deps.store)]); if (v.on) sites = sitesLib.billsFromSites(v, f, now()); } catch { sites = []; } }
+    return { txs, set, alerts: billsOn ? al.items : [], billsOn, sites, nums: Array.isArray(r && r.nums) ? r.nums : [] };
   }
   // Totals first (cash, credit cards, net) and any warnings, then the
   // other pages on request. Nothing here can move money.
@@ -940,7 +948,7 @@ function createIvr(deps) {
     const nums = Array.isArray(r.nums) ? r.nums : null;
     const body = nums ? plaidLib.rollupSay(plaidLib.rollup(nums)) : r.accounts.join(' ');
     let warn = '';
-    try { const d = await moneyData(r); const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts); if (w.length) warn = ` Warnings: ${w.join(' ')}`; } catch { /* the totals alone */ }
+    try { const d = await moneyData(r); const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts, d.sites); if (w.length) warn = ` Warnings: ${w.join(' ')}`; } catch { /* the totals alone */ }
     return menu({ ...s, s: 'bal', bp: undefined }, `${body}${warn}${some} ${BAL_KEYS}`);
   }
   async function balPage(s, part, r, said = '') {
@@ -951,7 +959,7 @@ function createIvr(deps) {
       case 'ch': return menu({ ...t, s: 'bal', bp: 'ch' }, `${r.charges.length ? `Recent activity: ${r.charges.join(' ')}` : 'No recent activity yet.'} ${PAGE_NAV}`);
       case 'cards': return menu({ ...t, s: 'bal', bp: 'cards' }, `${moneyLib.cardsSay(d.nums)} ${PAGE_NAV}`);
       case 'sav': return menu({ ...t, s: 'bal', bp: 'sav' }, `${moneyLib.savingsSay(d.nums)} ${PAGE_NAV}`);
-      case 'bills': return menu({ ...t, s: 'bal', bp: 'bills' }, `${moneyLib.billsSay(d.alerts, d.txs, now(), { emailOn: d.billsOn })} ${PAGE_NAV}`);
+      case 'bills': return menu({ ...t, s: 'bal', bp: 'bills' }, `${moneyLib.billsSay(d.alerts, d.txs, now(), { emailOn: d.billsOn, sites: d.sites })} ${PAGE_NAV}`);
       case 'sp': case 'spall': case 'splast': {
         const month = part === 'splast' ? moneyLib.lastMonth(now()) : '';
         return menu({ ...t, s: 'balsp', bp: part }, `${moneyLib.spendSay(d.txs, now(), { all: part !== 'sp', month })} ${SPEND_KEYS}`);
@@ -962,7 +970,7 @@ function createIvr(deps) {
         return menu({ ...t, s: 'balsp', bp: 'sp' }, `${o.text} ${SPEND_KEYS}`);
       }
       case 'bg': {
-        const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts);
+        const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts, d.sites);
         return menu({ ...t, s: 'balbg' }, `${moneyLib.budgetSay(d.set, d.txs, now())} ${w.length ? `Right now: ${w.join(' ')}` : 'No warnings right now.'} ${BUDGET_KEYS}`);
       }
       default: return balShow(t, r);
@@ -1026,6 +1034,69 @@ function createIvr(deps) {
     const v = set[s.ba];
     const said = v ? `${AMT_SAY[s.ba].replace(/^your |^the /, 'The ')} is now ${Math.round(v / 100).toLocaleString('en-US')} dollars.` : `${AMT_SAY[s.ba].replace(/^your |^the /, 'The ')} is now off.`;
     return menu(back, `${said.charAt(0).toUpperCase()}${said.slice(1)} ${BUDGET_KEYS}`);
+  }
+  // ---------- login helper (src/sites.js, Tier 2) ----------
+  // 7, then 4, or "check my website accounts". The confirmation PIN first.
+  // It reads the last facts the helper found; a check now starts the
+  // helper in the owner's GitHub repository and waits up to 4 minutes.
+  const sitesLib = require('./sites');
+  const SITE_NAV = 'To check one again now, press its number. To check all of them now, press 9. To go back, press star.';
+  async function sitesMenu(s, pre = '') {
+    if (!SITES_ON) return errMenu(s, pre + 'The login helper is not set up. ');
+    const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
+    if (cfg.kill || a.off) return errMenu(s, pre + 'Account features are turned off on your website. ');
+    const v = await sitesLib.load(deps.store).catch(() => null);
+    if (!v || !v.pub || !v.list.length) return errMenu(s, pre + 'No website accounts are added yet. To add them, open your Dialdesk website and go to the Accounts page. ');
+    if (!v.on) return errMenu(s, pre + 'The login helper is turned off on your website. ');
+    if (!stepUpFresh(s, now())) {
+      await deps.store.set(SU_KEY(s), { back: { ...s, s: 'g3', bs: undefined }, k: '4' }, 600);
+      return stepUpAsk({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'su', sa: 0 }, `${pre}Your accounts are private. `);
+    }
+    audit('connector-use', { id: 'sites.read' });
+    return sitesShow({ ...s, s: 'sites' }, pre);
+  }
+  const squashName = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/and/g, '');
+  async function sitesShow(s, pre = '') {
+    const [v, f] = await Promise.all([sitesLib.load(deps.store), sitesLib.facts(deps.store)]);
+    const list = v.list.slice(0, 8);
+    // "Check my PSE&G account": that one first.
+    const want = s.sn ? list.findIndex((x) => { const a = squashName(x.name); const b = squashName(s.sn); return a && b && (a.includes(b) || b.includes(a)); }) : -1;
+    if (want >= 0) return menu({ ...s, sn: undefined }, `${pre}${sitesLib.siteSay(list[want], f[list[want].id], now())} To check it again now, press ${want + 1}. For all your website accounts, press 5. To go back, press star.`);
+    const lines = list.map((x, i) => `${i + 1}: ${sitesLib.siteSay(x, f[x.id], now())}`).join(' ');
+    return menu({ ...s, sn: undefined }, `${pre}${s.sn ? `I did not find ${s.sn} in your website accounts. ` : ''}Your accounts on websites. ${lines} ${SITE_NAV}`);
+  }
+  async function sitesKey(s, k) {
+    if (k === '*') return errMenu(s);
+    if (!stepUpFresh(s, now())) return sitesMenu(s);
+    if (k === '5') return sitesShow(s);
+    const v = await sitesLib.load(deps.store);
+    const list = v.list.slice(0, 8);
+    const one = list[Number(k) - 1];
+    if (k !== '9' && !one) return menu(s, `That key is not an option. ${SITE_NAV}`);
+    if (!v.on) return errMenu(s, 'The login helper is turned off on your website. ');
+    let r;
+    try { r = await sitesLib.startCheck({ store: deps.store, ...deps.webchat, base: cfg.baseUrl, ids: one ? [one.id] : list.map((x) => x.id) }); } catch { r = { ok: false }; }
+    audit('site-check', {});
+    if (!r.ok) return menu(s, `The helper did not start. Please try again in a few minutes. ${SITE_NAV}`);
+    return goOn({ ...s, s: 'siw', sj: now(), si: one ? one.id : 'all', sw: 0, go: 1 }, `Checking ${one ? one.name : 'your website accounts'}. It takes about 2 minutes. Please hold, or press star to stop waiting.`);
+  }
+  // Waiting for the helper: quiet, with "Still checking" now and then.
+  async function sitesWait(s) {
+    const [v, f] = await Promise.all([sitesLib.load(deps.store), sitesLib.facts(deps.store)]);
+    const ids = s.si === 'all' ? v.list.map((x) => x.id) : [s.si];
+    const done = ids.every((id) => f[id] && f[id].t >= s.sj);
+    if (done) {
+      const lines = v.list.filter((x) => ids.includes(x.id)).map((x) => sitesLib.siteSay(x, f[x.id], now())).join(' ');
+      return menu({ ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined }, `${lines} ${SITE_NAV}`);
+    }
+    const sw = (s.sw || 0) + 1;
+    if (sw > 24) return menu({ ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined }, `It is not done yet. The answer will be here when you call back. ${SITE_NAV}`);
+    const next = url({ ...s, sw, go: 1 });
+    return T.response(...(sw % 3 === 0 ? [speak(s, 'Still checking.')] : []), T.gather(T.pause(9), { action: url({ ...s, s: 'siwk', sw }), numDigits: 1, timeout: 1, actionOnEmptyResult: false }), T.redirect(next));
+  }
+  async function sitesWaitKey(s, k) {
+    if (k === '*') return sitesShow({ ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined }, 'You can call back later for the answer. ');
+    return sitesWait({ ...s, s: 'siw' });
   }
   const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
   const fctx = {
@@ -2872,6 +2943,7 @@ function createIvr(deps) {
       }
       case 'car': return play(m, ['2', '2', '1']);
       case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1', '1'], 'Directions.');
+      case 'sites': return SITES_ON ? sitesMenu({ ...m, s: 'g3', sn: it.name ? String(it.name).slice(0, 30) : undefined }) : menu(m, 'The login helper is not set up. To set it up, open the Accounts page on your website. ' + MAIN_KEYS);
       case 'balance':
         if (BAL_ON) return balMenu({ ...m, s: 'g3', bw: it.part || undefined, bm: it.part === 'store' && it.store ? String(it.store).slice(0, 40) : undefined });
         return alertsKey({ ...m, s: 'al', ab: 'main' }, String(alertsLib.KINDS.indexOf(it.part === 'bills' ? 'bills' : 'bank') + 1));
@@ -3143,6 +3215,9 @@ function createIvr(deps) {
       case 'bal': return balLoad(s);
       case 'balsp': case 'balbg': return balLoad({ ...s, bw: s.s === 'balsp' ? 'spend' : 'budget' });
       case 'balst': return storeAsk(s);
+      case 'sites': return sitesShow(s);
+      case 'siw': return sitesWait(s);
+      case 'siwk': return sitesWait({ ...s, s: 'siw' });
       case 'balamt': return amountAsk(s);
       case 'ali': {
         const out = await (await alertRegistry()).list('alerts.' + s.ak, s);

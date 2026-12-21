@@ -16,7 +16,7 @@ const kosher = require('./kosher');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', accounts: 'Accounts', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { accounts: 'accounts', alertsnow: 'accounts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', security: 'settings', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const AFTER = { accounts: 'accounts', alertsnow: 'accounts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', sitekeys: 'accounts', siteadd: 'accounts', sitedel: 'accounts', sitecheck: 'accounts', sitetest: 'accounts', siteon: 'accounts', security: 'settings', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -44,7 +44,10 @@ const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
 // as soon as something is pasted into a box marked data-go.
-const PAGE_JS = "document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},function(){t.select();b.textContent='Press Ctrl+C to copy';});};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});document.querySelectorAll('select[data-by]').forEach(function(b){var m=JSON.parse(b.getAttribute('data-by'));var z=b.form.querySelector('select[name=details]');if(!z)return;var all=JSON.parse(z.getAttribute('data-all')||'[]');function f(){var l=m[b.value.toLowerCase()];l=(l&&l.length)?l:all;var v=z.value;z.innerHTML='';var o=document.createElement('option');o.value='';o.textContent='Any size';z.appendChild(o);l.forEach(function(x){var q=document.createElement('option');q.textContent=x;if(x===v)q.selected=true;z.appendChild(q);});var c=b.form.querySelector('.zc');if(c)c.textContent='('+l.length+' found'+(b.value?' for '+b.value:'')+')';}b.addEventListener('change',f);});";
+// The login helper's script: makes its key and locks each password in the
+// owner's browser (src/sites.js). Nothing it locks is sent unlocked.
+const LOGIN_JS = "(function(){var C=window.crypto&&window.crypto.subtle;function b64(buf){var s='',a=new Uint8Array(buf);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s);}function unb64(t){var s=atob(t),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;}\ndocument.querySelectorAll('form[data-lk=keys]').forEach(function(f){var g=f.querySelector('#lkgen');if(!g)return;g.onclick=function(){if(!C){alert('This browser cannot make the key. Please use a current Chrome, Edge or Firefox.');return;}g.disabled=true;Promise.all([C.generateKey({name:'RSA-OAEP',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']),C.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])]).then(function(k){return Promise.all([C.exportKey('spki',k[0].publicKey),C.exportKey('spki',k[1].publicKey),C.exportKey('pkcs8',k[0].privateKey),C.exportKey('pkcs8',k[1].privateKey)]);}).then(function(x){f.querySelector('[name=enc]').value=b64(x[0]);f.querySelector('[name=sig]').value=b64(x[1]);f.querySelector('#lkout').value=btoa(JSON.stringify({e:b64(x[2]),s:b64(x[3])}));f.querySelector('#lkbox').hidden=false;g.hidden=true;}).catch(function(){g.disabled=false;alert('The key was not made. Please try again.');});};var cp=f.querySelector('#lkcopy');if(cp)cp.onclick=function(){var t=f.querySelector('#lkout');navigator.clipboard.writeText(t.value).then(function(){cp.textContent='Copied \\u2713';},function(){t.select();cp.textContent='Press Ctrl+C to copy';});};});\ndocument.querySelectorAll('form[data-lk=add]').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();var m=f.querySelector('#lkmsg'),u=f.querySelector('#lku'),p=f.querySelector('#lkp'),h;try{var x=new URL(f.querySelector('[name=url]').value.trim());if(x.protocol!=='https:')throw 0;h=x.hostname;}catch(_){m.textContent='The sign-in page must start with https://';return;}if(!C||!window.TextEncoder){m.textContent='This browser cannot lock the password, so nothing was sent.';return;}var iv=crypto.getRandomValues(new Uint8Array(12)),data=new TextEncoder().encode(JSON.stringify({u:u.value,p:p.value,h:h}));m.textContent='Locking...';Promise.all([C.importKey('spki',unb64(f.getAttribute('data-pub')),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']),C.generateKey({name:'AES-GCM',length:256},true,['encrypt'])]).then(function(k){return Promise.all([C.encrypt({name:'AES-GCM',iv:iv},k[1],data),C.exportKey('raw',k[1]).then(function(r){return C.encrypt({name:'RSA-OAEP'},k[0],r);})]);}).then(function(r){f.querySelector('[name=ct]').value=btoa(JSON.stringify({v:1,k:b64(r[1]),iv:b64(iv),d:b64(r[0])}));u.value='';p.value='';f.submit();}).catch(function(){m.textContent='The password was not locked, so nothing was sent.';});});});})();";
+const PAGE_JS = "document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},function(){t.select();b.textContent='Press Ctrl+C to copy';});};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});document.querySelectorAll('select[data-by]').forEach(function(b){var m=JSON.parse(b.getAttribute('data-by'));var z=b.form.querySelector('select[name=details]');if(!z)return;var all=JSON.parse(z.getAttribute('data-all')||'[]');function f(){var l=m[b.value.toLowerCase()];l=(l&&l.length)?l:all;var v=z.value;z.innerHTML='';var o=document.createElement('option');o.value='';o.textContent='Any size';z.appendChild(o);l.forEach(function(x){var q=document.createElement('option');q.textContent=x;if(x===v)q.selected=true;z.appendChild(q);});var c=b.form.querySelector('.zc');if(c)c.textContent='('+l.length+' found'+(b.value?' for '+b.value:'')+')';}b.addEventListener('change',f);});" + LOGIN_JS;
 const jsHash = (js) => "'sha256-" + require('crypto').createHash('sha256').update(js).digest('base64') + "'";
 // The guide page's own script is allowed by its hash too.
 const GUIDE_JS = (require('./guide').match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
@@ -65,6 +68,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
   const alertsLib = require('../connectors/alerts');
   const auditLog = require('../connectors/audit').createAudit({ store, now });
   const moneyLib = require('../connectors/plaid/money');
+const sitesLib = require('../sites');
 const plaidLib = require('../connectors/plaid');
   const plaidMode = plaidLib.plaidMode(env);
   const plaid = plaidLib.fromEnv(env, fetchImpl);
@@ -207,6 +211,33 @@ const plaidLib = require('../connectors/plaid');
           log('bank-error', { code: e.code || 'error' });
           return e.code === 'MAX_ITEMS' ? `You already have ${plaidLib.MAX_ITEMS} banks linked, the most allowed.` : 'Plaid did not answer. Please try again in a minute.';
         }
+      }
+      case 'sitekeys': case 'siteadd': case 'sitedel': case 'sitecheck': case 'sitetest': case 'siteon': {
+        if (env.DIALDESK_TIER2 === 'off') return 'The login helper is turned off.';
+        if (!env.DIALDESK_MASTER_KEY) return 'Turn on encryption first.';
+        if (a === 'sitekeys') {
+          if (!(await sitesLib.setKeys(store, String(p.enc || ''), String(p.sig || '')))) return 'The key was not made. Please use a current Chrome, Edge or Firefox and try again.';
+          auditLog.record('site-key-made', {});
+          return 'Saved. Now click "Test the key".';
+        }
+        if (a === 'siteadd') {
+          const r = await sitesLib.addSite(store, { name: p.name, url: p.url, read: p.read, ct: p.ct });
+          if (!r.ok) return ({ 'no-key': 'Make the helper\'s key first.', full: `You already have ${sitesLib.MAX_SITES} websites.`, name: 'Please type a name to say.', url: 'The sign-in page must start with https://.', read: 'The page to read must start with https://.', locked: 'The password was not locked, so nothing was saved. Please use a current Chrome, Edge or Firefox.' })[r.why] || 'Not saved.';
+          auditLog.record('site-added', {});
+          return 'Saved and locked. Click "Check now" to try it (about 2 minutes), then reload this page.';
+        }
+        if (a === 'sitedel') { const ok = await sitesLib.removeSite(store, String(p.id || '')); if (ok) auditLog.record('site-removed', {}); return ok ? 'Removed. Its locked password is deleted.' : 'Already removed.'; }
+        if (a === 'siteon') { await sitesLib.setOn(store, p.on === 'on'); auditLog.record('site-onoff', {}); return p.on === 'on' ? 'The login helper is on.' : 'The login helper is off. Nothing is checked until you turn it on.'; }
+        if (!env.DIALDESK_GITHUB_TOKEN || !env.DIALDESK_CHAT_REPO) return 'Connect the website chat first, on the Connect page.';
+        const v = await sitesLib.load(store);
+        if (a === 'sitecheck' && !v.on) return 'The login helper is off.';
+        const ids = a === 'sitetest' ? [] : v.list.filter((x) => !p.id || x.id === p.id).map((x) => x.id);
+        try {
+          const r = await sitesLib.startCheck({ store, token: env.DIALDESK_GITHUB_TOKEN, repo: env.DIALDESK_CHAT_REPO, base, ids, fetchImpl, jid: a === 'sitetest' ? 'test' : undefined });
+          if (!r.ok) return r.status === 404 ? 'GitHub did not find the helper in your repository yet.' : 'GitHub did not start the helper. Please try again in a minute.';
+        } catch { return 'GitHub did not answer. Please try again in a minute.'; }
+        auditLog.record('site-check', {});
+        return a === 'sitetest' ? 'Testing. Wait one minute, then reload this page.' : 'Checking. It takes about 2 minutes. Then reload this page.';
       }
       case 'moneyset': {
         // Budget and warnings for the bank pages (whole dollars; 0 is off).
@@ -544,7 +575,7 @@ const plaidLib = require('../connectors/plaid');
 
   async function main(k, msg, pg) {
     const l = await shop.getList();
-    const f = (a, inner, cls = '') => `<form method="post" action="${base}/shop" class="${cls}"><input type="hidden" name="a" value="${a}"><input type="hidden" name="k" value="${k}"><input type="hidden" name="p" value="${pg}">${inner}</form>`;
+    const f = (a, inner, cls = '', at = '') => `<form method="post" action="${base}/shop" class="${cls}"${at}><input type="hidden" name="a" value="${a}"><input type="hidden" name="k" value="${k}"><input type="hidden" name="p" value="${pg}">${inner}</form>`;
     const go = (to, text, cls = '') => `<a href="${base}/shop?p=${to}" class="${cls}">${text}</a>`;
     const sec = await getSecrets();
     // Read before the page body: the Connect page saves a new email code,
@@ -573,7 +604,7 @@ const plaidLib = require('../connectors/plaid');
   }
 
   // ---------- Accounts: one-time setup, then everything by phone ----------
-  const EVENT_SAY = { 'secret-unreadable': 'Saved keys could not be opened (the master key changed)', 'trusted-saved': 'Trusted numbers changed', 'caller-list-saved': 'Caller list changed', 'line-paused': 'Phone line paused', 'line-resumed': 'Phone line turned back on', 'bank-link-start': 'Bank linking started', 'bank-linked': 'Bank linked', 'bank-unlinked': 'Bank unlinked', 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Accounts page saved' };
+  const EVENT_SAY = { 'secret-unreadable': 'Saved keys could not be opened (the master key changed)', 'trusted-saved': 'Trusted numbers changed', 'caller-list-saved': 'Caller list changed', 'line-paused': 'Phone line paused', 'line-resumed': 'Phone line turned back on', 'bank-link-start': 'Bank linking started', 'bank-linked': 'Bank linked', 'bank-unlinked': 'Bank unlinked', 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Accounts page saved', 'site-key-made': 'Login helper key made', 'site-added': 'Website login added', 'site-removed': 'Website login removed', 'site-check': 'Login helper started', 'site-onoff': 'Login helper turned on or off', 'money-setting': 'Budget or warnings changed' };
   const etTime = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   async function accountsPage(f, on) {
     const a = await alertsLib.accountSettings(store);
@@ -585,12 +616,13 @@ const plaidLib = require('../connectors/plaid');
     const allow = String(env.DIALDESK_ALLOWED_CALLERS || '').trim() ? 'on' : 'off (any number can try the PIN)';
     return `<section class="card"><h2>Accounts and alerts: one-time setup</h2>
 <p>Set this up once here. After that, everything is by phone: press <b>1</b> (Email), then <b>6</b> (Account alerts), or just say <i>"did I get a Zelle"</i>, <i>"bank alerts"</i>, <i>"autopay"</i> or <i>"is my flight delayed"</i>.</p>
-<p class="muted">Dialdesk reads the alert emails you already get, using the email connection you set up. It keeps only one short sentence per alert, like "You received 40 dollars from Sarah with Zelle", for 30 days. It never keeps the email, never reads security codes, passwords or full account numbers (only the last 4 digits), never signs in to your bank, and never moves money.</p>
+<p class="muted">Dialdesk reads the alert emails you already get, using the email connection you set up. It keeps only one short sentence per alert, like "You received 40 dollars from Sarah with Zelle", for 30 days. It never keeps the email, never reads security codes, passwords or full account numbers (only the last 4 digits), and never moves money. Reading alerts never signs in anywhere.</p>
 ${on.mail ? '' : '<p class="warn">Connect your email first (Connect page, box 2).</p>'}
 ${f('accounts', `${boxes}<hr><p><b>Your bank or company not known yet?</b> <span class="muted">Dialdesk trusts alerts only from companies it knows (like Chase, Verizon, PayPal and Amazon), checked by Gmail. Add your own bank's email domain here, the part after the @ in its alert emails.</span></p>${a.senders.map((x) => `<label class="sw"><input type="checkbox" name="sd_${esc(x.d.replace(/\W/g, '_'))}"> Remove <b>${esc(x.n)}</b> (${esc(x.d)})</label>`).join('')}<label class="f">Email domain <input name="sdomain" placeholder="mybank.com" class="md" maxlength="60"></label><label class="f">Name to say <input name="sname" placeholder="My Bank" class="md" maxlength="30"></label><hr><label class="sw"><input type="checkbox" name="alloff"${a.off ? ' checked' : ''}> <b>Turn off all account features</b> <span class="muted">(the off switch: nothing about accounts is read on the phone)</span></label><button class="big">Save</button>`)}
 </section>
 <section class="card"><h2>Alerts found</h2><p>${alertsLib.KINDS.map((k) => `${alertsLib.KIND_SAY[k]}: ${count(k)}`).join(' · ')}</p><p class="muted">Last checked: ${saved.t ? etTime(saved.t) : 'not yet'}. Dialdesk checks again when you ask on the phone (press 9 there).</p>${f('alertsnow', '<button class="ghost">Check my email for alerts now</button>')}</section>
 ${await bankSection(f)}
+${await siteSection(f)}
 <section class="card"><h2>Phone line safety</h2><ul>
 <li>PIN: 3 wrong tries end the call and lock the line for 1, then 5, 15 and 60 minutes.</li>
 <li>Before anything is sent or ordered, and before money alerts, Dialdesk asks for ${stepUp}.</li>
@@ -599,6 +631,38 @@ ${await bankSection(f)}
 <li>${env.DIALDESK_LIVE_AGENTS === 'off' ? 'Banks, Gelt, payment lines, carriers and company support lines are turned off.' : 'Banks, Gelt, payment lines, carriers and company support lines connect your call; Dialdesk itself never moves money or takes card numbers.'}</li>
 <li>Concierge and errand agents, like Shopasgo, are ${env.DIALDESK_CONCIERGE === 'on' ? 'on' : 'turned off'}.</li></ul></section>
 <section class="card"><h2>Recent security events</h2>${events.length ? `<table>${events.map((e) => `<tr><td>${esc(etTime(e.t))}</td><td>${esc(EVENT_SAY[e.e] || e.e)}</td></tr>`).join('')}</table>` : '<p class="muted">None yet.</p>'}</section>`;
+  }
+
+  // Login helper (src/sites.js, runner/login-runner.js). The password is
+  // locked in the owner's browser (PAGE_JS) before the form is sent.
+  async function siteSection(f) {
+    const head = '<section class="card"><h2>Login helper: your accounts on websites</h2>';
+    if (env.DIALDESK_TIER2 === 'off') return `${head}<p class="muted">Turned off.</p></section>`;
+    const repo = env.DIALDESK_CHAT_REPO || '';
+    if (!env.DIALDESK_GITHUB_TOKEN || !repo) return `${head}<p class="muted">It runs in your private GitHub repository, like the website chat. Connect the website chat first, on the Connect page.</p></section>`;
+    if (!env.DIALDESK_MASTER_KEY) return `${head}<p class="warn">Encryption is off, so no website login can be saved.</p></section>`;
+    const v = await sitesLib.load(store);
+    const fx = await sitesLib.facts(store);
+    const what = `<p>A hidden browser in your private GitHub repository signs in to your accounts on websites, like the electric company, the phone company or your bank, and reads the amount due, the due date or the balance. Then on the phone: press <b>7</b>, then <b>4</b>, or say <i>"check my website accounts"</i>. It checks by itself once a day too.</p>
+<p class="muted">Your password is locked in this browser, on your computer, before it is sent. Dialdesk keeps only the locked copy and cannot open it; only the helper can, with the key you save in GitHub. It types the password only on the website you gave. It only reads: it never pays, transfers or sends anything. If a website asks for a code or shows a robot check, it stops; you check that one yourself. No AI sees the page.</p>`;
+    const gen = f('sitekeys', `<input type="hidden" name="enc"><input type="hidden" name="sig">
+<p><button type="button" class="big" id="lkgen">Step 1: Make the helper's key</button></p>
+<div id="lkbox" hidden><p><b>Step 2:</b> Copy this key. It is shown only once, and Dialdesk never keeps it.</p><textarea id="lkout" class="code" rows="4" readonly aria-label="The helper key to copy"></textarea><p><button type="button" id="lkcopy">Copy the key</button></p>
+<p><b>Step 3:</b> <a href="https://github.com/${esc(repo)}/settings/secrets/actions/new" target="_blank" rel="noreferrer">Open GitHub's new secret page</a>. In <b>Name</b> type <b>DIALDESK_LOGIN_KEY</b>. Click in <b>Secret</b> and paste (Ctrl+V). Click <b>Add secret</b>.</p>
+<p><b>Step 4:</b> Come back here and click: <button>I saved it in GitHub</button></p></div>`, '', ' data-lk="keys"');
+    if (!v.pub) return `${head}${what}${gen}</section>`;
+    const key = v.keyOk ? '<p class="msg">The helper\'s key works.</p>' : `<p class="warn">Step 5: test that GitHub has the key. ${f('sitetest', '<button>Test the key</button>', 'inline')} Then wait one minute and reload this page.</p>`;
+    const list = v.list.length ? `<ul>${v.list.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">${esc(new URL(x.url).hostname)}</span><br><span class="muted">${esc(sitesLib.siteSay(x, fx[x.id], now()))}</span> ${f('sitecheck', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Check now</button>`, 'inline')} ${f('sitedel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Remove</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No website added yet.</p>';
+    const add = v.list.length >= sitesLib.MAX_SITES ? '' : `<h3>Add a website</h3>${f('siteadd', `<input type="hidden" name="ct">
+<label class="f">Name to say on the phone <input name="name" maxlength="40" placeholder="PSE&amp;G" class="md" required></label>
+<label class="f">Its sign-in page (the address in the browser when you sign in) <input name="url" maxlength="300" placeholder="https://www.example.com/login" required></label>
+<label class="f">Page to read, if not the first page after signing in <span class="muted">(optional, like the billing page)</span> <input name="read" maxlength="300" placeholder="https://www.example.com/billing"></label>
+<label class="f">User name or email <input id="lku" autocomplete="off" required></label>
+<label class="f">Password <input id="lkp" type="password" autocomplete="new-password" required></label>
+<p class="muted">The user name and password have no name in this form, so they are never sent as they are. The page locks them first; without that, nothing is sent.</p>
+<button class="big">Lock and save</button> <span id="lkmsg" class="muted"></span>`, '', ` data-lk="add" data-pub="${esc(v.pub.enc)}"`)}`;
+    const sw = f('siteon', `<input type="hidden" name="on" value="${v.on ? 'off' : 'on'}"><button class="ghost">${v.on ? 'Turn the login helper off' : 'Turn the login helper on'}</button>`, 'inline');
+    return `${head}${what}${key}${v.on ? '' : '<p class="warn">The login helper is turned off.</p>'}${list}${add}<p>${v.list.length ? f('sitecheck', '<button class="ghost">Check all now</button>', 'inline') : ''} ${sw}</p><details><summary>Start over with a new key</summary><p class="muted">This removes every saved website login. Then delete the old secret in GitHub and save the new one.</p>${gen}</details></section>`;
   }
 
   async function bankSection(f) {
