@@ -407,3 +407,50 @@ test('a bank that needs a new sign-in is named, and Sign in again fixes the same
   r = await plaidLib.bankSummary({ plaid, store, now: () => t + 3000, force: true, waitMs: 300 });
   assert.equal(r.failed, 0);
 });
+
+test('a bank linked twice is counted once; owner-fixable problems show on the Home page', async () => {
+  const seen = [];
+  const store = createMemoryStore();
+  const t = Date.parse('2026-12-21T22:30:00Z');
+  const base = multiPlaid(seen);
+  const fetchImpl = async (url, opts = {}) => {
+    const path = new URL(url).pathname; const body = JSON.parse(opts.body || '{}');
+    if (path === '/accounts/get' && /pt-w2|pt-w1/.test(body.access_token)) return { ok: true, status: 200, json: async () => ({ accounts: [{ account_id: body.access_token + 'x', name: 'Everyday Checking', mask: '4013', type: 'depository', subtype: 'checking', balances: { available: 1, current: 1 } }] }) };
+    if (path === '/accounts/get' && body.access_token === 'access-pt-l') return { ok: false, status: 400, json: async () => ({ error_code: 'ITEM_LOCKED' }) };
+    return base(url, opts);
+  };
+  const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'production', fetchImpl });
+  for (const [pt, name] of [['pt-w1', 'Wells Fargo'], ['pt-w2', 'Wells Fargo'], ['pt-l', 'Locked Bank']]) await plaidLib.addBank({ plaid, store, publicToken: pt, name, now: () => t });
+  const r = await plaidLib.bankSummary({ plaid, store, now: () => t, force: true, waitMs: 300 });
+  assert.equal(r.nums.length, 1, 'the same checking account once');
+  assert.deepEqual(r.twice, ['Wells Fargo']);
+  assert.deepEqual(r.relog, ['Locked Bank']);
+  const say = plaidLib.needsSay(await plaidLib.savedBanks(store, t));
+  assert.deepEqual(say, ['Locked Bank needs you to sign in again.', 'Wells Fargo is linked twice. Dialdesk counts it once; you can Unlink the extra one.']);
+});
+
+test('website budget by category: set a plan, move money, store rule, rollover', async () => {
+  const { post, W } = webSetup();
+  let r = await post({ a: 'login', pin: W });
+  r = await post({ a: 'banktest', k: r.k, p: 'accounts' });
+  assert.match(r.body, /<h3>Budget by category<\/h3>/);
+  assert.match(r.body, /Make a plan for me from what I really spend/);
+  r = await post({ a: 'budplan', k: r.k, p: 'accounts' });
+  assert.match(r.body, /There is not enough spending yet to make a plan/);
+  r = await post({ a: 'budset', k: r.k, p: 'accounts', c_g: '600', c_r: '200', c_hw: 'abc' });
+  assert.match(r.body, /Please type whole dollars only/);
+  r = await post({ a: 'budset', k: r.k, p: 'accounts', c_g: '600', c_r: '200', alertpct: '90' });
+  assert.match(r.body, /Saved\. Your plan is 800 dollars a month\./);
+  assert.match(r.body, /name="c_g" inputmode="numeric" size="6" value="600"/);
+  assert.match(r.body, /close \(at 90 percent\)/);
+  r = await post({ a: 'budmove', k: r.k, p: 'accounts', from: 'r', to: 'g', amt: '500' });
+  assert.match(r.body, /Restaurants and takeout has only 200 dollars left this month\./);
+  r = await post({ a: 'budmove', k: r.k, p: 'accounts', from: 'r', to: 'g', amt: '50' });
+  assert.match(r.body, /Moved 50 dollars from restaurants and takeout to groceries in this month&#39;s plan\. No money moved between your accounts\./);
+  assert.match(r.body, /This month: \$50 from restaurants and takeout to groceries\./);
+  r = await post({ a: 'budrule', k: r.k, p: 'accounts', store: 'Ace Hardware', cat: 'hw' });
+  assert.match(r.body, /Every charge at Ace Hardware now counts as hardware and home repair, past ones too\./);
+  assert.match(r.body, /acehardware → hardware and home repair/);
+  r = await post({ a: 'budroll', k: r.k, p: 'accounts' });
+  assert.match(r.body, /Each month now starts with just the plan\./);
+});

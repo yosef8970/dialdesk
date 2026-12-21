@@ -16,7 +16,7 @@ const kosher = require('./kosher');
 const settingsLib = require('../settings');
 
 const PAGES = { home: 'Home', list: 'Shopping list', price: 'Best price', orders: 'Orders', email: 'Email folders', money: 'Send money', services: 'More services', accounts: 'Accounts', settings: 'Settings', connect: 'Connect', guide: 'Guide' };
-const AFTER = { accounts: 'accounts', alertsnow: 'accounts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankfix: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', sitekeys: 'accounts', siteadd: 'accounts', sitedel: 'accounts', sitecheck: 'accounts', sitetest: 'accounts', siteon: 'accounts', security: 'settings', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const AFTER = { accounts: 'accounts', alertsnow: 'accounts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankfix: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', budplan: 'accounts', budset: 'accounts', budmove: 'accounts', budrule: 'accounts', budruledel: 'accounts', budroll: 'accounts', sitekeys: 'accounts', siteadd: 'accounts', sitedel: 'accounts', sitecheck: 'accounts', sitetest: 'accounts', siteon: 'accounts', security: 'settings', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'settings', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'services', agents: 'services', taxizip: 'services', taxiadd: 'services', mailto: 'services', faxto: 'services', bookdel: 'services', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -68,6 +68,7 @@ function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = ()
   const alertsLib = require('../connectors/alerts');
   const auditLog = require('../connectors/audit').createAudit({ store, now });
   const moneyLib = require('../connectors/plaid/money');
+  const budgetLib = require('../connectors/plaid/budget');
 const sitesLib = require('../sites');
 const plaidLib = require('../connectors/plaid');
   const plaidMode = plaidLib.plaidMode(env);
@@ -269,6 +270,56 @@ const plaidLib = require('../connectors/plaid');
         }
         auditLog.record('money-setting', { n: out.length });
         return 'Saved. On the phone, press 7, then 1, then 7 to hear your budget.';
+      }
+      // The budget by category (December 21). Only the plan's numbers change:
+      // no money moves anywhere.
+      case 'budplan': case 'budset': case 'budmove': case 'budrule': case 'budruledel': case 'budroll': {
+        const bg = await budgetLib.load(store);
+        const whole = (v) => { const t = String(v ?? '').replace(/[$,\s]/g, ''); return t === '' ? null : /^\d{1,7}$/.test(t) ? Number(t) : NaN; };
+        if (a === 'budplan') {
+          const txs = budgetLib.withRules(await moneyLib.loadTx(store).catch(() => []), bg.rules);
+          const sg = budgetLib.suggest(txs, now());
+          if (!Object.keys(sg.plan).length) return 'There is not enough spending yet to make a plan. Banks send charges over the first days after linking; please try again in a few days.';
+          const ms = await moneyLib.settings(store).catch(() => ({ budget: 0 }));
+          bg.plan = p.fit && ms.budget ? budgetLib.fitTo(sg.plan, ms.budget) : sg.plan;
+          await budgetLib.save(store, bg);
+          auditLog.record('money-setting', { which: 'plan' });
+          return `Saved a plan of ${Math.round(budgetLib.sumOf(bg.plan) / 100).toLocaleString('en-US')} dollars a month, from ${sg.months ? `your last ${sg.months === 1 ? 'full month' : `${sg.months} full months`}` : 'this month so far'}. Change any amount below.`;
+        }
+        if (a === 'budset') {
+          for (const [k] of moneyLib.CATS) {
+            const v = whole(p[`c_${k}`]);
+            if (v === null) continue;
+            if (Number.isNaN(v)) return 'Please type whole dollars only, like 400.';
+            if (v) bg.plan[k] = v * 100; else delete bg.plan[k];
+          }
+          const pct = whole(p.alertpct);
+          if (pct !== null && !Number.isNaN(pct)) bg.alertPct = Math.min(100, pct);
+          await budgetLib.save(store, bg);
+          auditLog.record('money-setting', { which: 'categories' });
+          return `Saved. Your plan is ${Math.round(budgetLib.sumOf(bg.plan) / 100).toLocaleString('en-US')} dollars a month.`;
+        }
+        if (a === 'budmove') {
+          const v = whole(p.amt);
+          if (!v) return 'Please type the dollars to move, like 50.';
+          const f2 = String(p.from || ''); const to = String(p.to || '');
+          if (f2 === to) return 'Please pick two different categories.';
+          const txs = budgetLib.withRules(await moneyLib.loadTx(store).catch(() => []), bg.rules);
+          const row = budgetLib.status(bg, txs, now()).rows.find((r) => r.k === f2);
+          if (!row || row.left < v * 100) return `${moneyLib.KIND_NAME[f2] ? moneyLib.KIND_NAME[f2].replace(/^./, (c) => c.toUpperCase()) : 'That category'} has only ${Math.max(0, Math.round((row ? row.left : 0) / 100)).toLocaleString('en-US')} dollars left this month.`;
+          try { await budgetLib.move(store, bg, f2, to, v * 100, now()); } catch { return 'Please pick two categories.'; }
+          auditLog.record('money-setting', { which: 'move' });
+          return `Moved ${v.toLocaleString('en-US')} dollars from ${moneyLib.KIND_NAME[f2]} to ${moneyLib.KIND_NAME[to]} in this month's plan. No money moved between your accounts.`;
+        }
+        if (a === 'budrule') {
+          const nm = String(p.store || '').replace(/[^\p{L}\p{N} '&.-]/gu, '').trim().slice(0, 40);
+          if (!nm) return 'Please type the store\'s name.';
+          try { await budgetLib.addRule(store, bg, nm, String(p.cat || '')); } catch (e) { return e.kind === 'full' ? `You already have ${budgetLib.MAX_RULES} store rules.` : 'Please pick a category.'; }
+          return `Saved. Every charge at ${nm} now counts as ${moneyLib.KIND_NAME[p.cat]}, past ones too.`;
+        }
+        if (a === 'budruledel') { delete bg.rules[String(p.key || '')]; await budgetLib.save(store, bg); return 'Removed.'; }
+        bg.roll = !bg.roll; await budgetLib.save(store, bg);
+        return bg.roll ? 'Money left in a category now goes on to next month.' : 'Each month now starts with just the plan.';
       }
       case 'alertsnow': {
         const gm = mailClient();
@@ -714,19 +765,61 @@ ${await siteSection(f)}
     const cache = b.cache && b.cache.accounts && b.cache.accounts.length ? `<p class="muted">Last check (${esc(etTime(b.cache.at || b.cache.t))}):</p><ul>${b.cache.accounts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
     const ms = await moneyLib.settings(store).catch(() => ({ ...moneyLib.DEFAULTS }));
     const dv = (c) => (c ? String(Math.round(c / 100)) : '0');
-    const budget = mine.length ? `<h3>Budget and warnings</h3><p class="muted">Whole dollars. 0 turns one off. You can also change these by phone: 7, 1, then 7.</p>${f('moneyset', `<label>Monthly budget $<input name="budget" inputmode="numeric" size="8" value="${esc(dv(ms.budget))}"></label> <label>Warn when checking is under $<input name="low" inputmode="numeric" size="7" value="${esc(dv(ms.low))}"></label> <label>Warn about any charge of $<input name="big" inputmode="numeric" size="7" value="${esc(dv(ms.big))}"> or more</label> <button>Save</button>`)}` : '';
-    return `${head}<p>On the phone: press <b>7</b>, then <b>1</b>, or say <i>"what's my balance"</i>, <i>"how much do I owe on my credit cards"</i>, <i>"how much is in my savings"</i>, <i>"how much did I spend this month"</i>, <i>"how much did I spend at ShopRite"</i> or <i>"what bills are due"</i>. It asks your confirmation PIN first.</p>
-<p>Then: totals from all your banks and warnings first; 1 each account by its last 4 digits (then 1 bank by bank), 2 recent activity (more, money that came in, pending, biggest charges, find a charge by amount, one store), 3 spending (by kind, last month, one store, last 3 months, this week, by card, on track), 4 credit cards, 6 savings and checking, 7 budget and warnings, 8 bills due (then 1 subscriptions and monthly charges), 9 more (money in and out, each bank, on track, check again).</p>
+    const budget = mine.length ? await budgetSection(f, ms, dv) : '';
+    return `${head}<p>On the phone: press <b>7</b>, then <b>1</b>, or say <i>"what's my balance"</i>, <i>"how much do I owe on my credit cards"</i>, <i>"how much is in my savings"</i>, <i>"how much did I spend this month"</i>, <i>"how much did I spend at ShopRite"</i>, <i>"how much did I spend on groceries"</i>, <i>"how much is left for groceries"</i>, <i>"move 50 dollars from restaurants to groceries"</i>, <i>"make a budget plan"</i> or <i>"what bills are due"</i>. It asks your confirmation PIN first.</p>
+<p>Then: totals from all your banks and warnings first; 1 each account by its last 4 digits (then 1 bank by bank), 2 recent activity (more, money that came in, pending, biggest charges, find a charge by amount, one store), 3 spending (1 by category, last month, one store, last 3 months, this week, by card, on track, 9 one category like groceries or hardware), 4 credit cards, 6 savings and checking, 7 budget by category (1 each category and what is left, 2 move money between categories, 3 make a plan, 4 change one, 6 monthly total, 7 warnings, 8 rollover, 9 the 50/30/20 check), 8 bills due (then 1 subscriptions and monthly charges), 9 more (money in and out, each bank, on track, check again).</p>
 <p class="muted">Read-only: Dialdesk can only hear balances and charges. It can never move money. The bank link and the charges are saved encrypted, and Unlink removes them. Warnings are told when you call; Dialdesk does not call or text you.</p>
 ${auto}${listOf()}${tries}${pend}${cache}${budget}
 <p>${f('banklink', '<button class="big">Link a bank</button>', 'inline')} ${plaid.mode === 'sandbox' ? f('banktest', '<button class="ghost">Add a test bank (fake money)</button>', 'inline') : ''} ${mine.length ? f('bankcheck', '<button class="ghost">Check balances now</button>', 'inline') : ''}</p></section>`;
+  }
+
+  // The budget by category: a table of every category in the plan (plan,
+  // moved, spent, left), a plan made from real spending, moving money between
+  // categories, store rules, rollover, and the 50/30/20 check.
+  async function budgetSection(f, ms, dv) {
+    const bg = await budgetLib.load(store);
+    const txs = budgetLib.withRules(await moneyLib.loadTx(store).catch(() => []), bg.rules);
+    const st = budgetLib.status(bg, txs, now());
+    const D2 = (c) => `$${Math.round(c / 100).toLocaleString('en-US')}`;
+    const opts = (sel) => moneyLib.CATS.map(([k, n], i) => `<option value="${k}"${sel === k ? ' selected' : ''}>${i + 1}. ${esc(n)}</option>`).join('');
+    const byK = Object.fromEntries(st.rows.map((r) => [r.k, r]));
+    const spent = budgetLib.spentBy(txs, st.ym);
+    const show = moneyLib.CATS.filter(([k]) => bg.plan[k] || byK[k] || spent[k] > 0);
+    const rest = moneyLib.CATS.filter(([k]) => !show.some(([x]) => x === k));
+    const row = ([k, n]) => { const r = byK[k]; const i = moneyLib.CATS.findIndex(([x]) => x === k) + 1; const over = r && r.left < 0; return `<tr${over ? ' class="warn"' : ''}><td>${i}. ${esc(n)}</td><td><input name="c_${k}" inputmode="numeric" size="6" value="${esc(dv(bg.plan[k] || 0))}"></td><td>${r && r.moved ? (r.moved > 0 ? '+' : '−') + D2(Math.abs(r.moved)) : ''}${r && r.roll ? ` +${D2(r.roll)} from last month` : ''}</td><td>${D2(Math.max(0, spent[k] || 0))}</td><td>${r ? (over ? `<b>${D2(-r.left)} over</b>` : `${D2(r.left)} left`) : '—'}</td></tr>`; };
+    const mv = budgetLib.suggestMove(st);
+    const planned = Object.keys(bg.plan).length;
+    const total = budgetLib.sumOf(bg.plan);
+    const vsTotal = ms.budget ? (total > ms.budget ? `<p class="warn">Your plan is ${D2(total - ms.budget)} more than your monthly total of ${D2(ms.budget)}.</p>` : `<p class="muted">Your monthly total of ${D2(ms.budget)} leaves ${D2(ms.budget - total)} not planned, for savings or extras.</p>`) : '';
+    const rules = Object.entries(bg.rules);
+    return `<h3>Budget by category</h3>
+<p>Set how much a month for each kind of spending. Dialdesk tells you on the phone what is left in each one, warns you when one is close (at ${bg.alertPct} percent) or over, and offers to move money that is left in one category to another. Moving changes only the plan's numbers: no money moves between your accounts.</p>
+<p>${f('budplan', '<button class="big">Make a plan for me from what I really spend</button>', 'inline')} ${ms.budget ? f('budplan', '<input type="hidden" name="fit" value="1"><button class="ghost">Make a plan that fits my monthly total</button>', 'inline') : ''}</p>
+<p class="muted">The plan uses the average of your last full months (up to 3), each category rounded up to 10 dollars. "Fits my monthly total" cuts wants, like restaurants and shopping, first.</p>
+${planned ? `<p>Your plan: <b>${D2(total)}</b> a month in ${planned} categories. So far this month you spent <b>${D2(st.spentAll)}</b>.</p>` : ''}${vsTotal}
+${mv ? `<p class="todo card">${esc(mv.toName.replace(/^./, (c) => c.toUpperCase()))} is ${D2(mv.short)} over. ${esc(mv.fromName.replace(/^./, (c) => c.toUpperCase()))} has money to spare. ${f('budmove', `<input type="hidden" name="from" value="${mv.f}"><input type="hidden" name="to" value="${mv.to}"><input type="hidden" name="amt" value="${Math.round(mv.c / 100)}"><button>Move ${D2(mv.c)} from ${esc(mv.fromName)} to ${esc(mv.toName)}</button>`, 'inline')}</p>` : ''}
+${f('budset', `<table class="keys"><tr><th>Category</th><th>Plan a month ($)</th><th>This month</th><th>Spent</th><th>Left</th></tr>${show.map(row).join('')}</table>${rest.length ? `<details><summary>More categories (${rest.length})</summary><table class="keys">${rest.map(row).join('')}</table></details>` : ''}<p><label>Warn me when a category is this full: <input name="alertpct" inputmode="numeric" size="3" value="${bg.alertPct}"> percent</label></p><button>Save the plan</button> <span class="muted">0 takes a category out of the plan.</span>`)}
+<h3>Move money between categories (this month)</h3>
+${f('budmove', `<label>From <select name="from">${opts('')}</select></label> <label>To <select name="to">${opts('')}</select></label> <label>$<input name="amt" inputmode="numeric" size="6"></label> <button>Move</button>`)}
+${bg.moves.filter((m) => m.ym === st.ym).length ? `<p class="muted">This month: ${bg.moves.filter((m) => m.ym === st.ym).map((m) => `${D2(m.c)} from ${esc(moneyLib.KIND_NAME[m.f])} to ${esc(moneyLib.KIND_NAME[m.to])}`).join('; ')}.</p>` : ''}
+<p>${bg.roll ? 'Money left in a category at the end of the month goes on to the next month.' : 'Each month starts with just the plan; money left over does not go on.'} ${f('budroll', `<button class="ghost small">${bg.roll ? 'Turn this off' : 'Turn this on'}</button>`, 'inline')}</p>
+<h3>Store rules</h3>
+<p class="muted">If a store lands in the wrong category, set it here. It counts for past charges too.</p>
+${rules.length ? `<ul>${rules.map(([key, k]) => `<li>${esc(key)} → ${esc(moneyLib.KIND_NAME[k])} ${f('budruledel', `<input type="hidden" name="key" value="${esc(key)}"><button class="ghost small">Remove</button>`, 'inline')}</li>`).join('')}</ul>` : ''}
+${f('budrule', `<label>Store name <input name="store" size="18" placeholder="Ace Hardware"></label> <label>is <select name="cat">${opts('hw')}</select></label> <button>Save</button>`)}
+<p class="muted">${esc(budgetLib.fiftySay(txs, now()))}</p>
+<h3>Monthly total and warnings</h3><p class="muted">Whole dollars. 0 turns one off.</p>${f('moneyset', `<label>Monthly total $<input name="budget" inputmode="numeric" size="8" value="${esc(dv(ms.budget))}"></label> <label>Warn when checking is under $<input name="low" inputmode="numeric" size="7" value="${esc(dv(ms.low))}"></label> <label>Warn about any charge of $<input name="big" inputmode="numeric" size="7" value="${esc(dv(ms.big))}"> or more</label> <button>Save</button>`)}`;
   }
 
   async function homePage(l, on, go) {
     const todo = [!on.ai && 'the AI (Ask a question, email summaries, letters, shopping assistant)', !on.orders && 'real orders', !on.mail && 'email'].filter(Boolean);
     const items = l.items.filter((i) => !i.skip).length;
     const tile = (to, icon, title, sub) => go(to, `<span class="ic">${icon}</span><b>${title}</b><span class="muted">${sub}</span>`, 'tile');
-    return `${todo.length ? `<section class="card todo"><h2>To finish setting up</h2><p>Still to turn on: ${todo.join(', ')}.</p><p>${go('connect', 'Go to Connect →', 'btn')}</p></section>` : '<p class="msg">Everything is connected.</p>'}
+    // Bank problems only the owner can fix, shown first (December 21).
+    let needs = [];
+    if (plaid) { try { needs = plaidLib.needsSay(await plaidLib.savedBanks(store)); } catch { needs = []; } }
+    const bankNote = needs.length ? `<section class="card todo"><h2>Your banks</h2><ul>${needs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p>${go('accounts', 'Go to Accounts →', 'btn')}</p></section>` : '';
+    return `${bankNote}${todo.length ? `<section class="card todo"><h2>To finish setting up</h2><p>Still to turn on: ${todo.join(', ')}.</p><p>${go('connect', 'Go to Connect →', 'btn')}</p></section>` : '<p class="msg">Everything is connected.</p>'}
 <div class="tiles">
 ${tile('list', '🛒', 'Shopping list', `${items} item${items === 1 ? '' : 's'}`)}
 ${tile('price', '💲', 'Best price and order', 'Compare stores, then order')}

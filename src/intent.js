@@ -265,6 +265,10 @@ function liveAgent(t) {
 // Bank questions with a page of their own (src/connectors/plaid/money.js):
 // spending, a store, credit cards, savings, the budget, bills due.
 const SPEND_KINDS = /^(groceries|grocery|food|gas|restaurants?|takeout|take out|shopping|clothes|clothing|rent|utilities|travel|medical|doctors?|entertainment|tzedakah|charity|everything|stuff|things)$/;
+const { findCat } = require('./connectors/plaid/budget');
+const { CATS } = require('./connectors/plaid/money');
+const CAT_WORDS = new Set(CATS.flatMap(([, n, , w]) => `${n} ${w}`.toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/)).concat(['store', 'stores', 'shop', 'shops', 'the', 'and']).filter(Boolean));
+const catWordsOnly = (ph) => ph.toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).every((w) => CAT_WORDS.has(w) || CAT_WORDS.has(w.replace(/s$/, '')));
 function moneyAsk(t) {
   // The login helper: "check my website accounts", "check my PSE&G account".
   if (/\b(website|online) accounts?\b|\blogin helper\b/.test(t)) return { do: 'sites' };
@@ -273,8 +277,22 @@ function moneyAsk(t) {
   if (acct && !/\b(bank|checking|savings|credit|card|email|gmail|e mail)\b/.test(acct[1])) return { do: 'sites', name: acct[1].trim() };
   const at = /\bhow much (?:money )?(?:did|have|do) i (?:spend|spent|spending|pay|paid)(?: so far)? (?:at|in|on|to) (?:the )?([a-z0-9' &.-]{2,40}?)(?: this month| last month| so far| recently| lately)?\s*$/.exec(t);
   if (at && !/^(this|last|the|my|a|total|all|average)\b/.test(at[1])) {
-    return SPEND_KINDS.test(at[1].trim()) ? { do: 'balance', part: 'spend' } : { do: 'balance', part: 'store', store: at[1].trim() };
+    const ph = at[1].trim();
+    if (/^(everything|stuff|things)$/.test(ph)) return { do: 'balance', part: 'spend' };
+    // "On groceries", "at the hardware store", "on tzedakah": a category.
+    const cat = catWordsOnly(ph) ? findCat(ph) : null;
+    if (cat) return { do: 'balance', part: 'cat', cat };
+    return SPEND_KINDS.test(ph) ? { do: 'balance', part: 'spend' } : { do: 'balance', part: 'store', store: ph };
   }
+  // "Move 50 dollars from restaurants to groceries."
+  const mv = /\b(?:move|transfer|shift|put)\s+(?:\$?(\d{1,6})\s*(?:dollars?|bucks)?\s+)?(?:from|out of)\s+(?:the\s+|my\s+)?([a-z' ]{3,30}?)\s+(?:budget\s+|category\s+)?(?:to|into|over to)\s+(?:the\s+|my\s+)?([a-z' ]{3,30}?)(?:\s+budget|\s+category)?\s*$/.exec(t);
+  if (mv) { const f = findCat(mv[2]); const to = findCat(mv[3]); if (f && to && f !== to) return { do: 'balance', part: 'move', move: `${f}|${to}|${mv[1] || ''}` }; }
+  if (/\b(?:make|build|create|set up|plan) (?:me )?(?:a |my )?(?:budget|spending) plan\b|\bplan (?:my|a) budget\b|\bbudget plan\b/.test(t)) return { do: 'balance', part: 'plan' };
+  if (/\b50 ?30 ?20\b|\bfifty thirty twenty\b|\bneeds and wants\b/.test(t)) return { do: 'balance', part: 'fifty' };
+  if (/\b(?:spending|spend|spent) by (?:category|categories|kind)\b|\b(?:my )?categories\b/.test(t) && /\bspen[dt]|spending|categor/.test(t)) return { do: 'balance', part: 'cats' };
+  // "How much is left for groceries", "my grocery budget".
+  const lf = /\bhow much (?:is |do i have )?left (?:for|in|on) (?:the |my )?([a-z' ]{3,30}?)(?: budget| category)?\s*$/.exec(t) || /\bmy ([a-z' ]{3,30}?) budget\b/.exec(t);
+  if (lf && !/^(monthly|total|whole|money)$/.test(lf[1].trim())) { const c = findCat(lf[1]); if (c) return { do: 'balance', part: 'catbg', cat: c }; }
   // "Find a charge of 45 dollars", "was I charged 19.99".
   const amt = /\b(?:find|look for|search for|was i charged|is there|did i get charged)\b.{0,25}?\b(?:charge|payment|transaction)?\s*(?:of|for)?\s*\$?(\d{1,6}(?:\.\d{1,2})?)\s*(?:dollars?|bucks)?\b/.exec(t);
   if (amt && /\b(charge|charged|payment|transaction|dollars?|bucks)\b/.test(t)) return { do: 'balance', part: 'amount', amt: Math.round(Number(amt[1])) || 1 };

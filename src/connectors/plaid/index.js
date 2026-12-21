@@ -403,6 +403,14 @@ function breakdownSay(nums) {
 // named, so one slow bank never hides the others.
 const BANK_WAIT_MS = 5500;
 const late = (ms) => new Promise((res) => setTimeout(() => res({ late: true }), ms));
+// Bank problems only the owner can fix, by signing in to that bank again in
+// Plaid (update mode). Dialdesk never signs in for them: it never has the
+// bank password or codes.
+const NEEDS_OWNER = /^(ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT|ITEM_LOCKED|INVALID_CREDENTIALS|INVALID_MFA|INSUFFICIENT_CREDENTIALS|USER_SETUP_REQUIRED|ACCESS_NOT_GRANTED|NO_ACCOUNTS|USER_PERMISSION_REVOKED|INVALID_UPDATED_USERNAME|MFA_NOT_SUPPORTED)$/;
+// The same account seen twice (a bank linked twice) is counted once.
+// Only accounts with their last 4 digits: two accounts without them are
+// never taken for one.
+const accKey = (n) => (n.m4 ? `${String(n.bk || '').toLowerCase()}|${n.type || ''}|${n.sub || ''}|${n.m4}` : `u${Math.random()}`);
 async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {}, force = false, waitMs = BANK_WAIT_MS }) {
   const b = await savedBanks(store);
   const items = b.items.filter((x) => plaid && x.mode === plaid.mode);
@@ -414,13 +422,23 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
     const bal = await Promise.race([plaid.balances(it.at).then((acc) => ({ acc }), (e) => ({ err: e })), late(left())]);
     if (bal.late || bal.err) return { it, bal };
     // Charges too, in the time that is left; balances alone are fine.
-    const s = await Promise.race([plaid.sync(it.at, it.cursor).catch(() => null), late(left())]);
+    // Once (December 21): charges are fetched again from the start, so the
+    // older ones get the finer categories (groceries, hardware...) too.
+    const fresh2 = it.kv !== 2;
+    const s = await Promise.race([plaid.sync(it.at, fresh2 ? undefined : it.cursor).catch(() => null), late(left())]);
+    if (s && !s.late) it.kv = 2;
     return { it, bal, sync: s && !s.late ? s : null };
   });
   const got = await Promise.all(work);
   const accounts = []; const nums = []; const slow = []; const stale = [];
   let charges = []; let failed = 0; let relogin = 0; let txs = null; const relog = [];
   const today = money.todayIso(now());
+  const seenAcc = new Set(); const twice = [];
+  const addAccs = (n1, a1, name) => {
+    let dup = false;
+    n1.forEach((n, i) => { const k = accKey(n); if (seenAcc.has(k) && !String(k).startsWith('u0.')) { dup = true; return; } seenAcc.add(k); nums.push(n); if (a1[i]) accounts.push(a1[i]); });
+    if (dup && !twice.includes(name)) twice.push(name);
+  };
   for (const { it, bal, sync } of got) {
     const name = String(it.name || 'Your bank').slice(0, 60);
     if (bal.acc) {
@@ -429,7 +447,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
       for (const a of bal.acc) { a1.push(accountSay(a)); const n = { ...accountNums(a), bk: name.slice(0, 30) }; n1.push(n); if (a.account_id) acct[a.account_id] = n; }
       it.last = { t: now(), nums: n1.slice(0, 20), acc: a1.slice(0, 20) };
       delete it.need;
-      accounts.push(...a1); nums.push(...n1);
+      addAccs(n1, a1, name);
       if (sync) {
         if (txs === null) txs = await money.loadTx(store);
         txs = money.mergeTx(txs, sync, acct, bankTag(it.id), today);
@@ -441,15 +459,15 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
       failed++;
       const code = bal.late ? 'SLOW' : String((bal.err && bal.err.code) || 'error');
       // The bank wants the owner to sign in again (password changed, etc.).
-      if (/^(ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT)$/.test(code)) { relogin++; it.need = 'login'; relog.push(name); } else slow.push(name);
+      if (NEEDS_OWNER.test(code)) { relogin++; it.need = 'login'; relog.push(name); } else slow.push(name);
       log('bank-error', { code });
       // Its last good numbers, marked with their time.
-      if (it.last && Array.isArray(it.last.nums)) { nums.push(...it.last.nums.map((n) => ({ ...n, old: it.last.t }))); accounts.push(...(it.last.acc || [])); stale.push({ name, t: it.last.t }); }
+      if (it.last && Array.isArray(it.last.nums)) { addAccs(it.last.nums.map((n) => ({ ...n, old: it.last.t })), it.last.acc || [], name); stale.push({ name, t: it.last.t }); }
     }
     charges = charges.concat(Array.isArray(it.tx) ? it.tx : []);
   }
   charges = charges.sort((x, y) => String(y.d).localeCompare(String(x.d))).slice(0, 5).map((x) => x.s);
-  const cache = { t: now(), at: now(), accounts, nums: nums.slice(0, 60), charges, failed, relogin, relog, slow, stale, banks: items.length };
+  const cache = { t: now(), at: now(), accounts, nums: nums.slice(0, 60), charges, failed, relogin, relog, twice, slow, stale, banks: items.length };
   // Saved again just before writing: a link added meanwhile is kept.
   const fresh = await savedBanks(store);
   fresh.items = fresh.items.map((x) => items.find((y) => y.id === x.id) || x);
@@ -477,6 +495,14 @@ function slowSay(r, timeSay = (t) => new Date(t).toLocaleTimeString('en-US', { h
     return s ? `${n} did not answer right now, so its numbers are from ${timeSay(s.t)}.` : `${n} did not answer right now, so it is not in these numbers.`;
   }).join(' ') + (need ? ` ${need}` : '');
 }
+// For the website's Home page: what needs the owner, in one line each.
+function needsSay(b) {
+  const out = [];
+  for (const it of (b && Array.isArray(b.items) ? b.items : [])) if (it.need === 'login') out.push(`${it.name || 'A bank'} needs you to sign in again.`);
+  const twice = b && b.cache && Array.isArray(b.cache.twice) ? b.cache.twice : [];
+  for (const n of twice) out.push(`${n} is linked twice. Dialdesk counts it once; you can Unlink the extra one.`);
+  return out;
+}
 // One bank at a time: "Chase: checking ending in 1 2 3 4, ...".
 function byBankSay(nums) {
   const by = new Map();
@@ -485,4 +511,4 @@ function byBankSay(nums) {
   return [...by.entries()].map(([k, l]) => `${k}: ${breakdownSay(l)}`).join(' ');
 }
 
-module.exports = { fitBanks, BANKS_BYTES, bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, finishLinks, sessionTries, trySay, TRY_SAY, slowSay, byBankSay, BANK_WAIT_MS, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };
+module.exports = { NEEDS_OWNER, needsSay, fitBanks, BANKS_BYTES, bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, finishLinks, sessionTries, trySay, TRY_SAY, slowSay, byBankSay, BANK_WAIT_MS, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };

@@ -63,7 +63,7 @@ test('spoken money questions go to their own page', () => {
   assert.deepEqual(r('how much money do i have in my savings accounts combined'), { do: 'balance', part: 'savings' });
   assert.deepEqual(r('how much did i spend at shoprite'), { do: 'balance', part: 'store', store: 'shoprite' });
   assert.deepEqual(r('how much did i spend this month'), { do: 'balance', part: 'spend' });
-  assert.deepEqual(r('how much did i spend on groceries'), { do: 'balance', part: 'spend' });
+  assert.deepEqual(r('how much did i spend on groceries'), { do: 'balance', part: 'cat', cat: 'g' });
   assert.deepEqual(r('what bills are due'), { do: 'balance', part: 'bills' });
   assert.deepEqual(r('how much is left in my budget'), { do: 'balance', part: 'budget' });
   assert.deepEqual(r("what's my balance"), { do: 'balance' });
@@ -81,7 +81,7 @@ test('charges are kept as numbers, sealed and packed; card payments and income a
   assert.equal(l.length, 8);
   assert.equal(l.find((x) => x[3] === 'ShopRite')[2], 'g');
   const sp = money.spendSay(l, Date.now());
-  assert.match(sp, /you spent 830 dollars in all\. Most of it on: shopping, 710 dollars\. groceries, 120 dollars\./);
+  assert.match(sp, /you spent 830 dollars in all\. Most of it on: stores and online shopping, 710 dollars\. groceries, 120 dollars\./);
   assert.doesNotMatch(sp, /2,000|300 dollars/);
   // A removed charge (a pending one the bank posted) is dropped.
   await plaidLib.bankSummary({ plaid, store, now: Date.now, force: true });
@@ -160,7 +160,7 @@ test('by phone: warnings first, then spending, cards, savings, budget set by key
   assert.match(r.text, /Warnings: Your checking ending in 0 0 0 0 is low: 75 dollars\./);
   r = await c.press('3');
   assert.match(r.text, /^So far this month, .* you spent /);
-  assert.match(r.text, /For every kind of spending, press 1\. For last month, press 2\. For one store, press 3, then say its name\. For the last 3 months, press 4\. For this week and last week, press 6\. For spending by card, press 7\. To hear if you are on track this month, press 8\. To go back, press star\.$/);
+  assert.match(r.text, /For spending by category, like groceries and hardware, press 1\. For last month, press 2\. For one store, press 3, then say its name\. For the last 3 months, press 4\. For this week and last week, press 6\. For spending by card, press 7\. To hear if you are on track this month, press 8\. For one category, press 9, then say it\. To go back, press star\.$/);
   r = await c.press('3');
   assert.match(r.text, /Say the store's name/);
   r = await c.sayWords('shoprite');
@@ -173,13 +173,16 @@ test('by phone: warnings first, then spending, cards, savings, budget set by key
   assert.match(r.text, /^Your 2 savings accounts together have 1,250 dollars and 25 cents\./);
   r = await c.press('*');
   r = await c.press('7');
-  assert.match(r.text, /^You have not set a monthly budget\./);
-  r = await c.press('1');
-  assert.match(r.text, /^Enter your monthly budget in whole dollars, then press pound\./);
+  assert.match(r.text, /^You do not have a plan for each kind of spending yet\./);
+  assert.match(r.text, /Warnings: Your checking ending in 0 0 0 0 is low/);
+  r = await c.press('6');
+  assert.match(r.text, /^Enter your monthly total in whole dollars, then press pound\./);
   r = await c.press('2000#');
-  assert.match(r.text, /^The monthly budget is now 2,000 dollars\./);
+  assert.match(r.text, /^The monthly total is now 2,000 dollars\./);
   assert.equal((await money.settings(srv.store)).budget, 200000);
-  r = await c.press('2');
+  r = await c.press('7');
+  assert.match(r.text, /To change the low balance warning, press 1\./);
+  r = await c.press('1');
   r = await c.press('0#');
   assert.match(r.text, /^The low balance warning is now off\./);
   r = await c.press('*');
@@ -263,3 +266,48 @@ test('money pages: income is not spending; amounts, pending, subscriptions, week
   assert.equal(p0.more, true);
   assert.match(money.recentSay(list, now, 5, 3).text, /^That is all the activity/);
 });
+
+// December 21: the budget by category by phone: make a plan, change one
+// category by saying it, move money between categories, rollover, 50/30/20,
+// and spending in one category.
+test('by phone: a plan for every category, change one, move money, rollover, one category', () => withServer(async (srv) => {
+  await linkBank(srv);
+  const c = await login(srv);
+  c.classic = false;
+  await c.press('7');
+  await c.press('1');
+  let r = await after(c, await c.press(PIN));
+  r = await c.press('7');
+  assert.match(r.text, /^You do not have a plan for each kind of spending yet\./);
+  r = await c.press('3');
+  assert.match(r.text, /^Here is a plan from your last full month: .*groceries, 100 dollars/);
+  r = await c.press('1');
+  assert.match(r.text, /^Saved\. Your plan is now [\d,]+ dollars a month in \d+ categories\./);
+  r = await c.press('4');
+  assert.match(r.text, /^Which category\? Say it, like groceries, hardware or restaurants\./);
+  r = await c.sayWords('groceries');
+  assert.match(r.text, /^Groceries\. Enter how many dollars a month/);
+  r = await c.press('150#');
+  assert.match(r.text, /^Groceries is now 150 dollars a month\./);
+  r = await c.press('2');
+  assert.match(r.text, /Which category should the money come from\?/);
+  r = await c.sayWords('groceries');
+  assert.match(r.text, /^From groceries\. Which category should it go to\?/);
+  r = await c.sayWords('hardware');
+  assert.match(r.text, /^To hardware and home repair\. How many dollars\?/);
+  r = await c.press('20#');
+  assert.match(r.text, /^Move 20 dollars from groceries to hardware and home repair in this month's plan\? To confirm, press 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Done\. Groceries: 120 dollars of 130 dollars \(20 dollars moved out\)\. 10 dollars left\. Hardware and home repair: 0 dollars of 20 dollars \(20 dollars moved in\)\. 20 dollars left\. No money moved between your accounts/);
+  r = await c.press('8');
+  assert.match(r.text, /^Done\. Each month now starts with just the plan\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Groceries: 120 dollars of 130 dollars/);
+  r = await c.press('*');
+  r = await c.press('*');
+  r = await c.press('3');
+  r = await c.press('9');
+  r = await c.sayWords('groceries');
+  assert.match(r.text, /^Groceries: 120 dollars so far this month, and 100 dollars in \w+\. Most at ShopRite/);
+  assert.doesNotMatch(JSON.stringify(srv.logs), /ShopRite|groceries/);
+}, { DIALDESK_CONCIERGE: '' }));

@@ -249,3 +249,13 @@ with these fixes already in place.
 - A bank finished in Plaid gives a token that lasts only 30 minutes. Clicking "Link a bank" again before "I finished linking" used to drop the earlier window, and one bad bank stopped the rest. Now every Plaid window of the last 6 hours is kept, each bank is added on its own, banks are added as soon as the Accounts page opens, and the page lists each bank that did not link and why.
 - Groceries and stores that come back every month are not subscriptions; a monthly charge is the same kind and about the same amount each time.
 - An email script from before a feature answers "op"; a new feature that sends gets its own op, so an old script refuses it (and the caller hears how to update) instead of sending without the attachments.
+- With 5 banks the encrypted bank record grew past the store's 16 KB limit (encryption adds about a third), and every check failed as "Plaid did not answer". Each saved record now has a size limit with a fixed trimming order that never drops a token or a cursor, and a test fills 10 banks. The same for the saved charges.
+- The log dropped error codes with an underscore (ITEM_LOGIN_REQUIRED), so the real reason was hidden. Never show only "did not answer": log and show the bank's own reason, and for a sign-in problem offer "Sign in again" (Plaid's update mode, which uses no new bank link).
+- A bank linked twice counted its accounts twice. Accounts with the same bank, kind and last 4 digits are counted once, and the page says which bank is linked twice.
+
+## Budget by category (December 21)
+- Research first (YNAB, EveryDollar, Goodbudget, Monarch, 50/30/20), then build: a plan per category, money left over goes on, move money from a category with money to spare when one is over, a plan suggested from real spending (rounded up), cut wants first to fit a total.
+- Moving money in a budget is only the plan's numbers. Say so every time ("no money moved between your accounts"), because Dialdesk never moves money.
+- Store names come in different spellings ("Shoprite", "ShopRite"): add them up by the squashed name.
+- Leftover money rolls over only from the month the plan started; otherwise a new plan looks like it already had money left last month.
+- Old charges were saved with the old, rough kinds. When categories get finer, sync the bank's history once from the start (no extra cost on the free Trial) so past months use the new categories too.

@@ -19,13 +19,55 @@ const MAX_TX = 600;
 // under 100 dollars, any charge of 500 dollars or more. 0 turns one off.
 const DEFAULTS = { budget: 0, low: 10000, big: 50000 };
 
-// ---------- kinds of spending ----------
-// Plaid's personal finance categories, by the short code saved.
-const KIND_NAME = {
-  g: 'groceries', r: 'restaurants and takeout', s: 'shopping', u: 'rent and utilities', f: 'gas', t: 'transportation',
-  m: 'medical', p: 'personal care', v: 'services and insurance', h: 'home', e: 'entertainment', a: 'travel',
-  d: 'charity and government', b: 'bank fees', l: 'loan and mortgage payments', o: 'other',
-};
+// ---------- kinds of spending (categories) ----------
+// Short codes, saved with each charge. The one-letter codes are from before
+// December 21 and stay readable; newer charges get the finer codes, taken
+// from Plaid's detailed personal finance category.
+const CATS = [
+  // [code, name said on the phone, group, words people say]
+  ['g', 'groceries', 'need', 'grocery groceries supermarket food shopping'],
+  ['r', 'restaurants and takeout', 'want', 'restaurant restaurants takeout take out eating out dining fast food pizza'],
+  ['cf', 'coffee and snacks', 'want', 'coffee cafe snacks bakery'],
+  ['hw', 'hardware and home repair', 'need', 'hardware home depot lowes tools home improvement repair repairs'],
+  ['fu', 'furniture and home things', 'want', 'furniture home goods housewares'],
+  ['c', 'clothing and shoes', 'need', 'clothing clothes shoes'],
+  ['s', 'stores and online shopping', 'want', 'shopping amazon online stores department store target walmart'],
+  ['el', 'electronics', 'want', 'electronics computer phone store'],
+  ['ph', 'pharmacy', 'need', 'pharmacy drugstore cvs walgreens medicine'],
+  ['m', 'doctors and medical', 'need', 'doctor doctors medical dentist health hospital'],
+  ['hs', 'rent and mortgage', 'need', 'rent mortgage housing'],
+  ['ut', 'gas, electric and water', 'need', 'utilities electric electricity water gas and electric pseg'],
+  ['tl', 'phone, internet and cable', 'need', 'phone internet cable wifi cell'],
+  ['f', 'gas for the car', 'need', 'gas gasoline fuel gas station'],
+  ['t', 'taxis, buses, tolls and parking', 'need', 'transportation taxi taxis uber bus train tolls parking transit'],
+  ['au', 'car repair and car costs', 'need', 'car repair mechanic auto car service'],
+  ['in', 'insurance', 'need', 'insurance'],
+  ['ed', 'tuition and education', 'need', 'tuition school yeshiva education'],
+  ['cc', 'childcare', 'need', 'childcare babysitter daycare'],
+  ['d', 'charity', 'give', 'charity tzedakah donations donation shul'],
+  ['tx', 'taxes and government', 'need', 'taxes tax government dmv'],
+  ['p', 'personal care', 'want', 'personal care haircut barber gym laundry dry cleaning'],
+  ['e', 'entertainment', 'want', 'entertainment fun movies music games'],
+  ['a', 'travel', 'want', 'travel trips flights hotel hotels'],
+  ['gf', 'gifts', 'want', 'gifts gift presents'],
+  ['pt', 'pets', 'want', 'pets pet vet'],
+  ['sv', 'other services', 'need', 'services lawyer accountant shipping postage storage'],
+  ['cp', 'car payments', 'debt', 'car payment car loan'],
+  ['l', 'loan payments', 'debt', 'loan loans student loan'],
+  ['b', 'bank fees', 'want', 'bank fees fees'],
+  ['o', 'other', 'want', 'other'],
+];
+const KIND_NAME = Object.fromEntries(CATS.map(([k, n]) => [k, n]));
+// Older codes, still on charges saved before December 21.
+Object.assign(KIND_NAME, { u: 'rent and utilities', v: 'services and insurance', h: 'home' });
+const CAT_GROUP = Object.fromEntries(CATS.map(([k, , gr]) => [k, gr]));
+Object.assign(CAT_GROUP, { u: 'need', v: 'need', h: 'need' });
+
+// Stores whose kind is plain from the name (Plaid sometimes says "shopping").
+const BY_NAME = [
+  [/home ?depot|lowe'?s|ace hardware|true value|harbor freight|menards|sherwin|benjamin moore/i, 'hw'],
+  [/\b(cvs|walgreens|rite ?aid|duane reade)\b/i, 'ph'],
+];
 // x: money moved between your own accounts and credit card payments.
 // i: income (pay, benefits, interest). Neither is spending (a card
 // payment would count the same charge twice).
@@ -33,27 +75,57 @@ function kindOf(t) {
   const pfc = t.personal_finance_category || {};
   const p = String(pfc.primary || '').toUpperCase();
   const d = String(pfc.detailed || '').toUpperCase();
+  const nm = String(t.merchant_name || t.name || '');
   if (p) {
     if (p === 'INCOME') return 'i';
     if (p === 'TRANSFER_IN' || p === 'TRANSFER_OUT') return 'x';
-    if (p === 'LOAN_PAYMENTS') return /CREDIT_CARD/.test(d) ? 'x' : 'l';
-    if (p === 'FOOD_AND_DRINK') return /GROCER/.test(d) ? 'g' : 'r';
-    if (p === 'TRANSPORTATION') return /GAS/.test(d) ? 'f' : 't';
-    const map = { GENERAL_MERCHANDISE: 's', RENT_AND_UTILITIES: 'u', MEDICAL: 'm', PERSONAL_CARE: 'p', GENERAL_SERVICES: 'v', HOME_IMPROVEMENT: 'h', ENTERTAINMENT: 'e', TRAVEL: 'a', GOVERNMENT_AND_NON_PROFIT: 'd', BANK_FEES: 'b' };
+    if (p === 'LOAN_PAYMENTS' || p === 'LOAN_DISBURSEMENTS') {
+      if (/CREDIT_CARD/.test(d) || p === 'LOAN_DISBURSEMENTS') return 'x';
+      if (/MORTGAGE/.test(d)) return 'hs';
+      if (/CAR_PAYMENT/.test(d)) return 'cp';
+      return 'l';
+    }
+    for (const [re, k] of BY_NAME) if (k && re.test(nm)) return k;
+    if (p === 'FOOD_AND_DRINK') return /GROCER/.test(d) ? 'g' : /COFFEE|VENDING/.test(d) ? 'cf' : 'r';
+    if (p === 'TRANSPORTATION') return /_GAS$/.test(d) ? 'f' : 't';
+    if (p === 'HOME_IMPROVEMENT') return /FURNITURE/.test(d) ? 'fu' : 'hw';
+    if (p === 'GENERAL_MERCHANDISE') {
+      if (/CLOTHING/.test(d)) return 'c';
+      if (/ELECTRONICS/.test(d)) return 'el';
+      if (/PET_SUPPLIES/.test(d)) return 'pt';
+      if (/GIFTS/.test(d)) return 'gf';
+      if (/PHARMAC/.test(d)) return 'ph';
+      return 's';
+    }
+    if (p === 'MEDICAL') return /PHARMAC/.test(d) ? 'ph' : /VETERINARY/.test(d) ? 'pt' : 'm';
+    if (p === 'RENT_AND_UTILITIES') return /_RENT$/.test(d) ? 'hs' : /TELEPHONE|INTERNET|CABLE/.test(d) ? 'tl' : 'ut';
+    if (p === 'GENERAL_SERVICES') return /AUTOMOTIVE/.test(d) ? 'au' : /INSURANCE/.test(d) ? 'in' : /EDUCATION/.test(d) ? 'ed' : /CHILDCARE/.test(d) ? 'cc' : 'sv';
+    if (p === 'GOVERNMENT_AND_NON_PROFIT') return /DONATION/.test(d) ? 'd' : 'tx';
+    const map = { PERSONAL_CARE: 'p', ENTERTAINMENT: 'e', TRAVEL: 'a', BANK_FEES: 'b' };
     return map[p] || 'o';
   }
   // Older category lists ("Food and Drink", "Supermarkets and Groceries").
   const c = (Array.isArray(t.category) ? t.category : []).join(' ').toLowerCase();
   if (/\bpayroll\b|\binterest earned\b/.test(c)) return 'i';
   if (/\btransfer\b|\bdeposit\b|credit card|\bpayment\b/.test(c)) return 'x';
+  for (const [re, k] of BY_NAME) if (k && re.test(nm)) return k;
   if (/supermarkets|groceries/.test(c)) return 'g';
+  if (/coffee/.test(c)) return 'cf';
   if (/food and drink|restaurants/.test(c)) return 'r';
   if (/gas stations/.test(c)) return 'f';
+  if (/hardware|home improvement/.test(c)) return 'hw';
+  if (/furniture/.test(c)) return 'fu';
+  if (/clothing/.test(c)) return 'c';
+  if (/pharmac/.test(c)) return 'ph';
   if (/travel|airlines|lodging/.test(c)) return 'a';
   if (/\bshops\b/.test(c)) return 's';
-  if (/utilities|rent/.test(c)) return 'u';
-  if (/healthcare|pharmac/.test(c)) return 'm';
-  if (/\bservice\b|insurance/.test(c)) return 'v';
+  if (/telecommunication|cable|internet/.test(c)) return 'tl';
+  if (/utilities/.test(c)) return 'ut';
+  if (/\brent\b/.test(c)) return 'hs';
+  if (/healthcare/.test(c)) return 'm';
+  if (/insurance/.test(c)) return 'in';
+  if (/charit|religious/.test(c)) return 'd';
+  if (/\bservice\b/.test(c)) return 'sv';
   if (/recreation|entertainment/.test(c)) return 'e';
   if (/bank fees/.test(c)) return 'b';
   return 'o';
@@ -526,7 +598,7 @@ function warnings(set, nums, txs, nowMs, alertItems = [], sites = []) {
 }
 
 module.exports = { fitTx, TX_BYTES,
-  TX_KEY, SET_KEY, DEFAULTS, KIND_NAME, kindOf, storeName, compact, pack, unpack, loadTx, saveTx, mergeTx, dropBank,
+  prevMonthOf: prevMonth, monthNameOf: monthName, TX_KEY, SET_KEY, DEFAULTS, KIND_NAME, CATS, CAT_GROUP, kindOf, squash, storeName, compact, pack, unpack, loadTx, saveTx, mergeTx, dropBank,
   todayIso, addDays, spendSay, storeSay, txSay, recentSay, moneyInSay, pendingSay, biggestSay, amountSay, flowSay, paceSay, monthsSay, weeksSay, byAccountSay, subsSay, cardsSay, savingsSay, settings, setOne, budgetSay, emailBills, repeating, billsSay, warnings,
 };
 module.exports.lastMonth = (nowMs) => prevMonth(todayIso(nowMs));
