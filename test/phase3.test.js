@@ -139,7 +139,7 @@ test('by voice: "what\'s my balance"; and with no bank linked it says where to l
   let c = await login(srv);
   await c.press('8');
   let r = await c.sayWords("what's my balance");
-  assert.match(r.text, /No bank is linked yet\. To link one, open your Dialdesk website and go to the Accounts page\./);
+  assert.match(r.text, /No bank is linked yet\. To link one, open your Dialdesk website and go to Money, Banks and budget\./);
   await linkTestBank(srv);
   c = await login(srv);
   await c.press('8');
@@ -151,7 +151,7 @@ test('no Plaid keys: key 1 stays in its place and says balances are not set up',
   const c = await login(srv);
   await c.press('7');
   const r = await c.press('1');
-  assert.match(r.text, /^Bank balances are not set up\. To hear them by phone, link your bank on your website, on the Accounts page\. Money\./);
+  assert.match(r.text, /^Bank balances are not set up\. To hear them by phone, link your bank on your website, under Money, Banks and budget\. Money\./);
   assert.equal((srv.plaidSeen || []).length, 0);
 }, { PLAID_CLIENT_ID: '', PLAID_SECRET: '' }));
 
@@ -228,29 +228,31 @@ test('website Accounts page with no keys, and with unapproved real-bank keys', a
 test('Settings: Security box with ON/OFF, caller-list safety check, pause switch, status lines', async () => {
   const { store, post, W } = webSetup();
   let r = await post({ a: 'login', pin: W });
+  r = await post({ k: r.k, p: 'features' });
+  assert.match(r.body, /Gelt and my bank, company support lines and package carriers/);
+  assert.match(r.body, /Shop As Go stay off/);
+  assert.match(r.body, /Let Dialdesk connect my calls<\/b> <span class="pill (on|off)">/);
   r = await post({ k: r.k, p: 'settings' });
+  assert.match(r.body, /Turn features on or off/);
+  r = await post({ k: r.k, p: 'security' });
   assert.match(r.body, /<h2>Security<\/h2>/);
   assert.match(r.body, /Confirmation PIN <span class="pill on">ACTIVE<\/span>/);
   assert.match(r.body, /Encryption of saved keys and bank links <span class="pill on">ACTIVE<\/span>/);
   assert.match(r.body, /Caller list <span class="pill off">OFF<\/span>/);
   assert.match(r.body, /<span class="pill on">LINE ON<\/span>/);
   assert.match(r.body, /Verification Email Calls/);
-  assert.match(r.body, /Gelt and my bank, company support lines and package carriers/);
-  assert.match(r.body, /Shop As Go stay off/);
-  assert.match(r.body, /href="https:\/\/dd\.example\/shop\?p=accounts">Accounts page/);
   assert.doesNotMatch(r.body, new RegExp(MK));
-  assert.match(r.body, /Let Dialdesk connect my calls<\/b> <span class="pill (on|off)">/);
-  r = await post({ a: 'security', k: r.k, p: 'settings', allow: '732 555' });
+  r = await post({ a: 'security', k: r.k, p: 'security', allow: '732 555' });
   assert.match(r.body, /Each caller number needs 10 digits/);
-  r = await post({ a: 'security', k: r.k, p: 'settings', allow: '7325550199' });
+  r = await post({ a: 'security', k: r.k, p: 'security', allow: '7325550199' });
   assert.match(r.body, /Check the box that says your own landline is in the list/);
   assert.equal(await store.get('security'), null);
-  r = await post({ a: 'security', k: r.k, p: 'settings', allow: '(732) 555-0199\n1-848-555-0100', mine: 'on', paused: 'on' });
+  r = await post({ a: 'security', k: r.k, p: 'security', allow: '(732) 555-0199\n1-848-555-0100', mine: 'on', paused: 'on' });
   assert.match(r.body, /Saved\. Trusted numbers: \d+\. Caller list ON \(2 numbers\)\. Phone line PAUSED\./);
   assert.deepEqual((await store.get('security')).allow, ['7325550199', '8485550100']);
   assert.match(r.body, /Caller list <span class="pill on">ON<\/span>/);
   assert.match(r.body, /<span class="pill off">PAUSED<\/span>/);
-  r = await post({ a: 'security', k: r.k, p: 'settings', allow: '' });
+  r = await post({ a: 'security', k: r.k, p: 'security', allow: '' });
   assert.match(r.body, /Saved\. Trusted numbers: \d+\. Caller list OFF\. Phone line ON\./);
 });
 

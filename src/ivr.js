@@ -378,7 +378,7 @@ function createIvr(deps) {
   // Email is not connected yet (a fresh line): say so, not "slow".
   function notConnected(step, k = '') {
     const pk = /^pk/.test(step || '') || (step === 'emenu' && k === '4');
-    return (pk ? 'Packages are found in your shipping emails, and email' : 'Email') + ' is not connected yet. To add it, open your Dialdesk website, sign in, and go to the Connect page. Back at the main menu. ';
+    return (pk ? 'Packages are found in your shipping emails, and email' : 'Email') + ' is not connected yet. To add it, open your Dialdesk website, sign in, and go to the Connections page. Back at the main menu. ';
   }
 
   // ---------- confirmation PIN (step-up) ----------
@@ -424,7 +424,7 @@ function createIvr(deps) {
     const reg = await alertRegistry();
     if (reg.off) return menu({ ...s, s: 'main' }, pre + 'Account alerts are turned off on your website. ' + MAIN_KEYS);
     const on = reg.enabled();
-    if (!on.length) return menu({ ...s, s: 'emenu' }, pre + 'Account alerts are not turned on yet. To choose them, open your Dialdesk website and go to the Accounts page. To go back, press star.');
+    if (!on.length) return menu({ ...s, s: 'emenu' }, pre + 'Account alerts are not turned on yet. To choose them, open your Dialdesk website and go to Email and packages, Account alerts. To go back, press star.');
     const saved = await alertsLib.savedAlerts(deps.store);
     if (!saved.t && deps.gmail) return goOn({ ...s, s: 'alload', go: 1 }, `${pre}One moment, I am checking your email for alerts.`);
     const keys = on.map((c) => `${c.title}, press ${alertsLib.KINDS.indexOf(c.kind) + 1}.`).join(' ');
@@ -794,15 +794,25 @@ function createIvr(deps) {
   // ---------- main menu ----------
   // Five groups, so the main menu is short. Old keys 6, 7 and 8 still work
   // quietly (weather, packages, ask), for people who learned them.
-  const MAIN_PROMPT = `For email, packages and letters, press 1. For directions, a taxi, flights or trips, press 2. For shopping, press 3. To find a phone number, reach a company or call someone, press 4. For the weather and markets today, press 5. For minyanim and zmanim, press 6. For bank balances${DESK ? ' and paying someone' : ''}, press 7. To ask the assistant anything, or say what you want, press 8. To end the call, press 9. For help, press 0.`;
+  // Parts the owner turned off on the website (Features) are left out;
+  // the other keys keep their numbers.
+  const OFF = new Set(Array.isArray(cfg.off) ? cfg.off : []);
+  const AREA_KEY = { mail: '1', travel: '2', shop: '3', calls: '4', today: '5', minyan: '6', money: '7', ask: '8' };
+  const offKey = (k) => Object.entries(AREA_KEY).some(([id, key]) => key === k && OFF.has(id));
+  const only = (parts) => parts.filter(([k]) => !offKey(k)).map(([, t]) => t).join(' ');
+  const OFF_SAY = 'That part is turned off. You can turn it back on on your website, on the Features page. ';
+  // What each spoken request belongs to, so a part that is off stays off.
+  const INTENT_AREA = { email: 'mail', mailfrom: 'mail', packages: 'mail', letter: 'mail', writemail: 'mail', alerts: 'mail', flights: 'travel', car: 'travel', directions: 'travel', nearby: 'travel', outings: 'travel', bestprice: 'shop', shop: 'shop', list: 'shop', unlist: 'shop', orders: 'shop', call: 'calls', find: 'calls', book: 'calls', chat: 'calls', support: 'calls', today: 'today', weather: 'today', news: 'today', markets: 'today', stock: 'today', invest: 'today', minyan: 'minyan', zmanim: 'minyan', fast: 'minyan', balance: 'money', money: 'money', sites: 'money', agent: 'money', ask: 'ask' };
+  const MAIN_PROMPT = `${only([['1', 'For email, packages and letters, press 1.'], ['2', 'For directions, a taxi, flights or trips, press 2.'], ['3', 'For shopping, press 3.'], ['4', 'To find a phone number, reach a company or call someone, press 4.'], ['5', 'For the weather and markets today, press 5.'], ['6', 'For minyanim and zmanim, press 6.'], ['7', `For bank balances${DESK ? ' and paying someone' : ''}, press 7.`], ['8', 'To ask the assistant anything, or say what you want, press 8.']])} To end the call, press 9. For help, press 0.`;
   // The way in: say what you want first. Speech is on only here, once a
   // call (each listen costs about 2 cents), and keys still work.
   const MAIN_SAY = 'How may I help you? Please tell me what you need, for example, Mincha near home, or call Mom. For the full list of options, press 0.';
   // The start listens a little longer: callers often pause before they speak.
   const START_OPTS = () => ({ input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', hints: SAY_HINTS });
   // The keys in brief (0 at the main menu); 0 again gives the full sentences.
-  const MAIN_BRIEF = `Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. ${LETTERS}, 7. Ask the assistant, 8. Hang up, 9. For more detail on any key, press 0 again.`;
-  const MAIN_KEYS = `Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. ${LETTERS}, 7. Ask the assistant, 8. Hang up, 9. Help, 0.`;
+  const BRIEF_PARTS = [['1', 'Email, 1.'], ['2', 'Getting around, 2.'], ['3', 'Shopping, 3.'], ['4', 'Calls and contacts, 4.'], ['5', 'Today, 5.'], ['6', 'Minyan and zmanim, 6.'], ['7', `${LETTERS}, 7.`], ['8', 'Ask the assistant, 8.']];
+  const MAIN_BRIEF = `${only(BRIEF_PARTS)} Hang up, 9. For more detail on any key, press 0 again.`;
+  const MAIN_KEYS = `${only(BRIEF_PARTS)} Hang up, 9. Help, 0.`;
   const MAIN_SHORT = 'How may I help you? To speak your request, press 8. For the full list of options, press 0.';
   // Good morning, afternoon or evening, by the time at home (Eastern).
   const MAIN_SAY_SHORT = 'How may I help? For the full list of options, press 0.';
@@ -815,13 +825,15 @@ function createIvr(deps) {
   const MAIN_HELP = 'On every menu, star goes back. To hear where to find each thing, press 0 again.';
   // Where to find each thing, by what people look for (0, 0, 0 at the
   // main menu). Short pages; the first key of any line goes there.
-  const INDEX = [
+  const INDEX_ALL = [
     'Where to find things. The next minyan near home: 6, then 1. Shacharis, Mincha or Maariv: 6, then 2, 3 or 4. Zmanim: 6, then 5. Every shul nearby: 6, then 6. The weather: 5, then 1. Stocks and dollar rates: 5, then 2.',
     'Your emails: 1, then 1. Write an email: 1, then 2. Your packages: 1, then 3. A letter by mail or fax: 1, then 6. Bank balances: 7, then 1. Paying someone through Gelt or your bank: 7, then 2.' + (AGENTS ? ' An agent like Shopasgo: 7, then 3.' : ''),
     'Directions: 2, then 1. Places nearby, like kosher food, a shul or a pharmacy: 2, 1, then 2. A taxi or car service: 2, then 2. Flights: 2, then 3. Trips and Chol HaMoed outings: 2, then 4.',
     'The best price for your shopping list: 3, then 1. Your list: 3, then 2. Your orders: 3, then 4.',
     'Find a phone number: 4, then 1. Reach a company without logging in: 4, then 2. Your address book: 4, then 3. Speed dial: 4, then 4. Ask the assistant any question: 8.',
   ];
+  // Lines for parts that are turned off are left out.
+  const INDEX = INDEX_ALL.map((pg) => pg.split(/(?<=\.)\s+(?=[A-Z])/).filter((x) => { const k = /:\s*(\d)/.exec(x); return !k || !offKey(k[1]); }).join(' ')).filter((pg) => /:\s*\d/.test(pg));
   function indexPage(s, pre = '') {
     const i = Math.min(Math.max(0, s.ip | 0), INDEX.length - 1);
     const last = i === INDEX.length - 1;
@@ -835,7 +847,7 @@ function createIvr(deps) {
   }
   // Key 7: trips, outings and vacations (Chol HaMoed, Bein Hazmanim, a day off).
   function tripsMenu(s, pre = '') {
-    if (!deps.directions || !deps.directions.outingsAt) return menu({ ...s, s: 'main' }, 'Trips and outings need Google Maps, on your website, on the Connect page. ' + MAIN_SHORT);
+    if (!deps.directions || !deps.directions.outingsAt) return menu({ ...s, s: 'main' }, 'Trips and outings need Google Maps, on your website, on the Connections page. ' + MAIN_SHORT);
     const home = Number.isFinite(cfg.homeLat);
     const text = home
       ? 'For things to do near home, press 1. For a trip somewhere else, like the Catskills or Orlando, press 2.'
@@ -888,7 +900,7 @@ function createIvr(deps) {
   async function goKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
     if (k === '1') {
-      if (!deps.directions) return goMenu(s, 'Directions need Google Maps, on your website, on the Connect page. ');
+      if (!deps.directions) return goMenu(s, 'Directions need Google Maps, on your website, on the Connections page. ');
       return deps.directions.start(s, ctx);
     }
     if (k === '2') return carMenu(s);
@@ -898,7 +910,7 @@ function createIvr(deps) {
   }
   async function errKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
-    if (k === '1') return BAL_ON ? balMenu(s) : errMenu(s, 'Bank balances are not set up. To hear them by phone, link your bank on your website, on the Accounts page. ');
+    if (k === '1') return BAL_ON ? balMenu(s) : errMenu(s, 'Bank balances are not set up. To hear them by phone, link your bank on your website, under Money, Banks and budget. ');
     if (k === '2') return DESK ? payMenu(s) : errMenu(s, NO_MONEY);
     if (k === '3') return AGENTS ? agentMenu(s) : errMenu(s, NO_AGENTS);
     if (k === '4' && SITES_ON) return sitesMenu(s);
@@ -928,7 +940,7 @@ function createIvr(deps) {
     if (cfg.kill || a.off) return errMenu(s, pre + 'Account features are turned off on your website. ');
     if (!deps.vaultOn) return errMenu(s, pre + 'Bank balances need encryption turned on first. ');
     const b = await plaidLib.savedBanks(deps.store).catch(() => ({ items: [] }));
-    if (!b.items.some((x) => x.mode === deps.plaid.mode)) return errMenu(s, pre + 'No bank is linked yet. To link one, open your Dialdesk website and go to the Accounts page. ');
+    if (!b.items.some((x) => x.mode === deps.plaid.mode)) return errMenu(s, pre + 'No bank is linked yet. To link one, open your Dialdesk website and go to Money, Banks and budget. ');
     if (!stepUpFresh(s, now())) {
       await deps.store.set(SU_KEY(s), { back: { ...s, s: 'g3', bs: undefined }, k: '1' }, 600);
       return stepUpAsk({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'su', sa: 0 }, `${pre}Bank balances are private. `);
@@ -967,7 +979,7 @@ function createIvr(deps) {
   }
   // Totals first (cash, credit cards, net) and any warnings, then the
   // other pages on request. Nothing here can move money.
-  const RELOGIN = 'Your bank needs you to sign in again. Open the Accounts page on your website to reconnect it.';
+  const RELOGIN = 'Your bank needs you to sign in again. On your website, go to Money, Banks and budget to reconnect it.';
   async function balShow(s, r, part = 'sum') {
     if (!r.accounts.length) return menu({ ...s, s: 'balerr' }, `${r.relogin ? RELOGIN : 'I cannot reach your bank right now. Please try again later.'} ${BAL_NAV}`);
     if (part !== 'sum') return balPage(s, part, r);
@@ -1065,7 +1077,9 @@ function createIvr(deps) {
   // The budget, by category (budget.js). Key 1 the categories, 2 move
   // money between them, 3 make a plan, 4 change one, 6 the monthly total,
   // 7 warnings, 8 rollover, 9 the 50 30 20 check.
-  const budgetKeys = (b) => `For each category and what is left, press 1. To move money from one category to another, press 2. To make a plan from what you really spend, press 3. To change one category, press 4. To set your monthly total, press 6. For warnings, press 7. ${b && b.roll ? 'Money left in a category goes on to next month. To turn that off, press 8.' : 'Money left in a category does not go on to next month. To turn that on, press 8.'} For the 50, 30, 20 check, press 9. To go back, press star.`;
+  // Four choices; the rest are under 9 (and 6, 7 and 8 still work here).
+  const budgetKeys = () => 'For each category and what is left, press 1. To move money between categories, press 2. To make a plan from what you really spend, press 3. To change one category, press 4. For more choices, like your monthly total and warnings, press 9. To go back, press star.';
+  const bgMoreKeys = (b) => `To set your monthly total, press 6. For warnings, press 7. ${b && b.roll ? 'Money left in a category goes on to next month. To turn that off, press 8.' : 'Money left in a category does not go on to next month. To turn that on, press 8.'} For the 50, 30, 20 check, press 9. To go back, press star.`;
   const BUDGET_KEYS = budgetKeys({ roll: true });
   const BGL_KEYS = 'To hear it again, press 5. For the budget choices, press star.';
   const WARN_KEYS = 'To change the low balance warning, press 1. To change the big charge warning, press 2. To go back, press star.';
@@ -1172,7 +1186,9 @@ function createIvr(deps) {
   const AMT_SAY = { budget: 'your monthly total', low: 'the low balance warning', big: 'the big charge warning' };
   async function budgetData() { const r = await bankNow(); return r ? { r, d: await moneyData(r) } : null; }
   async function balBudgetKey(s, k) {
+    if (k === '*' && s.bx) { const x = await budgetData(); return x ? balPage({ ...s, bx: undefined }, 'bg', x.r) : menu({ ...s, bx: undefined }, BUDGET_KEYS); }
     if (k === '*') return menu({ ...s, s: 'bal', bp: undefined }, BAL_KEYS);
+    if (s.bx && k !== '9') s = { ...s, bx: undefined };
     if (!stepUpFresh(s, now())) return balMenu(s);
     const x = await budgetData();
     if (!x) return menu(s, `I cannot reach your bank right now. ${BUDGET_KEYS}`);
@@ -1190,7 +1206,7 @@ function createIvr(deps) {
         audit('money-setting', { which: 'rollover' });
         return menu(s, `${b.roll ? 'Done. Money left in a category now goes on to next month.' : 'Done. Each month now starts with just the plan.'} ${budgetKeys(b)}`);
       }
-      case '9': return balPage(s, 'fifty', x.r);
+      case '9': return s.bx ? balPage({ ...s, bx: undefined }, 'fifty', x.r) : menu({ ...s, bx: 1 }, bgMoreKeys(x.d.b));
       default: return menu(s, `That key is not an option. ${budgetKeys(x.d.b)}`);
     }
   }
@@ -1336,7 +1352,7 @@ function createIvr(deps) {
     const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
     if (cfg.kill || a.off) return errMenu(s, pre + 'Account features are turned off on your website. ');
     const v = await sitesLib.load(deps.store).catch(() => null);
-    if (!v || !v.pub || !v.list.length) return errMenu(s, pre + 'No website accounts are added yet. To add them, open your Dialdesk website and go to the Accounts page. ');
+    if (!v || !v.pub || !v.list.length) return errMenu(s, pre + 'No website accounts are added yet. To add them, open your Dialdesk website and go to Money, Bills on websites. ');
     if (!v.on) return errMenu(s, pre + 'The login helper is turned off on your website. ');
     if (!stepUpFresh(s, now())) {
       await deps.store.set(SU_KEY(s), { back: { ...s, s: 'g3', bs: undefined }, k: '4' }, 600);
@@ -1409,6 +1425,7 @@ function createIvr(deps) {
   mctx.directionsTo = deps.directions && deps.directions.directionsTo ? (s, id, name) => deps.directions.directionsTo(s, ctx, id, name) : null;
 
   async function mainKey(s, k) {
+    if (offKey(k)) return menu(s, OFF_SAY + MAIN_KEYS);
     switch (k) {
       // Email answers in a fresh request: the Gmail script can take several seconds to wake up.
       case '1': return goOn({ ...s, s: 'emenu', go: 1 }, 'One moment.');
@@ -1465,7 +1482,7 @@ function createIvr(deps) {
       return messageHeader({ ...s, s: 'msg', fw: undefined }, `Sent to ${to.name}. `);
     } catch (e) {
       log('email-forward', { step: 'failed', kind: e.kind || 'internal' });
-      return messageHeader({ ...s, s: 'msg', fw: undefined }, e.kind === 'old-script' ? 'Forwarding needs the new email script. Update it on your website, on the Connect page. ' : 'Sorry, it did not go through. ');
+      return messageHeader({ ...s, s: 'msg', fw: undefined }, e.kind === 'old-script' ? 'Forwarding needs the new email script. Update it on your website, on the Connections page. ' : 'Sorry, it did not go through. ');
     }
   }
 
@@ -1629,7 +1646,7 @@ function createIvr(deps) {
     if (!picked) {
       if (k === '*') return goMenu(s);
       if (k === '1') {
-        if (!CAN_TAXI) return carMenu(s, 'Finding car services needs Google Maps, on your website, on the Connect page. ');
+        if (!CAN_TAXI) return carMenu(s, 'Finding car services needs Google Maps, on your website, on the Connections page. ');
         return goOn({ ...s, s: 'taxiload', go: 1, tj: undefined, tp: 0 }, 'One moment, I am finding taxis and car services near you.');
       }
       if (k === '2') return myCarsMenu(s);
@@ -1799,7 +1816,7 @@ function createIvr(deps) {
   async function mailMenu(s, pre = '') {
     if (!deps.store) return lettersHome(s, 'Letters are not set up yet. ');
     if (!canMailIt() && !canFaxIt() && (deps.postMail || deps.fax)) return addHere(s, '', 'Sending a letter needs someone to send to. ', 'mail');
-    if (!canMailIt() && !canFaxIt()) return lettersHome(s, 'Sending letters by mail or fax needs a mailing address or a fax number. Add them on your website, on the More services page, or by phone in your address book: from the main menu press 4, then 3. ');
+    if (!canMailIt() && !canFaxIt()) return lettersHome(s, 'Sending letters by mail or fax needs a mailing address or a fax number. Add them on your website, under Email and packages, Letters and fax, or by phone in your address book: from the main menu press 4, then 3. ');
     const pdfOk = canMailIt() && deps.gmail && deps.gmail.attachment;
     return menu({ ...s, s: 'mlm', ew: undefined, lm: undefined, mq: undefined, mp: undefined, mt: undefined }, pre + `Letters by mail or fax. To say a new letter, press 1.${pdfOk ? ' To mail a P D F from your email, press 2.' : ''} To go back, press star.`);
   }
@@ -1969,7 +1986,7 @@ function createIvr(deps) {
         const subject = s.ew ? (myName ? `A message from ${myName}` : 'A message') : (myName ? `A letter from ${myName}` : 'A letter');
         const att = s.ew ? attList(d) : [];
         if (att.length) {
-          if (!deps.gmail.send2) return letterRead(s, 'Sending attachments needs the new email script. Update it on your website, on the Connect page. Nothing was sent. ');
+          if (!deps.gmail.send2) return letterRead(s, 'Sending attachments needs the new email script. Update it on your website, on the Connections page. Nothing was sent. ');
           const docs = att.filter((a) => a.k === 'd').map((a) => ({ name: a.file || 'Document.pdf', b64: require('./pdf').textPdf(a.text || '').pdf.toString('base64') }));
           const files = att.filter((a) => a.k === 'm').map((a) => ({ m: a.m, n: a.n }));
           await deps.gmail.send2(to.email, subject, L.letterText({ body: d.text, toName: to.name, fromName: myName }), { files, docs });
@@ -1987,13 +2004,13 @@ function createIvr(deps) {
       return mailMenu(back, `Done. Your fax is on its way to ${to.name}. It usually arrives in a few minutes. `);
     } catch (e) {
       log('letter', { step: 'failed', how: s.lm, kind: e.kind || 'internal', status: e.status || 0 });
-      const why = needsPay(e) ? onlineOnly(s.lm === 'fax' || e.kind === 'fax' ? 'Your Telnyx fax account' : 'Your PostGrid account', s.lm === 'fax' || e.kind === 'fax' ? 'telnyx.com, under Billing' : 'postgrid.com, under Billing') + 'Nothing was sent. ' : e.kind === 'old-script' ? 'This needs the new email script. Update it on your website, on the Connect page. Nothing was sent. ' : e.kind === 'too-big' ? 'The attachments are too big to email together. Take one off with 7, then try again. Nothing was sent. ' : e.kind === 'fax-setup' ? 'Your fax account is not finished. See the Connect page on your website. ' : 'Sorry, it did not go through. Nothing was sent. ';
+      const why = needsPay(e) ? onlineOnly(s.lm === 'fax' || e.kind === 'fax' ? 'Your Telnyx fax account' : 'Your PostGrid account', s.lm === 'fax' || e.kind === 'fax' ? 'telnyx.com, under Billing' : 'postgrid.com, under Billing') + 'Nothing was sent. ' : e.kind === 'old-script' ? 'This needs the new email script. Update it on your website, on the Connections page. Nothing was sent. ' : e.kind === 'too-big' ? 'The attachments are too big to email together. Take one off with 7, then try again. Nothing was sent. ' : e.kind === 'fax-setup' ? 'Your fax account is not finished. See the Connections page on your website. ' : 'Sorry, it did not go through. Nothing was sent. ';
       return letterRead(s, why);
     }
   }
   async function mailPickMenu(s, pre = '') {
-    if (!deps.postMail) return mailMenu(s, 'Mailing documents is not set up yet. On your website, on the Connect page, add a PostGrid key. ');
-    if (!MAIL_TO.length) return mailMenu(s, 'You have no mailing addresses yet. Add them on your website, on the More services page. ');
+    if (!deps.postMail) return mailMenu(s, 'Mailing documents is not set up yet. On your website, on the Connections page, add a PostGrid key. ');
+    if (!MAIL_TO.length) return mailMenu(s, 'You have no mailing addresses yet. Add them on your website, under Email and packages, Letters and fax. ');
     if (!deps.gmail || !deps.gmail.attachment) return mailMenu(s, 'Your email is not connected. ');
     if ((await lettersUsed()) >= MAIL_LIMIT) return mailMenu(s, `You already mailed ${MAIL_LIMIT} letters this month, your limit. `);
     let found = [];
@@ -2037,7 +2054,7 @@ function createIvr(deps) {
     const from = await returnAddress();
     if (!from) return mailMenu(back, 'I need your own address for the return address. ');
     let a;
-    try { a = await deps.gmail.attachment(pick.id, pick.n); } catch (e) { log('postmail', { step: 'att', kind: e.kind || 'internal' }); return mailMenu(back, e.kind === 'old-script' ? 'This needs the new email script. Update it on your website, on the Connect page. ' : 'I could not open that document. Nothing was mailed. '); }
+    try { a = await deps.gmail.attachment(pick.id, pick.n); } catch (e) { log('postmail', { step: 'att', kind: e.kind || 'internal' }); return mailMenu(back, e.kind === 'old-script' ? 'This needs the new email script. Update it on your website, on the Connections page. ' : 'I could not open that document. Nothing was mailed. '); }
     if (a.big || !a.data || !(isPdf(a.name) || /pdf/i.test(a.type))) return mailMenu(back, 'That document is too big or is not a P D F. Nothing was mailed. ');
     try {
       const r = await deps.postMail.send({ pdf: a.data, to, from, description: 'Dialdesk letter' });
@@ -2223,7 +2240,7 @@ function createIvr(deps) {
   const EMAIL_KEYS = 'To write an email, press 2. To track your packages, press 3. To find emails from someone, press 4. For folders, press 5. To send a letter by mail or fax, press 6.';
   // Write an email: say it, hear it written up, choose who gets it, press 1.
   function writeEmail(s) {
-    if (!(deps.gmail && deps.gmail.send)) return emailHome(s, 'Sending email needs the email script from your website, on the Connect page. ');
+    if (!(deps.gmail && deps.gmail.send)) return emailHome(s, 'Sending email needs the email script from your website, on the Connections page. ');
     if (!FWD_TO.length && deps.store) return addHere({ ...s, ew: 1 }, '2', 'To write an email, first add someone with an email address. ', 'ew');
     if (!FWD_TO.length) return emailHome(s, 'No one with an email address is in your address book yet. ');
     return deps.store ? putDraft(s, {}).then(() => letterSay({ ...s, ew: 1 })) : emailHome(s, 'Writing email is not set up yet. ');
@@ -2355,7 +2372,7 @@ function createIvr(deps) {
       return messageHeader({ ...s, s: 'msg', d: undefined }, 'Your reply was sent. ');
     } catch (e) {
       log('email-reply', { step: 'failed', kind: e.kind || 'internal' });
-      return messageHeader({ ...s, s: 'msg', d: undefined }, e.kind === 'old-script' ? 'Replying needs the new email script. Update it on your website, on the Connect page. ' : 'Sorry, the reply did not go through. ');
+      return messageHeader({ ...s, s: 'msg', d: undefined }, e.kind === 'old-script' ? 'Replying needs the new email script. Update it on your website, on the Connections page. ' : 'Sorry, the reply did not go through. ');
     }
   }
 
@@ -2381,12 +2398,12 @@ function createIvr(deps) {
         if (!m.attachments.length || !deps.gmail.attachment) return menu(s, 'This message has no attachment I can open. ' + msgPrompt());
         const n = (s.ai || 0) % m.attachments.length;
         let out = 'I could not open that attachment.';
-        try { const a = await deps.gmail.attachment(s.ids[s.i], n); out = await deps.describe(a); } catch (e) { log('email-attachment', { kind: e.kind || 'internal' }); if (e.kind === 'old-script') out = 'Opening attachments needs the new email script. Update it on your website, on the Connect page.'; }
+        try { const a = await deps.gmail.attachment(s.ids[s.i], n); out = await deps.describe(a); } catch (e) { log('email-attachment', { kind: e.kind || 'internal' }); if (e.kind === 'old-script') out = 'Opening attachments needs the new email script. Update it on your website, on the Connections page.'; }
         log('email-attachment', { n });
         const more = m.attachments.length > 1 ? ` For the next attachment, press 8 again.` : '';
         return menu({ ...s, ai: n + 1 }, `Attachment ${n + 1} of ${m.attachments.length}, ${fileLabel(m.attachments[n])}. ${out}${more} ` + msgPrompt());
       }
-      case '7': return canForward() ? forwardMenu(s) : menu(s, 'Forwarding needs the new email script. Update it on your website, on the Connect page. ' + msgPrompt());
+      case '7': return canForward() ? forwardMenu(s) : menu(s, 'Forwarding needs the new email script. Update it on your website, on the Connections page. ' + msgPrompt());
       case '*': return s.pg !== undefined && s.ids.length > 1 ? listPage(s, s.pg) : emailHome(s);
       default: return menu(s, 'That key is not an option. ' + msgPrompt());
     }
@@ -2612,7 +2629,7 @@ function createIvr(deps) {
   // store). What the caller said stays in Sync for this call only.
   const PF_KEY = (s) => 'pfq:' + s.c;
   function phoneSay(s, pre = '') {
-    if (!deps.directions || !deps.directions.lookup) return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Finding a phone number by name needs Google Maps, on your website, on the Connect page. To call a number you know, type it now, 10 digits. To go back, press star.', { numDigits: 10, timeout: 10 });
+    if (!deps.directions || !deps.directions.lookup) return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Finding a phone number by name needs Google Maps, on your website, on the Connections page. To call a number you know, type it now, 10 digits. To go back, press star.', { numDigits: 10, timeout: 10 });
     return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name. Or, to call a number you know, type it now, 10 digits.', { ...ASK_SAY, input: 'dtmf speech', numDigits: 10, hints: BUSINESS_HINTS });
   }
   async function phoneHeard(s, speech, k) {
@@ -2709,7 +2726,7 @@ function createIvr(deps) {
   const WC_MAX_MS = 45 * 60000;
   const WC_KEYS = 'To answer, press 1 and speak. To hear the last message again, press 5. To end the chat, press 9.';
   function chatAsk(s, pre = '') {
-    if (!deps.webchat || !deps.ask || !deps.store) return askMenu(s, 'Website chat is not set up yet. It is turned on from your website, on the Connect page. ');
+    if (!deps.webchat || !deps.ask || !deps.store) return askMenu(s, 'Website chat is not set up yet. It is turned on from your website, on the Connections page. ');
     return menu({ ...s, s: 'wc' }, pre + 'Say the company you want to chat with, like Verizon, Amazon, or your bank. It works only for chats that do not need you to log in.', ASK_SAY);
   }
   async function chatHeard(s, speech, k) {
@@ -2751,7 +2768,7 @@ function createIvr(deps) {
     await deps.store.set('chatping:' + chat.id, now(), WC.TTL);
     const r = await WC.startRunner({ ...deps.webchat, chat, base: cfg.baseUrl });
     log('webchat', { step: 'start', ok: r.ok, status: r.status });
-    if (!r.ok) return askMenu(s, r.status === 401 || r.status === 403 || r.status === 404 ? 'GitHub did not accept the chat key. Check it on your website, on the Connect page. ' : 'The chat could not start right now. Please try again in a few minutes. ');
+    if (!r.ok) return askMenu(s, r.status === 401 || r.status === 403 || r.status === 404 ? 'GitHub did not accept the chat key. Check it on your website, on the Connections page. ' : 'The chat could not start right now. Please try again in a few minutes. ');
     return chatPause({ ...s, s: 'wcw', wi: chat.id, wo: 0, wt: now(), wq: 0 }, 'Opening the chat. Please hold.');
   }
   // Hold the line a few seconds, then look again.
@@ -2960,7 +2977,7 @@ function createIvr(deps) {
   async function pkgLiveStart(s, n, cid, back) {
     if (!tracker) {
       const call = CARRIER_PHONES[cid] && cfg.connect ? ` Or press 6 to call ${CARRIER_SAY[cid]} and type the number there.` : '';
-      return menu(s, `Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9.${call} ` + (back === 'pkg' ? pkgPrompt(await pkgNow(s)) : PKTL_PROMPT(cid)));
+      return menu(s, `Live tracking from the carrier needs the free Ship24 key, on your website, on the Connections page, box 9.${call} ` + (back === 'pkg' ? pkgPrompt(await pkgNow(s)) : PKTL_PROMPT(cid)));
     }
     if (deps.store) await deps.store.set(PKQ(s), { n, cid }, 900).catch(() => {});
     return goOn({ ...s, s: 'pklive', pb: back, go: 1 }, `One moment, I am asking ${CARRIER_SAY[cid] || 'the carrier'}.`);
@@ -2975,7 +2992,7 @@ function createIvr(deps) {
     let text;
     if (r.ok) text = speakLive(r, CARRIER_SAY[d.cid] || '', now());
     else if (r.why === 'limit') text = `Live tracking has used all ${r.limit} free packages for this month. It starts again next month.`;
-    else if (r.why === 'key') text = 'Ship24 did not accept the key. Connect it again on your website, on the Connect page, box 9.';
+    else if (r.why === 'key') text = 'Ship24 did not accept the key. Connect it again on your website, on the Connections page, box 9.';
     else if (r.why === 'none') text = 'The carrier has no update for this number yet. A new label can take a day to show up.';
     else text = 'The carrier did not answer in time. Try again in a minute.';
     log('packages', { step: 'live', ok: !!r.ok, why: r.why || '' });
@@ -2999,7 +3016,7 @@ function createIvr(deps) {
   async function pkgTypedSay(s, pre = '') {
     const d = (deps.store && await deps.store.get(PKQ(s)).catch(() => null)) || {};
     const who = CARRIER_SAY[d.cid] ? `That looks like a ${CARRIER_SAY[d.cid].replace(/^the /, '')} number. ` : 'I am not sure which carrier that number is from. ';
-    const live = tracker ? '' : 'Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9. ';
+    const live = tracker ? '' : 'Live tracking from the carrier needs the free Ship24 key, on your website, on the Connections page, box 9. ';
     return menu({ ...s, s: 'pktl' }, `${pre}${who}${live}${PKTL_PROMPT(d.cid)}`);
   }
   async function pkgTypedKey(s, k) {
@@ -3023,7 +3040,7 @@ function createIvr(deps) {
   }
 
   async function startPackages(s) {
-    if (!deps.gmail) return menu({ ...s, s: 'pkgl', ids: [], dl: 0 }, 'Your packages are found in your shipping emails, and your email is not connected yet. Connect it on your website, on the Connect page. To check a tracking number you have, press 7. To go back, press star.');
+    if (!deps.gmail) return menu({ ...s, s: 'pkgl', ids: [], dl: 0 }, 'Your packages are found in your shipping emails, and your email is not connected yet. Connect it on your website, on the Connections page. To check a tracking number you have, press 7. To go back, press star.');
     if (deps.store && deps.store.del) { try { await deps.store.del(PKG_KEY(s)); } catch { /* read fresh anyway */ } }
     const pk = await pkgAll(s);
     log('packages', { count: pk.length });
@@ -3239,6 +3256,7 @@ function createIvr(deps) {
     let it;
     try { it = deps.understand ? await deps.understand(speech) : intent.rules(speech); } catch { it = intent.rules(speech); }
     log('say', { do: it.do });
+    if (OFF.has(INTENT_AREA[it.do])) return menu(m, OFF_SAY + MAIN_KEYS);
     const placeKeys = async (place, last) => {
       if (place === 'home' && Number.isFinite(cfg.homeLat)) return ['6', last];
       if (place && place !== 'home' && deps.store && deps.directions) {
@@ -3309,7 +3327,7 @@ function createIvr(deps) {
       }
       case 'car': return play(m, ['2', '2', '1']);
       case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1', '1'], 'Directions.');
-      case 'sites': return SITES_ON ? sitesMenu({ ...m, s: 'g3', sn: it.name ? String(it.name).slice(0, 30) : undefined }) : menu(m, 'The login helper is not set up. To set it up, open the Accounts page on your website. ' + MAIN_KEYS);
+      case 'sites': return SITES_ON ? sitesMenu({ ...m, s: 'g3', sn: it.name ? String(it.name).slice(0, 30) : undefined }) : menu(m, 'The login helper is not set up. To set it up, open your website and go to Money, Bills on websites. ' + MAIN_KEYS);
       case 'balance':
         if (BAL_ON) return balMenu({ ...m, s: 'g3', bw: it.part || undefined, bm: it.part === 'store' && it.store ? String(it.store).slice(0, 40) : it.part === 'amount' && it.amt ? String(it.amt).slice(0, 7) : (it.part === 'cat' || it.part === 'catbg') && it.cat ? String(it.cat).slice(0, 3) : it.part === 'move' && it.move ? String(it.move).slice(0, 20) : undefined });
         return alertsKey({ ...m, s: 'al', ab: 'main' }, String(alertsLib.KINDS.indexOf(it.part === 'bills' ? 'bills' : 'bank') + 1));
@@ -3672,7 +3690,7 @@ function createIvr(deps) {
       case 'ml':
         return mailPickMenu(s, opt.help ? 'Help. Pick the email that has the document. ' : '');
       case 'mlto':
-        return mailToMenu(s, opt.help ? 'Help. Add mailing addresses on your website, on the More services page. ' : '');
+        return mailToMenu(s, opt.help ? 'Help. Add mailing addresses on your website, under Email and packages, Letters and fax. ' : '');
       case 'mlok':
         return mailToKey(s, String((s.mt || 0) + 1));
       case 'car':

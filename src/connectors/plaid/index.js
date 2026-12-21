@@ -487,7 +487,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
 function slowSay(r, timeSay = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })) {
   const slow = Array.isArray(r && r.slow) ? r.slow : [];
   const relog = Array.isArray(r && r.relog) ? r.relog : [];
-  const need = relog.map((n) => `${n} needs you to sign in again: on your website's Accounts page, click Sign in again next to ${n}.`).join(' ');
+  const need = relog.map((n) => `${n} needs you to sign in again: on your website's Money section, on Banks and budget, click Sign in again next to ${n}.`).join(' ');
   if (!slow.length) return need;
   const stale = Array.isArray(r.stale) ? r.stale : [];
   return slow.map((n) => {

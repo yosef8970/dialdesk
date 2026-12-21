@@ -289,7 +289,7 @@ const cents = (v) => Math.round(Number(v) * 100);
 const CARD_TAIL = ' The minimum payment and due date are on each card\'s statement; bills found in your email are under bills due.';
 function cardsSay(nums) {
   const cards = (nums || []).filter((a) => a.type === 'credit' && a.usd);
-  if (!cards.length) return 'No credit card is linked. To add one, link the bank that gives the card on your website, on the Accounts page.';
+  if (!cards.length) return 'No credit card is linked. To add one, link the bank that gives the card on your website, under Money, Banks and budget.';
   const owed = cards.reduce((s, a) => s + (a.cur != null ? cents(a.cur) : 0), 0);
   const each = cards.map((a) => {
     const end = a.m4 ? ` ending in ${spell4(a.m4)}` : '';
@@ -411,7 +411,7 @@ function billsSay(alertItems, txs, nowMs, { emailOn = true, sites = [] } = {}) {
   if (!parts.length) {
     return emailOn
       ? 'I found no bills due. Bills are found in bill emails from known companies, and in charges that come back every month.'
-      : 'I found no repeating bills in your bank charges. To also find bills in your email, turn on Bills and autopay on your website, on the Accounts page.';
+      : 'I found no repeating bills in your bank charges. To also find bills in your email, turn on Bills and autopay on your website, under Email and packages, Account alerts.';
   }
   return parts.join(' ');
 }

@@ -105,7 +105,7 @@ async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history 
   if (BLOCKED.test(q) || badText(q)) return { text: REFUSE, ok: true, blocked: true };
   if (PERSONAL.test(q)) return { text: PERSONAL_TEXT, ok: true, blocked: true };
   if (CHOICE.test(q) && !/\brecipe|how (do|to) (i |you )?(make|cook|bake)\b/i.test(q)) return { text: CHOICE_TEXT, ok: true, blocked: true };
-  if (!apiKey) return { text: 'Ask anything needs the A I key. Add it on your website, on the Connect page.', ok: false };
+  if (!apiKey) return { text: 'Ask anything needs the A I key. Add it on your website, on the Connections page.', ok: false };
   const when = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(now));
   const messages = [];
   for (const h of history.slice(-10)) {

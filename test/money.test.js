@@ -301,6 +301,11 @@ test('by phone: a plan for every category, change one, move money, rollover, one
   assert.match(r.text, /^Done\. Groceries: 120 dollars of 130 dollars \(20 dollars moved out\)\. 10 dollars left\. Hardware and home repair: 0 dollars of 20 dollars \(20 dollars moved in\)\. 20 dollars left\. No money moved between your accounts/);
   r = await c.press('8');
   assert.match(r.text, /^Done\. Each month now starts with just the plan\./);
+  assert.match(r.text, /For more choices, like your monthly total and warnings, press 9\./);
+  r = await c.press('9');
+  assert.match(r.text, /^To set your monthly total, press 6\. For warnings, press 7\. Money left in a category does not go on to next month\. To turn that on, press 8\. For the 50, 30, 20 check, press 9\./);
+  r = await c.press('9');
+  assert.match(r.text, /A common guide is 50 percent needs/);
   r = await c.press('1');
   assert.match(r.text, /^Groceries: 120 dollars of 130 dollars/);
   r = await c.press('*');

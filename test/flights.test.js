@@ -110,7 +110,7 @@ test('flights: no key means a plain message, and a bad date is explained', () =>
   const c = await login(srv);
   await c.press('2');
   const r = await c.press('3');
-  assert.match(r.text, /Flights need a free Serp A P I key\. Add it on your website, on the Connect page, box 8\./);
+  assert.match(r.text, /Flights need a free Serp A P I key\. Add it on your website, on the Connections page, box 8\./);
 }, { DIALDESK_CONNECT: 'on' }));
 
 test('flights: round trip asks the return day and searches a round trip', () => withServer(async (srv) => {

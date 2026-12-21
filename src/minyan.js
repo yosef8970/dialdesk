@@ -201,7 +201,7 @@ function createMinyanPhone(deps = {}) {
     if (/^\d{5}$/.test(k)) return zipPlace(s, ctx, k);
     if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return ctx.menu({ ...s, s: 'mnsay' }, 'I did not hear a place. Say it again, or press star.', SAYP);
-    if (!maps || !maps.findPlace) return start(s, ctx, 'Finding a place by name needs Google Maps, on your website, on the Connect page. You can type a ZIP code instead. ');
+    if (!maps || !maps.findPlace) return start(s, ctx, 'Finding a place by name needs Google Maps, on your website, on the Connections page. You can type a ZIP code instead. ');
     // A shul's nickname (Scheiner's, Lutzk): straight to that shul.
     const nick = !s.hr && DB.nickname(speech, (home(ctx) || {}).label || '');
     if (nick) return nickFound({ ...s, kq: undefined }, ctx, nick, speech);
@@ -318,7 +318,7 @@ function createMinyanPhone(deps = {}) {
     if (s.top && speech) return heard({ ...s, top: undefined }, speech, '', ctx);
     if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return cityAsk(s, ctx, k ? 'That key is not an option. ' : 'I did not hear you. ');
-    if (!maps || !maps.shulsNamed) return cityAsk(s, ctx, 'Finding a shul by name needs Google Maps, on the Connect page of your website. ');
+    if (!maps || !maps.shulsNamed) return cityAsk(s, ctx, 'Finding a shul by name needs Google Maps, on the Connections page of your website. ');
     const nick = !s.hr && DB.nickname(speech, s.mln);
     if (nick) return nickFound(s, ctx, nick, speech);
     const found = await deepFind(speech, ctx, { lat: s.mla, lng: s.mlo });

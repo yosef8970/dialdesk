@@ -40,19 +40,19 @@ test('fresh install: the first call from the website (PIN, 5, 1, ZIP) gives the 
 test('fresh install: every main-menu key answers, and what is not connected says where to connect it', () => bare(async (srv) => {
   // [keys, what the caller must hear]
   const want = [
-    [['1'], /Email is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connect page/],
+    [['1'], /Email is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connections page/],
     [['2'], /^Getting around\. /],
-    [['2', '1'], /Directions need Google Maps, on your website, on the Connect page/],
+    [['2', '1'], /Directions need Google Maps, on your website, on the Connections page/],
     [['2', '2'], /Connecting calls is turned off on your website, in Settings/],
-    [['2', '3'], /Flights need a free Serp A P I key\. Add it on your website, on the Connect page/],
-    [['2', '4'], /Trips and outings need Google Maps, on your website, on the Connect page/],
+    [['2', '3'], /Flights need a free Serp A P I key\. Add it on your website, on the Connections page/],
+    [['2', '4'], /Trips and outings need Google Maps, on your website, on the Connections page/],
     [['3'], /^Shopping\. /],
     [['4'], /^Calls and contacts\. /],
-    [['4', '1'], /Finding a phone number by name needs Google Maps, on your website, on the Connect page/],
+    [['4', '1'], /Finding a phone number by name needs Google Maps, on your website, on the Connections page/],
     [['5'], /^Today is /],
     [['6'], /^Minyan and zmanim\. /],
     [['7'], /^Money\. /],
-    [['7', '1'], /Bank balances are not set up\. To hear them by phone, link your bank on your website, on the Accounts page/],
+    [['7', '1'], /Bank balances are not set up\. To hear them by phone, link your bank on your website, under Money, Banks and budget/],
     [['8'], /^Assistant\. /],
     [['0'], /^Help\. Here are your choices\. /],
   ];
@@ -67,7 +67,7 @@ test('fresh install: every main-menu key answers, and what is not connected says
   const c = await signIn(srv);
   await c.press('8');
   const r = await c.sayWords('what is the capital of France');
-  assert.match(r.text, /Ask anything needs the A I key\. Add it on your website, on the Connect page/);
+  assert.match(r.text, /Ask anything needs the A I key\. Add it on your website, on the Connections page/);
   assert.doesNotMatch(r.text, BAD);
   // 9 hangs up.
   const h = await (await signIn(srv)).press('9');

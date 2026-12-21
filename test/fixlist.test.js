@@ -161,11 +161,11 @@ test('master key changed: saved keys are treated as missing, one audit line, and
   const post = async (params) => { const o = await web.handle({ params, cookie }); if (o.setCookie) cookie = o.setCookie; return { ...o, k: (o.body.match(/name="k" value="([^"]+)"/) || [])[1] }; };
   let r = await post({ a: 'login', pin: W });
   r = await post({ k: r.k, p: 'connect' });
-  assert.match(r.body, /Your saved keys can't be opened, because the master key changed\. Please enter them again on the <a[^>]*>Connect page<\/a>\./);
+  assert.match(r.body, /Your saved keys can't be opened, because the master key changed\. Please enter them again on the <a[^>]*>Connections page<\/a>\./);
   assert.doesNotMatch(r.body, /zn_live_old_secret/);
   const audit = JSON.stringify(await site.get('audit'));
   assert.match(audit, /secret-unreadable/);
-  r = await post({ k: r.k, p: 'settings' });
+  r = await post({ k: r.k, p: 'security' });
   assert.match(r.body, /keep a copy of DIALDESK_MASTER_KEY somewhere safe/);
 });
 

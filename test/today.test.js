@@ -210,7 +210,7 @@ test('packages without the Ship24 key say how to get live tracking, and still of
   await c.press('3');
   let r = await c.press('7');
   r = await c.press('123456789012');
-  assert.match(r.text, /That looks like a FedEx number\. Live tracking from the carrier needs the free Ship24 key, on your website, on the Connect page, box 9\. To call FedEx, press 6\./);
+  assert.match(r.text, /That looks like a FedEx number\. Live tracking from the carrier needs the free Ship24 key, on your website, on the Connections page, box 9\. To call FedEx, press 6\./);
 }, { DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
 
 test('any stock by name, and the invest-by-phone line', () => withServer(async (srv) => {

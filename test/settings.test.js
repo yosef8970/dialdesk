@@ -43,7 +43,7 @@ test('website saves settings and the phone line picks them up', async () => {
   let r = await web.handle({ params: { a: 'login', pin: PIN }, cookie: '' });
   const cookie = r.setCookie;
   const k = r.body.match(/name="k" value="([^"]+)"/)[1];
-  assert.match(r.body, /Your phone menu/);
+  assert.match(r.body, /The whole phone menu/);
   r = await web.handle({ params: { p: 'connect' }, cookie });
   assert.match(r.body, /console\.anthropic\.com/);
   r = await web.handle({ params: { p: 'settings' }, cookie });

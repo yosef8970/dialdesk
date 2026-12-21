@@ -175,11 +175,11 @@ async function startCheck({ store, token, repo, base, ids, fetchImpl, jid = '' }
 const WHY = {
   code: 'it asked for a code, so it stopped. Codes are never typed by Dialdesk; check that one yourself',
   robot: 'the website showed a robot check, so it stopped',
-  wrong: 'the website did not accept the user name or password. Change them on your website, on the Accounts page',
+  wrong: 'the website did not accept the user name or password. Change them on your website, under Money, Bills on websites',
   nologin: 'it could not find where to sign in',
   failed: 'the website did not load',
   blocked: 'that page asked for something Dialdesk never does, so it stopped',
-  keybad: 'the helper\'s key does not match. Set up the login helper again on the Accounts page',
+  keybad: 'the helper\'s key does not match. Set up the login helper again under Money, Bills on websites',
 };
 function ago(t, nowMs) {
   const m = Math.round((nowMs - t) / 60000);

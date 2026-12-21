@@ -37,6 +37,7 @@ function configFromEnv(env) {
     agents: parseJson(env.DIALDESK_AGENTS, []),
     newsFeeds: parseJson(env.DIALDESK_NEWS, []),
     stocks: parseJson(env.DIALDESK_STOCKS, []),
+    off: parseJson(env.DIALDESK_OFF, []),
     investPhone: String(env.DIALDESK_INVEST_PHONE || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''),
     investName: String(env.DIALDESK_INVEST_NAME || '').slice(0, 40),
     mailTo: parseJson(env.DIALDESK_MAIL_TO, []),

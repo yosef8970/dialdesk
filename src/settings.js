@@ -53,7 +53,20 @@ function folderList(folders) {
   return all.length ? all : null;
 }
 
-const DEFAULTS = { connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], agents: [], mailTo: [], faxTo: [], folders: null, news: ['gnews', 'ywn'], stocks: [], investPhone: '', investName: '' };
+// The phone's main menu, by key. Each part can be turned off on the
+// website (Features); its key then is left out of the menus, and the
+// other keys keep their numbers.
+const AREAS = [
+  { key: '1', id: 'mail', name: 'Email, packages and letters' },
+  { key: '2', id: 'travel', name: 'Getting around: directions, taxis, flights and trips' },
+  { key: '3', id: 'shop', name: 'Shopping' },
+  { key: '4', id: 'calls', name: 'Phone numbers, companies and calls' },
+  { key: '5', id: 'today', name: 'Today: weather, news and markets' },
+  { key: '6', id: 'minyan', name: 'Minyanim and zmanim' },
+  { key: '7', id: 'money', name: 'Money: banks, budget and bills' },
+  { key: '8', id: 'ask', name: 'Ask the assistant' },
+];
+const DEFAULTS = { off: [], connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], agents: [], mailTo: [], faxTo: [], folders: null, news: ['gnews', 'ywn'], stocks: [], investPhone: '', investName: '' };
 
 const clip = (v, n = 80) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d; };
@@ -62,6 +75,7 @@ const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ?
 function fromForm(p) {
   const lines = (t, max) => String(t || '').split(/\r?\n/).map((l) => l.split(',')).filter((x) => x[0] && x[0].trim() && x[1] && x[1].trim()).slice(0, max);
   return clean({
+    off: AREAS.filter((a) => p['on_' + a.id] !== 'on').map((a) => a.id),
     connect: p.connect === 'on',
     shopSpeech: p.shopSpeech === 'on',
     speech: p.speech === 'on',
@@ -83,6 +97,7 @@ function fromForm(p) {
 
 function clean(s = {}) {
   const out = { ...DEFAULTS };
+  out.off = Array.isArray(s.off) ? [...new Set(s.off.filter((id) => AREAS.some((a) => a.id === id)))] : [];
   for (const k of ['connect', 'shopSpeech', 'speech']) if (typeof s[k] === 'boolean') out[k] = s[k];
   if (VOICES[s.voice]) out.voice = s.voice;
   out.rate = num(s.rate, 0, 3, DEFAULTS.rate);
@@ -157,6 +172,7 @@ function applySettings(env, saved) {
   if (s.bank) out.DIALDESK_BANK_NAME = s.bank;
   if (s.senders.length) out.DIALDESK_FAVORITE_SENDERS = JSON.stringify(s.senders);
   if (s.places.length) out.DIALDESK_SAVED_PLACES = JSON.stringify(s.places);
+  out.DIALDESK_OFF = JSON.stringify(s.off);
   out.DIALDESK_PAY_LIMIT = String(s.payLimit);
   if (s.payees.length) out.DIALDESK_PAYEES = JSON.stringify(s.payees);
   out.DIALDESK_CARS = JSON.stringify(s.cars);
@@ -174,4 +190,4 @@ function applySettings(env, saved) {
   return out;
 }
 
-module.exports = { DEFAULTS, VOICES, RATES, BANKS, FOLDER_PRESETS, MAX_FOLDERS, fromForm, clean, applySettings, cleanPayee, cleanCar, folderList, wordsQuery };
+module.exports = { AREAS, DEFAULTS, VOICES, RATES, BANKS, FOLDER_PRESETS, MAX_FOLDERS, fromForm, clean, applySettings, cleanPayee, cleanCar, folderList, wordsQuery };

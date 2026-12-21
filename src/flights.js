@@ -272,7 +272,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   const clean = (s) => ({ ...s, fpb: undefined, fpbn: undefined, fa: undefined, fb: undefined, fo: undefined, fr: undefined, fp: undefined, pg: undefined, j: undefined });
 
   async function start(s, ctx, pre = '') {
-    if (!flights) return ctx.menu({ ...s, s: 'info' }, pre + 'Flights need a free Serp A P I key. Add it on your website, on the Connect page, box 8. To go back, press star.');
+    if (!flights) return ctx.menu({ ...s, s: 'info' }, pre + 'Flights need a free Serp A P I key. Add it on your website, on the Connections page, box 8. To go back, press star.');
     let home = null;
     if (ctx.store) home = await ctx.store.get(HOME).catch(() => null);
     const st = { ...clean(s), s: 'flfrom' };
@@ -416,7 +416,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     } catch (e) {
       s = { ...s, fw: undefined, fwn: undefined };
       ctx.log('flights', { step: 'search', kind: e.kind || 'internal' });
-      if (e.kind === 'key') return ctx.menu({ ...s, s: 'info' }, 'Serp A P I did not accept your key. Check it on your website, on the Connect page. To go back, press star.');
+      if (e.kind === 'key') return ctx.menu({ ...s, s: 'info' }, 'Serp A P I did not accept your key. Check it on your website, on the Connections page. To go back, press star.');
       if (e.kind === 'quota') return ctx.menu({ ...s, s: 'info' }, 'Your free flight searches at Serp A P I are used up for this month. They come back next month. More searches need a paid plan, which can only be set up online, at serpapi.com, on a computer. Dialdesk never takes card numbers by phone. To go back, press star.');
       return ctx.menu({ ...s, s: 'flpax' }, 'Sorry, the flight search is slow right now. To try again, press the number of people again. To go back, press star.');
     }

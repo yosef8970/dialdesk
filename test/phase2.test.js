@@ -142,7 +142,7 @@ test('not set up, or the off switch: said plainly, and nothing is read', async (
     let r = await c.press('1');
     assert.doesNotMatch(r.text, /account alerts/);
     r = await c.press('8');
-    assert.match(r.text, /Account alerts are not turned on yet\. To choose them, open your Dialdesk website and go to the Accounts page\./);
+    assert.match(r.text, /Account alerts are not turned on yet\. To choose them, open your Dialdesk website and go to Email and packages, Account alerts\./);
   });
   await withServer(async (srv) => {
     await prefill(srv.store, ['zelle', 'bills'], true);
@@ -172,19 +172,20 @@ test('website Accounts page: choose alerts once, see counts, safety and recent e
   let cookie = '';
   const post = async (params) => { const o = await web.handle({ params, cookie }); if (o.setCookie) cookie = o.setCookie; return { ...o, k: (o.body.match(/name="k" value="([^"]+)"/) || [])[1] }; };
   let r = await post({ a: 'login', pin: W });
-  assert.match(r.body, /Accounts and alerts/);
-  r = await post({ k: r.k, p: 'accounts' });
+  assert.match(r.body, /Account alerts/);
+  r = await post({ k: r.k, p: 'alerts' });
   assert.match(r.body, /one-time setup/);
   assert.match(r.body, /never reads security codes, passwords or full account numbers/);
-  assert.match(r.body, /Saved keys are <b>encrypted<\/b>/);
   assert.match(r.body, /Connect your email first/);
-  r = await post({ a: 'accounts', k: r.k, p: 'accounts', al_zelle: 'on', al_travel: 'on' });
+  r = await post({ a: 'accounts', k: r.k, p: 'alerts', al_zelle: 'on', al_travel: 'on' });
   assert.match(r.body, /Saved\. On your next call press 1, then 8/);
   assert.deepEqual((await store.get('accounts')).on, ['zelle', 'travel']);
-  assert.match(r.body, /Accounts page saved/);
-  r = await post({ a: 'alertsnow', k: r.k, p: 'accounts' });
+  r = await post({ k: r.k, p: 'security' });
+  assert.match(r.body, /Saved keys are <b>encrypted<\/b>/);
+  assert.match(r.body, /Account alerts saved/);
+  r = await post({ a: 'alertsnow', k: r.k, p: 'alerts' });
   assert.match(r.body, /Connect your email first/);
-  r = await post({ a: 'accounts', k: r.k, p: 'accounts', al_zelle: 'on', alloff: 'on' });
+  r = await post({ a: 'accounts', k: r.k, p: 'alerts', al_zelle: 'on', alloff: 'on' });
   assert.match(r.body, /All account features are turned off on the phone/);
   assert.equal((await store.get('accounts')).off, true);
 });

@@ -218,7 +218,7 @@ test('website: mailing addresses for USPS letters are checked and saved', async 
   assert.match(r.body, /postgrid\.com\/sign-up/);
 });
 
-test('website: Connect page gives the Cloudflare Worker code for an own web address', async () => {
+test('website: Connections page gives the Cloudflare Worker code for an own web address', async () => {
   const { post } = setup();
   let r = await post({ a: 'login', pin: PIN });
   r = await post({ k: r.k, p: 'connect' });
@@ -232,7 +232,7 @@ test('website: Connect page gives the Cloudflare Worker code for an own web addr
   assert.doesNotMatch(box, /mydialdesk\.com/);
 });
 
-test('website: fax numbers are saved, and the Connect page explains fax setup', async () => {
+test('website: fax numbers are saved, and the Connections page explains fax setup', async () => {
   const { post, store } = setup();
   const { applySettings } = require('../src/settings');
   let r = await post({ a: 'login', pin: PIN });
@@ -260,7 +260,7 @@ test('website: the guide is a public page on the owner\'s own site', async () =>
   r = await post({ p: 'list' });
   assert.match(r.body, /Your Dialdesk PIN/, 'the private site still needs the PIN');
   r = await post({ a: 'login', pin: PIN });
-  assert.match(r.body, /\?p=guide"[^>]*>Guide</);
+  assert.match(r.body, /\?p=guide"[^>]*>[^<]*Guide</);
 });
 
 test('website: the plain address shows the guide even when the owner is signed in', async () => {
@@ -277,7 +277,7 @@ test('website: contacts added by phone are listed on More services and can be re
   const { post, store } = setup();
   await store.set('book', [{ name: 'Aunt Rivky', line1: '12 Main St', city: 'Lakewood', state: 'NJ', zip: '08701', email: 'r@example.com' }, { name: '<b>x</b>', phone: '7325550188' }]);
   let r = await post({ a: 'login', pin: PIN });
-  r = await post({ p: 'services' });
+  r = await post({ p: 'book' });
   assert.match(r.body, /Added by phone \(address book: press 4, then 3\)/);
   assert.match(r.body, /Aunt Rivky<\/b><\/label> <span class="muted">12 Main St, Lakewood, NJ 08701 · r@example\.com/);
   assert.doesNotMatch(r.body, /<b><b>x<\/b>/, 'names are escaped');
@@ -316,8 +316,8 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(ll.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/landline">/);
   assert.match(ll.body, /href="\/">See the free guide</);
   // The keys on the page are the real main menu keys.
-  const { MAIN_PROMPT } = { MAIN_PROMPT: require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8').match(/const MAIN_PROMPT = [`'](.+?)[`'];/)[1] };
-  assert.match(MAIN_PROMPT, /For email, packages and letters, press 1\. For directions.*press 2\..*weather and markets today, press 5\. For minyanim and zmanim, press 6\./);
+  const { MAIN_PROMPT } = { MAIN_PROMPT: require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8').match(/const MAIN_PROMPT = (.+?);\n/)[1].replace(/[`']\], \['\d', [`']/g, ' ').replace(/'\]\]\)\} /g, ' ') };
+  assert.match(MAIN_PROMPT, /For email, packages and letters, press 1\..*For directions.*press 2\..*weather and markets today, press 5\. For minyanim and zmanim, press 6\./);
   assert.match(ll.body, /<b>5<\/b> Today: the date and Hebrew date, the weather/);
   const sm = (await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body;
   assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/gmail-on-a-kosher-phone<\/loc>/);
@@ -353,7 +353,7 @@ test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word fo
   assert.ok(!/const faqs=/.test(home));
   // The main menu has keys 1 to 6, plus 8 and 9: never "five".
   assert.ok(!/Five keys|only five choices|press 1-5/.test(home));
-  assert.match(home, /the main menu has seven choices, from 1 to 7, and 0 reads them to you\./);
+  assert.match(home, /the main menu has eight parts, from 1 to 8, and 0 reads them to you\./);
   const lds = [...home.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
   assert.ok(lds.some((j) => j['@type'] === 'SoftwareApplication'));
   const faq = lds.find((j) => j['@type'] === 'FAQPage');
@@ -392,7 +392,7 @@ test('website: tips from Contact a company calls are listed under Services, and 
   await store.set('srtips', { tips: [{ id: 'pseg', name: 'P S E and G', number: '2015550123', at: '2026-12-17' }] });
   await store.set('srstat:pseg', { ok: 1, bad: 4, at: '2026-12-17' });
   let r = await post({ a: 'login', pin: PIN });
-  r = await post({ k: r.k, p: 'services' });
+  r = await post({ k: r.k, p: 'support' });
   assert.match(r.body, /Tips from your calls/);
   assert.match(r.body, /P S E and G<\/b>: \(201\) 555-0123/);
   assert.match(r.body, /reached a person 1 times, not 4 times.*may be out of date/);

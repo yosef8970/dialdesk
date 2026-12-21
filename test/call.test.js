@@ -290,7 +290,7 @@ test('banks: with connecting off, transfers stay off and nothing is dialed', () 
 test('maps say plainly when no maps key is set', () => withServer(async (srv) => {
   const c = await login(srv);
   const r = await c.press('2');
-  assert.match(r.text, /Directions need Google Maps, on your website, on the Connect page/);
+  assert.match(r.text, /Directions need Google Maps, on your website, on the Connections page/);
 }));
 
 test('logs never contain PINs, message text, addresses or phone numbers', () => withServer(async (srv) => {
@@ -485,7 +485,7 @@ test('fresh line with email not connected: email and packages say so, never "slo
   let c = await login(srv);
   let r = await c.press('1');
   assert.doesNotMatch(r.text, /slow to answer|went wrong/);
-  assert.match(r.text, /is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connect page\. Back at the main menu\. Email, 1\./);
+  assert.match(r.text, /is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connections page\. Back at the main menu\. Email, 1\./);
   c = await login(srv);
   c.classic = false;
   await c.press('8');
@@ -865,6 +865,6 @@ test('write an email with attachments: a file from email and a spoken document; 
   r = await c.press('1');
   r = await c.press('1');
   r = await c.press('1');
-  assert.match(r.text, /needs the new email script\. Update it on your website, on the Connect page\. Nothing was sent\./);
+  assert.match(r.text, /needs the new email script\. Update it on your website, on the Connections page\. Nothing was sent\./);
   assert.equal(srv.calls.sends.length, 1);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), ANTHROPIC_API_KEY: '' }));
