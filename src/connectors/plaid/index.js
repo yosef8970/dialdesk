@@ -167,7 +167,31 @@ async function savedBanks(store, nowMs = Date.now()) {
 }
 const PEND_MS = 6 * 3600 * 1000;
 const dedupe = (l) => { const seen = new Set(); return l.filter((x) => (seen.has(x.lt) ? false : seen.add(x.lt))).slice(-6); };
-async function putBanks(store, b) { await store.set(BANKS_KEY, { items: b.items.slice(0, MAX_ITEMS), cache: b.cache || null, pend: dedupe(Array.isArray(b.pend) ? b.pend : []), tries: (b.tries || []).slice(0, 12) }); }
+// One store key holds about 16 KB, and sealing makes it about a third
+// bigger. With several banks the saved numbers and charges did not fit
+// (December 21: 5 banks, "Check balances now" failed), so the record is
+// trimmed until it does. Only spoken copies are trimmed: tokens never.
+const BANKS_BYTES = 10000;
+function fitBanks(rec, max = BANKS_BYTES) {
+  const size = () => JSON.stringify(rec).length;
+  const cut = (it, k, n) => { if (it.last && Array.isArray(it.last[k])) it.last[k] = it.last[k].slice(0, n); };
+  rec.items = rec.items.map((it) => ({ ...it, tx: Array.isArray(it.tx) ? it.tx.slice(0, 5) : it.tx, last: it.last ? { ...it.last } : it.last }));
+  const steps = [
+    () => { rec.tries = rec.tries.slice(0, 6); rec.pend = rec.pend.slice(-3); },
+    () => rec.items.forEach((it) => { cut(it, 'nums', 10); cut(it, 'acc', 10); }),
+    () => { if (rec.cache && Array.isArray(rec.cache.nums)) rec.cache = { ...rec.cache, nums: rec.cache.nums.slice(0, 30) }; },
+    () => rec.items.forEach((it) => { it.tx = Array.isArray(it.tx) ? it.tx.slice(0, 2) : it.tx; }),
+    () => rec.items.forEach((it) => { cut(it, 'nums', 6); cut(it, 'acc', 6); }),
+    () => { if (rec.cache) rec.cache = { ...rec.cache, accounts: (rec.cache.accounts || []).slice(0, 15), nums: (rec.cache.nums || []).slice(0, 20) }; },
+    () => rec.items.forEach((it) => { if (it.last) delete it.last.acc; it.tx = []; }),
+    () => { rec.tries = rec.tries.slice(0, 2); if (rec.cache) rec.cache = { ...rec.cache, accounts: (rec.cache.accounts || []).slice(0, 8), charges: [] }; },
+    () => rec.items.forEach((it) => { if (it.last) it.last = { t: it.last.t, nums: (it.last.nums || []).slice(0, 3) }; }),
+    () => { rec.tries = []; rec.items.forEach((it) => { delete it.last; delete it.tx; }); if (rec.cache) rec.cache = { ...rec.cache, accounts: (rec.cache.accounts || []).slice(0, 4), nums: (rec.cache.nums || []).slice(0, 12), stale: [] }; },
+  ];
+  for (const step of steps) { if (size() <= max) break; step(); }
+  return rec;
+}
+async function putBanks(store, b) { await store.set(BANKS_KEY, fitBanks({ items: b.items.slice(0, MAX_ITEMS), cache: b.cache || null, pend: dedupe(Array.isArray(b.pend) ? b.pend : []), tries: (b.tries || []).slice(0, 12) })); }
 
 async function addBank({ plaid, store, publicToken, name, now = () => Date.now() }) {
   const b = await savedBanks(store);
@@ -443,4 +467,4 @@ function byBankSay(nums) {
   return [...by.entries()].map(([k, l]) => `${k}: ${breakdownSay(l)}`).join(' ');
 }
 
-module.exports = { bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, finishLinks, sessionTries, trySay, TRY_SAY, slowSay, byBankSay, BANK_WAIT_MS, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };
+module.exports = { fitBanks, BANKS_BYTES, bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, finishLinks, sessionTries, trySay, TRY_SAY, slowSay, byBankSay, BANK_WAIT_MS, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };

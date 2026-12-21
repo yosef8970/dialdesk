@@ -346,3 +346,23 @@ test('phone bank check: every bank asked at once; a slow bank keeps its last num
   assert.match(plaidLib.slowSay(r), /^Bank B did not answer right now, so its numbers are from /);
   assert.match(plaidLib.byBankSay(r.nums), /^Bank A: Checking ending in .*Bank B: Checking ending in/);
 });
+
+test('bank record always fits one store key: 10 banks with many accounts and charges (December 21: 5 banks failed to save)', () => {
+  const big = (n) => 'x'.repeat(n);
+  const items = Array.from({ length: 10 }, (_, b) => ({
+    id: `item-${b}-${big(30)}`, at: `access-production-${big(40)}`, name: `Bank ${b}`, mode: 'production', t: 1, cursor: big(400),
+    last: { t: 2, nums: Array.from({ length: 20 }, (_, i) => ({ k: 'c', m: String(1000 + i), a: 12345, c: 12345, bk: `Bank ${b}` })), acc: Array.from({ length: 20 }, () => big(90)) },
+    tx: Array.from({ length: 20 }, (_, i) => ({ d: `2026-12-${10 + i}`, s: big(110) })),
+  }));
+  const cache = { t: 3, accounts: Array.from({ length: 60 }, () => big(90)), nums: Array.from({ length: 60 }, () => ({ k: 'c', m: '1234', a: 1, c: 1, bk: big(20) })), charges: [big(100)], failed: 0, slow: [], stale: [] };
+  const tries = Array.from({ length: 12 }, () => ({ name: big(40), code: 'OK', t: 1 }));
+  const rec = plaidLib.fitBanks({ items, cache, pend: [], tries });
+  assert.ok(JSON.stringify(rec).length <= plaidLib.BANKS_BYTES);
+  // The bank links themselves are never trimmed.
+  assert.equal(rec.items.length, 10);
+  assert.ok(rec.items.every((it, i) => it.at === items[i].at && it.cursor === items[i].cursor));
+  // A small record is left alone.
+  const small = plaidLib.fitBanks({ items: items.slice(0, 1).map((x) => ({ ...x, tx: x.tx.slice(0, 3), last: { ...x.last, nums: x.last.nums.slice(0, 3), acc: x.last.acc.slice(0, 3) } })), cache: null, pend: [], tries: [] });
+  assert.equal(small.items[0].last.nums.length, 3);
+  assert.equal(small.items[0].tx.length, 3);
+});

@@ -99,7 +99,17 @@ function mergeTx(list, { added = [], modified = [], removed = [] }, acct, bank, 
   const oldest = addDays(todayIso, -KEEP_DAYS);
   return [...byId.values()].filter((x) => x[D] >= oldest).sort((a, b) => (a[D] < b[D] ? 1 : a[D] > b[D] ? -1 : 0)).slice(0, MAX_TX);
 }
-async function saveTx(store, list) { if (store) await store.set(TX_KEY, pack(list)); }
+// One store key holds about 16 KB and sealing adds about a third, so the
+// packed charges stay under TX_BYTES: the oldest are dropped first (the
+// list is newest first).
+const TX_BYTES = 9000;
+function fitTx(list, max = TX_BYTES) {
+  let l = Array.isArray(list) ? list : [];
+  let p = pack(l);
+  while (p.z.length > max && l.length) { l = l.slice(0, Math.floor(l.length * 0.85)); p = pack(l); }
+  return p;
+}
+async function saveTx(store, list) { if (store) await store.set(TX_KEY, fitTx(list)); }
 async function dropBank(store, bank) {
   const l = await loadTx(store);
   if (l.length) await saveTx(store, l.filter((x) => x[BANK] !== bank));
@@ -515,7 +525,7 @@ function warnings(set, nums, txs, nowMs, alertItems = [], sites = []) {
   return out;
 }
 
-module.exports = {
+module.exports = { fitTx, TX_BYTES,
   TX_KEY, SET_KEY, DEFAULTS, KIND_NAME, kindOf, storeName, compact, pack, unpack, loadTx, saveTx, mergeTx, dropBank,
   todayIso, addDays, spendSay, storeSay, txSay, recentSay, moneyInSay, pendingSay, biggestSay, amountSay, flowSay, paceSay, monthsSay, weeksSay, byAccountSay, subsSay, cardsSay, savingsSay, settings, setOne, budgetSay, emailBills, repeating, billsSay, warnings,
 };

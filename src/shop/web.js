@@ -182,7 +182,7 @@ const plaidLib = require('../connectors/plaid');
             if (!lt.url) return 'Plaid did not give a link page. Please try again later.';
             const r2 = await plaidLib.savedBanks(store);
             r2.pend = r2.pend.concat([{ lt: lt.linkToken, url: lt.url, t: now(), mode: plaid.mode }]);
-            await store.set(plaidLib.BANKS_KEY, { items: r2.items, cache: r2.cache, pend: r2.pend, tries: r2.tries });
+            await store.set(plaidLib.BANKS_KEY, plaidLib.fitBanks({ items: r2.items, cache: r2.cache, pend: r2.pend, tries: r2.tries }));
             auditLog.record('bank-link-start', {});
             return 'Step 1 is ready below: click "Open Plaid to link your bank".';
           }
