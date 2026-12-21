@@ -225,7 +225,7 @@ test('key 5 after shkia also says tonight\'s Hebrew date; holidays use Ashkenazi
   await withServer(async (srv) => {
     const c = await login(srv);
     const r = await c.press('5');
-    assert.match(r.text, /Today is Rosh Hashana\. Tonight is the 2nd of Tishrei, the second day of Rosh Hashana\. /);
+    assert.match(r.text, /Today is Rosh Hashana, on Shabbos\. Tonight is the 2nd of Tishrei, the second day of Rosh Hashana\. /);
   }, ENV, { now: () => Date.parse('2026-09-13T01:00:00Z') });
   await withServer(async (srv) => {
     const c = await login(srv);

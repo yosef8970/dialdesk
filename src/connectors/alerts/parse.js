@@ -19,14 +19,24 @@ const TRUSTED = {
   'wellsfargo.com': ['Wells Fargo', MONEY], 'citi.com': ['Citi', MONEY], 'discover.com': ['Discover', MONEY],
   'americanexpress.com': ['American Express', MONEY], 'usbank.com': ['U.S. Bank', MONEY], 'td.com': ['TD Bank', MONEY],
   'pnc.com': ['PNC', MONEY], 'zellepay.com': ['Zelle', ['zelle']],
-  'pseg.com': ['PSE&G', ['bills']], 'verizon.com': ['Verizon', ['bills']],
+  'ally.com': ['Ally', MONEY], 'citizensbank.com': ['Citizens', MONEY], 'santander.com': ['Santander', MONEY], 'santanderbank.com': ['Santander', MONEY],
+  'navyfederal.org': ['Navy Federal', MONEY], 'synchronybank.com': ['Synchrony', MONEY], 'synchrony.com': ['Synchrony', MONEY],
+  'paypal.com': ['PayPal', MONEY], 'venmo.com': ['Venmo', MONEY],
+  'pseg.com': ['PSE&G', ['bills']], 'verizon.com': ['Verizon', ['bills']], 'verizonwireless.com': ['Verizon', ['bills']],
+  'optimum.net': ['Optimum', ['bills']], 'optimum.com': ['Optimum', ['bills']], 'firstenergycorp.com': ['JCP&L', ['bills']], 'jcp-l.com': ['JCP&L', ['bills']],
+  'njng.com': ['New Jersey Natural Gas', ['bills']], 'coned.com': ['Con Edison', ['bills']], 'xfinity.com': ['Xfinity', ['bills']], 'comcast.net': ['Xfinity', ['bills']],
+  'walmart.com': ['Walmart', ['orders']], 'target.com': ['Target', ['orders']],
+  'aa.com': ['American Airlines', ['travel']], 'southwest.com': ['Southwest', ['travel']], 'luv.southwest.com': ['Southwest', ['travel']],
   'amazon.com': ['Amazon', ['orders']], 'usps.com': ['USPS', ['orders']], 'ups.com': ['UPS', ['orders']], 'fedex.com': ['FedEx', ['orders']],
   'united.com': ['United', ['travel']], 'delta.com': ['Delta', ['travel']], 'elal.com': ['El Al', ['travel']], 'jetblue.com': ['JetBlue', ['travel']],
 };
-function trustedRoot(domain) {
+// extra: domains the owner added on the Accounts page, { 'mybank.com': 'My Bank' }.
+function trustedRoot(domain, extra = {}) {
   const d = String(domain || '').toLowerCase();
-  return Object.keys(TRUSTED).find((r) => d === r || d.endsWith('.' + r)) || '';
+  return [...Object.keys(TRUSTED), ...Object.keys(extra || {})].find((r) => d === r || d.endsWith('.' + r)) || '';
 }
+// A domain the owner may add: letters, digits, dots and dashes, with a dot.
+const ownerDomain = (v) => { const d = String(v || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/^.*@/, '').replace(/\/.*$/, ''); return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && d.length <= 60 ? d : ''; };
 const aligned = (d, root) => !!d && (d === root || d.endsWith('.' + root));
 // true: DKIM or SPF passed for this company's domain; false: it did not;
 // null: no Authentication-Results to check (an older email script).
@@ -45,7 +55,7 @@ const has = (t, re) => re.test(t);
 const ZELLE = /\bzelle\b/i;
 const TRAVEL = /\b(flight|boarding pass|gate change|check[- ]in (?:is )?(?:now )?open|itinerary|departure|layover|your trip to)\b/i;
 const BILLS = /\b(your (?:\w+ )?(?:bill|statement) is (?:ready|available)|amount due|payment due|minimum payment|due date|autopay|auto-?pay|automatic payment|payment (?:received|scheduled|posted|confirmation)|thank you for your payment|e-?bill)\b/i;
-const BANK = /\b(transaction|purchase|charge[ds]?|card (?:was )?used|debit|withdrawal|deposit(?:ed)?|direct deposit|available balance|low balance|balance alert|account alert|large (?:purchase|transaction)|card ending|account ending)\b/i;
+const BANK = /\b(overdra(?:wn|ft)|insufficient funds|transaction|purchase|charge[ds]?|card (?:was )?used|debit|withdrawal|deposit(?:ed)?|direct deposit|available balance|low balance|balance alert|account alert|large (?:purchase|transaction)|card ending|account ending)\b/i;
 const ORDERS = /\b(order (?:confirmed|confirmation|received|#|number)|has shipped|have shipped|shipped|out for delivery|was delivered|has been delivered|delivered|arriving (?:today|tomorrow)|delivery (?:update|attempt(?:ed)?)|attempted delivery|delivery was attempted|missed (?:your )?delivery|we missed you)\b/i;
 
 function kindOf(t) {
@@ -128,6 +138,9 @@ function sentence(kind, from, t) {
       const on = four ? `, on the account or card ending in ${four}` : '';
       const at0 = nameAfter(t, 'at');
       const atSay = at0 ? ' at ' + at0 : '';
+      if (/\boverdrawn\b/i.test(t)) return `${who ? who + ': ' : ''}your account${four ? ' ending in ' + four : ''} is overdrawn${amt ? ' by ' + amt : ''}.`;
+      if (/\b(overdraft|insufficient funds|nsf) fee\b/i.test(t)) return `${who ? who + ': ' : ''}an overdraft fee${amt ? ' of ' + amt : ''}${on}.`;
+      if (/\boverdraft\b/i.test(t)) return `${who ? who + ': ' : ''}an overdraft alert${amt ? ', ' + amt : ''}${on}.`;
       if (/\brefund/i.test(t)) return `${who ? who + ': ' : ''}a refund${amt ? ' of ' + amt : ''}${atSay}${on}.`;
       if (/\b(declined|denied|was not approved)\b/i.test(t)) return `${who ? who + ': ' : ''}a charge${amt ? ' of ' + amt : ''}${atSay} was declined${on}.`;
       if (/\b(reversed|cancel+ed|voided)\b/i.test(t)) return `${who ? who + ': ' : ''}a charge${amt ? ' of ' + amt : ''}${atSay} was cancelled${on}.`;
@@ -192,7 +205,7 @@ function claimedCompany(shown, addr) {
 }
 
 // msg: { from, subject, text, date } as the mail client gives it.
-function parseAlert(msg) {
+function parseAlert(msg, { extra = {} } = {}) {
   const subject = String(msg.subject || '');
   const t = `${subject}. ${String(msg.text || '').slice(0, 2500)}`.replace(/\s+/g, ' ');
   if (PROMO.test(t)) return null;
@@ -200,7 +213,8 @@ function parseAlert(msg) {
   if (!kind) return null;
   const shown = String(msg.from || '').replace(/<[^>]*>/g, '').replace(/["']/g, '').replace(/\S+@\S+/g, '').replace(/\s+at\s+\S+\.\S+$/, '').trim().slice(0, 30);
   const addr = String(msg.fromAddr || (/<([^>]+@[^>]+)>/.exec(String(msg.from || '')) || [])[1] || '').toLowerCase();
-  const root = trustedRoot(addr.split('@')[1] || '');
+  const root = trustedRoot(addr.split('@')[1] || '', extra);
+  const known = root ? (TRUSTED[root] || [String(extra[root] || root).slice(0, 30), MONEY]) : null;
   const auth = root ? authPassed(msg.auth, root) : false;
   const day = dayOf(Number(msg.date) || 0);
   const tail = day ? ' ' + day + '.' : '';
@@ -210,12 +224,12 @@ function parseAlert(msg) {
     const fake = !root && claimedCompany(shown, addr);
     const an = (w) => (/^[AEIOU]/i.test(w) ? 'an' : 'a');
     let say;
-    if (root) say = `An email that looks like ${an(TRUSTED[root][0])} ${TRUSTED[root][0]} alert did not pass Gmail's check that it really came from them. It may be a scam. Do not call any number in it.`;
+    if (root) say = `An email that looks like ${an(known[0])} ${known[0]} alert did not pass Gmail's check that it really came from them. It may be a scam. Do not call any number in it.`;
     else if (fake) say = `An email that looks like ${an(fake)} ${fake} alert came from an address that is not ${fake}'s. It may be a scam. Do not call any number in it.`;
     else say = `An email${claimed ? ' from ' + claimed : ''} looks like ${an(KIND_SAY[kind])} ${KIND_SAY[kind].toLowerCase()} alert, but Dialdesk does not know this sender and could not check it. Do not call any number in it.`;
     return { k: kind, s: redact(say + tail).slice(0, 300), d: Number(msg.date) || 0, ...(fake || root ? { w: 1 } : { u: 1 }) };
   }
-  const [company, kinds] = TRUSTED[root];
+  const [company, kinds] = known;
   const k = kinds.includes(kind) ? kind : kinds[0];
   const s = sentence(k, k === 'zelle' || auth === null ? '' : company, t);
   if (!s) return null;
@@ -226,6 +240,6 @@ function parseAlert(msg) {
 }
 
 // One Gmail search for every kind; promotions left out.
-const QUERY = 'newer_than:14d -category:promotions -category:social (zelle OR "you received" OR "you sent" OR "sent you" OR transaction OR purchase OR "card ending" OR "account ending" OR deposit OR withdrawal OR "available balance" OR "low balance" OR "bill is ready" OR "statement is ready" OR "amount due" OR "payment due" OR autopay OR "payment received" OR "thank you for your payment" OR shipped OR "out for delivery" OR delivered OR "order confirmed" OR flight OR "gate change" OR "check in" OR itinerary)';
+const QUERY = 'newer_than:14d -category:promotions -category:social (zelle OR "you received" OR "you sent" OR "sent you" OR transaction OR purchase OR "card ending" OR "account ending" OR deposit OR withdrawal OR "available balance" OR "low balance" OR overdrawn OR overdraft OR "bill is ready" OR "statement is ready" OR "amount due" OR "payment due" OR autopay OR "payment received" OR "thank you for your payment" OR shipped OR "out for delivery" OR delivered OR "order confirmed" OR flight OR "gate change" OR "check in" OR itinerary)';
 
-module.exports = { parseAlert, claimedCompany, kindOf, money, dayOf, trustedRoot, authPassed, KINDS, KIND_SAY, QUERY, TRUSTED };
+module.exports = { parseAlert, claimedCompany, kindOf, money, dayOf, trustedRoot, authPassed, ownerDomain, KINDS, KIND_SAY, QUERY, TRUSTED };

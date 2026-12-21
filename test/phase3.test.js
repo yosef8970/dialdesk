@@ -77,7 +77,7 @@ test('balances and charges: last 4 digits only, money in words, cached 15 minute
   assert.deepEqual(r.accounts, ['Plaid Checking ending in 0 0 0 0: 100 dollars available.', 'Plaid Credit Card ending in 3 3 3 3: you owe 410 dollars and 50 cents.']);
   assert.equal(r.charges[0], 'United Airlines, 500 dollars. Tuesday, December 15.');
   assert.match(r.charges.join(' '), /Uber, 5 dollars and 40 cents\. Monday, December 14\./);
-  assert.match(r.charges.join(' '), /Amazon, 20 dollars back to you, pending\./);
+  assert.match(r.charges.join(' '), /A refund of 20 dollars from Amazon, pending\./);
   const calls = seen.length;
   T += 10 * 60 * 1000;
   assert.equal((await plaidLib.bankSummary({ plaid, store, now: () => T })).cached, true);
@@ -123,11 +123,11 @@ test('by phone: 7, then 4 asks the confirmation PIN, then reads balances and cha
   r = await c.press(PIN);
   if (/One moment/.test(r.text)) r = await c.post(c.next, {});
   assert.match(r.text, /^Total cash in /);
-  assert.match(r.text, /For each account by its last 4 digits, press 1\. For recent charges, press 2\. To hear it again, press 5\. To check again, press 9\. To go back, press star\.$/);
+  assert.match(r.text, /For each account by its last 4 digits, press 1\. For recent activity, press 2\. To hear it again, press 5\. To check again, press 9\. To go back, press star\.$/);
   r = await c.press('1');
   assert.match(r.text, /ending in 0 0 0 0/);
   r = await c.press('2');
-  assert.match(r.text, /Recent charges: United Airlines, 500 dollars\./);
+  assert.match(r.text, /Recent activity: United Airlines, 500 dollars\./);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|100 dollars|United/);
   r = await c.press('*');
   assert.match(r.text, /^Letters and money\./);
@@ -161,13 +161,13 @@ test('the pause switch and the caller list from the website', async () => {
   await withServer(async (srv) => {
     await srv.store.set('security', { paused: true, allow: [] });
     const c = new Call(srv);
-    const r = await c.dial();
+    const r = await c.enter(PIN);
     assert.match(r.text, /^Dialdesk is paused right now\. Goodbye\./);
   });
   await withServer(async (srv) => {
     await srv.store.set('security', { paused: false, allow: ['7325550199'] });
     let c = new Call(srv);
-    let r = await c.dial();
+    let r = await c.enter(PIN);
     assert.match(r.text, /This line is private\. Goodbye\./);
     c = new Call(srv);
     c.from = '+17325550199';

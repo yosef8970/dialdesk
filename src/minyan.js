@@ -590,6 +590,8 @@ function createMinyanPhone(deps = {}) {
   async function zmanimKey(s, k, ctx) {
     if (k === '1') return zmanim({ ...s, zf: 1 }, ctx);
     if (k === '5') return zmanim(s, ctx);
+    if (k !== '*' && k !== '7') return zmanim(s, ctx, 'That key is not an option. ');
+    if (k === '*' && s.zf) return zmanim({ ...s, zf: undefined }, ctx);
     s = { ...s, zf: undefined };
     if (s.back === 'mns') { const shul = store ? await store.get(SHULK(s)).catch(() => null) : null; if (shul) return shulCard({ ...s, s: 'mns', back: undefined }, ctx, shul); }
     if (k === '7' && ctx.connect) return ctx.connect({ ...s, s: 'mnp' }, ZMANIM_LINE.number, ZMANIM_LINE.name) || prayerMenu(s, ctx);

@@ -10,13 +10,14 @@ const { fixHeard } = require('./heard');
 // One zman by name, as zmanim.js names them.
 const ZMAN = [
   // Shabbos: this week's Friday candle lighting and when Shabbos ends.
-  ['shabbos', /\b((shabbos|shabbat|shabbes) (?:start|starts|begin|begins|come in|comes in|end|ends|over|out|is over|is out)|when (?:does|is) (?:shabbos|shabbat|shabbes)|candles?|candle ?lighting|havdala|havdalah)\b/],
+  ['shabbos', /\b((shabbos|shabbat|shabbes) (?:start|starts|begin|begins|come in|comes in|end|ends|over|out|is over|is out)|when (?:does|is) (?:shabbos|shabbat|shabbes)|candles?|candle ?lighting|havdala|havdalah|licht ?(?:bentchen|benchen|bentshen|bensching|benching)|light bench(?:en|ing)|motzei (?:shabbos|shabbat)|motzaei (?:shabbos|shabbat)|motza'?ei (?:shabbos|shabbat))\b/],
   ['tzeis', /\b(tzeis|nightfall)\b/],
   // The phone often hears shkia as "sky a", "skia" or "shekia".
   ['shkia', /\b(shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|sunset)\b/],
   ['neitz', /\b(neitz|netz|sunrise)\b/],
   ['alos', /\b(alos|alot|dawn)\b/],
-  ['shma', /\b(latest shema|sof zman|shema)\b/],
+  ['tfila', /\b(zman (?:tefil+ah?|tfil+ah?|tefil+os)|sof zman (?:tefil+ah?|tfil+ah?)|latest shacharis)\b/],
+  ['shma', /\b(latest shema|sof zman|shema|shma|krias|kriyas|krias shema|kriyas shema)\b/],
   ['chatzos', /\b(chatzos|chatzot|midday)\b/],
   ['plag', /\bplag\b/],
 ];
@@ -67,6 +68,11 @@ function rules(speech) {
   // work even when the AI is slow or down.
   let t = fixHeard(raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ')).toLowerCase();
   if (!t) return { do: '' };
+  // "add yahrzeit candles", "buy milk", "order paper towels": a sentence
+  // that starts with add, buy or order puts the item on the shopping list,
+  // even when it names something else Dialdesk knows (candles, shul).
+  const buy = t.match(/^(?:please )?(?:add|buy|order|reorder|put|get me|i need to buy)\s+(?:some |a |an )?(.{2,50}?)(?:\s+(?:to|on|in(?:to)?)\s+(?:my |the )?(?:shopping |grocery )?list)?(?: please)?$/);
+  if (buy && !/^(?:a |an |the )?(?:taxi|cab|car(?: service)?|uber|lyft|ride|something|stuff|things|contact|stop|address|phone number|number|reminder|trip|car service|flight)\b/.test(buy[1])) return { do: 'shop', item: buy[1] };
   const nick = shulNick(t);
   if (nick) return { do: 'minyan', prayer: 'n', shul: nick };
   if (/^(?:(?:the|this week'?s|when is) )?shabbos(?: times| zmanim| candle lighting)?$/.test(t)) return { do: 'zmanim', place: 'home', which: 'shabbos' };
@@ -79,13 +85,15 @@ function rules(speech) {
   if (dirFirst) return { do: 'directions', place: dirFirst[1].replace(/^(the|a)\s+/, '').replace(/\s+(please|from here|from home)$/, '').trim() };
 
   if (/\b(things to do|fun (?:places|things|stuff)|somewhere fun|vacations?|day trips?|trips?|outings?|chol hamoed trips?|family trips?|bein hazmanim|activities for (the )?kids|take the kids|attractions?)\b/.test(t)) return { do: 'outings', place: placeAfter(t) || 'home' };
+  // "zman tefillah": the latest time for Shacharis, not a minyan.
+  if (/\b(zman (?:tefil+ah?|tfil+ah?|tefil+os)|sof zman (?:tefil+ah?|tfil+ah?)|latest (?:time for )?shacharis)\b/.test(t)) return { do: 'zmanim', place: placeAfter(t) || 'home', which: 'tfila' };
   if (!/^(?:please )?(?:call|phone|dial|ring|connect me)\b/.test(t) && (shulName(t) || /\b(minyan|minyanim|minion|minions|mincha|minchah|shacharis|shachris|shacharit|maariv|ma'ariv|arvit|daven|davens|davened|davening|davenen|dovening|doven|pray with a minyan|where (?:can|do|should) i (?:daven|pray)|tefill?ah|tefill?os|tefillot|kaddish|say kaddish|shul|shuls|synagogue|synagogues|beis medrash|bais medrash|beit midrash|batei medrash|shtiebel|shtiebels|shtiebl|shteibel|shtibel|shtieblach|kloiz|kollel|minyan factory)\b/.test(t))) {
     const p = PRAYER.find(([, re]) => re.test(t));
     const shul = shulName(t);
     if (shul) return { do: 'minyan', prayer: p ? p[0] : 'n', shul };
     return { do: 'minyan', prayer: p ? p[0] : 'n', place: placeAfter(t) || 'home' };
   }
-  if (/\b(zmanim|zman|shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|(?:shabbos|shabbat|shabbes) (?:start|starts|begin|begins|come in|comes in|end|ends|over|out|is over|is out)|when (?:does|is) (?:shabbos|shabbat|shabbes)|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman)\b/.test(t)) {
+  if (/\b(zmanim|zman|shkia|shkiah|shekia|shekiah|shkiya|shkeya|schkia|skia|sky ?ah?|ski ?ah?|she kia|shkee ?ah|chatzos|chatzot|alos|alot|plag|havdala|havdalah|candles?|(?:shabbos|shabbat|shabbes) (?:start|starts|begin|begins|come in|comes in|end|ends|over|out|is over|is out)|when (?:does|is) (?:shabbos|shabbat|shabbes)|yom tov (?:start|starts|begin|begins|end|ends)|shkiah|sunset|sunrise|candle ?lighting|neitz|netz|tzeis|nightfall|latest shema|sof zman|licht ?(?:bentchen|benchen|bentshen|bensching|benching)|light bench(?:en|ing)|motzei (?:shabbos|shabbat)|motzaei (?:shabbos|shabbat)|krias|kriyas|zman (?:tefil+ah?|tfil+ah?)|latest shacharis)\b/.test(t)) {
     // One zman asked for ("when is shkia"): just that one.
     const one = ZMAN.find(([, re]) => re.test(t));
     return one && !/\bzmanim\b/.test(t) ? { do: 'zmanim', place: placeAfter(t) || 'home', which: one[0] } : { do: 'zmanim', place: placeAfter(t) || 'home' };
@@ -122,6 +130,8 @@ function rules(speech) {
     return day ? { do: 'weather', day } : { do: 'weather' };
   }
   if (/\b(news|headlines|what'?s happening)\b/.test(t)) return { do: 'news' };
+  if (/\b(?:what|which) (?:parsha|parasha|parshah|parshas|sedra|sidra)\b|\b(?:parsha|parasha|parshah|sedra) (?:this|of the) week\b|\bthis week'?s (?:parsha|parasha|parshah|sedra)\b/.test(t)) return { do: 'today', parsha: 1 };
+  if (/\b(?:what(?:'s| is) )?(?:the |today'?s )?date in hebrew\b|\bhebrew date\b|\bjewish date\b/.test(t)) return { do: 'today' };
   if (/\b(?:(?:the |today'?s )?(?:hebrew|jewish) date|what(?:'s| is) (?:the |today'?s )?date|today'?s date|what day is (?:it|today)|(?:what|which) day of the week(?: is it)?|what(?:'s| is) today)(?: (?:today|now|please))?$/.test(t)) return { do: 'today' };
   if (/\b(invest|investing|investment line|buy (the )?(s ?(and|&) ?p|index fund))\b/.test(t)) return { do: 'invest' };
   // One stock: "where is Meta holding", "how is Amazon stock", "price of Tesla shares".

@@ -51,18 +51,18 @@ test('3 wrong PINs lock that caller across calls: 1 minute, then 5; a right PIN 
     let r = await wrongCall(srv);
     assert.match(r.text, /That PIN is not correct\. Goodbye\./);
     // Calling right back does not give 3 more tries.
-    r = await new Call(srv).dial();
+    r = await new Call(srv).enter(PIN);
     assert.match(r.text, /Too many wrong PINs\. Please call again in 1 minute\. Goodbye\./);
     assert.equal(r.gather, null);
     T += 61 * 1000;
     r = await wrongCall(srv);
     assert.match(r.text, /Goodbye/);
-    r = await new Call(srv).dial();
+    r = await new Call(srv).enter(PIN);
     assert.match(r.text, /call again in 5 minutes/);
     // Another number is not locked by this one.
     const other = new Call(srv); other.from = '+15550003333';
-    r = await other.dial();
-    assert.match(r.text, /Enter your PIN/);
+    r = await other.enter('');
+    assert.match(r.text, /^Please enter your PIN/);
     T += 5 * 60 * 1000 + 1000;
     const c = new Call(srv);
     await c.dial();
@@ -70,7 +70,7 @@ test('3 wrong PINs lock that caller across calls: 1 minute, then 5; a right PIN 
     assert.match(r.text, /How may I help|Main menu|welcome/i);
     // Reset: the next 3 wrong PINs lock for 1 minute again.
     await wrongCall(srv);
-    r = await new Call(srv).dial();
+    r = await new Call(srv).enter(PIN);
     assert.match(r.text, /call again in 1 minute\./);
     // The trail has the events and no PIN.
     const audit = JSON.stringify(await srv.store.get('audit'));
@@ -88,16 +88,18 @@ test('wrong PINs from many numbers lock the PIN prompt for everyone for 15 minut
   await withServer(async (srv) => {
     for (let i = 0; i < 4; i++) await wrongCall(srv, `+1555000${4000 + i}`);
     const c = new Call(srv); c.from = '+15550009999';
-    const r = await c.dial();
+    const r = await c.enter(PIN);
     assert.match(r.text, /Too many wrong PINs\. Please call again in 15 minutes/);
     T += 16 * 60 * 1000;
-    assert.match((await c.dial()).text, /Enter your PIN/);
+    assert.match((await c.enter(PIN)).text, /How may I help|welcome/i);
   }, {}, { now: () => T });
 });
 
 test('caller allowlist: other numbers hear "This line is private"; listed numbers still need the PIN', () => withServer(async (srv) => {
   const stranger = new Call(srv); stranger.from = '+15550007777';
   let r = await stranger.dial();
+  assert.match(r.text, /Enter your PIN/);
+  r = await stranger.post(stranger.next, { Digits: PIN });
   assert.match(r.text, /This line is private\. Goodbye\./);
   assert.equal(r.gather, null);
   const me = new Call(srv); me.from = '+15550001111';

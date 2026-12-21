@@ -272,7 +272,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   const clean = (s) => ({ ...s, fpb: undefined, fpbn: undefined, fa: undefined, fb: undefined, fo: undefined, fr: undefined, fp: undefined, pg: undefined, j: undefined });
 
   async function start(s, ctx, pre = '') {
-    if (!flights) return ctx.menu({ ...s, s: 'info' }, pre + 'Flights need a free Serp A P I key. Add it on your website, on the Connect page, box 8. Press star for the main menu.');
+    if (!flights) return ctx.menu({ ...s, s: 'info' }, pre + 'Flights need a free Serp A P I key. Add it on your website, on the Connect page, box 8. To go back, press star.');
     let home = null;
     if (ctx.store) home = await ctx.store.get(HOME).catch(() => null);
     const st = { ...clean(s), s: 'flfrom' };
@@ -380,7 +380,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
         if (s.fz && k === '2') k = s.fn === 1 ? '2' : '3';
         s = { ...s, fz: undefined };
         if (!/^[123]$/.test(k)) return askStops(s, ctx, 'That key is not an option. ');
-        if ((await flights.used()) >= flights.limit) return ctx.menu({ ...s, s: 'info' }, `You already searched ${flights.limit} times this month, your limit. Press star for the main menu.`);
+        if ((await flights.used()) >= flights.limit) return ctx.menu({ ...s, s: 'info' }, `You already searched ${flights.limit} times this month, your limit. To go back, press star.`);
         const fn = k === '1' ? 1 : k === '2' ? 2 : undefined;
         return ctx.goOn({ ...s, s: 'flrun', fn, go: 1 }, fn === 1 ? 'One moment, I am looking for nonstop flights.' : fn === 2 ? 'One moment, I am looking for flights with one stop at most.' : 'One moment, I am looking for flights.');
       }
@@ -416,8 +416,8 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     } catch (e) {
       s = { ...s, fw: undefined, fwn: undefined };
       ctx.log('flights', { step: 'search', kind: e.kind || 'internal' });
-      if (e.kind === 'key') return ctx.menu({ ...s, s: 'info' }, 'Serp A P I did not accept your key. Check it on your website, on the Connect page. Press star for the main menu.');
-      if (e.kind === 'quota') return ctx.menu({ ...s, s: 'info' }, 'Your free flight searches at Serp A P I are used up for this month. They come back next month. More searches need a paid plan, which can only be set up online, at serpapi.com, on a computer. Dialdesk never takes card numbers by phone. Press star for the main menu.');
+      if (e.kind === 'key') return ctx.menu({ ...s, s: 'info' }, 'Serp A P I did not accept your key. Check it on your website, on the Connect page. To go back, press star.');
+      if (e.kind === 'quota') return ctx.menu({ ...s, s: 'info' }, 'Your free flight searches at Serp A P I are used up for this month. They come back next month. More searches need a paid plan, which can only be set up online, at serpapi.com, on a computer. Dialdesk never takes card numbers by phone. To go back, press star.');
       return ctx.menu({ ...s, s: 'flpax' }, 'Sorry, the flight search is slow right now. To try again, press the number of people again. To go back, press star.');
     }
     await flights.count();
@@ -547,7 +547,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   }
 
   async function render(s, opt, ctx) {
-    const help = opt.help ? 'Help. Say a city or airport, then type dates as month and day. I read the cheapest flights first. To book, I connect you to the airline or to one of your agents, or email you the details. Dialdesk never pays or takes card numbers. ' : '';
+    const help = opt.help ? `Help. Say a city or airport, then type dates as month and day. I read the cheapest flights first. To book, I connect you to the airline${ctx.connect && ctx.agents ? ' or to one of your agents' : ''}, or email you the details. Dialdesk never pays or takes card numbers. ` : '';
     switch (s.s) {
       case 'flrun': return run(s, ctx);
       case 'flto': return askTo(s, ctx, help);

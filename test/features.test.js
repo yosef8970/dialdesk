@@ -129,7 +129,7 @@ test('weather: wrong ZIPs are refused without any lookup; star goes back', () =>
   r = await c.press('123');
   assert.match(r.text, /A ZIP code has 5 digits/);
   r = await c.press('*');
-  assert.match(r.text, /For the markets and dollar rates, press 2\. To go back, press star\./);
+  assert.match(r.text, /^Weather for Home\./);
   assert.equal(srv.calls.filter((x) => x.url.includes('api.weather.gov')).length, before, 'no weather calls for bad ZIPs');
 }, WX));
 

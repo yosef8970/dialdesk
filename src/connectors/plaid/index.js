@@ -144,7 +144,14 @@ function dayOf(iso) {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return `${DAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 }
-const cleanName = (s) => String(s || '').replace(/[^\p{L}\p{N} .,'&-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+// Names in normal capitals: "PAYROLL ACME" -> "Payroll Acme"; short
+// initials stay (CVS, ATM, TD).
+const KEEP_CAPS = /^(CVS|ATM|TD|PNC|UPS|USPS|ACH|IRS|NJ|NY|USA|BP|HP|TJ|BJ|AT&T|PSE&G|JCP&L|LLC|CO)$/;
+const capsWord = (w) => (KEEP_CAPS.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase());
+const cleanName = (s) => {
+  const t = String(s || '').replace(/[^\p{L}\p{N} .,'&-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+  return t === t.toUpperCase() && /[A-Z]{4,}/.test(t) ? t.split(' ').map(capsWord).join(' ') : t;
+};
 
 function accountSay(a) {
   const name = cleanName(a.name || a.official_name || 'Account');
@@ -158,11 +165,15 @@ function accountSay(a) {
   if (v == null) return redact(`${name}${end}: the balance is not available right now.`);
   return redact(`${name}${end}: ${Number(v) < 0 ? 'minus ' : ''}${dollars(v)}${bal.available != null ? ' available' : ''}.`);
 }
+// Plaid: a positive amount left the account (a charge); a negative one
+// came in (a deposit, like a paycheck, or a refund).
 function chargeSay(t) {
-  const who = cleanName(t.merchant_name || t.name || 'A charge');
+  const who = cleanName(t.merchant_name || t.name || '');
   const amt = Number(t.amount) || 0;
-  const what = amt >= 0 ? `${who}, ${dollars(amt)}` : `${who}, ${dollars(amt)} back to you`;
-  return redact(`${what}${t.pending ? ', pending' : ''}. ${dayOf(t.date)}.`.replace(/\.\s*\.$/, '.'));
+  const refund = /\brefund|return/i.test(String(t.name || ''));
+  const what = amt >= 0 ? `${who || 'A charge'}, ${dollars(amt)}` : `a ${refund ? 'refund' : 'deposit'} of ${dollars(amt)}${who ? ' from ' + who : ''}`;
+  const out = `${what}${t.pending ? ', pending' : ''}. ${dayOf(t.date)}.`.replace(/\.\s*\.$/, '.');
+  return redact(out.charAt(0).toUpperCase() + out.slice(1));
 }
 
 // Numbers only, for the totals: no names, no account numbers, just the
@@ -249,6 +260,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
   const nums = [];
   let charges = [];
   let failed = 0;
+  let relogin = 0;
   for (const it of items) {
     try {
       const acc = await plaid.balances(it.at);
@@ -262,15 +274,18 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
       charges = charges.concat(Array.isArray(it.tx) ? it.tx : []);
     } catch (e) {
       failed++;
+      // The bank wants the owner to sign in again (password changed, etc.).
+      if (/^(ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT)$/.test(String(e.code || ''))) relogin++;
       log('bank-error', { code: e.code || 'error' });
     }
   }
   charges = charges.sort((x, y) => String(y.d).localeCompare(String(x.d))).slice(0, 5).map((x) => x.s);
-  const cache = { t: now(), accounts, nums: nums.slice(0, 40), charges, failed };
+  const cache = { t: now(), accounts, nums: nums.slice(0, 40), charges, failed, relogin };
   b.items = b.items.map((x) => items.find((y) => y.id === x.id) || x);
   b.cache = failed && !accounts.length ? b.cache : cache;
   await putBanks(store, b);
   log('bank-check', { banks: items.length, failed });
+  // No balance came back: an older saved balance is not shown as today's.
   return { linked: true, ...cache };
 }
 

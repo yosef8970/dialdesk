@@ -198,6 +198,16 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     return alternatives(itemId, offers, { stores: l.stores });
   }
 
+  // One item's prices, without putting it on the list ("say an item").
+  async function priceOne(name) {
+    const n = cleanName(name);
+    if (!n || hasCard(n) || blocked(n)) return null;
+    const l = await getList();
+    const item = { id: 'look', name: n, qty: 1, skip: false, store: null, brand: '', details: '', upc: '' };
+    const offers = await loadOffers([item]);
+    return { name: n, alts: alternatives('look', offers, { stores: l.stores }) };
+  }
+
   // ---- spending ----
   async function spent() {
     const s = (await store.get('spend')) || {};
@@ -280,7 +290,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     }));
   }
 
-  return { getList, saveList, addItem, addBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
+  return { getList, saveList, addItem, addBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, priceOne, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
 }
 
 // What to search for: brand, item and details (size, flavor, count).

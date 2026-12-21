@@ -50,8 +50,8 @@ test('alerts: a look-alike sender is called a possible scam, by the real company
   const failed = alert(from('Amazon', 'amazon.com', 'fail'), 'Shipped', 'Your order has shipped.');
   assert.match(failed.s, /^An email that looks like an Amazon alert did not pass Gmail's check/);
   // A company that is not on the list: no details, and no claim it is fake.
-  const unknown = alert({ from: 'JCP&L <billing@utility.example>', fromAddr: 'billing@utility.example' }, 'Your bill is ready', 'Amount due: $112.40.');
-  assert.match(unknown.s, /^An email from JCP&L looks like a bills and autopay alert, but Dialdesk does not know this sender/);
+  const unknown = alert({ from: 'Shore Water Co <billing@utility.example>', fromAddr: 'billing@utility.example' }, 'Your bill is ready', 'Amount due: $112.40.');
+  assert.match(unknown.s, /^An email from Shore Water Co looks like a bills and autopay alert, but Dialdesk does not know this sender/);
   assert.equal(unknown.u, 1);
   // No check result at all (older email script): said with a caution.
   const unchecked = alert(from('Chase', 'chase.com', null), 'Your $5.00 transaction', 'A $5.00 transaction was made at BEST BUY.');
@@ -119,13 +119,13 @@ test('trusted callers skip the everyone-lock (still need the PIN); wrong confirm
       await w.dial(); await w.press('000000'); await w.press('000000'); await w.press('000000');
     }
     const stranger = new Call(srv); stranger.from = '+15550009999';
-    assert.match((await stranger.dial()).text, /Too many wrong PINs\. Please call again in 15 minutes/);
+    assert.match((await stranger.enter(PIN)).text, /Too many wrong PINs\. Please call again in 15 minutes/);
     const home = new Call(srv); home.from = '+17325550123';
-    assert.match((await home.dial()).text, /Enter your PIN/);
+    assert.match((await home.enter(PIN)).text, /How may I help|welcome/i);
     // Added on the website (Settings) works the same way.
     await srv.store.set('security', { trusted: ['+17325550188'] });
     const cell = new Call(srv); cell.from = '+17325550188';
-    assert.match((await cell.dial()).text, /Enter your PIN/);
+    assert.match((await cell.enter(PIN)).text, /How may I help|welcome/i);
   }, { DIALDESK_TRUSTED_CALLERS: '(732) 555-0123' }, { now: () => T });
 
   const store = createMemoryStore();

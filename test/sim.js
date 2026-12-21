@@ -341,6 +341,7 @@ async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, sto
     // The real default is off (test/phase1.test.js checks that).
     DIALDESK_LIVE_AGENTS: 'on',
     DIALDESK_CONCIERGE: 'on', // older tests cover the agent menus; the live default is off
+    DIALDESK_SEC_CACHE_MS: '0', // tests change the Security box between calls
     ...extraEnv,
   };
   const shopStore = store || createMemoryStore();
@@ -399,13 +400,18 @@ class Call {
     if (red && (this.hops = (this.hops || 0) + 1) < 12) {
       const r2 = await this.post(unesc(red[1]), {});
       this.hops = 0;
-      return { ...r2, text: (r.text + ' ' + r2.text).trim(), first: r };
+      // A bare "One moment." before a spoken answer is left out of the text.
+      const pre = /^One moment\.$/.test((r.text || '').trim()) && this.lastSaid ? '' : r.text;
+      return { ...r2, text: (pre + ' ' + r2.text).trim(), first: r };
     }
     this.hops = 0;
     return r;
   }
 
   dial() { return this.post(`${BASE}/voice`, {}); }
+  // The greeting, then the first keys: pause, caller list and lockout
+  // checks run when the PIN arrives.
+  async enter(digits = '') { await this.dial(); return this.post(this.next, { Digits: digits }); }
   // Older tests were written for the 10-key main menu. At the main menu,
   // their keys are turned into the grouped menu's keys (set
   // call.classic = false to press the new keys as they are):
@@ -438,7 +444,7 @@ class Call {
     return r;
   }
   silence() { return this.post(this.next, {}); }
-  sayWords(text) { return this.post(this.next, { SpeechResult: text }); }
+  async sayWords(text) { this.lastSaid = true; try { return await this.post(this.next, { SpeechResult: text }); } finally { this.lastSaid = false; } }
 }
 
 function unesc(s) {

@@ -523,7 +523,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case '5': return summary(s, ctx);
       case '7': return leavePrompt(s, ctx);
       case '8': return tripSave(s, ctx);
-      case '*': return start(s, ctx);
+      case '*': return modePrompt(s, ctx);
       default: return ctx.menu(s, 'That key is not an option. ' + SUM_KEYS);
     }
   }

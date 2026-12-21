@@ -60,6 +60,8 @@ function configFromEnv(env) {
     // Security (src/security.js): the kill switch, the caller allowlist and a
     // separate confirmation PIN (if not set, the main PIN confirms).
     kill: /^(1|on|true|yes)$/i.test(String(env.DIALDESK_KILL || '')),
+    // How long the phone keeps the website's Security box (tests use 0).
+    secCacheMs: /^\d+$/.test(String(env.DIALDESK_SEC_CACHE_MS || '')) ? Number(env.DIALDESK_SEC_CACHE_MS) : 15000,
     allowCallers: require('./security').parseAllow(env.DIALDESK_ALLOWED_CALLERS || ''),
     trustedCallers: require('./security').parseAllow(env.DIALDESK_TRUSTED_CALLERS || ''),
     stepUpHash: require('./session').parsePinHash(env.DIALDESK_STEPUP_HASH) ? env.DIALDESK_STEPUP_HASH : '',
@@ -165,6 +167,10 @@ function createLiveApp(env, opts = {}) {
       if (!app || k !== key) { app = createApp(applySecrets(applySettings(env, saved), sec), { ...opts, store }); key = k; }
       return app.handle(params);
     },
+    // The greeting with the last settings seen (voice, speed), or null
+    // before the first call has loaded them.
+    first: () => (app && app.first ? app.first() : null),
+    warm: () => { if (app && app.warm) app.warm(); },
   };
 }
 

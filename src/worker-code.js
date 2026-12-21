@@ -33,7 +33,10 @@ export default {
     const guide = url.pathname === '/' || url.pathname === '/guide';
     const pg = PAGES[url.pathname];
     if (!guide && !pg && url.pathname !== '/shop') return new Response(NOT_FOUND, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=600', ...SAFE } });
-    const res = await fetch(SITE + (pg ? '/shop?p=' + pg : guide ? '/shop?p=guide' : url.pathname + url.search), {
+    // A form sent to a public page goes to the private site as it is, so
+    // the page name is never given twice (in the link and in the form).
+    const post = request.method === 'POST';
+    const res = await fetch(SITE + (post ? '/shop' : pg ? '/shop?p=' + pg : guide ? '/shop?p=guide' : url.pathname + url.search), {
       method: request.method,
       headers: request.headers,
       body: request.method === 'POST' ? await request.arrayBuffer() : undefined,

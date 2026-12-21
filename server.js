@@ -30,7 +30,7 @@ function createServer(env, opts = {}) {
         console.log(JSON.stringify({ dialdesk: 'reject', reason: 'signature' }));
         res.writeHead(403); return res.end();
       }
-      const xml = await app.handle({ ...params, t: u.searchParams.get('t') || undefined });
+      const xml = await app.handle({ ...params, t: u.searchParams.get('t') || undefined, p: u.searchParams.get('p') || undefined });
       res.writeHead(200, { 'Content-Type': 'text/xml' });
       res.end(xml);
     });

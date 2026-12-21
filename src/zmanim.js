@@ -48,8 +48,25 @@ const ms = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.getTime()
 // Shavuos, Taanis Bechoros), with the day spoken out ("the second day of").
 const DAYS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
 const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8 };
+// Days few people keep: left out of what the phone says.
+const LITTLE_KNOWN = /^(Chag HaBanot|Rosh Hashana LaBehemot|Rosh Hashana LaBehemos)$/i;
+// "Chanukah: 3 Candles" is the day whose evening lights the third candle:
+// by day it is the second day; tonight is the third night.
+function chanukahNight(raw) {
+  const m = /^Chanukah: (\d) Candles?$/.exec(String(raw || ''));
+  return m ? `the ${DAYS[Number(m[1])]} night of Chanukah` : '';
+}
 function holidayName(raw) {
   let t = String(raw || '').replace(/[’‘]/g, "'").replace(/\s+\d{4}$/, '');
+  const ch = /^Chanukah: (\d) Candles?$/.exec(t);
+  if (ch) return Number(ch[1]) > 1 ? `the ${DAYS[Number(ch[1]) - 1]} day of Chanukah` : 'Erev Chanukah';
+  const c8 = /^Chanukah: 8th Day$/.exec(t);
+  if (c8) return 'the eighth day of Chanukah';
+  // Adar in a leap year: Adar Aleph and Adar Beis (never "the first day of").
+  t = t.replace(/\bAdar II\b/g, 'Adar Beis').replace(/\bAdar I\b/g, 'Adar Aleph');
+  // "Sukkos VII (Hoshana Raba)": the day's own name.
+  const own = / \((?!Chol HaMoed)([^)]+)\)$/.exec(t);
+  if (own) return own[1].replace(/\bRaba\b/, 'Rabba');
   t = t.replace(/\bTa'anis\b/g, 'Taanis').replace(/\bTish'a B'Av\b/g, "Tisha B'Av").replace(/\bAsara B'Teves\b/g, "Asara B'Teves");
   t = t.replace(/\bCH''M\b/g, 'Chol HaMoed');
   const cm = / \(Chol HaMoed\)$/.test(t);
@@ -83,13 +100,23 @@ function dayInfo(lat, lng, nowMs, dayOffset = 0) {
   const hd = new HDate(date);
   const evs = HebrewCalendar.getHolidaysOnDate(hd, il) || [];
   const has = (f) => evs.some((e) => e.getFlags() & f);
-  const names = evs.filter((e) => !(e.getFlags() & (flags.MODERN_HOLIDAY | flags.USER_EVENT))).map((e) => sayMonths(holidayName(e.render('ashkenazi')))).slice(0, 3);
+  // Rosh Chodesh of 2 days: the 30th is the first day, the 1st the second.
+  const rcDay = (name) => {
+    if (!/^Rosh Chodesh /.test(name)) return name;
+    if (hd.getDate() === 30) return `the first day of ${name}`;
+    const prev = new HDate(hd.abs() - 1);
+    return prev.getDate() === 30 ? `the second day of ${name}` : name;
+  };
+  const kept = evs.filter((e) => !(e.getFlags() & (flags.MODERN_HOLIDAY | flags.USER_EVENT)) && !LITTLE_KNOWN.test(e.render('ashkenazi')));
+  const names = kept.map((e) => rcDay(sayMonths(holidayName(e.render('ashkenazi'))))).slice(0, 3);
+  const tonight = kept.map((e) => chanukahNight(e.render('ashkenazi'))).filter(Boolean);
   const yomTov = has(flags.CHAG);
   const erev = day.w === 5 || has(flags.EREV) || evs.some((e) => /^Erev /.test(e.getDesc()));
   return {
     tz, day, t, il,
     hebrew: sayMonths(hd.render('ashkenazi')),
     events: names,
+    tonight, // "the third night of Chanukah", said after the day's names
     shabbos: day.w === 6,
     yomTov,
     fast: has(flags.MAJOR_FAST) || has(flags.MINOR_FAST),
@@ -130,8 +157,9 @@ function sayNext(info, nowMs, tomorrow) {
 
 function sayDayNote(info) {
   const bits = [];
-  if (info.events.length) bits.push(`Today is ${info.events.join(', and ')}.`);
+  if (info.events.length) bits.push(`Today is ${info.events.join(', and ')}${info.shabbos ? ', on Shabbos' : ''}.`);
   else if (info.shabbos) bits.push('Today is Shabbos.');
+  if (info.tonight && info.tonight.length) bits.push(`Tonight is ${info.tonight.join(', and ')}.`);
   if (info.fast && !bits.join(' ').match(/fast|tzom|tisha|yom kippur|esther|gedaliah|tevet|tammuz/i)) bits.push('It is a fast day.');
   return bits.join(' ');
 }
@@ -144,4 +172,15 @@ function window(info, prayer) {
   return [t.tzeis, NaN];
 }
 
-module.exports = { holidayName, sayMonths, dayInfo, sayZmanim, sayNext, upcoming, sayDayNote, sayClock, atClock, localDay, tzOf, window };
+// This week's parsha: the one read on the coming Shabbos (today, on Shabbos).
+function parshaOf(nowMs, tz = 'America/New_York', il = false) {
+  const { Sedra } = require('@hebcal/core');
+  const day = localDay(nowMs, tz);
+  const ahead = (6 - day.w + 7) % 7;
+  const sat = new HDate(new Date(Date.UTC(day.y, day.m - 1, day.d + ahead, 12)));
+  const r = new Sedra(sat.getFullYear(), il).lookup(sat);
+  if (!r || r.chag || !Array.isArray(r.parsha) || !r.parsha.length) return 'This Shabbos is Yom Tov, so there is no weekly parsha.';
+  const names = r.parsha.map((n) => sayMonths(String(n).replace(/[’']/g, "'")));
+  return `This week's parsha is Parshas ${names.join(' and ')}.`;
+}
+module.exports = { parshaOf, holidayName, sayMonths, dayInfo, sayZmanim, sayNext, upcoming, sayDayNote, sayClock, atClock, localDay, tzOf, window };

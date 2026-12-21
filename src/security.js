@@ -37,7 +37,7 @@ function parseAllow(v) {
   let list = v;
   // "(732) 555-0123, 7325550188": commas, semicolons or lines between
   // numbers; spaces only when a piece holds more than one number.
-  if (typeof v === 'string') { try { list = JSON.parse(v); } catch { list = v.split(/[\n,;]+/).flatMap((p) => (p.replace(/\D/g, '').length > 11 ? p.trim().split(/\s+/) : [p])); } }
+  if (typeof v === 'string') { let j = null; try { j = JSON.parse(v); } catch { j = null; } list = Array.isArray(j) ? j : v.split(/[\n,;]+/).flatMap((p) => (p.replace(/\D/g, '').length > 11 ? p.trim().split(/\s+/) : [p])); }
   return (Array.isArray(list) ? list : []).map(norm).filter(Boolean);
 }
 

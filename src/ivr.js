@@ -47,10 +47,21 @@ function createIvr(deps) {
   const guard = createGuard({
     store: deps.store, secret: cfg.sessionSecret, now, allow: cfg.allowCallers || [], audit,
     trusted: async () => {
-      const sec = deps.store ? await deps.store.get('security').catch(() => null) : null;
+      const sec = await securityBox();
       return [...(cfg.trustedCallers || []), ...(sec && Array.isArray(sec.trusted) ? sec.trusted : [])];
     },
   });
+  // The website's Security box (pause, caller list, trusted numbers): read
+  // once and kept 15 seconds, so a PIN step reads it one time, not twice.
+  let secCache = null;
+  async function securityBox() {
+    if (!deps.store) return null;
+    const t = Date.now();
+    if (secCache && t - secCache.at < (cfg.secCacheMs ?? 15000)) return secCache.v;
+    const v = await Promise.race([deps.store.get('security').catch(() => null), new Promise((r) => setTimeout(() => r(null), 2500))]);
+    secCache = { at: t, v };
+    return v;
+  }
   // Actions that send, order, or move something: "1" on these screens asks
   // for the confirmation PIN, unless it was entered in the last 5 minutes.
   const STEP_UP = /^(lok|mlok|fwdok|rconf|shc|payok|srmok)$/;
@@ -73,7 +84,12 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(alload|balload|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|search|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(alload|balload|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  // Screens where a spoken item or shul name is expected, and the section each is in.
+  const OFF_TOPIC_FROM = { sh: 'shop', shpo: 'shop', mncity: 'minyan' };
+  const SECTION_OF = { email: 'mail', mailfrom: 'mail', packages: 'mail', weather: 'today', today: 'today', markets: 'today', stock: 'today', zmanim: 'minyan', minyan: 'minyan', flights: 'go', car: 'go', directions: 'go', outings: 'go', balance: 'money', money: 'money', letter: 'money', alerts: 'mail', shop: 'shop', list: 'shop', unlist: 'shop', bestprice: 'shop', orders: 'shop' };
+  // A question or a request, not a name: "candles" stays an item.
+  const ASKED = /\b(what|when|where|who|how|is there|do i|did i|have i|any|call|read|check|tell me|find|get me|take me|directions?|go to|my|i need|i want|order|add|put|remove|delete)\b/i;
   const BACK_DROP = ['bs', 'kq', 'sd', 'n', 'c', 'st', 'auth', 'r', 'go', 'gr', 'rt', 'rtd', 'fs', 'hl', 'hr', 'lh', 'sk'];
   function snapOf(st) {
     if (!st || !st.s || NO_BACK.test(st.s)) return null;
@@ -97,7 +113,11 @@ function createIvr(deps) {
     // the screens after it are forgotten, so star never goes in circles.
     const seen = bs ? bs.findIndex((e) => (e.s || e.x) === state.s) : -1;
     if (seen >= 0) bs = bs.slice(seen + 1);
-    return { ...state, bs: bs && bs.length ? bs : undefined };
+    // Coming into a section part way (a shul's directions, Trips' outings):
+    // that screen is marked, so star there goes back where the caller was.
+    let ent = state.ent;
+    if (b.snap && state.s !== b.snap.s && !b.pop) ent = state.d ? `${state.s}:${state.d}` : undefined;
+    return { ...state, ent, bs: bs && bs.length ? bs : undefined };
   }
   const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice });
 
@@ -138,13 +158,15 @@ function createIvr(deps) {
   // and if the answer is still not ready at 8.7 seconds the caller hears that
   // a service is slow and is back at the main menu, never "an application
   // error has occurred" (Twilio stops a Function after 10 seconds).
-  const SLOW_SAY = 'Google Maps or the weather service is slow right now. Please try again in a minute.';
+  const SLOW_SAY = 'That took too long. Please try again.';
+  // Screens where speech is answered at once (no AI, no lookups).
+  const SPEECH_NOW = /^(pin|su|wcs|wcw)$/;
   function handle(req) {
     const ctx = {};
     const t0 = Date.now();
     const work = net.within(t0 + 8000, () => backCtx.run(ctx, () => handleIn(req)));
     let timer;
-    const guard = new Promise((resolve) => { timer = setTimeout(() => resolve(null), Math.max(1000, 8700 - (Date.now() - t0))); });
+    const guard = new Promise((resolve) => { timer = setTimeout(() => resolve(null), Math.max(1000, 8500 - (Date.now() - t0))); });
     return Promise.race([work, guard]).then((r) => {
       clearTimeout(timer);
       if (r !== null) return r;
@@ -165,23 +187,27 @@ function createIvr(deps) {
       return goodbye({});
     }
 
-    // First request of a call: no token yet.
-    if (!req.t) {
+    // First request of a call: no token yet. The greeting goes out at once,
+    // with no storage reads (functions/voice.protected.js answers it even
+    // before this code loads). The checks run when the PIN arrives (p=1).
+    if (!req.t && String(req.p || '') !== '1') {
       log('call-start', {});
-      // The kill switch turns the whole line off.
+      if (cfg.kill) { log('killed', {}); return goodbye({}, 'Dialdesk is turned off right now. Goodbye.'); }
+      // Wake the email script while the caller types the PIN (not waited for).
+      if (deps.gmail && deps.gmail.ping) Promise.resolve().then(() => deps.gmail.ping()).catch(() => {});
+      return firstGreeting(cfg);
+    }
+    if (!req.t) {
       if (cfg.kill) { log('killed', {}); return goodbye({}, 'Dialdesk is turned off right now. Goodbye.'); }
       const from = String(req.From || '');
-      // Pause switch and caller list from the website's Security box.
-      const sec = deps.store ? await Promise.race([deps.store.get('security').catch(() => null), new Promise((r) => setTimeout(() => r(null), 2500))]) : null;
+      // Pause switch, caller list and lockouts, all at once.
+      const [sec, lk] = await Promise.all([securityBox(), guard.lockState(from).catch(() => ({ locked: false }))]);
       if (sec && sec.paused) { log('paused', {}); return goodbye({}, 'Dialdesk is paused right now. Goodbye.'); }
       const webAllow = sec && Array.isArray(sec.allow) ? sec.allow : [];
       const allowedNow = webAllow.length ? webAllow.includes(require('./security').norm(from)) || ((cfg.allowCallers || []).length && guard.callerAllowed(from)) : guard.callerAllowed(from);
       if (!allowedNow) { log('caller-not-allowed', {}); audit('caller-not-allowed', {}); return goodbye({}, 'This line is private. Goodbye.'); }
-      const lk = await guard.lockState(from).catch(() => ({ locked: false }));
       if (lk.locked) { log('pin-locked', { minutes: lk.minutes }); return goodbye({}, `Too many wrong PINs. Please call again in ${lk.minutes} minute${lk.minutes === 1 ? '' : 's'}. Goodbye.`); }
-      // Wake the email script while the caller types the PIN.
-      if (deps.gmail && deps.gmail.ping) await Promise.race([deps.gmail.ping().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
-      return menu({ c: callSid, s: 'pin', a: 0, n: 0 }, cfg.pinLength ? 'Welcome to Dialdesk. Enter your PIN.' : 'Welcome to Dialdesk. Enter your PIN, then press pound.', { numDigits: cfg.pinLength || 12, finishOnKey: '#', timeout: 10 });
+      return pinStep({ c: callSid, s: 'pin', a: 0, n: 0, st: now() }, digits, from, { checked: true });
     }
 
     const d = session.decode(cfg.sessionSecret, req.t, callSid, now());
@@ -202,6 +228,14 @@ function createIvr(deps) {
       return goodbye(st);
     }
 
+    // A spoken request (3 words or more) may need the AI, maps or the web:
+    // "One moment" first, then the next request works on it with the full
+    // time, so the caller never sits in silence.
+    if (speech && !st.sp && !st.kq && speech.split(/\s+/).length >= 3 && !SPEECH_NOW.test(st.s)) {
+      return goOn({ ...st, n: 0, sp: speech.slice(0, 300) });
+    }
+    if (!digits && !speech && st.sp) { speech = st.sp; st = { ...st, sp: undefined }; }
+    else if (st.sp) st = { ...st, sp: undefined };
     // Coming back after "One moment": try the same key again, or go on.
     if (!digits && !speech && st.rt) { digits = st.rt; st = { ...st, rt: undefined, rtd: 1 }; }
     else if (!digits && !speech && st.go) {
@@ -237,7 +271,7 @@ function createIvr(deps) {
       return readPart({ ...st, n: 0, k: (st.k || 0) + 1 });
     }
     // The shopping assistant coming back after "one moment" (no key expected).
-    if ((st.s === 'shw' || st.s === 'shbw') && shopPhone) return shopPhone.key({ ...st, n: 0 }, '', '', ctx);
+    if ((st.s === 'shw' || st.s === 'shbw' || st.s === 'shpl') && shopPhone) return shopPhone.key({ ...st, n: 0 }, '', '', ctx);
     // Website chat: quiet time is waiting for the agent, not silence.
     if ((st.s === 'wcs' || st.s === 'wcw') && !digits && !speech) return chatWait({ ...st, n: 0 });
     // Silence handling for every authenticated menu.
@@ -260,8 +294,9 @@ function createIvr(deps) {
     // meaning (cancel); so does a screen too big to remember.
     if (digits === '*' && bctx && bctx.inBs && bctx.inBs.length && !bctx.q) {
       const [prev, ...rest] = bctx.inBs;
-      bctx.pop = rest;
-      if (!prev.x && !NO_BACK.test(st.s || '') && !/^(dir|mn|fl|sr)/.test(st.s || '')) {
+      const entry = st.ent && st.ent === `${st.s}:${st.d}`;
+      if (!prev.x && !NO_BACK.test(st.s || '') && (entry || !/^(dir|mn|fl|sr)/.test(st.s || ''))) {
+        bctx.pop = rest;
         log('back', { from: st.s, to: prev.s });
         try { return await render({ ...prev, c: st.c, st: st.st, auth: st.auth, r: st.r, n: 0 }); } catch { bctx.pop = undefined; }
       }
@@ -299,6 +334,21 @@ function createIvr(deps) {
           return heardAsk({ ...s, s: 'hdm', lh: undefined });
         } else { s = { ...s, lh: speech.slice(0, 80) }; speech = f.text; }
       }
+    }
+    // Plain words that work on every screen that listens: "go back",
+    // "main menu", "hang up". A chat or a question to the AI keeps its words.
+    if (speech && !/^(asksay|askans|wcs|wcw|wcsay|say|main)$/.test(s.s || '')) {
+      const w = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
+      if (/^(please )?(go )?back( please)?$|^previous( menu)?$/.test(w)) { digits = '*'; speech = ''; if (bctx && bctx.inBs && bctx.inBs.length && !bctx.q && !bctx.inBs[0].x) { bctx.pop = bctx.inBs.slice(1); return render({ ...bctx.inBs[0], c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0 }); } }
+      else if (/^(the )?main menu$|^start over$/.test(w)) return render(mainOf(s));
+      else if (/^(hang up|good ?bye|bye)$/.test(w)) { log('hangup', { reason: 'caller' }); return goodbye(s); }
+    }
+    // Asked in the wrong place ("what's the weather" in Shopping): sent to
+    // the right menu, as if said at the main menu. Star comes back here.
+    if (speech && OFF_TOPIC_FROM[s.s]) {
+      const it = intent.rules(speech);
+      const sec = SECTION_OF[it.do];
+      if (sec && sec !== OFF_TOPIC_FROM[s.s] && ASKED.test(speech)) { log('say', { from: s.s, to: it.do }); return sayHeard(s, speech, ''); }
     }
     if (deps.store && BOOK_STATES.test(s.s || '')) { try { await loadBook(); } catch { /* website lists only */ } }
     if (digits === '0' && s.s !== 'idx' && s.s !== 'su') return render({ ...s, hp: 1 }, { help: true });
@@ -425,8 +475,8 @@ function createIvr(deps) {
   }
 
   // ---------- PIN ----------
-  async function pinStep(st, digits, from = '') {
-    const lk = await guard.lockState(from).catch(() => ({ locked: false }));
+  async function pinStep(st, digits, from = '', { checked = false } = {}) {
+    const lk = checked ? { locked: false } : await guard.lockState(from).catch(() => ({ locked: false }));
     if (lk.locked) return goodbye(st, `Too many wrong PINs. Please call again in ${lk.minutes} minute${lk.minutes === 1 ? '' : 's'}. Goodbye.`);
     if (digits && session.checkPin(digits, cfg.pinHash)) {
       log('auth-ok', {});
@@ -554,12 +604,24 @@ function createIvr(deps) {
         if (/^fl/.test(s.s)) return flightsPhone.key(s, digits, speech, fctx);
         if (/^mn/.test(s.s)) return net.capFromStart(7000, () => minyanPhone.key(s, digits, speech, mctx));
         return render({ ...s, s: 'main' });
-      case 'info': return render({ ...s, s: 'main' }, { reprompt: digits !== '*' });
+      case 'info': return backOne(s);
     }
   }
 
   // Shared helpers handed to feature modules (maps).
-  const ctx = { menu, speak, goodbye, back: (s) => render({ ...s, s: 'main' }), shop: (s) => shopMenu(s), connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
+  // A section's "go back": the screen the caller came from (the same list
+  // star uses), or the main menu when there is none.
+  async function backOne(s, fallback) {
+    const b = backCtx.getStore();
+    const bs = b && b.inBs;
+    if (bs && bs.length && bs[0] && !bs[0].x && bs[0].s !== s.s) {
+      b.pop = bs.slice(1);
+      log('back', { from: s.s, to: bs[0].s });
+      try { return await render({ ...bs[0], c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0 }); } catch { b.pop = undefined; }
+    }
+    return fallback ? fallback(s) : render({ ...s, s: 'main' });
+  }
+  const ctx = { menu, speak, goodbye, back: (s) => backOne(s), shop: (s) => shopMenu(s), connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
 
   // ---------- things that can only be done online ----------
   // A service that needs a card or more money on its account: say so
@@ -588,7 +650,7 @@ function createIvr(deps) {
   // ---------- shopping (src/shop/phone.js) ----------
   const shopPhone = deps.shopPhone || null;
   function shopMenu(s, pre = '') {
-    if (!shopPhone) return menu({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0, s: 'info' }, pre + 'Shopping is not set up yet. Press star for the main menu.');
+    if (!shopPhone) return menu({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0, s: 'info' }, pre + 'Shopping is not set up yet. To go back, press star.');
     return shopPhone.start(s, ctx, pre);
   }
 
@@ -606,7 +668,7 @@ function createIvr(deps) {
   const PAY_PROMPT = 'To pay someone you saved, through Gelt or your bank, press 1. To call Gelt, press 2. To call your bank, press 3. To go back, press star.';
   function payMenu(s, pre = '') {
     if (!DESK) return errMenu(s, pre + NO_MONEY);
-    if (!cfg.connect) return menu({ ...s, s: 'info' }, pre + payInfo() + ' Press star for the main menu.');
+    if (!cfg.connect) return menu({ ...s, s: 'info' }, pre + payInfo() + ' To go back, press star.');
     return menu({ ...s, s: 'pay', pp: undefined, amt: undefined }, pre + 'Pay someone. Dialdesk never sends money itself. ' + PAY_PROMPT);
   }
   function bankMenu(s, pre = '', page = 0) {
@@ -817,7 +879,7 @@ function createIvr(deps) {
   // here can move money.
   const plaidLib = require('./connectors/plaid');
   const BAL_NAV = 'To hear it again, press 5. To check again, press 9. To go back, press star.';
-  const BAL_KEYS = 'For each account by its last 4 digits, press 1. For recent charges, press 2. ' + BAL_NAV;
+  const BAL_KEYS = 'For each account by its last 4 digits, press 1. For recent activity, press 2. ' + BAL_NAV;
   async function balMenu(s, pre = '') {
     if (!deps.plaid) return errMenu(s, pre + 'Bank balances are not set up. ');
     const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
@@ -846,13 +908,14 @@ function createIvr(deps) {
   }
   // Totals first (cash, credit cards, net), then each account or the
   // recent charges on request. The numbers come from the encrypted cache.
+  const RELOGIN = 'Your bank needs you to sign in again. Open the Accounts page on your website to reconnect it.';
   function balShow(s, r, part = 'sum') {
-    if (!r.accounts.length) return menu(s, `I cannot reach your bank right now. Please try again later. ${BAL_NAV}`);
-    const some = r.failed ? ' One of your banks did not answer.' : '';
+    if (!r.accounts.length) return menu(s, `${r.relogin ? RELOGIN : 'I cannot reach your bank right now. Please try again later.'} ${BAL_NAV}`);
+    const some = r.relogin ? ` ${RELOGIN}` : r.failed ? ' One of your banks did not answer.' : '';
     const nums = Array.isArray(r.nums) ? r.nums : null;
     let body;
     if (part === 'each') body = nums ? plaidLib.breakdownSay(nums) : r.accounts.join(' ');
-    else if (part === 'ch') body = r.charges.length ? `Recent charges: ${r.charges.join(' ')}` : 'No recent charges yet.';
+    else if (part === 'ch') body = r.charges.length ? `Recent activity: ${r.charges.join(' ')}` : 'No recent activity yet.';
     else body = nums ? plaidLib.rollupSay(plaidLib.rollup(nums)) : r.accounts.join(' ');
     return menu({ ...s, bp: part === 'sum' ? undefined : part }, `${body}${some} ${BAL_KEYS}`);
   }
@@ -872,7 +935,7 @@ function createIvr(deps) {
   }
   const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
   const fctx = {
-    ...ctx, goOn, ask: deps.ask || null, back: (s) => goMenu(s), agents: AGENTS ? () => getAgents() : null,
+    ...ctx, goOn, ask: deps.ask || null, back: (s) => backOne(s, goMenu), agents: AGENTS ? () => getAgents() : null,
     emailTo: () => (canEmailIt() ? FWD_TO : []),
     sendEmail: (to, subject, text) => deps.gmail.send(to, subject, text),
     // No one to email yet: add a person's email right here, then come back.
@@ -881,7 +944,7 @@ function createIvr(deps) {
 
   // ---------- minyan finder (src/minyan.js) ----------
   const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, searchArea: deps.searchArea || null, scanPages: deps.scanPages || null, osmShuls: deps.osmShuls || null, now });
-  const mctx = { ...fctx, back: (s) => render({ ...s, s: 'main' }) };
+  const mctx = { ...fctx, back: (s) => backOne(s) };
   // Maps hands off to the minyan finder (shuls near a place) and back.
   ctx.goOn = goOn;
   ctx.minyanAt = (s, p) => minyanPhone.atPlace({ ...s, d: undefined, ctr: undefined }, mctx, p);
@@ -1850,7 +1913,7 @@ function createIvr(deps) {
   }
 
   function startWeather(s, pre = 'Weather. ') {
-    if (!deps.weather) return menu({ ...s, s: 'info' }, 'Weather is not available. Press star for the main menu.');
+    if (!deps.weather) return menu({ ...s, s: 'info' }, 'Weather is not available. To go back, press star.');
     const when = s.wd && s.wd !== 'today' ? `The weather ${/^(sunday|monday|tuesday|wednesday|thursday|friday|saturday|shabbos|shabbat)$/.test(s.wd) ? 'on ' : ''}${s.wd}. ` : '';
     return menu({ ...s, s: 'wxzip', z: undefined, p: undefined }, pre + when + zipPrompt(), ZIP_OPTS);
   }
@@ -1861,7 +1924,7 @@ function createIvr(deps) {
   }
 
   async function weatherZipKey(s, k) {
-    if (k === '*') return todayMenu({ ...s, z: undefined });
+    if (k === '*') return backOne({ ...s, z: undefined }, (x) => todayMenu(x));
     if (k === '1' && deps.weather.home) return weatherDay({ ...s, s: 'wx', z: 'h', p: 0 });
     if (!/^\d{5}$/.test(k)) return menu(s, 'A ZIP code has 5 digits. ' + zipPrompt(), ZIP_OPTS);
     if (!lookupZip(k)) {
@@ -2019,6 +2082,21 @@ function createIvr(deps) {
     const saidNum = spokenNumber(speech);
     if (saidNum && decency.badNumber(saidNum)) { log('decency', { what: 'dial-said' }); return askMenu(s, BLOCKED_SAID); }
     if (decency.badText(speech) || decency.badName(speech)) { log('decency', { what: 'phone-find' }); return askMenu(s, 'I am sorry, I cannot help with that on this line. '); }
+    // "yes", "no", "thank you": not a business name. Ask again.
+    if (/^(?:(?:yes|yeah|yep|yup|no|nope|nah|ok(?:ay)?|sure|thank you|thanks|hello|hi|um+|uh+|right|correct|great|good|fine)\b[ ,.!]*){1,3}(?:very much|so much)?$/i.test(speech.trim())) {
+      log('phone-find', { step: 'filler' });
+      return phoneSay(s, 'Please say the name of the business or person you want to call. ');
+    }
+    // Someone in the address book ("call Mom"): call them, no search.
+    const who = speech.replace(/^(?:please )?(?:call|phone|dial|ring|get me|connect me (?:to|with))\s+/i, '');
+    const want = normName(who);
+    if (want) {
+      const words = want.split(' ');
+      const saved = await savedPhones().catch(() => []);
+      // The whole saved name, or one word said that is part of a saved name
+      // ("Mom", "Shloimy"); never a business that only shares a word.
+      if (saved.some((x) => normName(x.name) === want || (words.length === 1 && want.length > 1 && normName(x.name).split(' ').includes(want)))) return callByName(s, who);
+    }
     log('phone-find', { step: 'heard' });
     let area = null;
     try { area = await taxiArea(); } catch { /* search without it */ }
@@ -2454,8 +2532,11 @@ function createIvr(deps) {
   const mainOf = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0, s: 'main' });
   function play(s, keys, said = '') {
     // Star at the end goes back to where the request was said.
-    const sn = snapOf(s);
-    const bs = sn ? [sn, ...(Array.isArray(s.bs) ? s.bs : [])].slice(0, 4) : s.bs;
+    // Said inside a section: star comes back to that screen.
+    const b = backCtx.getStore();
+    const sn = (b && b.snap) || snapOf(s);
+    const prior = b && b.snap && Array.isArray(b.inBs) ? b.inBs : s.bs;
+    const bs = sn ? [sn, ...(Array.isArray(prior) ? prior : [])].slice(0, 4) : prior;
     const st = { ...mainOf(s), kq: keys, sd: said || undefined, bs: bs && bs.length ? bs : undefined };
     return said ? T.response(speak(st, said), T.redirect(url(st))) : T.response(T.redirect(url(st)));
   }
@@ -2509,7 +2590,7 @@ function createIvr(deps) {
     return i < 0 ? 0 : i;
   }
   // "When is shkia": that one zman at home, today.
-  const ZNAME = { shabbos: 'Shabbos', candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,' };
+  const ZNAME = { shabbos: 'Shabbos', candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', tfila: 'The latest time for Shacharis', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,' };
   // No home saved yet: one ZIP code, then the answer.
   function zmanZipAsk(s, pre = '') {
     return menu({ ...s, s: 'znzip' }, `${pre}${ZNAME[s.zw] || 'Zmanim'}: for which place? Type a 5 digit ZIP code, then pound. To save your home ZIP code for next time, use Settings on your website. To go back, press star.`, ZIP_OPTS);
@@ -2588,7 +2669,7 @@ function createIvr(deps) {
         await deps.store.set(SAY_KEY(m), { t: it.name.slice(0, 60) }, 300).catch(() => {});
         return play(m, ['1', '3', '~'], `Emails from ${it.name}.`);
       }
-      case 'today': return todayMenu(m);
+      case 'today': return todayMenu(m, '', { parsha: !!it.parsha });
       case 'bestprice': return it.item && shopPhone && shopPhone.priceSaid ? shopPhone.priceSaid({ ...m }, ctx, it.item) : play(m, ['3', '1'], 'Best price for your shopping list.');
       case 'packages': return goOn({ ...m, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case 'weather': {
@@ -2782,25 +2863,28 @@ function createIvr(deps) {
 
   // ---------- Today (main menu 5): weather, markets (src/today.js) ----------
   const TODAY_PROMPT = 'For the weather, press 1. For the markets and dollar rates, press 2. To go back, press star.';
-  function todayLine() {
+  function todayLine({ parsha = false } = {}) {
     try {
       const Z = require('./zmanim');
       const lat = Number.isFinite(cfg.homeLat) ? cfg.homeLat : 40.7128;
       const lng = Number.isFinite(cfg.homeLng) ? cfg.homeLng : -74.006;
       const d = Z.dayInfo(lat, lng, now());
       const day = new Date(now()).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: d.tz });
-      const note = Z.sayDayNote(d);
+      const late = Number.isFinite(d.t.shkia) && now() >= d.t.shkia;
+      const note = Z.sayDayNote(late ? { ...d, tonight: [] } : d);
       // After shkia the Hebrew date has already changed: say tonight's too.
       let night = '';
       if (Number.isFinite(d.t.shkia) && now() >= d.t.shkia) {
         const n = Z.dayInfo(lat, lng, now(), 1);
-        night = `Tonight is the ${n.hebrew.replace(/, \d{4}$/, '')}${n.events.length ? `, ${n.events.join(', and ')}` : n.shabbos ? ', Shabbos' : ''}. `;
+        night = `Tonight is the ${n.hebrew.replace(/, \d{4}$/, '')}${n.events.length ? `, ${n.events.filter((e) => !/Chanukah/.test(e)).concat(d.tonight || []).join(', and ')}` : n.shabbos ? ', Shabbos' : ''}. `;
       }
-      return `Today is ${day}, the ${d.hebrew.replace(/, \d{4}$/, '')}. ${note ? note + ' ' : ''}${night}`;
+      // The parsha on Thursday, Friday and Shabbos, or when asked.
+      const ps = parsha || [4, 5, 6].includes(d.day.w) ? `${Z.parshaOf(now(), d.tz, d.il)} ` : '';
+      return `Today is ${day}, the ${d.hebrew.replace(/, \d{4}$/, '')}. ${note ? note + ' ' : ''}${night}${ps}`;
     } catch { return ''; }
   }
-  function todayMenu(s, pre = '') {
-    return menu({ ...s, s: 'td', np: undefined, ni: undefined }, `${pre}${pre ? '' : todayLine()}${TODAY_PROMPT}`);
+  function todayMenu(s, pre = '', { parsha = false } = {}) {
+    return menu({ ...s, s: 'td', np: undefined, ni: undefined }, `${pre}${pre ? '' : todayLine({ parsha })}${TODAY_PROMPT}`);
   }
   async function todayKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -3010,7 +3094,7 @@ function createIvr(deps) {
       case 'fwdok':
         return forwardToKey(s, String((s.fw || 0) + 1));
       case 'info':
-        return menu(s, 'Press star for the main menu.');
+        return menu(s, 'To go back, press star.');
       default:
         if (/^sh/.test(s.s) && shopPhone) return shopPhone.render(s, opt, ctx);
         if (/^fl/.test(s.s)) return flightsPhone.render(s, opt, fctx);
@@ -3019,7 +3103,7 @@ function createIvr(deps) {
     }
   }
 
-  return { handle };
+  return { handle, first: () => firstGreeting(cfg), warm: () => { if (deps.gmail && deps.gmail.ping) Promise.resolve().then(() => deps.gmail.ping()).catch(() => {}); } };
 }
 
 const DEFAULT_BANKS = [
@@ -3030,6 +3114,13 @@ const DEFAULT_BANKS = [
   { name: 'Citi', number: '8003749700' },
   { name: 'TD Bank', number: '8887519000' },
 ];
+// The first answer of a call: no state, no storage, so it can go out at
+// once. functions/voice.protected.js sends the same words before the
+// bundle loads (test/fastanswer.test.js keeps the two the same).
+function firstGreeting(cfg) {
+  const words = cfg.pinLength ? 'Welcome to Dialdesk. Enter your PIN.' : 'Welcome to Dialdesk. Enter your PIN, then press pound.';
+  return T.response(T.gather(T.say(words, { voice: cfg.voice, rate: cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice }), { action: `${cfg.baseUrl}/voice?p=1`, numDigits: cfg.pinLength || 12, timeout: 10, finishOnKey: '#', actionOnEmptyResult: true }));
+}
 function bankList(cfg) {
   const custom = Array.isArray(cfg.banks) ? cfg.banks.filter((b) => b && b.name && /^\+?1?\d{10}$/.test(String(b.number || '').replace(/\D/g, ''))) : [];
   let list = (custom.length ? custom : DEFAULT_BANKS).slice(0, 8);

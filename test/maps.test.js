@@ -81,7 +81,7 @@ test('maps menu, then directions between two ZIP codes with a short summary', ()
   r = await c.press('*');
   assert.match(r.text, /^Maps\./);
   r = await c.press('*');
-  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
+  assert.match(r.text, /^Getting around\./);
 }));
 
 test('find nearby: pharmacies closest first, phone, hours, next, directions there', () => withServer(async (srv) => {
@@ -317,7 +317,7 @@ test('saved trip: next direction on every call, press 1 saves your place, choose
   r = await c.press('1');
   assert.match(r.text, /^Saved\. Step 2 of 3\. Turn right onto Avenue J/);
   r = await c.press('*');
-  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
+  assert.match(r.text, /^Getting around\./);
   // A new call starts with the next direction.
   c = new Call(srv);
   await c.dial();

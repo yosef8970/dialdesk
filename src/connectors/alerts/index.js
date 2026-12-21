@@ -4,7 +4,7 @@
 // connected to (read-only), keep one short redacted sentence per alert in
 // the store ("alerts", 30 days), and never keep an email body.
 
-const { parseAlert, KINDS, KIND_SAY, QUERY } = require('./parse');
+const { parseAlert, KINDS, KIND_SAY, QUERY, ownerDomain } = require('./parse');
 
 const MAX_READ = 20;          // emails read per check
 const KEEP = 60;              // sentences kept
@@ -15,13 +15,17 @@ const KEY = 'alerts';
 // Settings from the website's Accounts page ("accounts" in the store).
 async function accountSettings(store) {
   const a = (store && await store.get('accounts').catch(() => null)) || {};
-  return { on: Array.isArray(a.on) ? a.on.filter((x) => KINDS.includes(x)) : [], off: !!a.off, setupAt: Number(a.setupAt) || 0 };
+  // senders: bank or company domains the owner added, [{ d, n }].
+  const senders = (Array.isArray(a.senders) ? a.senders : []).filter((x) => x && ownerDomain(x.d)).slice(0, 10);
+  return { on: Array.isArray(a.on) ? a.on.filter((x) => KINDS.includes(x)) : [], off: !!a.off, setupAt: Number(a.setupAt) || 0, senders };
 }
 
 // Reads recent alert emails and saves the sentences. Stops at the deadline.
 async function refreshAlerts({ gmail, store, now = () => Date.now(), deadline = Infinity, log = () => {} }) {
   if (!gmail || !store) return { ok: false, why: 'not-connected' };
   const { ids } = await gmail.list(QUERY);
+  const extra = {};
+  for (const x of (await accountSettings(store)).senders) extra[ownerDomain(x.d)] = String(x.n || x.d).slice(0, 30);
   const old = (await store.get(KEY).catch(() => null)) || {};
   const seen = new Set(Array.isArray(old.seen) ? old.seen : []);
   const items = (Array.isArray(old.items) ? old.items : []).filter((x) => now() - x.d < KEEP_MS);
@@ -34,7 +38,7 @@ async function refreshAlerts({ gmail, store, now = () => Date.now(), deadline = 
     got.forEach((m, j) => {
       seen.add(batch[j]);
       read++;
-      const a = m && parseAlert(m);
+      const a = m && parseAlert(m, { extra });
       if (a) items.push(a);
     });
   }
