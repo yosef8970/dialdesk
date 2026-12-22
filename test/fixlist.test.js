@@ -248,7 +248,7 @@ test('no key said twice: saved car services, shopping help, detailed help', () =
   let { r } = await walk(srv, ['2', '2', '2']);
   assert.equal(count(r.text, 8), 1, r.text);
   ({ r } = await walk(srv, ['3', '0']));
-  assert.equal(count(r.text, 1), 1, r.text);
+  assert.equal((r.text.match(/\bpress 1\b/gi) || []).length, 1, r.text);
   ({ r } = await walk(srv, ['0', '0']));
   assert.equal((r.text.match(/\b0\b/g) || []).length, 1, r.text);
 }, HOME, NOW17));

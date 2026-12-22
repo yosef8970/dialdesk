@@ -121,7 +121,7 @@ test('shopping by voice: add, remove with undo, read the list, "that\'s all"', (
   let r = await c.press('3');
   r = await c.silence();                      // a pause: the list and the keys
   assert.match(r.text, /3 items on your list: 2 gallons of milk, paper towels and eggs\./);
-  assert.match(r.text, /To add an item, press 3\./);
+  assert.match(r.text, /, 3 to add an item, /);
   r = await c.press('3');
   assert.match(r.text, /To take one off, say remove, and the item\./);
   r = await c.sayWords('remove the milk');

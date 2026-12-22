@@ -77,8 +77,28 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     return `${n} item${n === 1 ? '' : 's'} on your list: ${words}. `;
   }
   // At most 5 choices are said; 0 gives all of them.
-  const HOME = 'For the best price, press 1. For your list, press 2. To add an item, press 3. For your orders, press 4. For more choices, press 0. To go back, press star.';
-  const HOME_ALL = 'All choices. For the best price, press 1. For your list, press 2. To add an item, press 3. For your orders, press 4. For stores near you, press 5. To talk to the shopping assistant, press 6. To go back, press star.';
+  // Short, like the bank menus (tester list 7): one line of keys.
+  const HOME = 'Press 1 for the best price on your list, 2 to hear your list, 3 to add an item, 4 for your orders, or 7 to type a barcode. 0 for more, star goes back.';
+  const HOME_ALL = 'All choices. Press 1 for the best price on your list, 2 to hear your list, 3 to add an item, 4 for your orders, 5 for stores near you, 6 for the shopping assistant, or 7 to type a barcode and hear its price. Star goes back.';
+  const BARCODE_ASK = 'Type the barcode number under the bars, with the small numbers on both ends, then press pound. To go back, press star.';
+  // A barcode's best price at the connected stores; 1 adds it to the list.
+  async function lookBarcode(s, ctx, pre = '') {
+    const r = await Promise.race([shop.priceBarcode(s.pu).catch(() => null), new Promise((res) => setTimeout(() => res('slow'), 7000))]);
+    const keys = 'To add it to your list, press 1. To type another barcode, press 7. To hear it again, press 5. To go back, press star.';
+    const st = { ...base(s), s: 'shpo', pu: s.pu, pn: undefined };
+    if (r === 'slow') return ctx.menu(st, `${pre}Checking prices is taking too long right now. ${keys}`);
+    if (!r || !r.ok) {
+      const why = r && r.why === 'blocked' ? REFUSAL : r && r.why === 'barcode-check' ? 'That barcode number does not look right. Please check the numbers.' : 'I could not look up that barcode.';
+      return ctx.menu({ ...base(s), s: 'shbc' }, `${pre}${why} ${BARCODE_ASK}`, { numDigits: 14, finishOnKey: '#', timeout: 15 });
+    }
+    const what = r.name || 'That barcode';
+    const alts = (r.alts || []).slice().sort((a, b) => a.p - b.p).slice(0, 3);
+    log('shop-price', { found: alts.length, barcode: 1 });
+    const text = alts.length
+      ? `${what}: the best price is ${money(alts[0].p)} at ${storeName(alts[0].r)}${alts.length > 1 ? `. Also ${alts.slice(1).map((a) => `${money(a.p)} at ${storeName(a.r)}`).join(', and ')}` : ''}, before shipping and tax. `
+      : `I could not find ${r.name ? r.name : 'that barcode'} at your stores right now. `;
+    return ctx.menu(st, `${pre}${text}${keys}`);
+  }
 
   // ---------- best price ----------
   // Price searches can take longer than the 10 seconds Twilio waits, so a
@@ -325,7 +345,18 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (k === '6') return assistantStart(s, ctx);
         if (k === '4') return orderStatus(s, ctx);
         if (k === '5') return directions ? directions.startShop(s, ctx) : start(s, ctx, 'Store search needs Google Maps. ');
+        if (k === '7') return ctx.menu({ ...base(s), s: 'shbc' }, BARCODE_ASK, { numDigits: 14, finishOnKey: '#', timeout: 15 });
         return start(s, ctx, 'That key is not an option. ');
+      case 'shbc': {
+        if (k === '*' || (!k && !said)) return start(s, ctx);
+        const code = String(k || '').replace(/\D/g, '');
+        if (code.length < 8) return ctx.menu(s, `That is too short for a barcode. ${BARCODE_ASK}`, { numDigits: 14, finishOnKey: '#', timeout: 15 });
+        // A mistyped number is said at once, before any wait.
+        if (!require('./upc').normalizeUpc(code).ok) return ctx.menu(s, `That barcode number does not look right. Please check the numbers. ${BARCODE_ASK}`, { numDigits: 14, finishOnKey: '#', timeout: 15 });
+        const w = { ...base(s), s: 'shbl', pu: code.slice(0, 14) };
+        return T.response(ctx.speak(w, 'One moment, I am checking prices for that barcode.'), T.redirect(ctx.url(w)));
+      }
+      case 'shbl': return lookBarcode(s, ctx);
       case 'shb':
         if (k === '*') return start(s, ctx);
         if (k === '1') return confirm(s, ctx, s.tot);
@@ -482,6 +513,14 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       }
       case 'shpo': {
         if (k === '*') return start(s, ctx);
+        if (s.pu && k === '5') return lookBarcode(s, ctx);
+        if (s.pu && k === '7') return ctx.menu({ ...base(s), s: 'shbc' }, BARCODE_ASK, { numDigits: 14, finishOnKey: '#', timeout: 15 });
+        if (s.pu && k === '1') {
+          const r = await shop.addBarcode(s.pu, 1);
+          if (!r.ok) return start(s, ctx, (r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
+          log('shop-add', { barcode: true, found: !!r.found, look: 1 });
+          return start(s, ctx, `Added ${label(r.item)} to your list. `);
+        }
         if (k === '5') return lookOne(s, ctx);
         if (k === '1') {
           const r = await shop.addItem(s.pn, 1);
@@ -513,7 +552,10 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (opt.help) return start({ ...s, hp: undefined }, ctx, 'Help. Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it. ');
     switch (s.s) {
       case 'shb': return best(s, ctx);
-      case 'shpo': case 'shpl': return lookOne(s, ctx);
+      case 'shbl': return lookBarcode(s, ctx);
+      case 'shbc': return ctx.menu(s, BARCODE_ASK, { numDigits: 14, finishOnKey: '#', timeout: 15 });
+      case 'shpo': if (s.pu) return lookBarcode(s, ctx); return lookOne(s, ctx);
+      case 'shpl': return lookOne(s, ctx);
       case 'shs': return stores(s, ctx);
       case 'shi': return itemWalk(s, ctx, s.i || 0);
       case 'shl': return listPage(s, ctx, s.pg || 0);

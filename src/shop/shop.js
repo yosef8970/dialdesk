@@ -221,6 +221,24 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     return { name: label(item), alts: alternatives('look', offers, { stores: l.stores }) };
   }
 
+  // The best price for a barcode at the connected stores (tester list 8):
+  // the product's name from the barcode when it can be found, then each
+  // store searched by name, and by the number itself when that finds
+  // nothing. Nothing is added to the list.
+  async function priceBarcode(digits) {
+    const u = normalizeUpc(digits);
+    if (!u.ok) return { ok: false, why: 'barcode-' + u.why };
+    const found = upcLookup ? await upcLookup(u.code).catch(() => null) : null;
+    if (found && blocked(found.title)) return { ok: false, why: 'blocked' };
+    const title = found ? cleanName(found.title) : '';
+    const brand = found ? cleanExtra(found.brand, 30) : '';
+    const name = title ? title.replace(new RegExp('^' + brand.replace(/[^\w ]/g, '') + '\\s+', 'i'), '') || title : 'barcode ' + u.code;
+    const l = await getList();
+    const item = { id: 'look', name, qty: 1, skip: false, store: null, brand: title ? brand : '', details: '', upc: u.code };
+    const offers = await loadOffers([item]);
+    return { ok: true, code: u.code, found: !!found, name: title ? label(item) : '', alts: alternatives('look', offers, { stores: l.stores }) };
+  }
+
   // ---- spending ----
   async function spent() {
     const s = (await store.get('spend')) || {};
@@ -303,7 +321,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     }));
   }
 
-  return { getList, saveList, addItem, addBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, priceOne, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
+  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, priceOne, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
 }
 
 // What to search for: brand, item and details (size, flavor, count).

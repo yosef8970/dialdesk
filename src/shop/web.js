@@ -450,19 +450,29 @@ const acctLib = require('../connectors/plaid/accounts');
       }
       case 'stores': {
         const l = await shop.getList();
-        const add = cleanDomain(p.newstore);
-        if (String(p.newstore || '').trim() && !add) return 'That does not look like a store website. Type it like bombas.com';
+        // A store's name is enough: its website is found (tester list 8).
+        const typed = String(p.newstore || '').trim();
+        let add = cleanDomain(typed);
+        let found = '';
+        let builtIn = '';
+        if (typed && !add) {
+          const f = await require('./storesite').findStoreSite(typed, { mapsKey: env.GOOGLE_MAPS_KEY || '', serpKey: env.SERPAPI_API_KEY || '', fetchImpl }).catch(() => ({ domain: '' }));
+          if (f.store) builtIn = f.store;
+          else if (f.domain) { add = f.domain; found = f.domain; }
+          else return `I could not find the website for ${esc(typed.slice(0, 40))}. Type its web address instead, like bombas.com`;
+        }
         let extra = l.extraStores.filter((d) => p['s_' + d] === 'on');
         if (add && !extra.includes(add)) {
           if (extra.length >= 3) return 'You can add up to 3 store websites. Uncheck one first.';
           extra = [...extra, add];
         }
         l.extraStores = extra;
-        const chosen = [...Object.keys(STORES).filter((r) => p['s_' + r] === 'on'), ...extra];
+        const chosen = [...Object.keys(STORES).filter((r) => p['s_' + r] === 'on' || r === builtIn), ...extra];
         l.stores = chosen.length ? chosen : l.stores;
         l.avoid = [];
         await shop.saveList(l);
-        return 'Stores saved.';
+        if (builtIn) return `${esc(STORES[builtIn].name)} is one of the stores Dialdesk searches; it is checked now. Stores saved.`;
+        return found ? `Found ${esc(typed.slice(0, 40))}: ${esc(found)}. Stores saved.` : 'Stores saved.';
       }
       case 'kosher': {
         const l = await shop.getList();
@@ -1100,7 +1110,7 @@ ${l.items.length ? `<p>${go('price', 'Check best price →', 'btn big')}</p>` : 
     return `<section class="card"><h2>Recent orders</h2><ul>${orders.map((o) => `<li>${esc(o.name)} ${dollars(o.total)} — ${new Date(o.at).toLocaleDateString('en-US')}${o.practice ? ' (practice)' : ''}</li>`).join('') || '<li class="muted">No orders yet.</li>'}</ul><p class="muted">Each order up to ${dollars(shop.limits.perOrder)}. Each month up to ${dollars(shop.limits.perMonth)}; used ${dollars(sp.orders || 0)} this month. Change limits in Settings.</p></section>
 <section class="card"><h2>Delivery address</h2>${f('address', '<div class="grid">' + ['first:First name', 'last:Last name', 'line1:Street address', 'line2:Apartment (optional)', 'city:City', 'state:State (2 letters)', 'zip:ZIP', 'phone:Phone'].map((x) => { const [n, lab] = x.split(':'); return `<label>${lab}<input name="${n}" value="${esc(ad[n] || '')}" maxlength="60"></label>`; }).join('') + `<label>Sales tax %<input name="tax" value="${l.taxRate}" maxlength="6"></label></div><button>Save address</button>`)}</section>
 <section class="card"><h2>Stores to compare</h2><p class="muted">Check the stores to search. More stores find more brands, but each search takes a little longer.</p>${f('stores', `<div class="stores">${Object.keys(STORES).map((r) => `<label class="chk"><input type="checkbox" name="s_${r}"${l.stores.includes(r) ? ' checked' : ''}> ${esc(storeName(r))}</label>`).join(' ')}${l.extraStores.map((d) => `<label class="chk"><input type="checkbox" name="s_${esc(d)}"${l.stores.includes(d) ? ' checked' : ''}> ${esc(storeName(d))} <span class="muted">(${esc(d)})</span></label>`).join(' ')}</div>
-<label class="f">Add another online store by its website (up to 3)<input name="newstore" maxlength="60" placeholder="like bombas.com" class="md"></label><p class="muted">To remove a store you added, uncheck it and save.</p><button>Save stores</button>`)}</section>`;
+<label class="f">Add another online store by its name or website (up to 3)<input name="newstore" maxlength="60" placeholder="like Bombas" class="md"></label><p class="muted">Just type the name of the store. Dialdesk finds its website.</p><p class="muted">To remove a store you added, uncheck it and save.</p><button>Save stores</button>`)}</section>`;
   }
 
   async function foldersPage(f) {

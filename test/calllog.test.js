@@ -161,11 +161,11 @@ test('shopping: say any item to hear its best price, separate from the list', ()
   assert.match(r.xml, /input="dtmf speech"/);
   // 0: the list and every key, still listening for an item.
   const h = await c.press('0');
-  assert.match(h.text, /Say any item to hear its best price\. .*For the best price, press 1\. For your list, press 2\./);
+  assert.match(h.text, /Say any item to hear its best price\. .*Press 1 for the best price on your list, 2 to hear your list/);
   assert.match(h.xml, /input="dtmf speech"/, 'help listens too');
   // A pause: the list and the keys.
   const p = await c.silence();
-  assert.match(p.text, /^Shopping\. .*For the best price, press 1\./);
+  assert.match(p.text, /^Shopping\. .*Press 1 for the best price on your list/);
   let a = await c.sayWords('paper towels');
   if (!a.gather) a = await c.post(c.next, {});
   assert.match(a.text, /paper towels/);

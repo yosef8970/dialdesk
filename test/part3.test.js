@@ -116,5 +116,5 @@ test('at most 5 choices are said on the minyan and shopping menus; 0 gives all o
   assert.ok(count(r.text) <= 5, r.text);
   assert.match(r.text, /press 0 for your list and all the choices\./);
   r = await c.press('0');
-  assert.match(r.text, /All choices\. .*For stores near you, press 5\. To talk to the shopping assistant, press 6\./);
+  assert.match(r.text, /All choices\. .*5 for stores near you, 6 for the shopping assistant, or 7 to type a barcode/);
 }, { ...HOME, ZINC_API_KEY: 'zn_test_fake', ACCOUNT_SID: 'ACfake' }));

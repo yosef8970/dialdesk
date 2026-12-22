@@ -75,7 +75,7 @@ test('phone: best price is one short sentence, store names only on request, then
   let r = await c.press('3');
   assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say the item you are looking for/);
   r = await c.silence();
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. 3 items on your list: paper towels, 2 AA batteries and laundry detergent\. For the best price, press 1\. For your list, press 2\. To add an item, press 3\./);
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. 3 items on your list: paper towels, 2 AA batteries and laundry detergent\. Press 1 for the best price on your list, 2 to hear your list, 3 to add an item, 4 for your orders, or 7 to type a barcode\. 0 for more, star goes back\./);
   r = await c.press('1');
   assert.match(r.text, /^Best total, \d+ dollars/);
   assert.doesNotMatch(r.text, /Walmart|Amazon|Target/);
@@ -186,7 +186,7 @@ test('empty list: says so and keeps the menu short', () => withServer(async (srv
   r = await c.silence();
   assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. Your list is empty\./);
   r = await c.press('1');
-  assert.match(r.text, /^Your list is empty\. For the best price, press 1\./);
+  assert.match(r.text, /^Your list is empty\. Press 1 for the best price on your list/);
 }, ON, { list: false }));
 
 test('stores near you (key 5) and back to shopping with star', () => withServer(async (srv) => {
@@ -265,6 +265,29 @@ test('assistant: stops at the monthly AI limit', async () => {
   assert.match((await a.turn('CA2', 'add milk')).text, /monthly limit/);
   assert.equal(client.seen.length, 0);
 });
+
+test('phone: key 7 types a barcode and hears its best price at the connected stores; 1 adds it', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('3');
+  r = await c.press('0');
+  assert.match(r.text, /or 7 to type a barcode and hear its price\. Star goes back\./);
+  r = await c.press('7');
+  assert.match(r.text, /^Type the barcode number under the bars, with the small numbers on both ends, then press pound\./);
+  assert.equal(r.gather.finishOnKey, '#');
+  r = await c.press('12');
+  assert.match(r.text, /^That is too short for a barcode\./);
+  r = await c.press('3700086224');
+  assert.match(r.text, /^One moment, I am checking prices for that barcode\. (?:Bounty Select-A-Size Paper Towels[^:]*: the best price is \$|I could not find Bounty Select-A-Size Paper Towels[^.]* at your stores right now\.)/);
+  assert.match(r.text, /To add it to your list, press 1\. To type another barcode, press 7\./);
+  const before = ((await srv.store.get('list')) || { items: [] }).items.length;
+  r = await c.press('1');
+  assert.match(r.text, /^Added Bounty Select-A-Size Paper Towels.* to your list\./);
+  assert.equal((await srv.store.get('list')).items.length, before + 1);
+  assert.ok((await srv.store.get('list')).items.some((i) => i.upc === '037000862246'));
+  r = await c.press('7');
+  r = await c.press('037000862247');
+  assert.match(r.text, /^That barcode number does not look right\./);
+}));
 
 test('phone: add by barcode (with or without the small end numbers) and choose a brand', () => withServer(async (srv) => {
   const c = await login(srv);

@@ -121,7 +121,15 @@ test('website: brand and size menus from what stores sell; add another store', a
   assert.match(r.body, /Bombas <span class="muted">\(bombas.com\)/);
   assert.match(r.body, /Costco/);
   r = await post({ a: 'stores', k: r.k, s_walmart: 'on', newstore: 'not a store' });
-  assert.match(r.body, /does not look like a store website/);
+  assert.match(r.body, /I could not find the website for not a store\. Type its web address instead/);
+  // A store's name is enough (tester list 8): a well-known one, and one
+  // Dialdesk already searches.
+  r = await post({ a: 'stores', k: r.k, s_walmart: 'on', 's_bombas.com': 'on', newstore: 'Zappos' });
+  assert.match(r.body, /Found Zappos: zappos\.com\. Stores saved\./);
+  assert.deepEqual((await store.get('list')).stores, ['walmart', 'bombas.com', 'zappos.com']);
+  r = await post({ a: 'stores', k: r.k, s_walmart: 'on', newstore: 'Home Depot' });
+  assert.match(r.body, /Home Depot is one of the stores Dialdesk searches; it is checked now\./);
+  assert.ok((await store.get('list')).stores.includes('homedepot'));
   r = await post({ a: 'stores', k: r.k, s_walmart: 'on', s_costco: 'on' });
   assert.deepEqual((await store.get('list')).stores, ['walmart', 'costco'], 'unchecking an added store removes it');
 });
@@ -584,4 +592,21 @@ test('website: sign-in only from the form body; the lock message says the phone 
   assert.match(r.body, /Too many tries\. Wait 15 minutes\. Your phone line still works\./);
   const fn = require('fs').readFileSync(require('path').join(__dirname, '..', 'functions', 'shop.js'), 'utf8');
   assert.match(fn, /web\.handle\(\{ params, cookie, posted(, visitor)? \}\)/);
+});
+
+test('a store typed by name finds its own website through Google, never a review or social site', async () => {
+  const { findStoreSite, nameFits } = require('../src/shop/storesite');
+  const fake = async (url, opt) => {
+    assert.match(url, /places\.googleapis\.com/);
+    const q = JSON.parse(opt.body).textQuery;
+    const places = q === 'Pomegranate Brooklyn'
+      ? [{ websiteUri: 'https://www.yelp.com/biz/pomegranate' }, { websiteUri: 'https://www.pomegranatestore.com/' }]
+      : [{ websiteUri: 'https://www.facebook.com/somestore' }];
+    return { ok: true, json: async () => ({ places }) };
+  };
+  assert.deepEqual(await findStoreSite('Pomegranate Brooklyn', { mapsKey: 'k', fetchImpl: fake }), { domain: 'pomegranatestore.com', how: 'maps' });
+  assert.deepEqual(await findStoreSite('Some Store', { mapsKey: 'k', fetchImpl: fake }), { domain: '' });
+  assert.deepEqual(await findStoreSite('bombas.com'), { domain: 'bombas.com', how: 'typed' });
+  assert.equal(nameFits('amazon.com', 'Bombas'), false);
+  assert.equal(nameFits('homedepot.com', 'The Home Depot'), true);
 });
