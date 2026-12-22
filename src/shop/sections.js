@@ -1,0 +1,23 @@
+'use strict';
+// The website follows the phone: a section for each main-menu key (1 to
+// 8), with a few tabs inside, then the account pages. Short menus: never
+// more than 4 tabs in a section.
+const SECTIONS = [
+  { id: 'home', name: 'Home', ic: '🏠', tabs: [['home', 'Home']] },
+  { id: 'mail', key: '1', name: 'Email and packages', ic: '📧', tabs: [['email', 'Email folders'], ['alerts', 'Account alerts'], ['letters', 'Letters and fax']] },
+  { id: 'travel', key: '2', name: 'Getting around', ic: '🚕', tabs: [['cars', 'Car services'], ['places', 'Saved places']] },
+  { id: 'shop', key: '3', name: 'Shopping', ic: '🛒', tabs: [['list', 'Shopping list'], ['price', 'Best price'], ['orders', 'Orders and stores'], ['shopset', 'Limits']] },
+  { id: 'calls', key: '4', name: 'Calls and contacts', ic: '📞', tabs: [['book', 'Address book'], ['support', 'Companies']] },
+  { id: 'today', key: '5', name: 'Today', ic: '☀️', tabs: [['today', 'Weather, news and markets']] },
+  { id: 'minyan', key: '6', name: 'Minyan and zmanim', ic: '🕍', tabs: [['minyan', 'Minyan and zmanim']] },
+  { id: 'money', key: '7', name: 'Money', ic: '💵', tabs: [['accounts', 'Banks and budget'], ['sites', 'Bills on websites'], ['money', 'Paying someone']] },
+  { id: 'ask', key: '8', name: 'Assistant', ic: '💬', tabs: [['ask', 'Assistant']] },
+  { id: 'features', group: 'Your account', name: 'Turn features on or off', ic: '🔘', tabs: [['features', 'Features and voice']] },
+  { id: 'security', name: 'Security', ic: '🔒', tabs: [['security', 'Security']] },
+  { id: 'connect', name: 'Connections', ic: '🔌', tabs: [['connect', 'Connections']] },
+];
+// The same names in one line, for llms.txt: "Shopping (Shopping list, Best
+// price, ...)". Generated from SECTIONS so it never drifts from the menu.
+const sectionNames = () => SECTIONS.map((x) => (x.tabs.length > 1 ? `${x.name} (${x.tabs.map(([, n]) => n).join(', ')})` : x.name)).join(', ');
+
+module.exports = { SECTIONS, sectionNames };

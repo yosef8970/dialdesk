@@ -14,9 +14,13 @@ const parse = require('../src/connectors/alerts/parse');
 
 const MK = 'ef'.repeat(32);
 const KEYS = { PLAID_CLIENT_ID: 'test-client', PLAID_SECRET: 'test-secret-value', DIALDESK_MASTER_KEY: MK };
-const day = (n) => money.addDays(money.todayIso(Date.now()), n);
-const thisMonth = (d) => `${money.todayIso(Date.now()).slice(0, 7)}-${String(d).padStart(2, '0')}`;
-const lastMonth = (d) => `${money.lastMonth(Date.now())}-${String(d).padStart(2, '0')}`;
+// A fixed "today": the 15th of this month at noon (Eastern), so "yesterday",
+// "this month" and "last month" in these tests mean the same thing on every
+// day of the year (they failed near a month's end, December 22).
+const NOW = (() => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 15, 17); })();
+const day = (n) => money.addDays(money.todayIso(NOW), n);
+const thisMonth = (d) => `${money.todayIso(NOW).slice(0, 7)}-${String(d).padStart(2, '0')}`;
+const lastMonth = (d) => `${money.lastMonth(NOW)}-${String(d).padStart(2, '0')}`;
 const pfc = (primary, detailed = '') => ({ primary, detailed: detailed || primary });
 
 function txs() {
@@ -75,16 +79,16 @@ test('charges are kept as numbers, sealed and packed; card payments and income a
   const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'sandbox', fetchImpl: fakePlaid() });
   const t = await plaid.sandboxToken();
   await plaidLib.addBank({ plaid, store, publicToken: t.publicToken, name: 'Test' });
-  await plaidLib.bankSummary({ plaid, store, now: Date.now });
+  await plaidLib.bankSummary({ plaid, store, now: () => NOW });
   assert.doesNotMatch(JSON.stringify(await raw.get('banktx')), /ShopRite|SHOPRITE|Best Buy/i, 'saved only encrypted');
   let l = await money.loadTx(store);
   assert.equal(l.length, 8);
   assert.equal(l.find((x) => x[3] === 'ShopRite')[2], 'g');
-  const sp = money.spendSay(l, Date.now());
+  const sp = money.spendSay(l, NOW);
   assert.match(sp, /you spent 830 dollars in all\. Most of it on: stores and online shopping, 710 dollars\. groceries, 120 dollars\./);
   assert.doesNotMatch(sp, /2,000|300 dollars/);
   // A removed charge (a pending one the bank posted) is dropped.
-  await plaidLib.bankSummary({ plaid, store, now: Date.now, force: true });
+  await plaidLib.bankSummary({ plaid, store, now: () => NOW, force: true });
   l = await money.loadTx(store);
   assert.equal(l.length, 7);
   // Unlink: its charges go too.
@@ -95,7 +99,7 @@ test('charges are kept as numbers, sealed and packed; card payments and income a
 
 test('cards, savings, a store, budget, warnings, bills', () => {
   const acct = { a1: { type: 'depository', m4: '0000' }, a2: { type: 'credit', m4: '3333' } };
-  const l = money.mergeTx([], { added: txs() }, acct, 'b1', money.todayIso(Date.now()));
+  const l = money.mergeTx([], { added: txs() }, acct, 'b1', money.todayIso(NOW));
   const nums = [
     { type: 'depository', sub: 'checking', m4: '0000', av: 75, cur: 80, usd: 1 },
     { type: 'depository', sub: 'savings', m4: '1111', av: 1000, cur: 1000, usd: 1 },
@@ -105,34 +109,34 @@ test('cards, savings, a store, budget, warnings, bills', () => {
   ];
   assert.match(money.cardsSay(nums), /^You owe 2,400 dollars on your 2 credit cards together\. Card ending in 3 3 3 3: you owe 1,900 dollars, 100 dollars of credit left\. Card ending in 4 4 4 4: you owe 500 dollars/);
   assert.match(money.savingsSay(nums), /^Your 2 savings accounts together have 1,250 dollars and 25 cents\./);
-  const st = money.storeSay(l, 'shop rite', Date.now());
+  const st = money.storeSay(l, 'shop rite', NOW);
   assert.match(st.text, /^This month at ShopRite, you spent 120 dollars and 25 cents, [A-Z]/);
   assert.match(st.text, /dollars and 75 cents\.$/);
-  assert.equal(money.storeSay(l, 'costco', Date.now()).found, false);
+  assert.equal(money.storeSay(l, 'costco', NOW).found, false);
   const set = { budget: 80000, low: 10000, big: 50000 };
-  assert.match(money.budgetSay(set, l, Date.now()), /^Your monthly budget is 800 dollars\. You spent 830 dollars, which is 30 dollars over the budget/);
-  const w = money.warnings(set, nums, l, Date.now()).join(' ');
+  assert.match(money.budgetSay(set, l, NOW), /^Your monthly budget is 800 dollars\. You spent 830 dollars, which is 30 dollars over the budget/);
+  const w = money.warnings(set, nums, l, NOW).join(' ');
   assert.match(w, /Your checking ending in 0 0 0 0 is low: 75 dollars\./);
   assert.match(w, /credit card ending in 3 3 3 3 is close to its limit/);
   assert.match(w, /A big charge: Best Buy, 650 dollars, yesterday\./);
   assert.match(w, /30 dollars over your monthly budget/);
   assert.doesNotMatch(w, /4 4 4 4/);
   // Bills: from a checked bill email, and a charge that comes every month.
-  const sent = Date.now() - 86400000;
+  const sent = NOW - 86400000;
   const bill = parse.parseAlert({ from: 'PSE&G <alerts@pseg.com>', fromAddr: 'alerts@pseg.com', subject: 'Your bill is ready', text: `Amount due $112.40. Due date ${day(2).slice(5).replace('-', '/')}`, date: sent, auth: 'dkim=pass header.d=pseg.com' });
   assert.equal(bill.b.co, 'PSE&G');
   assert.equal(bill.b.a, 11240);
-  const bs = money.billsSay([bill], l, Date.now());
+  const bs = money.billsSay([bill], l, NOW);
   assert.match(bs, /^From your email, 1 bill: PSE&G, 112 dollars and 40 cents, due /);
   assert.match(bs, /Verizon, about 85 dollars, around /);
-  assert.match(money.warnings(set, nums, l, Date.now(), [bill]).join(' '), /The PSE&G bill of 112 dollars and 40 cents is due /);
-  const paid = parse.parseAlert({ from: 'PSE&G <alerts@pseg.com>', fromAddr: 'alerts@pseg.com', subject: 'Thank you for your payment', text: 'We received your payment of $112.40.', date: Date.now(), auth: 'dkim=pass header.d=pseg.com' });
-  assert.match(money.billsSay([bill, paid], l, Date.now()), /Paid, as the company emailed: PSE&G\./);
+  assert.match(money.warnings(set, nums, l, NOW, [bill]).join(' '), /The PSE&G bill of 112 dollars and 40 cents is due /);
+  const paid = parse.parseAlert({ from: 'PSE&G <alerts@pseg.com>', fromAddr: 'alerts@pseg.com', subject: 'Thank you for your payment', text: 'We received your payment of $112.40.', date: NOW, auth: 'dkim=pass header.d=pseg.com' });
+  assert.match(money.billsSay([bill, paid], l, NOW), /Paid, as the company emailed: PSE&G\./);
 });
 
 async function withServer(fn, env = {}) {
   const seen = [];
-  const srv = await startServer({ ...KEYS, ...env }, { wrapFetch: (inner) => async (u, i) => (/plaid\.com/.test(String(u)) ? fakePlaid(seen)(u, i) : inner(u, i)) });
+  const srv = await startServer({ ...KEYS, ...env }, { now: () => NOW, wrapFetch: (inner) => async (u, i) => (/plaid\.com/.test(String(u)) ? fakePlaid(seen)(u, i) : inner(u, i)) });
   try { await fn(srv); } finally { await srv.close(); }
 }
 async function login(srv) {
@@ -250,7 +254,7 @@ test('by phone: more money choices, and the new spoken requests', () => withServ
 }, { DIALDESK_CONCIERGE: '' }));
 
 test('money pages: income is not spending; amounts, pending, subscriptions, weeks', () => {
-  const now = Date.now();
+  const now = NOW;
   const today = money.todayIso(now);
   const acct = { a1: { type: 'depository', m4: '0000' }, a2: { type: 'credit', m4: '3333' } };
   const list = money.mergeTx([], { added: txs() }, acct, 'b1', today);

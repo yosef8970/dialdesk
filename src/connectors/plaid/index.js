@@ -198,7 +198,7 @@ function fitBanks(rec, max = BANKS_BYTES) {
 async function putBanks(store, b) { await store.set(BANKS_KEY, fitBanks({ items: b.items.slice(0, MAX_ITEMS), cache: b.cache || null, pend: dedupe(Array.isArray(b.pend) ? b.pend : []), tries: (b.tries || []).slice(0, 12) })); }
 
 async function addBank({ plaid, store, publicToken, name, now = () => Date.now() }) {
-  const b = await savedBanks(store);
+  const b = await savedBanks(store, now());
   if (b.items.length >= MAX_ITEMS) throw Object.assign(new Error('too many'), { kind: 'plaid', code: 'MAX_ITEMS' });
   const { accessToken, itemId } = await plaid.exchange(publicToken);
   b.items = b.items.filter((x) => x.id !== itemId).concat([{ id: itemId, at: accessToken, name: String(name || 'Your bank').slice(0, 60), mode: plaid.mode, t: now() }]);
@@ -262,8 +262,8 @@ async function finishLinks({ plaid, store, now = () => Date.now(), log = () => {
 }
 
 const bankTag = (id) => require('crypto').createHash('sha256').update(String(id)).digest('hex').slice(0, 6);
-async function removeBank({ plaid, store, id }) {
-  const b = await savedBanks(store);
+async function removeBank({ plaid, store, id, now = () => Date.now() }) {
+  const b = await savedBanks(store, now());
   const it = b.items.find((x) => x.id === id);
   if (!it) return false;
   if (plaid && it.mode === plaid.mode) await plaid.remove(it.at).catch(() => {});
@@ -412,7 +412,7 @@ const NEEDS_OWNER = /^(ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT
 // never taken for one.
 const accKey = (n) => (n.m4 ? `${String(n.bk || '').toLowerCase()}|${n.type || ''}|${n.sub || ''}|${n.m4}` : `u${Math.random()}`);
 async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {}, force = false, waitMs = BANK_WAIT_MS }) {
-  const b = await savedBanks(store);
+  const b = await savedBanks(store, now());
   const items = b.items.filter((x) => plaid && x.mode === plaid.mode);
   if (!items.length) return { linked: false, accounts: [], charges: [] };
   if (!force && b.cache && Array.isArray(b.cache.nums) && now() - b.cache.t < FRESH_MS) return { linked: true, ...b.cache, cached: true };
@@ -469,7 +469,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
   charges = charges.sort((x, y) => String(y.d).localeCompare(String(x.d))).slice(0, 5).map((x) => x.s);
   const cache = { t: now(), at: now(), accounts, nums: nums.slice(0, 60), charges, failed, relogin, relog, twice, slow, stale, banks: items.length };
   // Saved again just before writing: a link added meanwhile is kept.
-  const fresh = await savedBanks(store);
+  const fresh = await savedBanks(store, now());
   fresh.items = fresh.items.map((x) => items.find((y) => y.id === x.id) || x);
   // A full answer is kept 15 minutes; one with a slow bank only 2, so
   // the next question tries that bank again.
@@ -477,7 +477,7 @@ async function bankSummary({ plaid, store, now = () => Date.now(), log = () => {
   // Charges first: if this save fails, the cursor is not moved on, and
   // the same charges come again next time.
   if (txs !== null) {
-    try { await money.saveTx(store, txs); } catch { fresh.items = (await savedBanks(store)).items; }
+    try { await money.saveTx(store, txs); } catch { fresh.items = (await savedBanks(store, now())).items; }
   }
   await putBanks(store, fresh);
   log('bank-check', { banks: items.length, failed });

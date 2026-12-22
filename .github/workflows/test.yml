@@ -1,6 +1,8 @@
 # Runs every test on each push, including the browser tests: the login
 # helper against 8 fake websites and the page-width checks. No secrets,
-# no network calls to real services.
+# no network calls to real services. The suite also runs with the clock
+# moved 1, 7 and 30 days ahead, so a test that only passes on the day it
+# was written fails here first.
 name: tests
 on: [push, pull_request]
 permissions:
@@ -9,6 +11,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [0, 1, 7, 30]
+    name: tests (clock +${{ matrix.days }} days)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,3 +25,6 @@ jobs:
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0
       - run: npx playwright install --with-deps chromium
       - run: npm test
+        env:
+          SHIFT_DAYS: ${{ matrix.days }}
+          NODE_OPTIONS: --require ${{ github.workspace }}/scripts/shift-clock.js

@@ -258,7 +258,7 @@ with these fixes already in place.
 - Moving money in a budget is only the plan's numbers. Say so every time ("no money moved between your accounts"), because Dialdesk never moves money.
 - Store names come in different spellings ("Shoprite", "ShopRite"): add them up by the squashed name.
 - Leftover money rolls over only from the month the plan started; otherwise a new plan looks like it already had money left last month.
-- Old charges were saved with the old, rough kinds. When categories get finer, sync the bank's history once from the start (no extra cost on the free Trial) so past months use the new categories too.
+- Old charges were saved with the old, rough kinds. When categories get finer, sync the bank's history once from the start (it uses a few extra Plaid calls, once) so past months use the new categories too.
 
 ## Website layout (December 21)
 - Lay the website out like the phone: one section per main-menu key, a few tabs inside, account pages last. Each form saves only its own settings (a "part" list), so splitting a page never erases another page's settings.

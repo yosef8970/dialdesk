@@ -49,8 +49,8 @@ async function load(store) {
     t: Number(v.t) || 0,
   };
 }
-async function save(store, b) {
-  if (Object.keys(b.plan || {}).length && !b.since) b.since = ymOf(money.todayIso(Date.now()));
+async function save(store, b, nowMs = Date.now()) {
+  if (Object.keys(b.plan || {}).length && !b.since) b.since = ymOf(money.todayIso(nowMs));
   const out = { plan: b.plan, since: b.since || '', roll: !!b.roll, alertPct: b.alertPct, moves: b.moves.slice(-MAX_MOVES), rules: Object.fromEntries(Object.entries(b.rules).slice(0, MAX_RULES)), t: Date.now() };
   await store.set(BUDGET_KEY, out);
   return out;
@@ -189,23 +189,23 @@ async function move(store, b, from, to, cents, nowMs) {
   const c = Math.round(cents);
   if (!(c > 0) || c > CENT_MAX) throw Object.assign(new Error('bad amount'), { kind: 'bad-amount' });
   b.moves.push({ ym: ymOf(money.todayIso(nowMs)), f: from, to, c, t: nowMs });
-  await save(store, b);
+  await save(store, b, nowMs);
   return b;
 }
-async function setCat(store, b, k, cents) {
+async function setCat(store, b, k, cents, nowMs = Date.now()) {
   if (!CODES.has(k)) throw Object.assign(new Error('bad category'), { kind: 'bad-cat' });
   const c = Math.round(cents);
   if (!Number.isFinite(c) || c < 0 || c > CENT_MAX) throw Object.assign(new Error('bad amount'), { kind: 'bad-amount' });
   if (c) b.plan[k] = c; else delete b.plan[k];
-  await save(store, b);
+  await save(store, b, nowMs);
   return b;
 }
-async function addRule(store, b, storeNameSaid, k) {
+async function addRule(store, b, storeNameSaid, k, nowMs = Date.now()) {
   const key = money.squash(storeNameSaid);
   if (!key || !CODES.has(k)) throw Object.assign(new Error('bad rule'), { kind: 'bad-rule' });
   if (!b.rules[key] && Object.keys(b.rules).length >= MAX_RULES) throw Object.assign(new Error('full'), { kind: 'full' });
   b.rules[key] = k;
-  await save(store, b);
+  await save(store, b, nowMs);
   return b;
 }
 

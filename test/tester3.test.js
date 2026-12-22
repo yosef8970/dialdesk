@@ -1,0 +1,84 @@
+'use strict';
+// The tester's third list (December 22): Plaid's real price, llms.txt page
+// names, a question said where a shopping item was expected, and the dark
+// "Show me" buttons.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { startServer, Call, PIN } = require('./sim');
+
+const HOME = fs.readFileSync(path.join(__dirname, '..', 'guide', 'index.html'), 'utf8');
+
+test('Plaid: the price matches Plaid\'s page (Limited Production, 200 calls, then a paid plan), and nothing says "10 banks" or "Trial"', () => {
+  const { LLMS } = require('../src/shop/seo');
+  for (const [name, text] of [['homepage', HOME], ['llms.txt', LLMS]]) {
+    assert.match(text, /Limited Production/, name);
+    assert.match(text, /200 API calls per product/, name);
+    assert.match(text, /Pay as You Go, Growth or Custom/, name);
+    assert.match(text, /checked December 21, 2026/, name);
+    assert.doesNotMatch(text, /up to 10 bank|Plaid's free Trial|free Trial covers/i, name);
+  }
+  assert.match(HOME, /about 2 calls per linked bank/);
+  assert.match(HOME, /'test banks free; real banks: 200 free calls, then a paid plan'/);
+});
+
+test('llms.txt: the private website\'s pages come from the website menu, with no old names', () => {
+  const { LLMS } = require('../src/shop/seo');
+  const { SECTIONS } = require('../src/shop/sections');
+  const i = LLMS.indexOf('## Your own private website');
+  const part = LLMS.slice(i, LLMS.indexOf('\n## ', i + 5));
+  for (const s of SECTIONS) {
+    assert.ok(part.includes(s.name), s.name);
+    if (s.tabs.length > 1) for (const [, n] of s.tabs) assert.ok(part.includes(n), n);
+  }
+  assert.doesNotMatch(part, /Send money|More services/);
+});
+
+test('llms.txt: keys 1 to 9 in order, then 0 Help once', () => {
+  const { LLMS } = require('../src/shop/seo');
+  const keys = LLMS.split('\n').filter((l) => /^- [0-9] /.test(l)).map((l) => l[2]);
+  assert.deepEqual(keys, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
+  assert.equal((LLMS.match(/0 Help/g) || []).length, 1);
+});
+
+test('shopping: a question said while adding items is not "corrected" into an item', async () => {
+  for (const said of ['what time is sunset in lakewood', 'When is candle lighting', 'where is my package', 'how do I order', 'is the store open', 'are eggs kosher', 'can you call mom']) {
+    const srv = await startServer({});
+    try {
+      const c = new Call(srv); c.classic = false;
+      await c.dial(); await c.press(PIN); await c.press('3'); await c.press('3');
+      const r = await c.sayWords(said);
+      assert.match(r.text, /That sounds like a question\. To ask it, press star, then say it at the main menu\./, said);
+      assert.doesNotMatch(r.text, /Did you mean/, said);
+    } finally { await srv.close(); }
+  }
+});
+
+test('shopping: real items that start like a question word are still items', async () => {
+  for (const said of ['can of tuna', 'cans of tomatoes', 'whatever chips']) {
+    const srv = await startServer({});
+    try {
+      const c = new Call(srv); c.classic = false;
+      await c.dial(); await c.press(PIN); await c.press('3'); await c.press('3');
+      const r = await c.sayWords(said);
+      assert.doesNotMatch(r.text, /sounds like a question/, said);
+    } finally { await srv.close(); }
+  }
+});
+
+test('dark mode: the "Show me" buttons use a lighter red (4.5 or more on the dark panel)', () => {
+  const m = HOME.match(/prefers-color-scheme:dark\)\{[^@]*details\.show>summary\{color:(#[0-9a-f]{6});border-color:\1\}/);
+  assert.ok(m, 'dark rule for Show me');
+  const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const panel = HOME.match(/--panel:light-dark\(#[0-9a-f]{6},(#[0-9a-f]{6})\)/)[1];
+  assert.ok(ratio(m[1], panel) >= 4.5, `${m[1]} on ${panel}`);
+});
+
+test('Plaid: every saved-bank lookup uses the caller\'s clock, not today\'s', () => {
+  for (const f of ['src/connectors/plaid/index.js', 'src/shop/web.js', 'src/ivr.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    assert.doesNotMatch(src, /savedBanks\((?:deps\.)?store\)/, f);
+  }
+});

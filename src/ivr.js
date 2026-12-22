@@ -942,7 +942,7 @@ function createIvr(deps) {
     const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
     if (cfg.kill || a.off) return errMenu(s, pre + 'Account features are turned off on your website. ');
     if (!deps.vaultOn) return errMenu(s, pre + 'Bank balances need encryption turned on first. ');
-    const b = await plaidLib.savedBanks(deps.store).catch(() => ({ items: [] }));
+    const b = await plaidLib.savedBanks(deps.store, now()).catch(() => ({ items: [] }));
     if (!b.items.some((x) => x.mode === deps.plaid.mode)) return errMenu(s, pre + 'No bank is linked yet. To link one, open your Dialdesk website and go to Money, Banks and budget. ');
     if (!stepUpFresh(s, now())) {
       await deps.store.set(SU_KEY(s), { back: { ...s, s: 'g3', bs: undefined }, k: '1' }, 600);
@@ -1205,7 +1205,7 @@ function createIvr(deps) {
       case '7': return menu({ ...s, s: 'balwarn' }, `${moneyLib.budgetSay(x.d.set, x.d.txs, now()).replace(/^.*?(Warnings:)/, '$1')} ${WARN_KEYS}`);
       case '8': {
         const b = x.d.b; b.roll = !b.roll;
-        await budgetLib.save(deps.store, b);
+        await budgetLib.save(deps.store, b, now());
         audit('money-setting', { which: 'rollover' });
         return menu(s, `${b.roll ? 'Done. Money left in a category now goes on to next month.' : 'Done. Each month now starts with just the plan.'} ${budgetKeys(b)}`);
       }
@@ -1241,7 +1241,7 @@ function createIvr(deps) {
     if (!Object.keys(sg.plan).length) return balPage({ ...s, s: 'balbg' }, 'bg', x.r);
     const b = x.d.b;
     b.plan = k === '2' && x.d.set.budget ? budgetLib.fitTo(sg.plan, x.d.set.budget) : sg.plan;
-    await budgetLib.save(deps.store, b);
+    await budgetLib.save(deps.store, b, now());
     audit('money-setting', { which: 'plan' });
     return menu({ ...s, s: 'balbg' }, `Saved. Your plan is now ${Math.round(budgetLib.sumOf(b.plan) / 100).toLocaleString('en-US')} dollars a month in ${Object.keys(b.plan).length} categories. You can change any of them on your website, or here with 4. ${budgetKeys(b)}`);
   }
@@ -1313,7 +1313,7 @@ function createIvr(deps) {
     const d0 = String(k || '').replace(/[^0-9]/g, '');
     if (!d0) return menu(s, 'I did not get a number. Enter the dollars, then press pound.', { numDigits: 7, finishOnKey: '#', timeout: 12 });
     const b = await budgetLib.load(deps.store);
-    try { await budgetLib.setCat(deps.store, b, s.ck, Number(d0) * 100); } catch { return menu(s, 'That amount is too big. Enter the dollars, then press pound.', { numDigits: 7, finishOnKey: '#', timeout: 12 }); }
+    try { await budgetLib.setCat(deps.store, b, s.ck, Number(d0) * 100, now()); } catch { return menu(s, 'That amount is too big. Enter the dollars, then press pound.', { numDigits: 7, finishOnKey: '#', timeout: 12 }); }
     audit('money-setting', { which: 'category' });
     const name = cap1(moneyLib.KIND_NAME[s.ck]);
     return menu({ ...s, s: 'balbg', ck: undefined }, `${Number(d0) ? `${name} is now ${Number(d0).toLocaleString('en-US')} dollars a month.` : `${name} is out of the plan.`} Your plan is ${Math.round(budgetLib.sumOf(b.plan) / 100).toLocaleString('en-US')} dollars a month. ${budgetKeys(b)}`);

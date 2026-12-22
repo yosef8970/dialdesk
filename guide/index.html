@@ -67,7 +67,7 @@ nav a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-o
 .row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) auto;gap:12px;align-items:center}
 .bar{height:14px;border-radius:7px;background:color-mix(in srgb,var(--bg) 22%,transparent);overflow:hidden}
 .bar i{display:block;height:100%;background:#ff4a54}
-.row span:last-child{font-weight:600;white-space:nowrap}
+.row span:last-child{font-weight:600;white-space:normal;overflow-wrap:anywhere;text-align:right;max-width:16em}
 @media(max-width:520px){.row{grid-template-columns:minmax(0,1fr) auto}.row .bar{grid-column:1/-1;order:3}}
 .small{font-size:14px;opacity:.85}
 .need{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
@@ -87,7 +87,7 @@ ol.steps p{margin-bottom:.5em}
 .safe div{background:var(--panel);border-radius:12px;padding:16px}
 .safe h3{color:var(--red)}
 :root[data-theme=dark] .safe h3{color:#ff6b73}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .safe h3{color:#ff6b73}}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .safe h3{color:#ff6b73}:root:not([data-theme=light]) details.show>summary{color:#ff6b73;border-color:#ff6b73}}
 .safe p{margin:0;font-size:16px;color:var(--soft)}
 details{border-bottom:1px solid var(--line);padding:14px 0}
 summary{font-weight:600;font-size:18px;cursor:pointer;min-height:32px}
@@ -136,7 +136,7 @@ table.acct th,table.acct td{border-bottom:1px solid var(--line);padding:6px 8px;
 footer p{margin:0}
 nav .wrap{scrollbar-width:none}
 nav .wrap::-webkit-scrollbar{display:none}
-@media(max-width:400px){nav .wrap{gap:12px;font-size:15px;padding-left:12px;padding-right:12px}.row span:last-child{white-space:normal;text-align:right}.sf{min-width:0;max-width:100%}.promptbox pre{overflow-wrap:anywhere}}
+@media(max-width:400px){nav .wrap{gap:12px;font-size:15px;padding-left:12px;padding-right:12px}.sf{min-width:0;max-width:100%}.promptbox pre{overflow-wrap:anywhere}}
 @media (max-width:400px){nav .wrap{flex-wrap:wrap;justify-content:center;white-space:normal;overflow-x:visible;gap:2px 12px;padding-top:6px;padding-bottom:6px}}
 </style>
 </head>
@@ -215,7 +215,7 @@ nav .wrap::-webkit-scrollbar{display:none}
 <tr><td>Directions, taxis, phone finder, minyan finder</td><td>Google Cloud (a Maps key; Claude sets it up with you)</td><td>free up to 5,000–10,000 uses of each kind a month; a card is asked</td></tr>
 <tr><td>Email by phone</td><td>Your own Gmail (no new account)</td><td>free</td></tr>
 <tr><td>Ask anything, say what you want</td><td>Anthropic Console (an AI key)</td><td>about 1–3¢ a question; you buy credit first</td></tr>
-<tr><td>Bank balances (read-only)</td><td>Plaid</td><td>starts in Plaid's sandbox: fake banks, $0. Real banks need Plaid's approval: its free Trial covers up to 10 bank links; paid plans show their prices only inside your Plaid account (<a href="https://plaid.com/pricing/" target="_blank" rel="noopener">see Plaid's pricing</a>). Then, only when you say yes, Claude switches Dialdesk to real banks. You link your bank yourself on Plaid's own page.</td></tr>
+<tr><td>Bank balances (read-only)</td><td>Plaid</td><td>starts in Plaid's sandbox: test banks, free. For real banks, Plaid's "Limited Production" allows up to 200 API calls per product with live data; after that you need a paid plan (Pay as You Go, Growth or Custom; <a href="https://plaid.com/pricing/" target="_blank" rel="noopener">see Plaid's pricing</a>, checked December 21, 2026). Each time you hear your balances, Dialdesk uses about 2 calls per linked bank (at most once every 15 minutes; a repeat within 15 minutes uses none). So with 1 bank, 200 calls last about 100 balance checks: about 7 weeks at 2 checks a day. With 3 banks, about 33 checks. Then, only when you say yes, Claude switches Dialdesk to real banks. You link your bank yourself on Plaid's own page.</td></tr>
 <tr><td>Live package tracking</td><td>Ship24 (free per-shipment API plan)</td><td>free, 10 packages a month</td></tr>
 <tr><td>Flight search</td><td>SerpApi</td><td>free, 250 searches a month</td></tr>
 <tr><td>Shopping orders</td><td>Zinc</td><td>$1 an order, plus the item</td></tr>
@@ -378,7 +378,7 @@ const pad=[['1','Email'],['2','Travel'],['3','Shop'],['4','Calls'],['5','Today']
 document.getElementById('pad').innerHTML=pad.map((p,i)=>{const x=62+(i%3)*96,y=124+Math.floor(i/3)*68;return `<g><rect x="${x}" y="${y+4}" width="84" height="56" rx="12" fill="#000" opacity=".35"/><rect x="${x}" y="${y}" width="84" height="56" rx="12" fill="url(#btn)"/><rect x="${x+4}" y="${y+3}" width="76" height="3" rx="1.5" fill="#fff"/><text x="${x+42}" y="${y+27}" font-size="24" font-weight="800" fill="#18181b">${p[0]}</text><text x="${x+42}" y="${y+47}" font-size="13" font-weight="600" fill="#b3121c">${p[1]}</text></g>`}).join('');
 
 
-const rows=[['Phone number (Twilio)',1.15,'$1.15 a month'],['Calls you make to Dialdesk',0.51,'0.85¢ a minute (1 hour ≈ $0.51)'],['Calls Dialdesk connects for you',0.28,'+1.4¢ a minute'],['Weather, zmanim, minyan, email, markets',0,'free'],['Maps, taxis, phone finder (Google)',0,'free for normal use'],['Package tracking (Ship24)',0,'free, 10 packages a month'],['Flight search (SerpApi)',0,'free, 250 searches a month'],['Bank balances (Plaid)',0,'test banks $0; free Trial up to 10 banks; paid plans priced in your Plaid account'],['Ask anything (AI)',0.3,'about 1–3¢ a question'],['Orders (Zinc)',0.2,'$1 an order, plus the item'],['Letters and fax',0.2,'per letter or page, only when you press 1'],['Claude Pro (for the setup)',0,'$20 a month; needed only while setting up']]
+const rows=[['Phone number (Twilio)',1.15,'$1.15 a month'],['Calls you make to Dialdesk',0.51,'0.85¢ a minute (1 hour ≈ $0.51)'],['Calls Dialdesk connects for you',0.28,'+1.4¢ a minute'],['Weather, zmanim, minyan, email, markets',0,'free'],['Maps, taxis, phone finder (Google)',0,'free for normal use'],['Package tracking (Ship24)',0,'free, 10 packages a month'],['Flight search (SerpApi)',0,'free, 250 searches a month'],['Bank balances (Plaid)',0,'test banks free; real banks: 200 free calls, then a paid plan'],['Ask anything (AI)',0.3,'about 1–3¢ a question'],['Orders (Zinc)',0.2,'$1 an order, plus the item'],['Letters and fax',0.2,'per letter or page, only when you press 1'],['Claude Pro (for the setup)',0,'$20 a month; needed only while setting up']]
 document.getElementById('rows').innerHTML=rows.map(r=>`<div class="row"><span>${r[0]}</span><div class="bar"><i style="width:${Math.max(r[1]/1.2*100,r[1]?6:0)}%"></i></div><span>${r[2]}</span></div>`).join('');
 
 

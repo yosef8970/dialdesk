@@ -35,18 +35,18 @@ Dialdesk is a private phone assistant you set up for yourself. It runs on your o
 - 5 Today: the date and Hebrew date, then the weather (home or any ZIP code), the stock market and dollar rates, any stock by name (say "Meta" or "Amazon"), and an optional invest-by-phone line to connect to.
 - 6 Minyan and zmanim: say a shul's name (matched by how it sounds, so Lutzk, Lutsk or Lutz find the same shul; "school" is heard as "shul" here) and hear its minyan times, address, phone and nusach (if several cities have one, it asks which city), or say a city and pick a shul there; or the next Shacharis, Mincha or Maariv near home, a ZIP code or any place said out loud (airports, hospitals, anywhere in the world). It searches Google Maps and the web for every shul, Chabad house and minyan group, reads their websites for times and phone numbers, and says which website each time came from. Also the day's zmanim. If nothing is found, tips for finding a minyan are read one at a time. Nothing is made up.
 - 7 Money: once a bank is linked (read-only, through Plaid, after the confirmation PIN), your totals: all cash, what you owe on all credit cards, and the net, then each account by its last 4 digits, recent charges and deposits, spending by category (groceries, hardware, clothing, tuition, charity and more), a budget for each category with what is left, moving money that is left in one category to another (only the plan's numbers), a plan made from what you really spend, subscriptions, and money in and out; and pay someone by connecting your call to Gelt or your bank's own phone line (Dialdesk never sends money itself).
-- 0 Help: at the main menu, the keys in brief; 0 again, in detail. Right after the PIN you can just say what you want; if you pause, it asks once more.
 - 8 Ask the assistant: a full AI assistant by voice. Ask any question, or say what you want done, like "Mincha near home", "Lutzk shul", "flights from Newark to Tel Aviv", "call Mom", "send an email", "where is my package" or "add milk to my list", and it goes straight there. Talk back and forth with no key to press; the conversation is erased when you go back, or within 10 minutes after you hang up. It gives information, not personal advice, and it does not discuss intimacy, private women's matters, psychology or feelings. A name that only sounds like someone saved asks "Did you mean ...?" before calling. "911" is told to hang up and dial 9 1 1.
-- 9 Hang up. 0 Help (at the main menu, 0 reads all the choices). Star goes back.
+- 9 Hang up. Star goes back one step.
+- 0 Help: at the main menu, the keys in brief; 0 again, in detail. Right after the PIN you can just say what you want; if you pause, it asks once more.
 - Right after the PIN you can simply say what you want; the main menu listens once per call.
 
 ## Your own private website
 
-A simple website that only opens with your PIN lets you change your lists, address book, settings and connections: Home, Shopping list, Best price, Orders, Email folders, More services, Send money, Settings and Connect.
+A simple website that only opens with your PIN lets you change your lists, address book, settings and connections. It is laid out like the phone menu: ${require('./sections').sectionNames()}.
 
 ## Cost
 
-About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost 0.85 cents a minute, and a call Dialdesk connects onward costs about 2.25 cents a minute in all (Twilio's prices, checked December 2026). Weather, email and maps are free for normal personal use. Orders, letters and faxes have monthly limits. Dialdesk itself is free: we make no money from it, and you pay each company directly.
+About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost 0.85 cents a minute, and a call Dialdesk connects onward costs about 2.25 cents a minute in all (Twilio's prices, checked December 2026). Weather, email and maps are free for normal personal use. Orders, letters and faxes have monthly limits. Dialdesk itself is free: we make no money from it, and you pay each company directly. Bank balances (Plaid): test banks are free; for real banks, Plaid's Limited Production allows up to 200 API calls per product with live data, then a paid plan (Pay as You Go, Growth or Custom), checked December 21, 2026. Dialdesk uses about 2 calls per linked bank for each balance check, so with 1 bank that is about 100 checks.
 
 ## What you need
 

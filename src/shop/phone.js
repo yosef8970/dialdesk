@@ -15,6 +15,13 @@ const { fixItem, matchBrand, matchSize } = require('./spell');
 
 const PAGE = 7;
 
+// "What time is sunset in Lakewood" said where an item is expected: a
+// question, not an item, so no spelling fix is offered. "Can" counts only
+// before a person ("can you", not "can of tuna").
+const QUESTION_RE = /^(?:what|what's|whats|when|where|how)\b|^(?:is|are)\s|^can\s+(?:i|you|we|he|she|it|they|dialdesk)\b/i;
+const isQuestion = (t) => QUESTION_RE.test(String(t || '').trim());
+const QUESTION_SAY = 'That sounds like a question. To ask it, press star, then say it at the main menu. ';
+
 function createShopPhone({ shop, assistant, speech = true, directions = null, log = () => {}, waitMs = 7000 }) {
   const inflight = new Map();
   const base = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0 });
@@ -214,6 +221,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // ("yes", a town, a shul), so the caller hears what would be added and
   // presses 1.
   function askAdd(s, ctx, name, qty, extra = {}, pre = '') {
+    if (isQuestion(name)) return addPrompt({ ...s, s: 'shv' }, ctx, QUESTION_SAY);
     // What is never sold here is refused at once, not offered.
     if (blocked([name, extra.brand, extra.size].filter(Boolean).join(' '))) return addPrompt({ ...s, s: 'shv' }, ctx, REFUSAL + ' ');
     const st = { ...base(s), s: 'sha', an: String(name).slice(0, 50), aq: qty > 1 ? Math.min(qty, 99) : undefined, ab: extra.brand ? String(extra.brand).slice(0, 30) : undefined, az: extra.size ? String(extra.size).slice(0, 30) : undefined };
@@ -445,6 +453,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (cmd.do === 'read') return listPage(s, ctx, 0);
         if (cmd.do === 'done') return start(s, ctx, 'Done. ');
         if (cmd.do === 'best') return best(s, ctx);
+        // A question is not an item: no spelling fix ("what time" is not "hat tissue").
+        if (isQuestion(said)) return addPrompt(s, ctx, QUESTION_SAY);
         const { name, qty, brand, size } = parseSpoken(said);
         if (isFiller(name)) return addPrompt(s, ctx, 'I did not catch that. ');
         const fx = fixItem(name);
@@ -543,6 +553,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // ordered or changed right after.
   async function priceSaid(s, ctx, text) {
     if (!shop) return start(s, ctx);
+    if (isQuestion(text)) return start(s, ctx, QUESTION_SAY);
     const l = await shop.getList();
     let at = findItem(l.items, text);
     let it = at >= 0 ? l.items[at] : null;

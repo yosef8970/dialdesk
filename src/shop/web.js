@@ -15,23 +15,7 @@ const { hasCard, CARD_TYPE } = require('../cardcheck');
 const kosher = require('./kosher');
 const settingsLib = require('../settings');
 
-// The website follows the phone: a section for each main-menu key (1 to
-// 8), with a few tabs inside, then the account pages. Short menus: never
-// more than 4 tabs in a section.
-const SECTIONS = [
-  { id: 'home', name: 'Home', ic: '🏠', tabs: [['home', 'Home']] },
-  { id: 'mail', key: '1', name: 'Email and packages', ic: '📧', tabs: [['email', 'Email folders'], ['alerts', 'Account alerts'], ['letters', 'Letters and fax']] },
-  { id: 'travel', key: '2', name: 'Getting around', ic: '🚕', tabs: [['cars', 'Car services'], ['places', 'Saved places']] },
-  { id: 'shop', key: '3', name: 'Shopping', ic: '🛒', tabs: [['list', 'Shopping list'], ['price', 'Best price'], ['orders', 'Orders and stores'], ['shopset', 'Limits']] },
-  { id: 'calls', key: '4', name: 'Calls and contacts', ic: '📞', tabs: [['book', 'Address book'], ['support', 'Companies']] },
-  { id: 'today', key: '5', name: 'Today', ic: '☀️', tabs: [['today', 'Weather, news and markets']] },
-  { id: 'minyan', key: '6', name: 'Minyan and zmanim', ic: '🕍', tabs: [['minyan', 'Minyan and zmanim']] },
-  { id: 'money', key: '7', name: 'Money', ic: '💵', tabs: [['accounts', 'Banks and budget'], ['sites', 'Bills on websites'], ['money', 'Paying someone']] },
-  { id: 'ask', key: '8', name: 'Assistant', ic: '💬', tabs: [['ask', 'Assistant']] },
-  { id: 'features', group: 'Your account', name: 'Turn features on or off', ic: '🔘', tabs: [['features', 'Features and voice']] },
-  { id: 'security', name: 'Security', ic: '🔒', tabs: [['security', 'Security']] },
-  { id: 'connect', name: 'Connections', ic: '🔌', tabs: [['connect', 'Connections']] },
-];
+const { SECTIONS } = require('./sections');
 const PAGES = { ...Object.fromEntries(SECTIONS.flatMap((x) => x.tabs)), guide: 'Guide' };
 // Old page names, from links and bookmarks.
 const OLD_PAGE = { services: 'cars', settings: 'features' };
@@ -197,21 +181,21 @@ const plaidLib = require('../connectors/plaid');
         if (!env.DIALDESK_MASTER_KEY) return 'Turn on encryption first: bank links are saved only encrypted.';
         try {
           if (a === 'banklink') {
-            const r = await plaidLib.savedBanks(store);
+            const r = await plaidLib.savedBanks(store, now());
             if (r.items.length >= plaidLib.MAX_ITEMS) return `You already have ${plaidLib.MAX_ITEMS} banks linked, the most allowed.`;
             // A bank finished in an earlier Plaid window is added first, so
             // opening a new window never loses it.
             await plaidLib.finishLinks({ plaid, store, now, log }).catch(() => null);
             const lt = await plaid.linkToken('dialdesk-owner');
             if (!lt.url) return 'Plaid did not give a link page. Please try again later.';
-            const r2 = await plaidLib.savedBanks(store);
+            const r2 = await plaidLib.savedBanks(store, now());
             r2.pend = r2.pend.concat([{ lt: lt.linkToken, url: lt.url, t: now(), mode: plaid.mode }]);
             await store.set(plaidLib.BANKS_KEY, plaidLib.fitBanks({ items: r2.items, cache: r2.cache, pend: r2.pend, tries: r2.tries }));
             auditLog.record('bank-link-start', {});
             return 'Step 1 is ready below: click "Open Plaid to link your bank".';
           }
           if (a === 'bankdone') {
-            const r = await plaidLib.savedBanks(store);
+            const r = await plaidLib.savedBanks(store, now());
             if (!r.pend.length) return 'That link page expired. Click "Link a bank" again.';
             const out = await plaidLib.finishLinks({ plaid, store, now, log });
             if (out.added.length) {
@@ -232,7 +216,7 @@ const plaidLib = require('../connectors/plaid');
           }
           if (a === 'bankfix') {
             // Sign in to the same bank again (Plaid update mode): no new link is used.
-            const r = await plaidLib.savedBanks(store);
+            const r = await plaidLib.savedBanks(store, now());
             const it = r.items.find((x) => x.id === String(p.id || ''));
             if (!it) return 'That bank is not linked anymore.';
             const lt = await plaid.linkToken('dialdesk-owner', it.at);
@@ -243,7 +227,7 @@ const plaidLib = require('../connectors/plaid');
             return `Step 1 is ready below: click "Open Plaid to sign in to ${it.name || 'your bank'} again".`;
           }
           if (a === 'bankdel') {
-            const ok = await plaidLib.removeBank({ plaid, store, id: String(p.id || '') });
+            const ok = await plaidLib.removeBank({ plaid, store, id: String(p.id || ''), now });
             if (ok) auditLog.record('bank-unlinked', {});
             return ok ? 'Unlinked. Dialdesk no longer has access to that bank.' : 'That bank was already unlinked.';
           }
@@ -311,7 +295,7 @@ const plaidLib = require('../connectors/plaid');
           if (!Object.keys(sg.plan).length) return 'There is not enough spending yet to make a plan. Banks send charges over the first days after linking; please try again in a few days.';
           const ms = await moneyLib.settings(store).catch(() => ({ budget: 0 }));
           bg.plan = p.fit && ms.budget ? budgetLib.fitTo(sg.plan, ms.budget) : sg.plan;
-          await budgetLib.save(store, bg);
+          await budgetLib.save(store, bg, now());
           auditLog.record('money-setting', { which: 'plan' });
           return `Saved a plan of ${Math.round(budgetLib.sumOf(bg.plan) / 100).toLocaleString('en-US')} dollars a month, from ${sg.months ? `your last ${sg.months === 1 ? 'full month' : `${sg.months} full months`}` : 'this month so far'}. Change any amount below.`;
         }
@@ -324,7 +308,7 @@ const plaidLib = require('../connectors/plaid');
           }
           const pct = whole(p.alertpct);
           if (pct !== null && !Number.isNaN(pct)) bg.alertPct = Math.min(100, pct);
-          await budgetLib.save(store, bg);
+          await budgetLib.save(store, bg, now());
           auditLog.record('money-setting', { which: 'categories' });
           return `Saved. Your plan is ${Math.round(budgetLib.sumOf(bg.plan) / 100).toLocaleString('en-US')} dollars a month.`;
         }
@@ -343,11 +327,11 @@ const plaidLib = require('../connectors/plaid');
         if (a === 'budrule') {
           const nm = String(p.store || '').replace(/[^\p{L}\p{N} '&.-]/gu, '').trim().slice(0, 40);
           if (!nm) return 'Please type the store\'s name.';
-          try { await budgetLib.addRule(store, bg, nm, String(p.cat || '')); } catch (e) { return e.kind === 'full' ? `You already have ${budgetLib.MAX_RULES} store rules.` : 'Please pick a category.'; }
+          try { await budgetLib.addRule(store, bg, nm, String(p.cat || ''), now()); } catch (e) { return e.kind === 'full' ? `You already have ${budgetLib.MAX_RULES} store rules.` : 'Please pick a category.'; }
           return `Saved. Every charge at ${nm} now counts as ${moneyLib.KIND_NAME[p.cat]}, past ones too.`;
         }
-        if (a === 'budruledel') { delete bg.rules[String(p.key || '')]; await budgetLib.save(store, bg); return 'Removed.'; }
-        bg.roll = !bg.roll; await budgetLib.save(store, bg);
+        if (a === 'budruledel') { delete bg.rules[String(p.key || '')]; await budgetLib.save(store, bg, now()); return 'Removed.'; }
+        bg.roll = !bg.roll; await budgetLib.save(store, bg, now());
         return bg.roll ? 'Money left in a category now goes on to next month.' : 'Each month now starts with just the plan.';
       }
       case 'alertsnow': {
@@ -803,7 +787,7 @@ ${f('accounts', `${boxes}<hr><p><b>Your bank or company not known yet?</b> <span
       return `${head}<p class="muted">${why} Read-only: Dialdesk can only hear balances and recent activity. It can never move money.</p></section>`;
     }
     if (!env.DIALDESK_MASTER_KEY) return `${head}<p class="warn">Encryption is off, so no bank can be linked.</p></section>`;
-    const b = await plaidLib.savedBanks(store);
+    const b = await plaidLib.savedBanks(store, now());
     const mine = b.items.filter((x) => x.mode === plaid.mode);
     const listOf = () => mine.length ? `<ul>${mine.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">linked ${esc(etTime(x.t))}</span>${x.need === 'login' ? ` <span class="warn">needs you to sign in again</span> ${f('bankfix', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="small">Sign in again</button>`, 'inline')}` : ''} ${f('bankdel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Unlink</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No bank linked yet.</p>';
     // Banks finished in Plaid are added as soon as this page opens (Plaid's
@@ -816,7 +800,7 @@ ${f('accounts', `${boxes}<hr><p><b>Your bank or company not known yet?</b> <span
         log('web-settings', { what: 'bank-linked', n: out.added.length, auto: 1 });
         auto = `<p class="msg">Just linked: ${esc(out.added.join(', '))}.</p>`;
       }
-      if (out) { const nb = await plaidLib.savedBanks(store); b.items = nb.items; b.tries = nb.tries; b.pend = nb.pend; b.pending = nb.pending; }
+      if (out) { const nb = await plaidLib.savedBanks(store, now()); b.items = nb.items; b.tries = nb.tries; b.pend = nb.pend; b.pending = nb.pending; }
       mine.splice(0, mine.length, ...b.items.filter((x) => x.mode === plaid.mode));
     }
     const pend = b.pending && now() - b.pending.t < 6 * 3600 * 1000 ? `<ol><li><a href="${esc(b.pending.url)}" target="_blank" rel="noreferrer"><b>${b.pending.fix ? `Open Plaid to sign in to ${esc(b.pending.name || 'your bank')} again` : 'Open Plaid to link your bank'}</b></a>. Sign in to your bank in Plaid's window. Dialdesk never sees your bank password or codes.${plaid.mode === 'sandbox' ? ' In test mode, pick First Platypus Bank and sign in with user_good and pass_good.' : ''}</li><li>When Plaid says you are done, come back and click:</li></ol>${f('bankdone', '<button class="big">I finished linking</button>')}` : '';
@@ -877,7 +861,7 @@ ${f('budrule', `<label>Store name <input name="store" size="18" placeholder="Ace
     const tile = (to, icon, title, sub) => go(to, `<span class="ic">${icon}</span><b>${title}</b><span class="muted">${sub}</span>`, 'tile');
     // Bank problems only the owner can fix, shown first (December 21).
     let needs = [];
-    if (plaid) { try { needs = plaidLib.needsSay(await plaidLib.savedBanks(store)); } catch { needs = []; } }
+    if (plaid) { try { needs = plaidLib.needsSay(await plaidLib.savedBanks(store, now())); } catch { needs = []; } }
     const bankNote = needs.length ? `<section class="card todo"><h2>Your banks</h2><ul>${needs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p>${go('accounts', 'Go to Banks →', 'btn')}</p></section>` : '';
     return `${bankNote}${todo.length ? `<section class="card todo"><h2>To finish setting up</h2><p>Still to turn on: ${todo.join(', ')}.</p><p>${go('connect', 'Go to Connections →', 'btn')}</p></section>` : '<p class="msg">Everything is connected.</p>'}
 <div class="tiles">
