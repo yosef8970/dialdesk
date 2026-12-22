@@ -309,7 +309,7 @@ test('linking many banks: each added on its own, older Plaid windows kept, reaso
   const out = await plaidLib.finishLinks({ plaid, store, now });
   assert.deepEqual(out.added.sort(), ['Bank A', 'Bank B', 'Bank C']);
   assert.deepEqual(out.failed.map((x) => x.name), ['Bank Bad']);
-  const b = await plaidLib.savedBanks(store);
+  const b = await plaidLib.savedBanks(store, now());
   assert.equal(b.items.length, 3);
   const codes = b.tries.map((x) => `${x.name}:${x.code}`);
   assert.ok(codes.includes('Big OAuth Bank:INSTITUTION_REGISTRATION_REQUIRED'));
