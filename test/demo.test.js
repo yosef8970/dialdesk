@@ -62,3 +62,24 @@ test('the website: Try a call works with no sign-in and returns JSON', async () 
   assert.match(g, /id="tstart"/);
   assert.match(require('../src/shop/web').CSP, /connect-src 'self'/);
 });
+
+// Minyan in the try-it phone: made-up shuls and times, no search, and the
+// call keeps going after the "One moment" pauses (it once came back empty
+// and the next step started over at the PIN).
+test('demo: "Mincha near home" and key 6, then 1, answer with the made-up shuls', async () => {
+  const { createDemo } = require('../src/demo');
+  const d = createDemo({ now: () => Date.parse('2026-12-22T17:00:00Z') });
+  let b = (await d.step({})).body;
+  b = (await d.step({ id: b.id, next: b.next, digits: '123456' })).body;
+  const home = b;
+  let o = (await d.step({ id: b.id, next: b.next, speech: 'Mincha near home' })).body;
+  assert.match(o.say, /Demo (Shul|Kollel) [ABC].*made-up schedule lists Mincha at/);
+  assert.ok(o.next, 'the call goes on');
+  assert.equal((o.say.match(/I am searching/g) || []).length <= 1, true, 'said once at most');
+  o = (await d.step({ id: o.id, next: o.next, digits: '5' })).body;
+  assert.match(o.say, /^2 of 3\. Demo/);
+  o = (await d.step({ id: home.id, next: home.next, digits: '6' })).body;
+  o = (await d.step({ id: o.id, next: o.next, digits: '1' })).body;
+  assert.match(o.say, /1 of 3\. Demo/);
+  assert.doesNotMatch(o.say, /did not find a shul/);
+});

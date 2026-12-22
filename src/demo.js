@@ -129,7 +129,31 @@ async function newCopy(now) {
     const t = await plaid.sandboxToken();
     await plaidLib.addBank({ plaid, store, publicToken: t.publicToken, name: 'Sample Bank' });
   } catch { /* the money key then says the bank is not set up */ }
+  // Made-up shuls and minyan times near the demo's home (key 6, and "Mincha
+  // near home"), kept where a finished search would keep them, so nothing is
+  // searched. The names say they are made up.
+  try { await store.set(`mnarea:${Number(env.DIALDESK_WEATHER_LAT).toFixed(3)},${Number(env.DIALDESK_WEATHER_LON).toFixed(3)}`, demoShuls(), 3 * 24 * 3600); } catch { /* key 6 then searches and finds none */ }
   return app;
+}
+
+// Times every day, so the demo always has a next minyan: fixed clock times,
+// and Mincha 15 minutes before shkia and Maariv 40 minutes after.
+function demoShuls() {
+  const src = 'The demo\'s made-up schedule';
+  const at = (p, list) => list.map((t) => ({ p, t, days: 'all', src }));
+  const rel = (p, z, min) => ({ p, rel: { z, min }, days: 'all', src });
+  const shul = (n, name, street, miles, times) => ({ id: 'demo-shul-' + n, name, address: `${street}, Lakewood (made up)`, phone: `73255501${60 + n}`, website: '', lat: 40.0821 + n / 400, lng: -74.2097 + n / 400, kind: 'synagogue', note: '', src: 'the demo', miles, times });
+  return {
+    places: [
+      shul(1, 'Demo Shul A', '1 Sample Street', 0.4, [...at('s', ['6:15', '7:00', '7:45', '8:30', '9:15']), ...at('m', ['13:30', '14:30']), rel('m', 'shkia', -15), ...at('a', ['20:00', '21:00', '22:00'])]),
+      shul(2, 'Demo Shul B', '20 Example Avenue', 0.9, [...at('s', ['6:30', '8:00']), ...at('m', ['13:45', '15:30']), rel('m', 'shkia', -10), rel('a', 'shkia', 40), ...at('a', ['21:30', '23:00'])]),
+      shul(3, 'Demo Kollel C', '300 Pretend Road', 1.6, [...at('s', ['7:30']), ...at('m', ['14:00']), ...at('a', ['20:30'])]),
+    ],
+    extra: [],
+    pages: [],
+    webErr: '',
+    done: true,
+  };
 }
 
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -195,16 +219,21 @@ function createDemo({ now = () => Date.now() } = {}) {
     if (speech) input = { SpeechResult: speech, Confidence: '0.9' };
     else if (digits) input = { Digits: digits };
     let r;
-    for (let hop = 0; hop < 4; hop++) {
+    let before = '';
+    for (let hop = 0; hop < 12; hop++) {
       const u = new URL(url);
       const xml = await s.app.handle({ ...call, ...input, t: u.searchParams.get('t') || undefined, p: u.searchParams.get('p') || undefined });
       r = readTwiml(String(xml));
-      // "One moment" pauses and redirects carry on by themselves.
-      if (r.redirect) { url = r.redirect; input = {}; if (r.say) r.before = (r.before || '') + r.say + ' '; continue; }
-      if (r.next && r.timeout <= 2 && !r.dial && /One moment[^.]*\.\s*$/.test(r.say)) { url = r.next; input = {}; r.before = r.say + ' '; continue; }
+      if (process.env.DEMO_TRACE) console.log('hop', hop, r.redirect ? 'redirect' : 'gather', String(r.say).slice(0, 120));
+      // "One moment" pauses and redirects carry on by themselves; each
+      // thing said along the way is kept, once.
+      const more = r.say && !before.includes(r.say) ? r.say + ' ' : '';
+      if (r.redirect) { url = r.redirect; input = {}; before += more; continue; }
+      if (r.next && r.timeout <= 2 && !r.dial && /One moment[^.]*\.\s*$/.test(r.say)) { url = r.next; input = {}; before += more; continue; }
+      if (more) before += more;
       break;
     }
-    const say = ((r.before || '') + (r.say || '')).replace(/\s+/g, ' ').trim();
+    const say = before.replace(/\s+/g, ' ').trim();
     if (r.dial) {
       sessions.delete(s.id);
       return { status: 200, body: { id: s.id, say: (say ? say + ' ' : '') + 'In the real Dialdesk, your call would connect now. This demo does not place calls.', hangup: true } };
