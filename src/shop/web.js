@@ -1002,7 +1002,7 @@ ${mg.length || (bg.skip || []).length || Object.keys(bg.tx || {}).length || Obje
   }
   function footNote() {
     const v = versionDate();
-    return `<footer class="muted pfoot"><p>Something not working? Email <a href="mailto:hello@mydialdesk.com">hello@mydialdesk.com</a>. A virtual assistant reads every message, and fixes go out as soon as they pass their checks.</p>${v ? `<p>Your Dialdesk: version of ${esc(v)}${VERSION.commit ? ` (${esc(VERSION.commit)})` : ''}.</p>` : ''}</footer>`;
+    return `<footer class="muted pfoot"><p>Something not working? Email <a href="mailto:hello@mydialdesk.com">hello@mydialdesk.com</a>. A virtual assistant reads every message, and fixes go to mydialdesk.com and GitHub. Your website tells you here when an update is ready.</p>${v ? `<p>Your Dialdesk: version of ${esc(v)}${VERSION.commit ? ` (${esc(VERSION.commit)})` : ''}.</p>` : ''}</footer>`;
   }
   // What is newer on GitHub than this copy: read at most once a day, no key.
   async function newerNews() {
@@ -1025,7 +1025,7 @@ ${mg.length || (bg.skip || []).length || Object.keys(bg.tx || {}).length || Obje
       c = { at: now(), list };
       try { await store.set('update-check', c); } catch { /* not kept */ }
     }
-    return mine ? c.list.filter((x) => x.id > mine) : [];
+    return mine ? c.list.filter((x) => newsOrder(x.id, mine) > 0) : [];
   }
   async function updateCard() {
     let newer = [];
@@ -1390,7 +1390,7 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <li>Click <b>Copy the code</b> under the box below; go back and press <b>Ctrl+V</b>. Click <b>Deploy</b> (top right).</li>
 <li>Go back to the Worker (the arrow at the top left) → <b>Settings</b> → <b>Domains &amp; Routes</b> → <b>+ Add</b> → <b>Custom domain</b>. Type your domain (like <b>mydialdesk.com</b>) and click <b>Add domain</b>.</li>
 <li>Wait about 5 minutes, then open your domain. You should see the sign-in page. Bookmark it.</li></ol>
-<textarea readonly rows="6" class="code" aria-label="Cloudflare Worker code to copy">${base ? esc(workerCode(base)).split(esc(base)).join(esc(base).replace(/\./g, '&#46;')) : esc(workerCode(base))}</textarea><p class="muted">It is free (up to 100,000 visits a day). It only passes pages back and forth; it keeps nothing.</p></section>
+<textarea readonly rows="6" class="code" aria-label="Cloudflare Worker code to copy">${base ? esc(workerCode(base, env.DIALDESK_VISITOR_KEY)).split(esc(base)).join(esc(base).replace(/\./g, '&#46;')) : esc(workerCode(base, env.DIALDESK_VISITOR_KEY))}</textarea><p class="muted">It is free (up to 100,000 visits a day). It only passes pages back and forth; it keeps nothing.</p></section>
 <section class="card"><h2>8. Flights ${st(flOn)}</h2><p class="muted">Optional. Hear the cheapest flights and deals by phone (press 2, then 3), then be connected to the airline to book, or email yourself the details. Free with SerpApi's free plan. Dialdesk does at most 80 flight searches a month. Ask a question also uses some of these free searches for live facts.</p>${flOn ? '<p class="on">✓ Flights are connected.</p>' : `<ol><li>Open <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noreferrer">serpapi.com/users/sign_up</a> and make a free account (choose the <b>Free</b> plan). Confirm your email.</li>
 <li>Open <a href="https://serpapi.com/manage-api-key" target="_blank" rel="noreferrer">serpapi.com/manage-api-key</a> and copy your <b>API key</b>.</li>
 <li>Paste it below and click <b>Connect flights</b>.</li></ol>${f('serpkey', '<input name="serpkey" type="password" autocomplete="new-password" placeholder="SerpApi key" class="md" data-go> <button>Connect flights</button>')}<p class="muted">To email a flight to yourself, add your own email in your address book.</p>`}</section>
@@ -1409,6 +1409,19 @@ function reason(r) {
 }
 const dollars = (c) => '$' + (Math.round(c) / 100).toFixed(2);
 const clip = (v) => String(v || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 60);
+// Update ids are a date, then the update's number that day: 2026-12-22,
+// 2026-12-22-2 ... 2026-12-22-10. Compare the date, then the number as a
+// number (as text, "-10" would come before "-2"), then anything after.
+function newsKey(id) {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:-(\d+)(?!\d))?(.*)$/.exec(String(id || ''));
+  return m ? [m[1], m[2] ? Number(m[2]) : 0, m[3]] : [String(id || ''), 0, ''];
+}
+function newsOrder(a, b) {
+  const x = newsKey(a); const y = newsKey(b);
+  if (x[0] !== y[0]) return x[0] < y[0] ? -1 : 1;
+  if (x[1] !== y[1]) return x[1] - y[1];
+  return x[2] === y[2] ? 0 : x[2] < y[2] ? -1 : 1;
+}
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 function loginForm(msg = '') {
@@ -1430,4 +1443,4 @@ async function page(body) {
   return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialdesk</title><style>${theme.CSS}${theme.APP_CSS}</style></head><body>${theme.sprite(body)}${body}<script>${PAGE_JS}</script></body></html>` };
 }
 
-module.exports = { createWeb, PAGES, COOKIE, SESSION_MS, PAGE_JS, PAGE_JS_HASH, CSP };
+module.exports = { createWeb, PAGES, COOKIE, SESSION_MS, PAGE_JS, PAGE_JS_HASH, CSP, newsOrder };

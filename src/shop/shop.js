@@ -24,9 +24,15 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
   const month = () => new Date(now()).toISOString().slice(0, 7);
   const newId = () => crypto.randomBytes(4).toString('hex');
 
+  // A slow or failed read (storage timed out) is an empty list with a
+  // flag, never a crash; and a list read that way is never saved back,
+  // so the real list can't be wiped by a hiccup.
   async function getList() {
-    const l = (await store.get('list')) || {};
+    let l; let failed = false;
+    try { l = (await store.get('list')) || {}; } catch { l = {}; failed = true; log('shop-list-read-failed'); }
+    if (!l || typeof l !== 'object') l = {};
     return {
+      ...(failed ? { readFailed: true } : {}),
       items: Array.isArray(l.items) ? l.items : [],
       stores: Array.isArray(l.stores) && l.stores.length ? l.stores.filter(isStore) : DEFAULT_STORES.slice(),
       avoid: Array.isArray(l.avoid) ? l.avoid : [],
@@ -36,7 +42,11 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
       taxRate: Number.isFinite(l.taxRate) ? l.taxRate : 8.875,
     };
   }
-  const saveList = (l) => store.set('list', { ...l, updated: now() });
+  const saveList = async (l) => {
+    if (l && l.readFailed) throw new Error('list-unreadable');
+    const { readFailed, ...keep } = l || {};
+    return store.set('list', { ...keep, updated: now() });
+  };
 
   function cleanName(name) {
     return String(name || '').replace(/[^\p{L}\p{N} .,'&%/-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);

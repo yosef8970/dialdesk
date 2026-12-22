@@ -36,7 +36,8 @@ test('every private page: the support address and the version', async () => {
   await post({ a: 'login', pin: PIN });
   for (const p of ['home', 'features', 'connect']) {
     const r = await post({ p });
-    assert.match(r.body, /Something not working\? Email <a href="mailto:hello@mydialdesk\.com">hello@mydialdesk\.com<\/a>\. A virtual assistant reads every message, and fixes go out as soon as they pass their checks\./);
+    assert.match(r.body, /Something not working\? Email <a href="mailto:hello@mydialdesk\.com">hello@mydialdesk\.com<\/a>\. A virtual assistant reads every message, and fixes go to mydialdesk\.com and GitHub\. Your website tells you here when an update is ready\./);
+    assert.doesNotMatch(r.body, /fixes go out as soon as they pass their checks/, 'not true for an owner\'s own copy');
     assert.match(r.body, /Your Dialdesk: version of [A-Z][a-z]+ \d{1,2}, 20\d\d/);
   }
 });
@@ -67,9 +68,19 @@ test('home page: up to date, or GitHub not reachable: no card', async () => {
 
 test('What\'s new: newest first, plain one-liners, shown on mydialdesk.com', () => {
   const ids = VERSION.news.map((x) => x.id);
-  assert.deepEqual([...ids].sort().reverse(), ids, 'newest first');
+  assert.deepEqual([...ids].sort(require('../src/shop/web').newsOrder).reverse(), ids, 'newest first');
   for (const x of VERSION.news) assert.ok(x.text.length <= 160 && !/\n/.test(x.text), x.text);
   const GUIDE = require('../src/shop/guide');
   assert.match(GUIDE, /id="whatsnew"/);
   assert.ok(GUIDE.includes(VERSION.news[0].text.replace(/&/g, '&amp;')), 'the homepage lists the newest change');
+});
+
+test('update ids: the date first, then the number after it as a number', () => {
+  const { newsOrder } = require('../src/shop/web');
+  assert.ok(newsOrder('2026-12-22-10', '2026-12-22-2') > 0, '-10 is newer than -2');
+  assert.ok(newsOrder('2026-12-22-2', '2026-12-22') > 0, '-2 is newer than the first of the day');
+  assert.ok(newsOrder('2026-12-23', '2026-12-22-10') > 0, 'a later day wins');
+  assert.equal(newsOrder('2026-12-22-3', '2026-12-22-3'), 0);
+  const ids = ['2026-12-22-10', '2026-12-22', '2026-12-22-2', '2026-12-21-11', '2026-12-23'];
+  assert.deepEqual(ids.slice().sort(newsOrder), ['2026-12-21-11', '2026-12-22', '2026-12-22-2', '2026-12-22-10', '2026-12-23']);
 });

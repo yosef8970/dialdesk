@@ -34,8 +34,7 @@ exports.handler = async function (context, event, callback) {
     // Who is visiting, hashed (for the try-it phone's per-visitor limit):
     // the address the owner's Worker passes on, else Twilio's own.
     const hd = req.headers || {};
-    const ip = String(hd['x-dd-visitor'] || hd['cf-connecting-ip'] || String(hd['x-forwarded-for'] || '').split(',')[0] || '').trim();
-    const visitor = ip ? require('crypto').createHash('sha256').update('dialdesk-demo:' + ip).digest('hex').slice(0, 32) : '';
+    const visitor = require(Runtime.getAssets()['/dialdesk.js'].path).visitorOf(hd, context.DIALDESK_VISITOR_KEY || '');
     let out;
     try { out = await web.handle({ params, cookie, posted, visitor }); } catch (e) {
       console.log(JSON.stringify({ dialdesk: 'shop-retry', kind: e.kind || e.name || 'error', at: where(e) }));

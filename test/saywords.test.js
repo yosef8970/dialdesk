@@ -45,3 +45,25 @@ test('without the AI key, a 3-word question does not start the "One moment" wait
     assert.match(r.text, /New emails/);
   } finally { await srv.close(); }
 });
+
+// Tester list 8: short phrases that went to Ask now go to the right place.
+test('repeat, cancel, stop, operator, shabbos time, a kosher restaurant and my flight go to the right menu', async () => {
+  const srv = await startServer({ GOOGLE_MAPS_KEY: 'fake' });
+  try {
+    const want = [
+      [['repeat', 'repeat that', 'say that again', 'what', 'huh'], /^Main menu\. How may I help you\?/],
+      [['cancel', 'stop'], /^Main menu\./],
+      [['operator'], /^Help\./],
+      [['what time is shabbos', 'shabbos time'], /^Shabbos/],
+      [['find a kosher restaurant'], /ZIP code/],
+      [['is my flight on time'], /^Flights/],
+    ];
+    for (const [words, re] of want) {
+      for (const w of words) {
+        const { r } = await say(srv, w);
+        assert.match(r.text, re, w);
+        assert.doesNotMatch(r.text, /Ask the assistant\. |I am looking that up/, w);
+      }
+    }
+  } finally { await srv.close(); }
+});

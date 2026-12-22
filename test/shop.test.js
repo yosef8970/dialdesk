@@ -412,3 +412,32 @@ test('kosher list: each brand was checked on its own or its certifier site', () 
   const r = kosherRows({ name: 'pizza rolls' }, [{ t: 'Empire Pizza Rolls' }, { t: 'Totinos Pizza Rolls by Kedem fans' }]);
   assert.equal(r.rows.length, 0);
 });
+
+// Tester list 8, item 1: a list read that times out never ends the call,
+// and a list read that way is never saved back over the real one.
+test('shopping: slow or failed storage is an empty list with a note, never a crash, never a wiped list', async () => {
+  const mem = createMemoryStore();
+  await mem.set('list', LIST);
+  let broken = true;
+  const store = { ...mem, get: async (k) => { if (broken && k === 'list') throw new Error('Sync timed out'); return mem.get(k); }, set: (k, v) => mem.set(k, v) };
+  const shop = createShop({ store, zinc: null });
+  const l = await shop.getList();
+  assert.equal(l.readFailed, true);
+  assert.deepEqual(l.items, []);
+  await assert.rejects(shop.addItem('milk'));
+  broken = false;
+  assert.equal((await shop.getList()).items.length, 3, 'the real list is still there');
+  await withServer(async (srv) => {
+    const c = await login(srv);
+    const get = srv.store.get.bind(srv.store);
+    srv.store.get = async (k) => { if (k === 'list') throw new Error('Sync timed out'); return get(k); };
+    for (const keys of [['3', '0'], ['3', '0', '0']]) {
+      let r;
+      for (const k of keys) r = await c.press(k);
+      assert.doesNotMatch(r.text, /not available right now/);
+      assert.match(r.text, /cannot be (?:read|reached) right now/);
+      assert.match(r.xml, /<Gather/);
+      await c.press('*'); await c.press('*');
+    }
+  });
+});

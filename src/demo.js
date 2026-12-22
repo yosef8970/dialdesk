@@ -150,7 +150,7 @@ const NOT_IN_DEMO = (does) => `In the real Dialdesk, ${does}. The demo does not 
 const DEMO_SAY = [
   [/Sending email needs the email script[^.]*\./, NOT_IN_DEMO('you say an email, hear it back, and it is sent from your own Gmail')],
   [/Sending letters by mail or fax needs .*?press 4, then 3\./, NOT_IN_DEMO('you say a letter and it is mailed or faxed for you')],
-  [/Account alerts are not turned on yet\.[^.]*\./, NOT_IN_DEMO('your phone rings for the alerts you choose, like a big charge or a package')],
+  [/Account alerts are not turned on yet\.[^.]*\.(?: Once they are on[^.]*\.)?/, NOT_IN_DEMO('your phone rings for the alerts you choose, like a big charge or a package')],
   [/Directions need Google Maps[^.]*\./, NOT_IN_DEMO('this gives you directions with live traffic')],
   [/Flights need a free Serp A P I key\.[^.]*\./, NOT_IN_DEMO('this finds flights and prices, and connects you to the airline')],
   [/Trips and outings need Google Maps[^.]*\./, NOT_IN_DEMO('this suggests trips and outings near you')],
@@ -166,7 +166,10 @@ const DEMO_SAY = [
 function demoSay(t) {
   for (const [re, line] of DEMO_SAY) t = t.replace(re, line);
   // Anything else that sends the visitor to a website they do not have.
-  return t.replace(/[^.]*\b(?:on your website|on the Connections page|your Dialdesk website)\b[^.]*\./g, ' ' + NOT_IN_DEMO('this works once it is set up')).replace(/\s+/g, ' ').trim();
+  t = t.replace(/[^.]*\b(?:on your website|on the Connections page|your Dialdesk website)\b[^.]*\./g, ' ' + NOT_IN_DEMO('this works once it is set up'));
+  // The demo answers at once, so its "One moment" lines are dropped
+  // (tester list 8): "One moment.", "One moment, I am looking that up."
+  return t.replace(/(?:^|(?<=[.?!]\s))One moment(?:,[^.]*)?\.\s*/g, '').replace(/\s+/g, ' ').trim();
 }
 
 // Times every day, so the demo always has a next minyan: fixed clock times,

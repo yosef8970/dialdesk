@@ -273,4 +273,4 @@ function defaultLog(event, fields) {
   console.log(JSON.stringify({ dialdesk: event, ...safe }));
 }
 
-module.exports = { createApp, createLiveApp, createWebApp, createLiveWebApp, configFromEnv, defaultLog, createShopping };
+module.exports = { createApp, createLiveApp, createWebApp, createLiveWebApp, configFromEnv, defaultLog, createShopping, visitorOf: require('./shop/visitor').visitorOf };

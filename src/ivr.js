@@ -137,6 +137,8 @@ function createIvr(deps) {
       if (head && String(text).trim().toLowerCase().startsWith(head)) text = String(text).trim().slice(head.length).trim() || text;
       state = { ...state, sd: undefined };
     }
+    // A connected call that did not go through: say why first (tester list 8).
+    if (dialNote) { text = `${dialNote} ${text}`; dialNote = ''; }
     if (state.s === 'main' && extra.finishOnKey === undefined) extra = { ...extra, finishOnKey: '' };
     return T.response(T.gather(speak(state, text), { action: url(state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints }));
   }
@@ -150,6 +152,8 @@ function createIvr(deps) {
   let started = Date.now();
   // The menu name a spoken request already said ("Weather."), for this request.
   let saidHead = '';
+  let dialNote = '';
+  const DIAL_NOTE = { busy: 'The line was busy.', 'no-answer': 'No one answered.', failed: 'The call did not go through.', canceled: 'The call did not go through.' };
   const late = () => Date.now() - started > 4000;
   const goOn = (state, text = 'One moment.') => T.response(speak(state, text), T.redirect(url(state)));
 
@@ -161,7 +165,7 @@ function createIvr(deps) {
   // Screens where speech is answered at once (no AI, no lookups).
   const SPEECH_NOW = /^(pin|su|wcs|wcw)$/;
   // Spoken requests the menu words settle, with no need to wait for the AI.
-  const QUICK_SAY = new Set(['email', 'writemail', 'main', 'help', 'hangup', 'today']);
+  const QUICK_SAY = new Set(['email', 'writemail', 'main', 'help', 'hangup', 'today', 'repeat']);
   function handle(req) {
     const ctx = {};
     const t0 = Date.now();
@@ -180,6 +184,7 @@ function createIvr(deps) {
   async function handleIn(req) {
     started = Date.now();
     saidHead = '';
+    dialNote = req.t ? DIAL_NOTE[String(req.DialCallStatus || '')] || '' : '';
     const callSid = String(req.CallSid || '');
     let digits = String(req.Digits ?? '').trim();
     let speech = String(req.SpeechResult ?? '').trim();
@@ -428,7 +433,7 @@ function createIvr(deps) {
     const reg = await alertRegistry();
     if (reg.off) return menu({ ...s, s: 'main' }, pre + 'Account alerts are turned off on your website. ' + MAIN_KEYS);
     const on = reg.enabled();
-    if (!on.length) return menu({ ...s, s: 'emenu' }, pre + 'Account alerts are not turned on yet. To choose them, open your Dialdesk website and go to Email and packages, Account alerts. To go back, press star.');
+    if (!on.length) return menu({ ...s, s: 'emenu' }, pre + 'Account alerts are not turned on yet. To choose them, open your Dialdesk website and go to Email and packages, Account alerts. Once they are on, press 8 here, then 8 again, to choose which alerts ring your phone. To go back, press star.');
     const saved = await alertsLib.savedAlerts(deps.store);
     if (!saved.t && deps.gmail) return goOn({ ...s, s: 'alload', go: 1 }, `${pre}One moment, I am checking your email for alerts.`);
     const keys = on.map((c) => `${c.title}, press ${alertsLib.KINDS.indexOf(c.kind) + 1}.`).join(' ');
@@ -3632,7 +3637,7 @@ function createIvr(deps) {
     if (is911(speech)) { log('say', { do: 'emergency' }); return menu(m, EMERGENCY + MAIN_KEYS); }
     let it;
     const quick = intent.rules(speech);
-    try { it = QUICK_SAY.has(quick.do) || !deps.understand ? quick : await deps.understand(speech); } catch { it = quick; }
+    try { it = QUICK_SAY.has(quick.do) || quick.sure || !deps.understand ? quick : await deps.understand(speech); } catch { it = quick; }
     log('say', { do: it.do });
     if (OFF.has(INTENT_AREA[it.do])) return menu(m, OFF_SAY + MAIN_KEYS);
     const placeKeys = async (place, last) => {
@@ -3647,6 +3652,7 @@ function createIvr(deps) {
     switch (it.do) {
       case 'hangup': log('hangup', { reason: 'caller' }); return goodbye(m);
       case 'help': return render(m, { help: true });
+      case 'repeat': return render({ ...m, fs: undefined });
       case 'main': return render(m);
       // "Do I have new mail": straight to the new emails.
       case 'email': return play(m, it.read ? ['1', '1'] : ['1']);

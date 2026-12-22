@@ -33,7 +33,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (!shop) return ctx.menu({ ...base(s), s: 'info' }, 'Shopping is not set up yet. To go back, press star.');
     if (speech && shop.priceOne && !full && !pre) return ctx.menu({ ...base(s), s: 'sh' }, `Shopping. ${practice()}Say the item you are looking for, and I will find its best price. Or press 0 for your list and all the choices. To go back, press star.`, SAY);
     const l = await shop.getList();
-    return ctx.menu({ ...base(s), s: 'sh' }, `${pre}Shopping. ${practice()}${speech && shop.priceOne ? 'Say any item to hear its best price. ' : ''}${listLine(l.items)}${HOME}`, SAY);
+    return ctx.menu({ ...base(s), s: 'sh' }, `${pre}Shopping. ${practice()}${speech && shop.priceOne ? 'Say any item to hear its best price. ' : ''}${listLine(l.items, l)}${HOME}`, SAY);
   }
   // Something said at the shopping menu: add, remove, the list, orders, a
   // question about brands, or an item to price (not added to the list).
@@ -67,7 +67,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     return ctx.menu(st, `${pre}${text}${keys}`, SAY);
   }
   // "3 items on your list: milk, eggs and bread." Long lists say the first few.
-  function listLine(items) {
+  function listLine(items, l) {
+    if (l && l.readFailed) return 'Your list cannot be read right now. Please try again in a minute. ';
     if (!items.length) return 'Your list is empty. ';
     const n = items.length;
     const said = items.slice(0, n > 5 ? 3 : 5).map((it) => `${it.qty > 1 ? `${it.qty} ` : ''}${it.name}`);
@@ -506,7 +507,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   async function render(s, opt, ctx) {
     if (opt.help && s.s === 'sh') {
       const l = await shop.getList();
-      return ctx.menu({ ...base(s), s: 'sh', hp: s.hp }, `${speech && shop.priceOne ? 'Say any item to hear its best price. ' : ''}${listLine(l.items)}${HOME_ALL} Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it.`, SAY);
+      return ctx.menu({ ...base(s), s: 'sh', hp: s.hp }, `${speech && shop.priceOne ? 'Say any item to hear its best price. ' : ''}${listLine(l.items, l)}${HOME_ALL} Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it.`, SAY);
     }
     if (opt.reprompt && s.s === 'sh') return start(s, ctx, '', true);
     if (opt.help) return start({ ...s, hp: undefined }, ctx, 'Help. Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it. ');
@@ -580,7 +581,18 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (!shop) return start(s, ctx);
     return listPage({ ...base(s), s: 'shl' }, ctx, 0);
   }
-  return { start, key, render, addSaid, removeSaid, priceSaid, list, orders: orderStatus };
+  // Storage that is slow or down never ends the call: the caller hears
+  // one short line and stays in shopping (tester list 8, item 1).
+  const SLOW = 'Your shopping list cannot be reached right now. Please try again in a minute. ';
+  const safe = (fn) => async (...a) => {
+    try { return await fn(...a); } catch (e) {
+      const ctx = a.find((x) => x && typeof x.menu === 'function');
+      if (!ctx) throw e;
+      if (ctx.log) ctx.log('shop-store-failed');
+      return ctx.menu({ ...base(a[0] || {}), s: 'sh' }, `${SLOW}To go back, press star.`);
+    }
+  };
+  return { start: safe(start), key: safe(key), render: safe(render), addSaid: safe(addSaid), removeSaid: safe(removeSaid), priceSaid: safe(priceSaid), list: safe(list), orders: safe(orderStatus) };
 }
 
 // At most 5 names in one sentence: "milk, eggs, bread, rice, water and 8 more".

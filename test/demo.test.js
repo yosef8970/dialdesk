@@ -140,3 +140,16 @@ test('demo: one visitor cannot make it busy for everyone', async () => {
   const other = (await d.step({ visitor: 'v2' })).body;
   assert.match(other.say, /Enter your PIN/, 'another visitor still gets a call');
 });
+
+test('the demo never says "One moment" (it answers at once)', async () => {
+  const { createDemo } = require('../src/demo');
+  const demo = createDemo({});
+  let r = await demo.step({ id: '', input: {}, visitor: 'v1' });
+  const id = r.body.id;
+  const all = [];
+  for (const keys of [['1234'], ['5'], ['*'], ['6'], ['1'], ['*'], ['*'], ['7'], ['1']]) {
+    for (const k of keys) { r = await demo.step({ id, input: { Digits: k }, visitor: 'v1' }); all.push(r.body.say || ''); }
+  }
+  const said = all.join(' | ');
+  assert.doesNotMatch(said, /One moment/, said.slice(0, 400));
+});

@@ -2,9 +2,20 @@
 // The free Cloudflare Worker that puts the website on the owner's own
 // domain. It only passes pages to and from the Twilio site, and changes the
 // Twilio address in links to the owner's domain. It keeps nothing.
-function workerCode(twilioBase) {
+function workerCode(twilioBase, visitorKey = '') {
+  const vk = /^[0-9a-f]{32,128}$/.test(String(visitorKey)) ? visitorKey : '';
   return `// My Dialdesk on my own web address. Paste this in a Cloudflare Worker.
 const SITE = '${twilioBase}';
+// Signs each visitor's address for the try-it phone's per-visitor limit
+// (an HMAC, so the address cannot be faked straight to Twilio).
+const VISITOR_KEY = '${vk}';
+async function visitorProof(ip) {
+  if (!VISITOR_KEY || !ip) return '';
+  const enc = new TextEncoder();
+  const k = await crypto.subtle.importKey('raw', enc.encode(VISITOR_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode('dd-visitor:' + ip)));
+  return Array.from(sig, (b) => b.toString(16).padStart(2, '0')).join('');
+}
 // A friendly page for an address that does not exist.
 const NOT_FOUND = ${JSON.stringify(require('./shop/pages').notFound())};
 // Safe headers on every page and file.
@@ -101,7 +112,10 @@ async function handle(request) {
     // The visitor's address, so the try-it phone can limit each visitor (it
     // is only hashed, never kept).
     const fwd = new Headers(request.headers);
-    fwd.set('x-dd-visitor', request.headers.get('cf-connecting-ip') || '');
+    const vip = request.headers.get('cf-connecting-ip') || '';
+    fwd.set('x-dd-visitor', vip);
+    const vproof = await visitorProof(vip);
+    if (vproof) fwd.set('x-dd-proof', vproof); else fwd.delete('x-dd-proof');
     const res = await fetch(SITE + (post ? '/shop' : pg ? '/shop?p=' + pg : guide ? '/shop?p=guide' : url.pathname + url.search), {
       method: request.method,
       headers: fwd,

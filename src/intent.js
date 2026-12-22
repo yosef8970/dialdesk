@@ -70,6 +70,15 @@ function rules(speech) {
   if (!t) return { do: '' };
   // Common misspellings and slips ("wether", "tomorow", "costumer service").
   for (const [re, w] of TYPOS) t = t.replace(re, w);
+  // Short words that mean a key (tester list 8): say it again (repeat),
+  // cancel or stop (like star), operator (Help).
+  if (/^(?:please )?(?:repeat(?: that| it| please)?|say (?:that|it) again|again|come again|what|what did you say|huh|pardon|pardon me|sorry what)(?: please)?$/.test(t)) return { do: 'repeat' };
+  if (/^(?:please )?(?:cancel|stop|never ?mind)(?: (?:that|it))?(?: please)?$/.test(t)) return { do: 'main' };
+  if (/^(?:please )?(?:(?:i want |get me |give me |talk to |speak to |connect me to )?(?:an? |the )?operator)(?: please)?$/.test(t)) return { do: 'help' };
+  if (/^(?:what time is|when is|what time does|when does) shabbos(?: start| begin| come in)?(?: this week)?$|^shabbos times?$/.test(t)) return { do: 'zmanim', place: 'home', which: 'shabbos', sure: 1 };
+  const kfood = t.match(/^(?:please )?(?:find|look for|search for|where is|where'?s|i need|i want|is there)(?: me)? (?:a |an |some |the )?(kosher (?:restaurants?|pizza(?: places?| stores?| shops?)?|bakery|bakeries|grocery|groceries|grocery stores?|supermarkets?|take ?out|food|places? to eat|butchers?|cafes?|dairy restaurants?|meat restaurants?))(?: near me| nearby| around here| close by)?$/);
+  if (kfood) return { do: 'nearby', what: kfood[1], sure: 1 };
+  if (/^(?:is|are|will) (?:my|the) flights? (?:be )?(?:on time|leaving on time|on schedule)$/.test(t)) return { do: 'flights', sure: 1 };
   // "add yahrzeit candles", "buy milk", "order paper towels": a sentence
   // that starts with add, buy or order puts the item on the shopping list,
   // even when it names something else Dialdesk knows (candles, shul).
@@ -336,7 +345,7 @@ function alertKind(t) {
   return null;
 }
 
-const KINDS = ['balance', 'sites', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['repeat', 'balance', 'sites', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {

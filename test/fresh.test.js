@@ -113,6 +113,9 @@ test('the homepage keypad, its picture text, /landline and llms.txt match the ph
     if (k === '9') { assert.match(LLMS, /^- 9 Hang up/m); continue; }
     assert.match(LLMS, new RegExp(`^- ${k} ${label}[ :,]`, 'm'), `llms.txt key ${k}`);
   }
+  // Key 5 (Today) does not read the news, so no public text may say it does.
+  const pub = [g, LLMS, land, ...Object.values(require('../src/shop/pages').PAGES).map((p) => p.body)].join('\n').replace(/does not read the news|No news headlines/gi, '');
+  assert.doesNotMatch(pub, /\bthe news\b|\bnews headlines\b/i, 'the website promises the news, but the phone does not read it');
 });
 
 test('public text no longer says email is read-only; the bank stays read-only; the prompt has Plaid, the trusted number and the error log', () => {

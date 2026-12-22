@@ -153,6 +153,23 @@ test('phone finder: a number typed on the keypad is connected', () => withServer
   assert.match(r.text, /Connecting you to that number/);
 }));
 
+// Tester list 8: a connected call that was busy, unanswered or failed says
+// so before the menu; a finished call goes back to the menu quietly.
+test('phone finder: busy, no answer and failed calls say why, then the menu; never redialed', () => withServer(async (srv) => {
+  const c = await login(srv);
+  for (const [status, said] of [['busy', /^The line was busy\. /], ['no-answer', /^No one answered\. /], ['failed', /^The call did not go through\. /], ['completed', /^(?!The line|No one|The call did)/]]) {
+    await c.press('4'); await c.press('1');
+    let r = await c.press('7325550100');
+    const act = (r.xml.match(/<Dial[^>]*action="([^"]+)"/) || [])[1];
+    assert.ok(act, 'the Dial has a way back');
+    r = await c.post(act.replace(/&amp;/g, '&'), { DialCallStatus: status });
+    assert.match(r.text, said, status);
+    assert.doesNotMatch(r.xml, /<Dial/, 'never redialed');
+    assert.match(r.xml, /<Gather/);
+    await c.press('*'); await c.press('*'); await c.press('*');
+  }
+}));
+
 test('flights: an agent books it with you; the flight is read first, your card goes only to them', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('2'); await c.press('3');

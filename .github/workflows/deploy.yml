@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
@@ -42,14 +42,15 @@ jobs:
       HAS_TWILIO: ${{ secrets.TWILIO_API_SECRET != '' }}
       HAS_WORKER: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Keys on GitHub's Secrets page
         run: |
           if [ "$HAS_TWILIO" != "true" ]; then
-            echo "::warning::Nothing deployed: the Twilio keys are not on GitHub's Secrets page yet."
+            echo "::error::Nothing deployed: the Twilio keys are not on GitHub's Secrets page."
+            exit 1
           fi
       - name: Build the bundle
         if: env.HAS_TWILIO == 'true'
@@ -63,20 +64,36 @@ jobs:
           TWILIO_API_KEY: ${{ secrets.TWILIO_API_KEY }}
           TWILIO_API_SECRET: ${{ secrets.TWILIO_API_SECRET }}
       - name: Deploy the Worker
+        id: wk
         if: env.HAS_TWILIO == 'true' && env.HAS_WORKER == 'true'
-        run: node scripts/deploy-worker.js "${{ steps.tw.outputs.domain }}"
+        run: |
+          node scripts/deploy-worker.js "$TW_DOMAIN"
+          echo "saved=1" >> "$GITHUB_OUTPUT"
         env:
+          TW_DOMAIN: ${{ steps.tw.outputs.domain }}
+          WORKER_SAVE: ${{ runner.temp }}/worker-before.js
+          DIALDESK_VISITOR_KEY: ${{ secrets.DIALDESK_VISITOR_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Check mydialdesk.com and a test call
         if: env.HAS_TWILIO == 'true'
         run: |
           sleep 15
-          node scripts/check-live.js "${{ steps.tw.outputs.domain }}"
+          node scripts/check-live.js "$TW_DOMAIN"
+        env:
+          TW_DOMAIN: ${{ steps.tw.outputs.domain }}
+      - name: Put back the Worker that was live before
+        if: failure() && steps.wk.outputs.saved == '1'
+        run: node scripts/deploy-worker.js rollback "$WORKER_SAVE"
+        env:
+          WORKER_SAVE: ${{ runner.temp }}/worker-before.js
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Roll back to the build that was live before
         if: failure() && steps.tw.outputs.previous != ''
-        run: node scripts/deploy-twilio.js rollback "${{ steps.tw.outputs.previous }}"
+        run: node scripts/deploy-twilio.js rollback "$TW_PREVIOUS"
         env:
+          TW_PREVIOUS: ${{ steps.tw.outputs.previous }}
           TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
           TWILIO_API_KEY: ${{ secrets.TWILIO_API_KEY }}
           TWILIO_API_SECRET: ${{ secrets.TWILIO_API_SECRET }}
