@@ -318,7 +318,15 @@ function savingsSay(nums) {
 async function settings(store) {
   const v = (store && await store.get(SET_KEY).catch(() => null)) || {};
   const n = (x, d) => (Number.isFinite(Number(x)) && Number(x) >= 0 ? Math.round(Number(x)) : d);
-  return { budget: n(v.budget, DEFAULTS.budget), low: n(v.low, DEFAULTS.low), big: n(v.big, DEFAULTS.big) };
+  return { budget: n(v.budget, DEFAULTS.budget), low: n(v.low, DEFAULTS.low), big: n(v.big, DEFAULTS.big), liab: v.liab === true };
+}
+// On or off: liab, Plaid's card statements with real banks.
+async function setFlag(store, which, on) {
+  if (!['liab'].includes(which)) throw new Error('unknown setting');
+  const s = await settings(store);
+  s[which] = !!on;
+  await store.set(SET_KEY, s);
+  return s;
 }
 const SET_MAX = 100000000; // a million dollars, in cents
 async function setOne(store, which, dollarsWhole) {
@@ -600,6 +608,6 @@ function warnings(set, nums, txs, nowMs, alertItems = [], sites = []) {
 
 module.exports = { fitTx, TX_BYTES,
   prevMonthOf: prevMonth, monthNameOf: monthName, TX_KEY, SET_KEY, DEFAULTS, KIND_NAME, CATS, CAT_GROUP, kindOf, squash, storeName, compact, pack, unpack, loadTx, saveTx, mergeTx, dropBank,
-  todayIso, addDays, daySay, dollars, spendSay, storeSay, txSay, recentSay, moneyInSay, pendingSay, biggestSay, amountSay, flowSay, paceSay, monthsSay, weeksSay, byAccountSay, subsSay, cardsSay, savingsSay, settings, setOne, budgetSay, emailBills, repeating, billsSay, warnings,
+  todayIso, addDays, daySay, dollars, spendSay, storeSay, txSay, recentSay, moneyInSay, pendingSay, biggestSay, amountSay, flowSay, paceSay, monthsSay, weeksSay, byAccountSay, subsSay, cardsSay, savingsSay, settings, setOne, setFlag, budgetSay, emailBills, repeating, billsSay, warnings,
 };
 module.exports.lastMonth = (nowMs) => prevMonth(todayIso(nowMs));

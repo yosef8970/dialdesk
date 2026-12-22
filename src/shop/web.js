@@ -43,7 +43,7 @@ function addShowMe(html) {
   }).join('<section class="card"><h2>');
 }
 
-const PHONE_KEYS = [['1', 'Email, packages and letters: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 write an email (say it, hear it back, 6 add an attachment: a file from an email you got, or a document you say, sent as a P D F; then choose who gets it), 3 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 4 find emails from someone, 5 your folders, 6 send a letter by mail or fax, 7 continue where you left off, 8 account alerts (Zelle, bank and card, bills and autopay, orders, travel; choose them under Email and packages, Account alerts). In an email: 1 hear it all, 2 next, 3 reply by voice, 0 more choices (4 previous, 5 repeat, 6 summary, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (1 taxis and car services near you, Jewish car services first, 2 your saved car services, 3 Uber, 8 add one; for a car service with a booking page, choose it and press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, or 2 email the details), 4 trips, outings and things to do (near home, or say a place like the Catskills, or type a ZIP code)'], ['3', 'Shopping: best price, your list, add an item, your orders, 0 for more (the shopping assistant, stores near you: kosher food places only)'], ['4', 'Calls and contacts: 1 find a phone number and call it (or type any number to call it), 2 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip under Calls and contacts, Companies), 3 your address book, 4 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Money: 1 bank balances (after you link a bank under Money, Banks and budget): first your totals (all cash, what you owe on all credit cards, and the net), then 1 each account (and bank by bank), 2 recent activity (money that came in, pending, biggest charges, find a charge by amount), 3 spending (by category like groceries or hardware, one category, months, weeks, by card, on track), 4 credit cards, 6 accounts by type (checking, savings, certificates of deposit, investments, or one bank by name), 7 budget by category (what is left, move money between categories, make a plan), 8 bills and subscriptions, 9 more (money in and out); 2 pay someone (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself). Concierge and errand agents like Shopasgo are turned off'], ['8', 'Ask the assistant: ask any question out loud, or say what you want done, like "Mincha near home", "call Mom", "send an email" or "where is my package". Talk back and forth like a chat, with no key to press; the conversation is erased when you go back, or within 10 minutes after you hang up. It gives information, not personal advice'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
+const PHONE_KEYS = [['1', 'Email, packages and letters: 1 new emails (press a number anytime to open one, 7 newer, 8 older), 2 write an email (say it, hear it back, 6 add an attachment: a file from an email you got, or a document you say, sent as a P D F; then choose who gets it), 3 your packages (on a package: 2 where it is right now, 6 call the carrier, 7 the full tracking number; in the list, 7 to type any tracking number), 4 find emails from someone, 5 your folders, 6 send a letter by mail or fax, 7 continue where you left off, 8 account alerts (Zelle, bank and card, bills and autopay, orders, travel; choose them under Email and packages, Account alerts). In an email: 1 summary, 2 hear it all, 3 next, 0 more choices (4 previous, 5 repeat, 6 reply by voice, 7 forward, 8 attachment)'], ['2', 'Getting around: 1 directions and places nearby ("What are you looking for?": say it, or 1 for the list: kosher food, groceries and bakeries, shuls, family activities and outings with the nearest kosher food and shul, parks and zoos, urgent care, gas and parking, hotels; save a trip and get a call if traffic changes), 2 call a car (1 taxis and car services near you, Jewish car services first, 2 your saved car services, 3 Uber, 8 add one; for a car service with a booking page, choose it and press 2 to book on its website: you always pay the driver, and it books only after you press 1), 3 flights (nonstop or all, cheapest first; press 2 to type an airport code; then 1 call the airline, or 2 email the details), 4 trips, outings and things to do (near home, or say a place like the Catskills, or type a ZIP code)'], ['3', 'Shopping: best price, your list, add an item, your orders, 0 for more (the shopping assistant, stores near you: kosher food places only)'], ['4', 'Calls and contacts: 1 find a phone number and call it (or type any number to call it), 2 reach a company without logging in: say its name, then 1 its no-login chat, 2 its own support line (menu steps read first), 3 a support email from your Gmail, 4 how to ask for a callback, 5 the number slowly; after a call, 1 or 2 says if you reached a person, 3 types a better number (a tip under Calls and contacts, Companies), 3 your address book, 4 speed dial (call anyone saved with one key)'], ['5', 'Today: 1 weather at home (7 for another ZIP code), 2 markets and dollar rates (then 1 to say any stock, 2 to connect to your invest-by-phone line)'], ['6', 'Minyan and zmanim: near home, a ZIP code, or press 2 and say a shul name or a city. A shul name: one match reads its minyan times, address, phone and nusach; in several cities it asks which city (1 lists the cities). A city: it asks which shul (1 for a short list, 2 for the next minyan, Shacharis, Mincha or Maariv). On a shul: 1 zmanim, 2 address and phone slowly, 3 directions, 4 call, 5 next, 6 all its times, 7 email it'], ['7', 'Money: 1 bank balances (after you link a bank under Money, Banks and budget): first your totals (all cash, what you owe on all credit cards, and the net), then 1 balances by type (checking, savings, certificates of deposit, investments, or one bank by name), 2 bank by bank, 3 credit cards with due dates, 4 spending (by category like groceries or hardware, one category, months, weeks, by card, on track), 6 recent activity (money that came in, pending, biggest charges, find a charge by amount), 7 budget by category (what is left, move money, make a plan, past months, your own categories), 8 bills and subscriptions, 9 ask any question about your money, 0 more (money in and out, paydays); 2 pay someone (Dialdesk only connects your call to Gelt or your bank, or saves a reminder; it never sends money itself). Concierge and errand agents like Shopasgo are turned off'], ['8', 'Ask the assistant: ask any question out loud, or say what you want done, like "Mincha near home", "call Mom", "send an email" or "where is my package". Talk back and forth like a chat, with no key to press; the conversation is erased when you go back, or within 10 minutes after you hang up. It gives information, not personal advice'], ['9', 'Hang up'], ['0', 'Help (star always goes back; pound, then a number, calls your speed dial)']];
 const COOKIE = 'dd_shop';
 // The page's only script, allowed by its hash in the Content-Security-Policy
 // (functions/shop.js). It adds Copy buttons to code boxes and sends a form
@@ -274,6 +274,13 @@ const acctLib = require('../connectors/plaid/accounts');
         auditLog.record('site-check', {});
         return a === 'sitetest' ? 'Testing. Wait one minute, then reload this page.' : 'Checking. It takes about 2 minutes. Then reload this page.';
       }
+      // Plaid's card statements (statement balance and due date) with real
+      // banks: off until the owner turns it on, since Plaid may charge.
+      case 'liabset': {
+        await moneyLib.setFlag(store, 'liab', p.on === '1');
+        auditLog.record('money-setting', { liab: p.on === '1' });
+        return p.on === '1' ? 'Card statements are on. If a bank asks, click "Allow card statements" next to it. On the phone: press 7, then 1, then 4.' : 'Card statements are off. Due dates now come only from card emails and past payments.';
+      }
       case 'moneyset': {
         // Budget and warnings for the bank pages (whole dollars; 0 is off).
         const out = [];
@@ -289,11 +296,11 @@ const acctLib = require('../connectors/plaid/accounts');
       }
       // The budget by category (December 21). Only the plan's numbers change:
       // no money moves anywhere.
-      case 'budplan': case 'budset': case 'budmove': case 'budrule': case 'budruledel': case 'budroll': {
+      case 'budplan': case 'budset': case 'budmove': case 'budrule': case 'budruledel': case 'budroll': case 'budmerge': case 'budmergedel': case 'budskip': case 'budmonth': case 'budreset': {
         const bg = await budgetLib.load(store);
         const whole = (v) => { const t = String(v ?? '').replace(/[$,\s]/g, ''); return t === '' ? null : /^\d{1,7}$/.test(t) ? Number(t) : NaN; };
         if (a === 'budplan') {
-          const txs = budgetLib.withRules(await moneyLib.loadTx(store).catch(() => []), bg.rules);
+          const txs = budgetLib.withRules(await moneyLib.loadTx(store).catch(() => []), bg);
           const sg = budgetLib.suggest(txs, now());
           if (!Object.keys(sg.plan).length) return 'There is not enough spending yet to make a plan. Banks send charges over the first days after linking; please try again in a few days.';
           const ms = await moneyLib.settings(store).catch(() => ({ budget: 0 }));
@@ -320,7 +327,7 @@ const acctLib = require('../connectors/plaid/accounts');
           if (!v) return 'Please type the dollars to move, like 50.';
           const f2 = String(p.from || ''); const to = String(p.to || '');
           if (f2 === to) return 'Please pick two different categories.';
-          const txs = budgetLib.withRules(await moneyLib.loadTx(store).catch(() => []), bg.rules);
+          const txs = budgetLib.withRules(await moneyLib.loadTx(store).catch(() => []), bg);
           const row = budgetLib.status(bg, txs, now()).rows.find((r) => r.k === f2);
           if (!row || row.left < v * 100) return `${moneyLib.KIND_NAME[f2] ? moneyLib.KIND_NAME[f2].replace(/^./, (c) => c.toUpperCase()) : 'That category'} has only ${Math.max(0, Math.round((row ? row.left : 0) / 100)).toLocaleString('en-US')} dollars left this month.`;
           try { await budgetLib.move(store, bg, f2, to, v * 100, now()); } catch { return 'Please pick two categories.'; }
@@ -334,8 +341,52 @@ const acctLib = require('../connectors/plaid/accounts');
           return `Saved. Every charge at ${nm} now counts as ${moneyLib.KIND_NAME[p.cat]}, past ones too.`;
         }
         if (a === 'budruledel') { delete bg.rules[String(p.key || '')]; await budgetLib.save(store, bg, now()); return 'Removed.'; }
+        // Your own categories and past months (December 22).
+        const NM = (k) => moneyLib.KIND_NAME[k] || 'that category';
+        if (a === 'budmerge') {
+          const f2 = String(p.from || ''); const to = String(p.to || '');
+          if (f2 === to) return 'Please pick two different categories.';
+          try { await budgetLib.setMerge(store, bg, f2, to, now()); } catch { return 'Please pick two categories.'; }
+          auditLog.record('money-setting', { which: 'merge' });
+          return `Saved. ${NM(f2).replace(/^./, (c) => c.toUpperCase())} now counts as ${NM(to)}, past months too.`;
+        }
+        if (a === 'budmergedel') { try { await budgetLib.setMerge(store, bg, String(p.from || ''), null, now()); } catch { return 'Please pick a category.'; } return 'Removed.'; }
+        if (a === 'budskip') {
+          let on;
+          try { on = await budgetLib.toggleSkip(store, bg, String(p.cat || ''), now()); } catch { return 'Please pick a category.'; }
+          auditLog.record('money-setting', { which: 'skip' });
+          return on ? `${NM(p.cat).replace(/^./, (c) => c.toUpperCase())} is left out of the budget. It still shows in spending.` : `${NM(p.cat).replace(/^./, (c) => c.toUpperCase())} is back in the budget.`;
+        }
+        if (a === 'budmonth') {
+          const ym = String(p.ym || '');
+          if (!/^\d{4}-\d{2}$/.test(ym) || ym >= budgetLib.ymOf(moneyLib.todayIso(now()))) return 'Please pick a past month.';
+          let n = 0;
+          for (const [k] of moneyLib.CATS) {
+            if (p[`m_${k}`] === undefined) continue;
+            const v = whole(p[`m_${k}`]);
+            if (Number.isNaN(v)) return 'Please type whole dollars, like 300.';
+            if (v === null) continue;
+            await budgetLib.setMonthCat(store, bg, ym, k, v * 100, now());
+            n++;
+          }
+          auditLog.record('money-setting', { which: 'past-month' });
+          return n ? `Saved the plan for ${moneyLib.monthNameOf(ym)}. Other months did not change.` : 'Nothing changed.';
+        }
+        if (a === 'budreset') { await budgetLib.resetOwn(store, bg, now()); auditLog.record('money-setting', { which: 'own-reset' }); return 'Your categories are back the way the banks sort them.'; }
         bg.roll = !bg.roll; await budgetLib.save(store, bg, now());
         return bg.roll ? 'Money left in a category now goes on to next month.' : 'Each month now starts with just the plan.';
+      }
+      case 'callsset': {
+        const callsLib = require('../alertcalls');
+        const c = await callsLib.settings(store);
+        const on = p.con === 'on' || p.con === '1';
+        const to = callsLib.usNumber(p.cto);
+        if (on && !to) return 'Please type your 10-digit phone number, like 732 555 0100.';
+        const kinds = callsLib.KINDS.filter((k) => p[`ck_${k}`] === 'on' || p[`ck_${k}`] === '1');
+        if (on && !kinds.length) return 'Please choose at least one kind of alert to ring your phone.';
+        await callsLib.save(store, { ...c, on, to: to || c.to, kinds });
+        auditLog.record('alert-calls', { on });
+        return on ? `Saved. Alert calls are turned on, for ${kinds.length} kind${kinds.length === 1 ? '' : 's'} of alert.` : 'Saved. Alert calls are turned off.';
       }
       case 'alertsnow': {
         const gm = mailClient();
@@ -723,7 +774,7 @@ const acctLib = require('../connectors/plaid/accounts');
   }
 
   // ---------- Accounts: one-time setup, then everything by phone ----------
-  const EVENT_SAY = { 'secret-unreadable': 'Saved keys could not be opened (the master key changed)', 'trusted-saved': 'Trusted numbers changed', 'caller-list-saved': 'Caller list changed', 'line-paused': 'Phone line paused', 'line-resumed': 'Phone line turned back on', 'bank-link-start': 'Bank linking started', 'bank-linked': 'Bank linked', 'bank-unlinked': 'Bank unlinked', 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Account alerts saved', 'site-key-made': 'Login helper key made', 'site-added': 'Website login added', 'site-removed': 'Website login removed', 'site-check': 'Login helper started', 'site-onoff': 'Login helper turned on or off', 'money-setting': 'Budget or warnings changed' };
+  const EVENT_SAY = { 'secret-unreadable': 'Saved keys could not be opened (the master key changed)', 'trusted-saved': 'Trusted numbers changed', 'caller-list-saved': 'Caller list changed', 'line-paused': 'Phone line paused', 'line-resumed': 'Phone line turned back on', 'bank-link-start': 'Bank linking started', 'bank-linked': 'Bank linked', 'bank-unlinked': 'Bank unlinked', 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Account alerts saved', 'site-key-made': 'Login helper key made', 'site-added': 'Website login added', 'site-removed': 'Website login removed', 'site-check': 'Login helper started', 'site-onoff': 'Login helper turned on or off', 'money-setting': 'Budget or warnings changed', 'alert-calls': 'Alert calls changed' };
   const etTime = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   async function alertsPage(f, on) {
     const a = await alertsLib.accountSettings(store);
@@ -731,12 +782,27 @@ const acctLib = require('../connectors/plaid/accounts');
     const count = (k) => saved.items.filter((x) => x.k === k).length;
     const boxes = alertsLib.KINDS.map((k) => `<label class="sw"><input type="checkbox" name="al_${k}"${a.on.includes(k) ? ' checked' : ''}> <b>${alertsLib.KIND_SAY[k]}</b> <span class="muted">${({ zelle: 'money you got or sent with Zelle (asks your PIN again first)', bank: 'charges, deposits, withdrawals and balance alerts (asks your PIN again first)', bills: 'bills ready, amounts due, autopay and payments received', orders: 'shipped, out for delivery, delivered', travel: 'flight delays, cancellations, gate changes, check-in' })[k]}</span></label>`).join('');
     return `<section class="card"><h2>Accounts and alerts: one-time setup</h2>
-<p>Set this up once here. After that, everything is by phone: press <b>1</b> (Email), then <b>6</b> (Account alerts), or just say <i>"did I get a Zelle"</i>, <i>"bank alerts"</i>, <i>"autopay"</i> or <i>"is my flight delayed"</i>.</p>
+<p>Set this up once here. After that, everything is by phone: press <b>1</b> (Email), then <b>8</b> (Account alerts), or just say <i>"did I get a Zelle"</i>, <i>"bank alerts"</i>, <i>"autopay"</i> or <i>"is my flight delayed"</i>.</p>
 <p class="muted">Dialdesk reads the alert emails you already get, using the email connection you set up. It keeps only one short sentence per alert, like "You received 40 dollars from Sarah with Zelle", for 30 days. It never keeps the email, never reads security codes, passwords or full account numbers (only the last 4 digits), and never moves money. Reading alerts never signs in anywhere.</p>
 ${on.mail ? '' : '<p class="warn">Connect your email first (Connections page, box 2).</p>'}
 ${f('accounts', `${boxes}<hr><p><b>Your bank or company not known yet?</b> <span class="muted">Dialdesk trusts alerts only from companies it knows (like Chase, Verizon, PayPal and Amazon), checked by Gmail. Add your own bank's email domain here, the part after the @ in its alert emails.</span></p>${a.senders.map((x) => `<label class="sw"><input type="checkbox" name="sd_${esc(x.d.replace(/\W/g, '_'))}"> Remove <b>${esc(x.n)}</b> (${esc(x.d)})</label>`).join('')}<label class="f">Email domain <input name="sdomain" placeholder="mybank.com" class="md" maxlength="60"></label><label class="f">Name to say <input name="sname" placeholder="My Bank" class="md" maxlength="30"></label><hr><label class="sw"><input type="checkbox" name="alloff"${a.off ? ' checked' : ''}> <b>Turn off all account features</b> <span class="muted">(the off switch: nothing about accounts is read on the phone)</span></label><button class="big">Save</button>`)}
 </section>
-<section class="card"><h2>Alerts found</h2><p>${alertsLib.KINDS.map((k) => `${alertsLib.KIND_SAY[k]}: ${count(k)}`).join(' · ')}</p><p class="muted">Last checked: ${saved.t ? etTime(saved.t) : 'not yet'}. Dialdesk checks again when you ask on the phone (press 9 there).</p>${f('alertsnow', '<button class="ghost">Check my email for alerts now</button>')}</section>`;
+<section class="card"><h2>Alerts found</h2><p>${alertsLib.KINDS.map((k) => `${alertsLib.KIND_SAY[k]}: ${count(k)}`).join(' · ')}</p><p class="muted">Last checked: ${saved.t ? etTime(saved.t) : 'not yet'}. Dialdesk checks again when you ask on the phone (press 9 there).</p>${f('alertsnow', '<button class="ghost">Check my email for alerts now</button>')}</section>
+${await callsCard(f)}`;
+  }
+  // Alert calls (src/alertcalls.js): which alerts ring the owner's phone.
+  async function callsCard(f) {
+    const callsLib = require('../alertcalls');
+    const c = await callsLib.settings(store);
+    const desc = { zelle: 'money you got or sent with Zelle', bank: 'bank and card alerts', bills: 'bills ready, amounts due, autopay', orders: 'shipped, out for delivery, delivered', travel: 'flight delays and changes', money: 'a card payment your accounts will not cover, an automatic payment from an account that is short, or a low balance (from the bank facts Dialdesk already has; it never asks the banks just for this)' };
+    const used = Number(await store.get(callsLib.monthKey(now())).catch(() => 0)) || 0;
+    const boxes = callsLib.KINDS.map((k) => `<label class="sw"><input type="checkbox" name="ck_${k}"${c.kinds.includes(k) ? ' checked' : ''}> <b>${esc(k === 'money' ? 'Money warnings' : alertsLib.KIND_SAY[k])}</b> <span class="muted">${esc(desc[k] || '')}</span></label>`).join('');
+    const shown = c.to ? `(${c.to.slice(2, 5)}) ${c.to.slice(5, 8)}-${c.to.slice(8)}` : '';
+    return `<section class="card"><h2>Alert calls</h2>
+<p>Dialdesk can ring your phone for the alerts you choose. The call says the alert twice and hangs up. ${c.on ? `<b>On</b>, to ${esc(shown)}.` : '<b>Off.</b>'}</p>
+<p class="muted">About 2 cents a call (Twilio). At most 3 calls a day and 10 a month (traffic calls count too; ${used} used this month). Never 10 PM to 8 AM, and never on Shabbos or Yom Tov: a call that has to wait comes later, if the alert is still new. Dialdesk looks for new alerts on a free timer that runs only every few hours, so a call can come several hours after the email. It is a reminder, not an instant alarm. Only alerts from senders that passed the email checks ring.</p>
+${f('callsset', `<label class="sw"><input type="checkbox" name="con"${c.on ? ' checked' : ''}> <b>Turn alert calls on</b></label><label class="f">Your phone number to call <input name="cto" inputmode="tel" class="md" maxlength="20" placeholder="732 555 0100" value="${esc(shown)}"></label><p><b>Which alerts ring your phone</b></p>${boxes}<button class="big">Save</button>`)}
+<p class="muted">By phone: Email, then 8 (Account alerts), then 8 again.</p></section>`;
   }
   async function accountsPage(f) { return bankSection(f); }
   async function securityPage(f) {
@@ -806,7 +872,10 @@ ${f('accounts', `${boxes}<hr><p><b>Your bank or company not known yet?</b> <span
     const b = await plaidLib.savedBanks(store, now());
     const mine = b.items.filter((x) => x.mode === plaid.mode);
     const invBanks = new Set((b.cache && Array.isArray(b.cache.nums) ? b.cache.nums : []).filter((a) => acctLib.kindOf(a) === 'inv').map((a) => String(a.bk || '')));
-    const invBtn = (x) => (invBanks.has(String(x.name || 'Your bank').slice(0, 30)) ? ` ${f('bankinv', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Allow investments</button>`, 'inline')}` : '');
+    const cardBanks = new Set((b.cache && Array.isArray(b.cache.nums) ? b.cache.nums : []).filter((a) => acctLib.kindOf(a) === 'card').map((a) => String(a.bk || '')));
+    const ms0 = await moneyLib.settings(store).catch(() => ({ liab: false }));
+    const liabOn = plaid.mode === 'sandbox' || ms0.liab;
+    const invBtn = (x) => { const nm = String(x.name || 'Your bank').slice(0, 30); const inv = invBanks.has(nm); const crd = liabOn && cardBanks.has(nm); return inv || crd ? ` ${f('bankinv', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">${inv && crd ? 'Allow investments and card statements' : inv ? 'Allow investments' : 'Allow card statements'}</button>`, 'inline')}` : ''; };
     const listOf = () => mine.length ? `<ul>${mine.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">linked ${esc(etTime(x.t))}</span>${invBtn(x)}${x.need === 'login' ? ` <span class="warn">needs you to sign in again</span> ${f('bankfix', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="small">Sign in again</button>`, 'inline')}` : ''} ${f('bankdel', `<input type="hidden" name="id" value="${esc(x.id)}"><button class="ghost small">Unlink</button>`, 'inline')}</li>`).join('')}</ul>` : '<p class="muted">No bank linked yet.</p>';
     // Banks finished in Plaid are added as soon as this page opens (Plaid's
     // part lasts only 30 minutes), even if "I finished linking" was missed.
@@ -834,9 +903,9 @@ ${f('accounts', `${boxes}<hr><p><b>Your bank or company not known yet?</b> <span
     const dv = (c) => (c ? String(Math.round(c / 100)) : '0');
     const budget = mine.length ? await budgetSection(f, ms, dv) : '';
     return `${head}<p>On the phone: press <b>7</b>, then <b>1</b>, or say <i>"what's my balance"</i>, <i>"how much do I owe on my credit cards"</i>, <i>"how much is in my savings"</i>, <i>"how much did I spend this month"</i>, <i>"how much did I spend at ShopRite"</i>, <i>"how much did I spend on groceries"</i>, <i>"how much is left for groceries"</i>, <i>"move 50 dollars from restaurants to groceries"</i>, <i>"make a budget plan"</i> or <i>"what bills are due"</i>. It asks your confirmation PIN first.</p>
-<p>Then: totals from all your banks and warnings first; 1 each account by its last 4 digits (then 1 bank by bank), 2 recent activity (more, money that came in, pending, biggest charges, find a charge by amount, one store), 3 spending (1 by category, last month, one store, last 3 months, this week, by card, on track, 9 one category like groceries or hardware), 4 credit cards, 6 accounts by type (checking, savings, certificates of deposit, investments, or one bank by name), 7 budget by category (1 each category and what is left, 2 move money between categories, 3 make a plan, 4 change one, 6 monthly total, 7 warnings, 8 rollover, 9 the 50/30/20 check), 8 bills due (then 1 subscriptions and monthly charges), 9 more (money in and out, each bank, on track, check again).</p>
+<p>Then: totals from all your banks and warnings first; 1 balances by type (checking, savings, certificates of deposit, investments, cards, or one bank by name), 2 bank by bank, 3 credit cards with statement balances and due dates (and warnings when the money will not be there in time), 4 spending (1 by category, last month, one store, last 3 months, this week, by card, on track, 9 one category like groceries or hardware), 6 recent activity (more, money that came in, pending, biggest charges, find a charge by amount, one store), 7 budget by category (1 each category and what is left, 2 move money between categories, 3 make a plan, 4 change one; 9 more: past months, your own categories, monthly total, warnings, rollover, the 50/30/20 check), 8 bills due (then 1 subscriptions and monthly charges), 9 ask any question about your money in your own words, 0 more (money in and out, every account, on track, paydays, check again).</p>
 <p class="muted">Read-only: Dialdesk can only hear balances and charges. It can never move money. The bank link and the charges are saved encrypted, and Unlink removes them. Warnings are told when you call; Dialdesk does not call or text you.</p>
-${auto}${listOf()}${tries}${pend}${cache}${budget}
+${auto}${listOf()}${tries}${pend}${cache}${mine.length && cardBanks.size && plaid.mode !== 'sandbox' ? `<h3>Card statement balances and due dates</h3><p>Plaid can read each card's statement balance, minimum payment and due date (Plaid calls this Liabilities). Plaid may charge for it with real banks: check its price in your Plaid account, under Billing, before you turn it on. ${ms0.liab ? '<b>It is on.</b>' : 'It is off: due dates come from card emails and the day you paid in past months.'}</p>${f('liabset', `<input type="hidden" name="on" value="${ms0.liab ? '0' : '1'}"><button class="${ms0.liab ? 'ghost' : ''}">${ms0.liab ? 'Turn card statements off' : 'Turn card statements on'}</button>`, 'inline')}` : ''}${budget}
 <p>${f('banklink', '<button class="big">Link a bank</button>', 'inline')} ${plaid.mode === 'sandbox' ? f('banktest', '<button class="ghost">Add a test bank (fake money)</button>', 'inline') : ''} ${mine.length ? f('bankcheck', '<button class="ghost">Check balances now</button>', 'inline') : ''}</p></section>`;
   }
 
@@ -845,7 +914,7 @@ ${auto}${listOf()}${tries}${pend}${cache}${budget}
   // categories, store rules, rollover, and the 50/30/20 check.
   async function budgetSection(f, ms, dv) {
     const bg = await budgetLib.load(store);
-    const txs = budgetLib.withRules(await moneyLib.loadTx(store).catch(() => []), bg.rules);
+    const txs = budgetLib.withRules(await moneyLib.loadTx(store).catch(() => []), bg);
     const st = budgetLib.status(bg, txs, now());
     const D2 = (c) => `$${Math.round(c / 100).toLocaleString('en-US')}`;
     const opts = (sel) => moneyLib.CATS.map(([k, n], i) => `<option value="${k}"${sel === k ? ' selected' : ''}>${i + 1}. ${esc(n)}</option>`).join('');
@@ -874,8 +943,34 @@ ${bg.moves.filter((m) => m.ym === st.ym).length ? `<p class="muted">This month: 
 <p class="muted">If a store lands in the wrong category, set it here. It counts for past charges too.</p>
 ${rules.length ? `<ul>${rules.map(([key, k]) => `<li>${esc(key)} → ${esc(moneyLib.KIND_NAME[k])} ${f('budruledel', `<input type="hidden" name="key" value="${esc(key)}"><button class="ghost small">Remove</button>`, 'inline')}</li>`).join('')}</ul>` : ''}
 ${f('budrule', `<label>Store name <input name="store" size="18" placeholder="Ace Hardware"></label> <label>is <select name="cat">${opts('hw')}</select></label> <button>Save</button>`)}
+${ownSection(f, bg, txs, opts, D2, dv)}
 <p class="muted">${esc(budgetLib.fiftySay(txs, now()))}</p>
 <h3>Monthly total and warnings</h3><p class="muted">Whole dollars. 0 turns one off.</p>${f('moneyset', `<label>Monthly total $<input name="budget" inputmode="numeric" size="8" value="${esc(dv(ms.budget))}"></label> <label>Warn when checking is under $<input name="low" inputmode="numeric" size="7" value="${esc(dv(ms.low))}"></label> <label>Warn about any charge of $<input name="big" inputmode="numeric" size="7" value="${esc(dv(ms.big))}"> or more</label> <button>Save</button>`)}`;
+  }
+
+  // Your own categories and past months (December 22): count one category
+  // as another, leave one out, and see or change the plan of a past month.
+  function ownSection(f, bg, txs, opts, D2, dv) {
+    const N = (k) => esc(moneyLib.KIND_NAME[k] || k);
+    const mg = Object.entries(bg.merge || {});
+    const months = budgetLib.fullMonths(txs, now(), 3);
+    const monthTable = (ym) => {
+      const st = budgetLib.monthStatus(bg, txs, ym);
+      const rows = st.rows.filter((r) => r.avail || r.spent);
+      if (!rows.length) return '';
+      return `<details><summary>${esc(moneyLib.monthNameOf(ym))}: spent ${D2(st.spentAll)}${st.total ? ` of a ${D2(st.total)} plan` : ''}</summary>${f('budmonth', `<input type="hidden" name="ym" value="${ym}"><table class="keys"><tr><th>Category</th><th>Plan that month ($)</th><th>Spent</th><th>Left</th></tr>${rows.map((r) => `<tr${r.left < 0 ? ' class="warn"' : ''}><td>${N(r.k)}</td><td><input name="m_${r.k}" inputmode="numeric" size="6" value="${esc(dv(r.plan))}"></td><td>${D2(r.spent)}</td><td>${r.left < 0 ? `<b>${D2(-r.left)} over</b>` : `${D2(r.left)} left`}</td></tr>`).join('')}</table><button>Save ${esc(moneyLib.monthNameOf(ym))}'s plan</button> <span class="muted">Changes only that month.</span>`)}</details>`;
+    };
+    return `<h3>Your own categories</h3>
+<p class="muted">Organize it your way. Counting one category as another changes the budget, spending and phone questions, past months too. A category left out still shows in spending. On the phone: Money, 1, then 7, 9, 2.</p>
+${mg.length ? `<ul>${mg.map(([fr, to]) => `<li>${N(fr)} counts as ${N(to)} ${f('budmergedel', `<input type="hidden" name="from" value="${esc(fr)}"><button class="ghost small">Undo</button>`, 'inline')}</li>`).join('')}</ul>` : ''}
+${f('budmerge', `<label>Count <select name="from">${opts('r')}</select></label> <label>as <select name="to">${opts('g')}</select></label> <button>Save</button>`)}
+${(bg.skip || []).length ? `<p>Left out of the budget: ${bg.skip.map((k) => `${N(k)} ${f('budskip', `<input type="hidden" name="cat" value="${esc(k)}"><button class="ghost small">Put back</button>`, 'inline')}`).join(' ')}</p>` : ''}
+${f('budskip', `<label>Leave out of the budget <select name="cat">${opts('')}</select></label> <button>Leave out</button>`)}
+${Object.keys(bg.tx || {}).length ? `<p class="muted">${Object.keys(bg.tx).length} charge${Object.keys(bg.tx).length === 1 ? ' was' : 's were'} put in another category by phone.</p>` : ''}
+<h3>Past months</h3>
+<p class="muted">What you planned and spent. You can change a past month's plan here; on the phone you can also put one charge in another category (Money, 1, then 7, 9, 1).</p>
+${months.map(monthTable).join('') || '<p class="muted">No full month of bank activity yet.</p>'}
+${mg.length || (bg.skip || []).length || Object.keys(bg.tx || {}).length || Object.keys(bg.mplan || {}).length || Object.keys(bg.rules || {}).length ? f('budreset', '<button class="ghost small">Undo all of my own organization</button>', 'inline') : ''}`;
   }
 
   async function homePage(l, on, go, off = new Set()) {

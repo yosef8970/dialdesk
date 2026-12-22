@@ -142,19 +142,19 @@ test('by phone: CDs and investments in the totals; 6 by type; 1 then 7 investmen
   let r = await after(c, await c.press(PIN));
   assert.match(r.text, /Certificates of deposit: 22,500 dollars in 3 certificates of deposit, all at Santander Bank\./);
   assert.match(r.text, /Investments: worth 3,100 dollars in 1 investment account, at Robinhood\./);
-  assert.match(r.text, /For your accounts by type, like savings, certificates of deposit and investments, press 6\./);
-  r = await c.press('6');
+  assert.match(r.text, /For your balances by type of account, like checking, savings, certificates of deposit and investments, press 1\./);
+  r = await c.press('1');
   assert.match(r.text, /^Checking: .*Certificates of deposit: 22,500 dollars.*Investments: worth 3,100 dollars.*Everything together, minus what you owe/);
-  assert.match(r.text, /For certificates of deposit, press 6\. For investments, press 7\./);
-  r = await c.press('7');
+  assert.match(r.text, /For certificates of deposit, press 7\. For investments, press 8\./);
+  r = await c.press('8');
   assert.match(r.text, /^Robinhood investment account ending in 5 5 5 5, a brokerage account: worth 3,155 dollars\. Today it is up 61 dollars, 2 percent\./);
   assert.match(r.text, /Apple, 10 shares, 2,555 dollars, up 55 dollars, 2\.2 percent today\./);
   assert.equal(seen.filter((x) => x.path === '/investments/holdings/get').length, 1, 'only Robinhood is asked');
   r = await c.press('5');
   assert.equal(seen.filter((x) => x.path === '/investments/holdings/get').length, 1, 'kept for 15 minutes: no second call');
-  r = await c.press('6');
+  r = await c.press('7');
   assert.match(r.text, /^Your 3 certificates of deposit together have 22,500 dollars, all at Santander Bank\./);
-  r = await c.press('2');
+  r = await c.press('3');
   assert.match(r.text, /Say the bank's name, like Santander Bank, or Robinhood\./);
   r = await c.sayWords('santander');
   assert.match(r.text, /^At Santander Bank you have 5 accounts\./);
@@ -178,7 +178,7 @@ test('investments need consent once: the phone says how, and the website offers 
   await c.press('1');
   await after(c, await c.press(PIN));
   await c.press('1');
-  const r = await c.press('7');
+  const r = await c.press('8');
   assert.match(r.text, /Robinhood investment account ending in 5 5 5 5, a brokerage account: worth 3,100 dollars\./);
   assert.match(r.text, /allow investments for Robinhood once: on your website, go to Money, Banks and budget, and click "Allow investments" next to Robinhood\./);
   // New links ask for consent to read investments; update mode adds it.
@@ -186,8 +186,8 @@ test('investments need consent once: the phone says how, and the website offers 
   await p.linkToken('u');
   await p.linkToken('u', 'access-robin', { invest: true });
   const lt = seen.filter((x) => x.path === '/link/token/create').map((x) => x.body);
-  assert.deepEqual(lt[0].additional_consented_products, ['investments']);
+  assert.deepEqual(lt[0].additional_consented_products, ['investments', 'liabilities']);
   assert.deepEqual(lt[0].products, ['transactions']);
-  assert.deepEqual(lt[1].additional_consented_products, ['investments']);
+  assert.deepEqual(lt[1].additional_consented_products, ['investments', 'liabilities']);
   assert.equal(lt[1].access_token, 'access-robin');
 }, { consent: false }));

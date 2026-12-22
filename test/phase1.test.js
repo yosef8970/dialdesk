@@ -124,7 +124,7 @@ async function toReplyConfirm(srv) {
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  await c.press('3');
+  await c.press('6');
   const r = await c.sayWords('yes see you at seven');
   assert.match(r.text, /To send it, press 1/);
   return c;
@@ -154,14 +154,14 @@ test('confirmation PIN: sending asks for it; wrong twice sends nothing; right se
     assert.equal(srv.calls.replies.length, 1);
     // Within 5 minutes, the next send in the same call does not ask again.
     T += 60 * 1000;
-    await c.press('3');
+    await c.press('6');
     r = await c.sayWords('one more thing');
     r = await c.press('1');
     assert.match(r.text, /^Your reply was sent\./);
     assert.equal(srv.calls.replies.length, 2);
     // After 5 minutes it asks again.
     T += 5 * 60 * 1000;
-    await c.press('3');
+    await c.press('6');
     await c.sayWords('and another');
     r = await c.press('1');
     assert.match(r.text, /enter your confirmation PIN/);

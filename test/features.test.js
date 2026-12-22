@@ -223,7 +223,7 @@ test('very long email (about 40,000 characters) is read in parts without errors'
   await c.press('1');
   await c.press('2');              // folders
   let r = await c.press('6');      // all mail
-  r = await c.press('1');          // full text of message 1
+  r = await c.press('2');          // full text of message 1
   let parts = 0;
   while (!/End of message/.test(r.text) && parts < 400) { r = await c.silence(); parts++; }
   assert.match(r.text, /End of message/);
@@ -246,8 +246,8 @@ test('email: reply by voice is read back and sent only after pressing 1', () => 
   await c.press('1');
   await c.press('1');
   let r = await c.press('9');                 // new emails, message 1 (Jane)
-  assert.match(r.text, /To reply, press 3\./);
-  r = await c.press('3');
+  assert.match(r.text, /To reply, press 6\./);
+  r = await c.press('6');
   assert.match(r.text, /^Reply to Jane Doe\. Say your reply/);
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('yes see you at seven');
@@ -256,7 +256,7 @@ test('email: reply by voice is read back and sent only after pressing 1', () => 
   r = await c.press('1');
   assert.match(r.text, /^Your reply was sent\./);
   assert.deepEqual(srv.calls.replies, [{ id: 'm0000001', text: 'yes see you at seven' }]);
-  r = await c.press('3');
+  r = await c.press('6');
   r = await c.sayWords('never mind');
   r = await c.press('*');
   assert.match(r.text, /^Not sent\./);
@@ -271,7 +271,7 @@ test('email: attachment opened with 8; continue where you left off', () => withS
   assert.match(r.text, /To hear it, press 8\./);
   r = await c.press('8');
   assert.match(r.text, /^Attachment 1 of 1, /);
-  r = await c.press('2');                     // next message
+  r = await c.press('3');                     // next message
   assert.match(r.text, /Message 2 of/);
   r = await c.press('*');                     // back to the list
   assert.match(r.text, /Press a number anytime to open one/);

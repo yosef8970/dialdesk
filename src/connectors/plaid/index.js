@@ -22,7 +22,7 @@ const BANKS_KEY = 'banks';
 const FRESH_MS = 15 * 60 * 1000;
 const MAX_ITEMS = 10;
 // Read-only endpoints only. The client refuses anything else.
-const ALLOWED = new Set(['/link/token/create', '/link/token/get', '/item/public_token/exchange', '/accounts/get', '/transactions/sync', '/investments/holdings/get', '/item/remove', '/sandbox/public_token/create']);
+const ALLOWED = new Set(['/link/token/create', '/link/token/get', '/item/public_token/exchange', '/accounts/get', '/transactions/sync', '/investments/holdings/get', '/liabilities/get', '/item/remove', '/sandbox/public_token/create']);
 
 function plaidMode(env = {}) {
   if (!env.PLAID_CLIENT_ID || !env.PLAID_SECRET) return { mode: 'off', why: 'no-keys' };
@@ -62,7 +62,9 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
     // allow investments, like Robinhood linked before.
     async linkToken(userId, accessToken, { invest = false } = {}) {
       const body = { client_name: 'Dialdesk', language: 'en', country_codes: ['US'], user: { client_user_id: userId }, hosted_link: {} };
-      if (accessToken) { body.access_token = accessToken; if (invest) body.additional_consented_products = ['investments']; } else { body.products = ['transactions']; body.additional_consented_products = ['investments']; }
+      // Card statements (liabilities) the same way: asked once, used only
+      // when the owner turns them on.
+      if (accessToken) { body.access_token = accessToken; if (invest) body.additional_consented_products = ['investments', 'liabilities']; } else { body.products = ['transactions']; body.additional_consented_products = ['investments', 'liabilities']; }
       const j = await call('/link/token/create', body);
       return { linkToken: j.link_token, url: j.hosted_link_url || '' };
     },
@@ -110,6 +112,7 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
     async remove(accessToken) { await call('/item/remove', { access_token: accessToken }); },
     // What an investment account holds (read-only).
     async holdings(accessToken) { return call('/investments/holdings/get', { access_token: accessToken }); },
+    async liabilities(accessToken) { return call('/liabilities/get', { access_token: accessToken }); },
   };
 }
 
@@ -280,6 +283,7 @@ async function removeBank({ plaid, store, id, now = () => Date.now() }) {
   await money.dropBank(store, bankTag(id)).catch(() => {});
   // Its investments go too (kept 15 minutes at most anyway).
   if (store.del) await store.del('bankinv').catch(() => {}); else await store.set('bankinv', { t: 0, accts: [], need: [] }).catch(() => {});
+  if (store.del) await store.del('bankliab').catch(() => {}); else await store.set('bankliab', { t: 0, cards: [], need: [] }).catch(() => {});
   return true;
 }
 

@@ -36,7 +36,7 @@ function redactSecrets(text, { gate = false } = {}) {
   // A gate code is either said (on request) or replaced, before the
   // security-code rule can see its "access code" words.
   const keep = [];
-  t = t.replace(GATE_RE, (m, w, sep, v) => (gate ? (keep.push(m), `\u0000${keep.length - 1}\u0000`) : `${w} (to hear it, press 1)`));
+  t = t.replace(GATE_RE, (m, w, sep, v) => (gate ? (keep.push(m), `\u0000${keep.length - 1}\u0000`) : `${w} (to hear it, press 2)`));
   t = t.replace(PASSWORD_RE, (m, w) => `${w} (hidden)`);
   t = t.replace(CODE_FIRST, 'a security code');
   t = t.replace(CODE_RE, (m, w) => `${w} (${CODE_SAY})`);

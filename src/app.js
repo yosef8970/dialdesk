@@ -114,6 +114,8 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     scanPages: (urls, o) => require('./minyanweb').scanPages(urls, { fetchImpl, ...o }),
     writeLetter: (said) => require('./letter').writeLetter(said, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
     describe: (a) => require('./describe').describeAttachment(a, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
+    // Money questions in your own words: Claude plans the search, Dialdesk counts.
+    planMoney: (q, ctx, o) => require('./connectors/plaid/askmoney').plan(q, ctx, { apiKey: env.ANTHROPIC_API_KEY || '', fetchImpl, model: env.DIALDESK_MONEY_MODEL || undefined, ...o }),
     store: (shopping && shopping.store) || null,
     plaid: require('./connectors/plaid').fromEnv(env, fetchImpl),
     plaidMode: require('./connectors/plaid').plaidMode(env).mode,
@@ -212,7 +214,16 @@ function createLiveWebApp(env, opts = {}) {
         const { createTripWatch } = require('./tripwatch');
         let r = 'error';
         try { r = await createTripWatch({ env: applySecrets(env, sec), store, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }).tick(); } catch (e) { (opts.log || defaultLog)('trip-check', { kind: e.kind || 'error' }); }
-        (opts.log || defaultLog)('tick', { r });
+        // Alert calls (src/alertcalls.js): nothing unless the owner turned them on.
+        let ac = 'error';
+        try {
+          const e2 = applySecrets(env, sec); const fi = opts.fetchImpl || fetch;
+          const gmail = e2.GMAIL_CLIENT_ID && e2.GMAIL_REFRESH_TOKEN ? require('./gmail').makeGmail({ clientId: e2.GMAIL_CLIENT_ID, clientSecret: e2.GMAIL_CLIENT_SECRET, refreshToken: e2.GMAIL_REFRESH_TOKEN, fetchImpl: fi })
+            : e2.DIALDESK_MAIL_URL && e2.DIALDESK_MAIL_SECRET ? require('./mailscript').makeScriptMail({ url: e2.DIALDESK_MAIL_URL, secret: e2.DIALDESK_MAIL_SECRET, fetchImpl: fi }) : null;
+          const home = Number.isFinite(Number(e2.DIALDESK_WEATHER_LAT)) && Number.isFinite(Number(e2.DIALDESK_WEATHER_LON)) && e2.DIALDESK_WEATHER_LAT ? { lat: Number(e2.DIALDESK_WEATHER_LAT), lng: Number(e2.DIALDESK_WEATHER_LON) } : undefined;
+          ac = await require('./alertcalls').check({ env: e2, store, gmail, fetchImpl: fi, now: opts.now, log: opts.log || defaultLog, home });
+        } catch (e) { (opts.log || defaultLog)('alert-call', { kind: e.kind || 'error' }); }
+        (opts.log || defaultLog)('tick', { r, ac });
         return { status: 200, body: r };
       }
       const k = JSON.stringify(sec || null);
@@ -230,7 +241,7 @@ function vaultStore(env, store) {
   if (!store || !ring) return store;
   // Not audited per read: the phone line reloads keys every 15 seconds.
   return sealedStore(store, ring, {
-    sealedKeys: ['secrets', 'banks', 'banktx', 'bankinv', 'moneyset', 'budget', 'sites', 'sitefacts'],
+    sealedKeys: ['secrets', 'banks', 'banktx', 'bankinv', 'bankliab', 'moneyset', 'budget', 'sites', 'sitefacts', 'alertcall'],
     onUnreadable: (k, kind) => {
       defaultLog('secret-unreadable', { key: k, kind });
       require('./connectors/audit').createAudit({ store }).record('secret-unreadable', { key: k }).catch(() => {});

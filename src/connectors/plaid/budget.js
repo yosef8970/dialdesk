@@ -46,22 +46,50 @@ async function load(store) {
     rules,
     // The first month with a plan: money rolls over only from then on.
     since: /^\d{4}-\d{2}$/.test(v.since || '') ? v.since : '',
+    // The owner's own organization (December 22):
+    // - mplan: a different plan for one past month ({ '2026-11': { g: 30000 } }).
+    // - tx: one charge put in another category, by its id.
+    // - merge: one category counted as another ("restaurants are groceries").
+    // - skip: categories left out of the budget (like rent).
+    mplan: cleanMplan(v.mplan),
+    tx: Object.fromEntries(Object.entries(v.tx && typeof v.tx === 'object' ? v.tx : {}).filter(([id, c]) => id && id.length < 80 && CODES.has(c)).slice(-MAX_TX)),
+    merge: Object.fromEntries(Object.entries(v.merge && typeof v.merge === 'object' ? v.merge : {}).filter(([f, to]) => CODES.has(f) && CODES.has(to) && f !== to)),
+    skip: (Array.isArray(v.skip) ? v.skip : []).filter((k) => CODES.has(k)),
     t: Number(v.t) || 0,
   };
 }
+const MAX_TX = 150;
+function cleanMplan(m) {
+  const out = {};
+  for (const [ym, o] of Object.entries(m && typeof m === 'object' ? m : {}).sort().slice(-12)) {
+    if (!/^\d{4}-\d{2}$/.test(ym) || !o || typeof o !== 'object') continue;
+    const p = {};
+    for (const [k, c] of Object.entries(o)) if (CODES.has(k) && Number.isFinite(c) && c >= 0) p[k] = Math.min(Math.round(c), CENT_MAX);
+    out[ym] = p;
+  }
+  return out;
+}
 async function save(store, b, nowMs = Date.now()) {
   if (Object.keys(b.plan || {}).length && !b.since) b.since = ymOf(money.todayIso(nowMs));
-  const out = { plan: b.plan, since: b.since || '', roll: !!b.roll, alertPct: b.alertPct, moves: b.moves.slice(-MAX_MOVES), rules: Object.fromEntries(Object.entries(b.rules).slice(0, MAX_RULES)), t: Date.now() };
+  const out = { plan: b.plan, since: b.since || '', roll: !!b.roll, alertPct: b.alertPct, moves: b.moves.slice(-MAX_MOVES), rules: Object.fromEntries(Object.entries(b.rules).slice(0, MAX_RULES)), mplan: cleanMplan(b.mplan), tx: Object.fromEntries(Object.entries(b.tx || {}).slice(-MAX_TX)), merge: b.merge || {}, skip: b.skip || [], t: Date.now() };
   await store.set(BUDGET_KEY, out);
   return out;
 }
 
 // ---------- categories ----------
 // The owner's store rules first ("Lowe's is hardware"), then the bank's kind.
-function withRules(txs, rules) {
-  const r = rules || {};
-  if (!Object.keys(r).length) return txs;
-  return txs.map((x) => { const k = r[money.squash(x[NAMEF])]; return k && x[KIND] !== 'x' && x[KIND] !== 'i' ? Object.assign(x.slice(), { [KIND]: k }) : x; });
+// Then one charge moved by hand, then a category counted as another.
+// Takes the budget (or, as before, just the store rules).
+function withRules(txs, b) {
+  const o = b && (b.rules || b.tx || b.merge) ? b : { rules: b || {} };
+  const r = o.rules || {}; const one = o.tx || {}; const mg = o.merge || {};
+  if (!Object.keys(r).length && !Object.keys(one).length && !Object.keys(mg).length) return txs;
+  return txs.map((x) => {
+    if (x[KIND] === 'x' || x[KIND] === 'i') return x;
+    let k = one[x[6]] || r[money.squash(x[NAMEF])] || x[KIND];
+    if (mg[k]) k = mg[k];
+    return k !== x[KIND] ? Object.assign(x.slice(), { [KIND]: k }) : x;
+  });
 }
 // "groceries", "the hardware store", "tzedakah", or its number ("12").
 function findCat(said) {
@@ -84,9 +112,9 @@ function findCat(said) {
 // ---------- months ----------
 const ymOf = (iso) => String(iso).slice(0, 7);
 function daysIn(ym) { const d = new Date(`${ym}-01T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.getUTCDate(); }
-function spentBy(txs, ym) {
+function spentBy(txs, ym, skip = []) {
   const by = {};
-  for (const x of txs) if (ymOf(x[D]) === ym && x[KIND] !== 'x' && x[KIND] !== 'i') by[x[KIND]] = (by[x[KIND]] || 0) + x[AMT];
+  for (const x of txs) if (ymOf(x[D]) === ym && x[KIND] !== 'x' && x[KIND] !== 'i' && !skip.includes(x[KIND])) by[x[KIND]] = (by[x[KIND]] || 0) + x[AMT];
   return by;
 }
 // The full months the saved charges cover (oldest charge by the 3rd).
@@ -148,9 +176,10 @@ function status(b, txs, nowMs) {
   const ym = ymOf(today);
   const day = Number(today.slice(8, 10));
   const dim = daysIn(ym);
-  const spent = spentBy(txs, ym);
+  const skip = b.skip || [];
+  const spent = spentBy(txs, ym, skip);
   const lastYm = money.prevMonthOf(today);
-  const lastSpent = spentBy(txs, lastYm);
+  const lastSpent = spentBy(txs, lastYm, skip);
   const covered = txs.some((x) => x[D] <= `${lastYm}-03`);
   const adj = {};
   for (const m of b.moves) if (m.ym === ym) { adj[m.f] = (adj[m.f] || 0) - m.c; adj[m.to] = (adj[m.to] || 0) + m.c; }
@@ -200,6 +229,82 @@ async function setCat(store, b, k, cents, nowMs = Date.now()) {
   await save(store, b, nowMs);
   return b;
 }
+// ---------- past months, and the owner's own organization ----------
+// A month that is over: its plan (with any change made for that month),
+// money moved in it, and what was really spent.
+function monthStatus(b, txs, ym) {
+  const plan = { ...b.plan, ...((b.mplan || {})[ym] || {}) };
+  for (const k of Object.keys(plan)) if (!plan[k]) delete plan[k];
+  const spent = spentBy(txs, ym, b.skip || []);
+  const adj = {};
+  for (const m of b.moves) if (m.ym === ym) { adj[m.f] = (adj[m.f] || 0) - m.c; adj[m.to] = (adj[m.to] || 0) + m.c; }
+  const keys = new Set([...Object.keys(plan), ...Object.keys(adj), ...Object.keys(spent).filter((k) => spent[k] > 0)]);
+  const rows = [...keys].map((k) => {
+    const avail = (plan[k] || 0) + (adj[k] || 0);
+    const sp = Math.max(0, spent[k] || 0);
+    return { k, name: NAME(k), plan: plan[k] || 0, moved: adj[k] || 0, roll: 0, avail, spent: sp, left: avail - sp, pct: avail > 0 ? Math.round((sp / avail) * 100) : 0 };
+  }).sort((a, c) => c.spent - a.spent || c.avail - a.avail);
+  return { ym, rows, total: sumOf(plan), spentAll: sumOf(Object.fromEntries(Object.entries(spent).filter(([, c]) => c > 0))), changed: Object.keys((b.mplan || {})[ym] || {}).length > 0 };
+}
+function monthSay(st, page = 0, per = 5) {
+  const name = money.monthNameOf(st.ym);
+  const rows = st.rows.filter((r) => r.avail || r.spent);
+  if (!rows.length) return { text: `I have no spending for ${name}.`, more: false };
+  const part = rows.slice(page * per, page * per + per);
+  const head = page ? '' : `${name}: you spent ${R(st.spentAll)}${st.total ? `, with a plan of ${R(st.total)}${st.changed ? ', as you changed it for that month' : ''}. ${st.spentAll > st.total ? `That is ${R(st.spentAll - st.total)} over.` : `${R(st.total - st.spentAll)} was left.`}` : '.'} `;
+  return { text: `${head}${part.map(rowSay).join(' ').replace(/ left\./g, ' left over.')}`, more: rows.length > (page + 1) * per };
+}
+async function setMonthCat(store, b, ym, k, cents, nowMs = Date.now()) {
+  if (!CODES.has(k) || !/^\d{4}-\d{2}$/.test(ym)) throw Object.assign(new Error('bad category'), { kind: 'bad-cat' });
+  const c = Math.round(cents);
+  if (!Number.isFinite(c) || c < 0 || c > CENT_MAX) throw Object.assign(new Error('bad amount'), { kind: 'bad-amount' });
+  b.mplan = b.mplan || {};
+  b.mplan[ym] = { ...(b.mplan[ym] || {}), [k]: c };
+  await save(store, b, nowMs);
+  return b;
+}
+async function setTxCat(store, b, id, k, nowMs = Date.now()) {
+  if (!id || !CODES.has(k)) throw Object.assign(new Error('bad category'), { kind: 'bad-cat' });
+  b.tx = { ...(b.tx || {}) };
+  delete b.tx[id];
+  b.tx[id] = k;
+  await save(store, b, nowMs);
+  return b;
+}
+async function setMerge(store, b, from, to, nowMs = Date.now()) {
+  if (!CODES.has(from) || (to && !CODES.has(to)) || from === to) throw Object.assign(new Error('bad category'), { kind: 'bad-cat' });
+  b.merge = { ...(b.merge || {}) };
+  // "Restaurants are groceries": anything counted as restaurants follows too.
+  if (to) { for (const [f, t] of Object.entries(b.merge)) if (t === from) b.merge[f] = to; b.merge[from] = to; delete b.merge[to]; } else delete b.merge[from];
+  await save(store, b, nowMs);
+  return b;
+}
+async function toggleSkip(store, b, k, nowMs = Date.now()) {
+  if (!CODES.has(k)) throw Object.assign(new Error('bad category'), { kind: 'bad-cat' });
+  const on = !(b.skip || []).includes(k);
+  b.skip = on ? [...(b.skip || []), k] : b.skip.filter((x) => x !== k);
+  await save(store, b, nowMs);
+  return on;
+}
+async function resetOwn(store, b, nowMs = Date.now()) {
+  b.merge = {}; b.skip = []; b.tx = {}; b.rules = {}; b.mplan = {};
+  await save(store, b, nowMs);
+  return b;
+}
+function ownSay(b) {
+  const parts = [];
+  const mg = Object.entries(b.merge || {});
+  if (mg.length) parts.push(`Counted as another category: ${mg.map(([f, t]) => `${NAME(f)} as ${NAME(t)}`).join('; ')}.`);
+  if ((b.skip || []).length) parts.push(`Left out of the budget: ${b.skip.map(NAME).join(', ')}.`);
+  const rl = Object.entries(b.rules || {});
+  if (rl.length) parts.push(`${rl.length} store${rl.length === 1 ? ' is' : 's are'} always put in a category you chose (the list is on your website).`);
+  const n = Object.keys(b.tx || {}).length;
+  if (n) parts.push(`${n} charge${n === 1 ? ' was' : 's were'} moved to another category by you.`);
+  const ms = Object.keys(b.mplan || {}).sort();
+  if (ms.length) parts.push(`You changed the plan for ${ms.map(money.monthNameOf).join(' and ')}.`);
+  return parts.length ? parts.join(' ') : 'Your categories are the way the banks sort them. You have not changed anything yet.';
+}
+
 async function addRule(store, b, storeNameSaid, k, nowMs = Date.now()) {
   const key = money.squash(storeNameSaid);
   if (!key || !CODES.has(k)) throw Object.assign(new Error('bad rule'), { kind: 'bad-rule' });
@@ -294,4 +399,4 @@ function catsSay(txs, nowMs, page = 0, per = 6) {
   return { text: `${page ? '' : 'This month by category: '}${part.map(([k, c]) => `${NAME(k)}, ${R(c)}`).join('. ')}.`, more: by.length > (page + 1) * per };
 }
 
-module.exports = { BUDGET_KEY, MAX_RULES, load, save, withRules, findCat, spentBy, fullMonths, suggest, fitTo, status, suggestMove, move, setCat, addRule, rowSay, headSay, rowsSay, planSay, fiftySay, catSay, catsSay, sumOf };
+module.exports = { BUDGET_KEY, MAX_RULES, MAX_TX, monthStatus, monthSay, setMonthCat, setTxCat, setMerge, toggleSkip, resetOwn, ownSay, ymOf, load, save, withRules, findCat, spentBy, fullMonths, suggest, fitTo, status, suggestMove, move, setCat, addRule, rowSay, headSay, rowsSay, planSay, fiftySay, catSay, catsSay, sumOf };

@@ -166,6 +166,11 @@ function fakeGoogle(mailbox, calls) {
       const b = init && init.body ? JSON.parse(init.body) : {};
       if (String(b.system || '').includes('local taxi and car services')) { (calls.taxiAi = calls.taxiAi || []).push(b); return json({ content: [{ type: 'text', text: '[{"name":"Lakeway Car Service","phone":"7325550177","website":"https://lakeway.example/"},{"name":"Made Up Cars","phone":"7325550000","website":""}]' }] }); }
       if (String(b.system || '').includes('live chat web page')) { (calls.chatFinds = calls.chatFinds || []).push(b); return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} }); }
+      if (String(b.system || '').includes('You turn a phone caller')) {
+        (calls.moneyAsks = calls.moneyAsks || []).push(b);
+        if (calls.aiFail) return json({}, 500);
+        return json({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(calls.moneyPlan || { cannot: null, queries: [] }) }], usage: { input_tokens: 2000, output_tokens: 300 } });
+      }
       if (String(b.system || '').includes('Dialdesk assistant')) {
         (calls.asks = calls.asks || []).push(b);
         if (JSON.stringify(b.messages || '').includes('start a live chat') || String(b.system || '').includes('live chat web page')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} });

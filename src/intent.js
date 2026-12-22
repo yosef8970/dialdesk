@@ -275,6 +275,12 @@ function moneyAsk(t) {
   if (/\b(?:check|look at) my (?:bank|checking|savings)(?: accounts?)?\b/.test(t)) return { do: 'balance', part: /savings/.test(t) ? 'savings' : undefined };
   const acct = /\b(?:check|what'?s on|what is on|look at|read) my ([a-z0-9&' .-]{2,30}?) (?:account|website)\b/.exec(t);
   if (acct && !/\b(bank|checking|savings|credit|card|email|gmail|e mail)\b/.test(acct[1])) return { do: 'sites', name: acct[1].trim() };
+  // Questions the keypad pages do not answer (a week, a day, "when was my
+  // last order", "how many times"): the money question assistant.
+  const MONTHS = 'january|february|march|april|may|june|july|august|september|october|november|december';
+  const when = new RegExp(`\\b(last|this|past|previous) (week|weekend|year)\\b|\\b(\\d+|two|three|four) (days?|weeks?|months?) ago\\b|\\byesterday\\b|\\b(in|during|for|since) (${MONTHS})\\b|\\bsince\\b|\\bbetween\\b|\\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\\b`);
+  const money = /\b(spen[dt]|spending|order(ed|s)?|bought|buy|charged?|paid|pay|shop(ped)?|purchase[ds]?|deposit(ed|s)?|got paid)\b/;
+  if (money.test(t) && (when.test(t) || /\bon food\b/.test(t) || /\bwhen (?:was|did) (?:my|i)\b|\bhow (?:many times|often)\b|\b(?:biggest|largest|average|most) (?:purchase|charge|order|spending)\b|\bwhere did i (?:spend|shop) the most\b|\bwhat did i (?:buy|order) (?:at|from)\b/.test(t))) return { do: 'balance', part: 'ask', ask: t.slice(0, 300) };
   const at = /\bhow much (?:money )?(?:did|have|do) i (?:spend|spent|spending|pay|paid)(?: so far)? (?:at|in|on|to) (?:the )?([a-z0-9' &.-]{2,40}?)(?: this month| last month| so far| recently| lately)?\s*$/.exec(t);
   if (at && !/^(this|last|the|my|a|total|all|average)\b/.test(at[1])) {
     const ph = at[1].trim();

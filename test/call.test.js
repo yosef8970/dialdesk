@@ -136,8 +136,8 @@ test('message header: sender, date, subject, attachments; then summary', () => w
   assert.match(r.text, /AM\. Dinner Friday\./);
   assert.match(r.text, /1 attachment: a P D F/);
   assert.doesNotMatch(r.text, /jane@example\.com/);
-  assert.match(r.text, /To hear it all, press 1\. For the next message, press 2\. To reply, press 3\. For more choices, press 0\. To go back, press star\.$/);
-  r = await c.press('6');
+  assert.match(r.text, /For a summary, press 1\. To hear it all, press 2\. For the next message, press 3\. To reply, press 6\. For more choices, press 0\. To go back, press star\.$/);
+  r = await c.press('1');
   assert.match(r.text, /Summary\. Jane asks whether dinner/);
 }));
 
@@ -147,7 +147,7 @@ test('summary falls back to the first sentences when the AI service fails', () =
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  const r = await c.press('6');
+  const r = await c.press('1');
   assert.match(r.text, /Summary\. Hi Yosef, Are we still on for dinner Friday at 7\?/);
 }));
 
@@ -156,12 +156,12 @@ test('full text strips signatures and quoted replies; next/previous/repeat work'
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  let r = await c.press('1');
+  let r = await c.press('2');
   assert.match(r.text, /Are we still on for dinner Friday at 7/);
   assert.doesNotMatch(r.text, /Sent from my iPhone|old quoted text/);
   r = await c.silence(); // end of a one-part message
   assert.match(r.text, /End of message/);
-  r = await c.press('2');
+  r = await c.press('3');
   assert.match(r.text, /Message 2 of 4\. From Electric Co/);
   r = await c.press('4');
   assert.match(r.text, /Message 1 of 4/);
@@ -176,7 +176,7 @@ test('HTML email: amounts kept, tracking links, pixels and footers removed', () 
   await c.press('1');
   await c.press('2'); // folders
   await c.press('3'); // Bills
-  const r = await c.press('1');
+  const r = await c.press('2');
   assert.match(r.text, /Amount due: \$84\.12 by December 20/);
   assert.doesNotMatch(r.text, /track\.example|px\.example|Unsubscribe|Privacy Policy|<p>/);
 }));
@@ -186,10 +186,10 @@ test('long email is read in parts with pause, resume, back, repeat, skip and spe
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  await c.press('2');
-  let r = await c.press('2');
+  await c.press('3');
+  let r = await c.press('3');
   assert.match(r.text, /Long Writer, yesterday at 10:05 AM\. Quarterly plan\./);
-  r = await c.press('1');
+  r = await c.press('2');
   assert.match(r.text, /sentence number 1 /);
   assert.equal(r.gather.timeout, '1');
   r = await c.silence(); // auto-advances
@@ -221,12 +221,12 @@ test('email content cannot inject call commands (escaped as plain words)', () =>
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  await c.press('2');
-  await c.press('2');
-  let r = await c.press('2');
+  await c.press('3');
+  await c.press('3');
+  let r = await c.press('3');
   assert.match(r.text, /From Attacker/);
   assert.doesNotMatch(r.xml, /<Dial>/);
-  r = await c.press('1');
+  r = await c.press('2');
   assert.doesNotMatch(r.xml, /<Dial>/);
   assert.match(r.xml, /&lt;Dial&gt;/);
 }));
@@ -236,7 +236,7 @@ test('mail stays unread: only read-only GET calls reach Gmail', () => withServer
   await c.press('1');
   await c.press('1');
   await c.press('9');
-  await c.press('2');
+  await c.press('3');
   const gm = srv.calls.filter((x) => x.url.includes('gmail.googleapis.com'));
   assert.ok(gm.length > 0);
   assert.ok(gm.every((x) => x.method === 'GET'));

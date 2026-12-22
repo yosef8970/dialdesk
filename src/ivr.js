@@ -83,7 +83,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(alload|balload|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(alload|balload|balask|balaskgo|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   // Screens where a spoken item or shul name is expected, and the section each is in.
   const OFF_TOPIC_FROM = { sh: 'shop', shpo: 'shop', mncity: 'minyan' };
   const SECTION_OF = { email: 'mail', mailfrom: 'mail', packages: 'mail', weather: 'today', today: 'today', markets: 'today', stock: 'today', zmanim: 'minyan', minyan: 'minyan', flights: 'go', car: 'go', directions: 'go', outings: 'go', balance: 'money', money: 'money', letter: 'mail', writemail: 'mail', alerts: 'mail', shop: 'shop', list: 'shop', unlist: 'shop', bestprice: 'shop', orders: 'shop' };
@@ -427,7 +427,7 @@ function createIvr(deps) {
     const saved = await alertsLib.savedAlerts(deps.store);
     if (!saved.t && deps.gmail) return goOn({ ...s, s: 'alload', go: 1 }, `${pre}One moment, I am checking your email for alerts.`);
     const keys = on.map((c) => `${c.title}, press ${alertsLib.KINDS.indexOf(c.kind) + 1}.`).join(' ');
-    return menu({ ...s, s: 'al', ak: undefined, ai: undefined }, `${pre}Account alerts. ${keys} To check your email for new alerts, press 9. To go back, press star.`);
+    return menu({ ...s, s: 'al', ak: undefined, ai: undefined }, `${pre}Account alerts. ${keys} To check your email for new alerts, press 9. To choose which alerts ring your phone, press 8. To go back, press star.`);
   }
   async function alertsLoad(s) {
     try {
@@ -438,9 +438,16 @@ function createIvr(deps) {
       return menu({ ...s, s: 'al' }, 'Email is slow right now, so I could not check for new alerts. To hear the alerts I already have, press a number. To go back, press star.');
     }
   }
-  async function alertsKey(s, k) {
+  async function alertsKey(s, k, from = '', line = '') {
     if (k === '*') return AL_BACK(s);
     if (k === '9') return goOn({ ...s, s: 'alload', go: 1 }, 'One moment, I am checking your email for alerts.');
+    if (k === '8') {
+      if (!stepUpFresh(s, now())) {
+        await deps.store.set(SU_KEY(s), { back: { ...s, s: 'al', bs: undefined }, k }, 600);
+        return stepUpAsk({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'su', sa: 0 }, 'Alert calls are a setting that can cost money. ');
+      }
+      return callsMenu({ ...s, s: 'alc' }, '', from, line);
+    }
     const kind = alertsLib.KINDS[Number(k) - 1];
     if (!kind) return alertsMenu(s, 'That key is not an option. ');
     const reg = await alertRegistry();
@@ -451,6 +458,40 @@ function createIvr(deps) {
     }
     if (!out.ok) return alertsMenu(s, (out.say || '') + ' ');
     return alertOne({ ...s, s: 'ali', ak: kind, ai: 0, su: s.su }, out.items, true);
+  }
+  // ---------- alert calls (src/alertcalls.js) ----------
+  const callsLib = require('./alertcalls');
+  const CALL_KINDS = callsLib.KINDS;
+  const callName = (k) => ({ zelle: 'Zelle', bank: 'bank and card alerts', bills: 'bills and autopay', orders: 'orders and shipping', travel: 'travel', money: 'money warnings, like a card payment your accounts will not cover' })[k] || k;
+  async function callsMenu(s, pre = '', from = '') {
+    const set = await callsLib.settings(deps.store);
+    const mine = callsLib.usNumber(from);
+    if (!set.on) {
+      return menu({ ...s, s: 'alc' }, `${pre}Alert calls are off. They ring your phone for the alerts you choose, about 2 cents a call, up to 3 calls a day and 10 a month, never at night, on Shabbos or on Yom Tov. A call can come a few hours after the email. ${mine ? `To turn them on and ring the phone you are calling from, ending in ${callsLib.said4(mine)}, press 1. ` : 'To turn them on, call from your own phone, or type the number on your website, on the Alerts page. '}To go back, press star.`);
+    }
+    const list = CALL_KINDS.map((k, i) => `${callName(k)}, ${set.kinds.includes(k) ? 'on' : 'off'}, press ${i + 1}.`).join(' ');
+    return menu({ ...s, s: 'alc' }, `${pre}Alert calls are on, to your phone ending in ${callsLib.said4(set.to)}. To turn one kind on or off: ${list} ${mine && mine !== set.to ? `To ring the phone you are calling from instead, press 7. ` : ''}To turn alert calls off, press 9. To go back, press star.`);
+  }
+  async function callsKey(s, k, from = '', line = '') {
+    if (k === '*') return alertsMenu({ ...s, s: 'al' });
+    if (!stepUpFresh(s, now())) return alertsMenu({ ...s, s: 'al' });
+    const set = await callsLib.settings(deps.store);
+    const mine = callsLib.usNumber(from);
+    const ln = callsLib.usNumber(line);
+    if (!set.on) {
+      if (k !== '1' || !mine) return callsMenu(s, k === '1' ? '' : 'That key is not an option. ', from);
+      await callsLib.save(deps.store, { ...set, on: true, to: mine, from: ln || set.from, kinds: set.kinds.length ? set.kinds : ['zelle', 'bank', 'bills', 'money'] });
+      audit('alert-calls', { on: true });
+      return callsMenu(s, 'Done. Alert calls are on. ', from);
+    }
+    if (k === '9') { await callsLib.save(deps.store, { ...set, on: false }); audit('alert-calls', { on: false }); return callsMenu(s, 'Done. Alert calls are off. ', from); }
+    if (k === '7' && mine) { await callsLib.save(deps.store, { ...set, to: mine, from: ln || set.from }); audit('alert-calls', { which: 'number' }); return callsMenu(s, 'Done. ', from); }
+    const kind = CALL_KINDS[Number(k) - 1];
+    if (!kind) return callsMenu(s, 'That key is not an option. ', from);
+    const on = !set.kinds.includes(kind);
+    await callsLib.save(deps.store, { ...set, from: set.from || ln, kinds: on ? [...set.kinds, kind] : set.kinds.filter((x) => x !== kind) });
+    audit('alert-calls', { which: kind, on });
+    return callsMenu(s, `Done. ${callName(kind).replace(/,.*$/, '').replace(/^./, (c) => c.toUpperCase())} will ${on ? 'now ring' : 'no longer ring'} your phone. `, from);
   }
   function alertOne(s, items, first = false) {
     const name = alertsLib.KIND_SAY[s.ak];
@@ -511,7 +552,8 @@ function createIvr(deps) {
   async function route(s, digits, speech, from = '', line = '') {
     switch (s.s) {
       case 'su': return stepUpKey(s, digits, from);
-      case 'al': return alertsKey(s, digits);
+      case 'al': return alertsKey(s, digits, from, line);
+      case 'alc': return callsKey(s, digits, from, line);
       case 'ali': return alertItemKey(s, digits);
       case 'svc': return servicesKey(s, digits);
       case 'car': return carKey(s, digits, from);
@@ -596,6 +638,16 @@ function createIvr(deps) {
       case 'balmva': return balMoveAmt(s, digits);
       case 'balcs': return balCatSet(s, speech, digits);
       case 'balca': return balCatAmt(s, digits);
+      case 'balpm': return pastPickKey(s, digits);
+      case 'balpast': return pastKey(s, digits);
+      case 'balpc': return pastCatSaid(s, speech, digits);
+      case 'balpca': return pastCatAmt(s, digits);
+      case 'balptx': return pastTxKey(s, digits);
+      case 'balptc': return pastTxCat(s, speech, digits);
+      case 'balorg': return orgKey(s, digits);
+      case 'balog1': case 'balog2': case 'balosk': case 'balosc': return orgCatSaid(s, speech, digits);
+      case 'balost': return orgStoreSaid(s, speech, digits);
+      case 'balorx': return orgResetKey(s, digits);
       case 'balcat': return balCatSaid(s, speech, digits);
       case 'balamt': return balAmountKey(s, digits);
       case 'balerr': return balErrKey(s, digits);
@@ -604,6 +656,9 @@ function createIvr(deps) {
       case 'balfind': return balFindKey(s, digits);
       case 'balbl': return balBillKey(s, digits);
       case 'balmore': return balMoreKey(s, digits);
+      case 'balask': return balAskSaid(s, speech, digits);
+      case 'balaskgo': return balAskGo(s);
+      case 'balans': return balAnsKey(s, digits, speech);
       case 'sites': return sitesKey(s, digits);
       case 'siwk': return sitesWaitKey(s, digits);
       case 'siw': return sitesWait(s);
@@ -612,6 +667,7 @@ function createIvr(deps) {
       case 'reply': return replyHeard(s, digits, speech);
       case 'rconf': return replyConfirm(s, digits);
       case 'elist': return listKey(s, digits);
+      case 'eres': return resumeKey(s, digits);
       case 'msg': return messageKey(s, digits);
       case 'read': return readKey(s, digits);
       case 'paused': return digits === '1' ? render({ ...s, s: 'read' }) : digits === '*' ? render({ ...s, s: 'msg' }) : render(s, { reprompt: true });
@@ -930,16 +986,20 @@ function createIvr(deps) {
   const acctLib = require('./connectors/plaid/accounts');
   const investLib = require('./connectors/plaid/invest');
   const budgetLib = require('./connectors/plaid/budget');
+  const cardLib = require('./connectors/plaid/cards');
   const BAL_NAV = 'To try again, press 9. To go back, press star.';
-  const BAL_KEYS = 'For each account, press 1. For recent activity and deposits, press 2. For spending, press 3. For credit cards, press 4. For your accounts by type, like savings, certificates of deposit and investments, press 6. For your budget and warnings, press 7. For bills and subscriptions, press 8. For more choices, like money in and out, press 9. To hear it again, press 5. To go back, press star.';
+  // The money menu, December 22: balances two ways first (by kind of
+  // account, then bank by bank), cards with due dates, spending, activity,
+  // budget, bills, and a question in your own words. The rest is on 0.
+  const BAL_KEYS = 'For your balances by type of account, like checking, savings, certificates of deposit and investments, press 1. Bank by bank, press 2. For credit cards, with due dates, press 3. For spending, press 4. For recent activity and deposits, press 6. For your budget, press 7. For bills and subscriptions, press 8. To ask any question about your money, press 9. To hear it again, press 5. For more choices, press 0. To go back, press star.';
   const PAGE_NAV = 'To hear it again, press 5. For the other bank choices, press star.';
-  const EACH_KEYS = 'To hear them bank by bank, press 1. For one bank, press 2, then say its name. For checking, press 3. For savings, press 4. For certificates of deposit, press 6. For investments, press 7. For credit cards, press 8. To hear it again, press 5. For the other bank choices, press star.';
+  const EACH_KEYS = 'By type, press 1. Bank by bank, press 2. For one bank, press 3, then say its name. For checking, press 4. For savings, press 6. For certificates of deposit, press 7. For investments, press 8. For credit cards, press 9. To hear it again, press 5. For the other money choices, press star.';
   const ACT_KEYS = 'For more activity, press 1. For money that came in, press 2. For pending charges, press 3. For the biggest charges this month, press 4. To find a charge by its amount, press 6. For one store, press 7. To hear it again, press 5. For the other bank choices, press star.';
   const BILL_KEYS = 'For every charge that comes back each month, like subscriptions, press 1. To hear it again, press 5. For the other bank choices, press star.';
-  const MORE_KEYS = 'More choices. For money in and money out this month, press 1. For each bank, press 2. To hear if you are on track this month, press 3. For the last 3 months, press 4. For this week and last week, press 6. For spending by card, press 7. To check your banks again now, press 9. To go back, press star.';
+  const MORE_KEYS = 'More choices. For money in and money out this month, press 1. For every account one by one, press 2. To hear if you are on track this month, press 3. For the last 3 months, press 4. For this week and last week, press 6. For spending by card, press 7. For your paydays, press 8. To check your banks again now, press 9. To go back, press star.';
   // The page a spoken request asked for ("how much do I owe on my credit
   // cards"): bw, and the store's name for "at ShopRite": bm.
-  const BAL_PAGES = { spend: 'sp', store: 'st', cards: 'cards', savings: 'sav', budget: 'bg', bills: 'bills', each: 'each', ch: 'ch', in: 'in', pend: 'pend', big: 'big', subs: 'subs', flow: 'flow', pace: 'pace', months: 'months', weeks: 'weeks', bybank: 'bybank', cds: 'cd', investments: 'inv', checking: 'chk', bank: 'bank', types: 'types', amount: 'amt', cat: 'cat', cats: 'cats', catbg: 'catbg', plan: 'plan', move: 'move', fifty: 'fifty' };
+  const BAL_PAGES = { spend: 'sp', store: 'st', cards: 'cards', savings: 'sav', budget: 'bg', bills: 'bills', each: 'each', ch: 'ch', in: 'in', pend: 'pend', big: 'big', subs: 'subs', flow: 'flow', pace: 'pace', months: 'months', weeks: 'weeks', bybank: 'bybank', cds: 'cd', investments: 'inv', checking: 'chk', bank: 'bank', types: 'types', amount: 'amt', cat: 'cat', cats: 'cats', catbg: 'catbg', plan: 'plan', move: 'move', fifty: 'fifty', ask: 'ask' };
   async function balMenu(s, pre = '') {
     if (!deps.plaid) return errMenu(s, pre + 'Bank balances are not set up. ');
     const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
@@ -965,6 +1025,7 @@ function createIvr(deps) {
     const want = BAL_PAGES[s.bw] || (s.s === 'bal' && s.bp) || '';
     const t = { ...s, s: 'bal', bf: undefined, bw: undefined };
     if (!r) return menu({ ...t, s: 'balerr' }, `I cannot reach your bank right now. ${BAL_NAV}`);
+    if (want === 'ask') return balAskGo(t);
     if (want && r.accounts.length) return balPage(t, want, r, s.bm || '');
     return balShow(t, r);
   }
@@ -981,7 +1042,20 @@ function createIvr(deps) {
     let sites = [];
     if (SITES_ON) { try { const [v, f] = await Promise.all([sitesLib.load(deps.store), sitesLib.facts(deps.store)]); if (v.on) sites = sitesLib.billsFromSites(v, f, now()); } catch { sites = []; } }
     const b = await budgetLib.load(deps.store).catch(() => null) || { plan: {}, roll: true, alertPct: 80, moves: [], rules: {} };
-    return { txs: budgetLib.withRules(txs, b.rules), set, b, alerts: billsOn ? al.items : [], billsOn, sites, nums: Array.isArray(r && r.nums) ? r.nums : [] };
+    return { txs: budgetLib.withRules(txs, b), set, b, alerts: billsOn ? al.items : [], billsOn, sites, nums: Array.isArray(r && r.nums) ? r.nums : [] };
+  }
+  // Credit cards with what is due and how each is paid, and warnings when
+  // checking and savings (and the usual pay) will not cover them.
+  async function cardInfo(d, waitMs = 4000) {
+    const today = moneyLib.todayIso(now());
+    let st = { cards: [], need: [] };
+    try {
+      const b = await plaidLib.savedBanks(deps.store, now());
+      const items = b.items.filter((x) => deps.plaid && x.mode === deps.plaid.mode);
+      st = await cardLib.statements({ plaid: deps.plaid, store: deps.store, items, nums: d.nums, set: d.set, now, waitMs, log });
+    } catch { st = { cards: [], need: [] }; }
+    const cards = cardLib.cardList({ nums: d.nums, liab: st.cards || [], bills: moneyLib.emailBills(d.alerts, now()), sites: d.sites, txs: d.txs, today });
+    return { today, cards, warn: cardLib.cardWarnings({ nums: d.nums, cards, txs: d.txs, today }), need: st.need || [], liabOn: !st.off };
   }
   // Totals first (cash, credit cards, net) and any warnings, then the
   // other pages on request. Nothing here can move money.
@@ -995,7 +1069,7 @@ function createIvr(deps) {
     const nums = Array.isArray(r.nums) ? r.nums : null;
     const body = nums ? plaidLib.rollupSay(plaidLib.rollup(nums)) : r.accounts.join(' ');
     let warn = '';
-    try { const d = await moneyData(r); const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts, d.sites); if (w.length) warn = ` Warnings: ${w.join(' ')}`; } catch { /* the totals alone */ }
+    try { const d = await moneyData(r); const ci = await cardInfo(d, 1200); const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts, d.sites).concat(ci.warn); if (w.length) warn = ` Warnings: ${w.join(' ')}`; } catch { /* the totals alone */ }
     return menu({ ...s, s: 'bal', bp: undefined }, `${head}${body}${warn}${some} ${BAL_KEYS}`);
   }
   async function balPage(s, part, r, said = '') {
@@ -1007,7 +1081,7 @@ function createIvr(deps) {
       // Accounts by kind, and one bank ("how much is in my Santander accounts").
       case 'types': return menu({ ...t, s: 'baleach', bp: 'types' }, `${acctLib.typesSay(d.nums)} ${EACH_KEYS}`);
       case 'chk': case 'savk': case 'cd': return menu({ ...t, s: 'baleach', bp: part }, `${acctLib.kindSay(d.nums, part === 'savk' ? 'sav' : part)} ${EACH_KEYS}`);
-      case 'cardk': return menu({ ...t, s: 'baleach', bp: 'cardk' }, `${moneyLib.cardsSay(d.nums)} ${EACH_KEYS}`);
+      case 'cardk': { const ci = await cardInfo(d); return menu({ ...t, s: 'baleach', bp: 'cardk' }, `${cardLib.cardsSay(ci.cards, ci.today, ci.warn, ci)} ${EACH_KEYS}`); }
       case 'bank': {
         if (!said) return bankAsk(t);
         return menu({ ...t, s: 'baleach', bp: 'bank', bb: said.slice(0, 40) }, `${acctLib.bankSay(d.nums, said)} ${EACH_KEYS}`);
@@ -1045,7 +1119,8 @@ function createIvr(deps) {
       case 'months': return menu({ ...t, s: 'balmore', bp: 'months' }, `${moneyLib.monthsSay(d.txs, now())} ${MORE_KEYS}`);
       case 'weeks': return menu({ ...t, s: 'balmore', bp: 'weeks' }, `${moneyLib.weeksSay(d.txs, now())} ${MORE_KEYS}`);
       case 'bycard': return menu({ ...t, s: 'balmore', bp: 'bycard' }, `${moneyLib.byAccountSay(d.txs, now())} ${MORE_KEYS}`);
-      case 'cards': return menu({ ...t, s: 'bal', bp: 'cards' }, `${moneyLib.cardsSay(d.nums)} ${PAGE_NAV}`);
+      case 'cards': { const ci = await cardInfo(d); return menu({ ...t, s: 'bal', bp: 'cards' }, `${cardLib.cardsSay(ci.cards, ci.today, ci.warn, ci)} ${PAGE_NAV}`); }
+      case 'pays': return menu({ ...t, s: 'balmore', bp: 'pays' }, `${cardLib.paySay(cardLib.paydays(d.txs, moneyLib.todayIso(now())), moneyLib.todayIso(now()))} ${MORE_KEYS}`);
       case 'sav': return menu({ ...t, s: 'baleach', bp: 'sav' }, `${moneyLib.savingsSay(d.nums)} ${EACH_KEYS}`);
       case 'bills': return menu({ ...t, s: 'balbl', bp: 'bills' }, `${moneyLib.billsSay(d.alerts, d.txs, now(), { emailOn: d.billsOn, sites: d.sites })} ${BILL_KEYS}`);
       case 'sp': case 'spall': case 'splast': {
@@ -1058,7 +1133,7 @@ function createIvr(deps) {
         return menu({ ...t, s: 'balsp', bp: 'sp' }, `${o.text} ${SPEND_KEYS}`);
       }
       case 'bg': {
-        const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts, d.sites);
+        const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts, d.sites).concat((await cardInfo(d, 1500)).warn);
         const st = budgetLib.status(d.b, d.txs, now());
         return menu({ ...t, s: 'balbg' }, `${budgetLib.headSay(d.b, st, d.set)} ${w.length ? `Warnings: ${w.join(' ')}` : ''} ${budgetKeys(d.b)}`.replace(/\s+/g, ' '));
       }
@@ -1106,8 +1181,8 @@ function createIvr(deps) {
   // money between them, 3 make a plan, 4 change one, 6 the monthly total,
   // 7 warnings, 8 rollover, 9 the 50 30 20 check.
   // Four choices; the rest are under 9 (and 6, 7 and 8 still work here).
-  const budgetKeys = () => 'For each category and what is left, press 1. To move money between categories, press 2. To make a plan from what you really spend, press 3. To change one category, press 4. For more choices, like your monthly total and warnings, press 9. To go back, press star.';
-  const bgMoreKeys = (b) => `To set your monthly total, press 6. For warnings, press 7. ${b && b.roll ? 'Money left in a category goes on to next month. To turn that off, press 8.' : 'Money left in a category does not go on to next month. To turn that on, press 8.'} For the 50, 30, 20 check, press 9. To go back, press star.`;
+  const budgetKeys = () => 'For each category and what is left, press 1. To move money between categories, press 2. To make a plan from what you really spend, press 3. To change one category, press 4. For more choices, like past months, your own categories, your monthly total and warnings, press 9. To go back, press star.';
+  const bgMoreKeys = (b) => `More budget choices. For past months, to hear them or change them, press 1. To organize the categories your own way, press 2. To set your monthly total, press 6. For warnings, press 7. ${b && b.roll ? 'Money left in a category goes on to next month. To turn that off, press 8.' : 'Money left in a category does not go on to next month. To turn that on, press 8.'} For the 50, 30, 20 check, press 9. To go back, press star.`;
   const BUDGET_KEYS = budgetKeys({ roll: true });
   const BGL_KEYS = 'To hear it again, press 5. For the budget choices, press star.';
   const WARN_KEYS = 'To change the low balance warning, press 1. To change the big charge warning, press 2. To go back, press star.';
@@ -1139,8 +1214,8 @@ function createIvr(deps) {
   async function balKey(s, k) {
     if (k === '*') return s.bp ? menu({ ...s, bp: undefined }, BAL_KEYS) : errMenu({ ...s, bf: undefined });
     if (!stepUpFresh(s, now())) return balMenu(s);
-    if (k === '9') return menu({ ...s, s: 'balmore', bp: undefined }, MORE_KEYS);
-    const page = { 1: 'each', 2: 'ch', 3: 'sp', 4: 'cards', 6: 'types', 7: 'bg', 8: 'bills', 5: s.bp || 'sum' }[k];
+    if (k === '9') return askMoney(s);
+    const page = { 1: 'types', 2: 'bybank', 3: 'cards', 4: 'sp', 6: 'ch', 7: 'bg', 8: 'bills', 5: s.bp || 'sum' }[k];
     if (!page) return menu(s, `That key is not an option. ${s.bp ? PAGE_NAV : BAL_KEYS}`);
     return balGo(s, page);
   }
@@ -1152,6 +1227,56 @@ function createIvr(deps) {
     if (!r.accounts.length) return balShow({ ...s, s: 'bal' }, r);
     return balPage({ ...s, s: 'bal' }, page, r, said);
   }
+  // ---------- a question about your money, in your own words ----------
+  const askLib = require('./connectors/plaid/askmoney');
+  const ASK_OPTS = { input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', numDigits: 1 };
+  const ANS_KEYS = 'To ask another question, press 1, or just say it. To hear it again, press 5. For the money choices, press star.';
+  async function askMoney(s, pre = '') {
+    let hints = '';
+    try { const txs = await moneyLib.loadTx(deps.store); hints = [...new Set(txs.map((x) => x[3]).filter(Boolean))].slice(0, 60).join(','); } catch { hints = ''; }
+    return menu({ ...s, s: 'balask', bp: undefined }, `${pre}Ask your question about your money after the tone. For example: how much did I spend at Evergreen last week, when was my last Amazon order, or how much did I spend on food this month. To go back, press star.`, { ...ASK_OPTS, hints: hints || undefined });
+  }
+  async function balAskSaid(s, speech, k) {
+    if (k === '*') return balTop(s);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const q = String(speech || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (!q) return askMoney(s, 'I did not hear a question. ');
+    if (!deps.planMoney) return menu({ ...s, s: 'bal' }, `Questions in your own words need the Claude key, on your website, on the Connections page. ${BAL_KEYS}`);
+    // Kept for a few minutes only, never in the call's address or the log.
+    await deps.store.set(`mq:${s.c || 'x'}`, { q }, 300).catch(() => {});
+    log('money-ask', { words: q.split(' ').length });
+    return goOn({ ...s, s: 'balaskgo', go: 1 }, 'One moment, I am looking.');
+  }
+  async function balAskGo(s) {
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const saved = await deps.store.get(`mq:${s.c || 'x'}`).catch(() => null);
+    if (!saved || !saved.q) return askMoney(s);
+    const r = await bankNow();
+    if (!r) return menu({ ...s, s: 'balerr' }, `I cannot reach your bank right now. ${BAL_NAV}`);
+    const d = await moneyData(r);
+    const today = moneyLib.todayIso(now());
+    const ctx = askLib.context(d.txs, d.nums, today);
+    const p = await deps.planMoney(saved.q, ctx, { timeoutMs: 9000 });
+    log('money-ask', { ok: !p.err, err: p.err || undefined, n: p.plan ? p.plan.queries.length : 0 });
+    let text;
+    if (p.err) text = p.err === 'slow' ? 'Sorry, that took too long. Please ask again, maybe in fewer words.' : 'Sorry, the question service is not working right now. The money choices on the keypad still work.';
+    else {
+      const ci = p.plan.queries.some((q) => q.op === 'cards_due') ? await cardInfo(d) : null;
+      text = askLib.answer(p.plan, { txs: d.txs, nums: d.nums, today, cardsSay: ci ? () => cardLib.cardsSay(ci.cards, ci.today, ci.warn, ci) : null });
+    }
+    await deps.store.set(`ma:${s.c || 'x'}`, { a: text.slice(0, 3000) }, 600).catch(() => {});
+    return menu({ ...s, s: 'balans' }, `${text} ${ANS_KEYS}`, ASK_OPTS);
+  }
+  async function balAnsKey(s, k, speech) {
+    if (k === '*') return balTop(s);
+    if (!k && speech) return balAskSaid({ ...s, s: 'balask' }, speech, '');
+    if (k === '1') return askMoney(s);
+    if (k === '5') {
+      const a = await deps.store.get(`ma:${s.c || 'x'}`).catch(() => null);
+      return menu(s, `${a && a.a ? a.a : ''} ${ANS_KEYS}`.trim(), ASK_OPTS);
+    }
+    return menu(s, `That key is not an option. ${ANS_KEYS}`, ASK_OPTS);
+  }
   function balTop(s) { return menu({ ...s, s: 'bal', bp: undefined, bg2: undefined }, BAL_KEYS); }
   async function balErrKey(s, k) {
     if (k === '*') return errMenu({ ...s, bf: undefined, bp: undefined });
@@ -1161,8 +1286,8 @@ function createIvr(deps) {
   async function balEachKey(s, k) {
     if (k === '*') return balTop(s);
     if (!stepUpFresh(s, now())) return balMenu(s);
-    if (k === '2') return bankAsk(s);
-    const page = { 1: 'bybank', 3: 'chk', 4: 'savk', 6: 'cd', 7: 'inv', 8: 'cardk', 5: s.bp || 'each' }[k];
+    if (k === '3') return bankAsk(s);
+    const page = { 1: 'types', 2: 'bybank', 4: 'chk', 6: 'savk', 7: 'cd', 8: 'inv', 9: 'cardk', 5: s.bp || 'each' }[k];
     if (!page) return menu(s, `That key is not an option. ${EACH_KEYS}`);
     return balGo(s, page, page === 'bank' ? (s.bb || '') : '');
   }
@@ -1197,7 +1322,7 @@ function createIvr(deps) {
     if (k === '*') return balTop(s);
     if (!stepUpFresh(s, now())) return balMenu(s);
     if (k === '9') return goOn({ ...s, s: 'balload', go: 1, bf: 1, bp: undefined }, 'One moment, I am checking your banks again.');
-    const page = { 1: 'flow', 2: 'bybank', 3: 'pace', 4: 'months', 6: 'weeks', 7: 'bycard' }[k] || (k === '5' ? s.bp : '');
+    const page = { 1: 'flow', 2: 'each', 3: 'pace', 4: 'months', 6: 'weeks', 7: 'bycard', 8: 'pays' }[k] || (k === '5' ? s.bp : '');
     if (!page) return k === '5' ? menu(s, MORE_KEYS) : menu(s, `That key is not an option. ${MORE_KEYS}`);
     return balGo(s, page);
   }
@@ -1232,8 +1357,11 @@ function createIvr(deps) {
   async function balBudgetKey(s, k) {
     if (k === '*' && s.bx) { const x = await budgetData(); return x ? balPage({ ...s, bx: undefined }, 'bg', x.r) : menu({ ...s, bx: undefined }, BUDGET_KEYS); }
     if (k === '*') return menu({ ...s, s: 'bal', bp: undefined }, BAL_KEYS);
+    const wasBx = s.bx;
     if (s.bx && k !== '9') s = { ...s, bx: undefined };
     if (!stepUpFresh(s, now())) return balMenu(s);
+    if (wasBx && k === '1') return pastPick(s);
+    if (wasBx && k === '2') return orgMenu(s);
     const x = await budgetData();
     if (!x) return menu(s, `I cannot reach your bank right now. ${BUDGET_KEYS}`);
     switch (k) {
@@ -1358,6 +1486,162 @@ function createIvr(deps) {
     audit('money-setting', { which: 'category' });
     const name = cap1(moneyLib.KIND_NAME[s.ck]);
     return menu({ ...s, s: 'balbg', ck: undefined }, `${Number(d0) ? `${name} is now ${Number(d0).toLocaleString('en-US')} dollars a month.` : `${name} is out of the plan.`} Your plan is ${Math.round(budgetLib.sumOf(b.plan) / 100).toLocaleString('en-US')} dollars a month. ${budgetKeys(b)}`);
+  }
+  // ---------- past months: hear them, change them (December 22) ----------
+  const PM_KEYS = 'For last month, press 1. For 2 months ago, press 2. For 3 months ago, press 3. To go back, press star.';
+  function pastPick(s, pre = '') { return menu({ ...s, s: 'balpm', pm: undefined, pg: undefined }, `${pre}Which month? ${PM_KEYS}`); }
+  const ymBack = (n) => { let ym = budgetLib.ymOf(moneyLib.todayIso(now())); for (let i = 0; i < n; i++) ym = moneyLib.prevMonthOf(`${ym}-15`); return ym; };
+  const pastKeys = (more) => `${more ? 'To hear more, press 1. ' : ''}To change that month's plan for one category, press 2. To put a charge from that month in another category, press 3. For the month before, press 4. For the month after, press 6. To hear it again, press 5. For the budget choices, press star.`;
+  async function pastShow(s, ym, pg = 0, pre = '') {
+    const x = await budgetData();
+    if (!x) return menu(s, `I cannot reach your bank right now. ${PM_KEYS}`);
+    const o = budgetLib.monthSay(budgetLib.monthStatus(x.d.b, x.d.txs, ym), pg);
+    return menu({ ...s, s: 'balpast', pm: ym, pg }, `${pre}${o.text} ${pastKeys(o.more)}`);
+  }
+  async function pastPickKey(s, k) {
+    if (k === '*') return balBudgetKey({ ...s, s: 'balbg', pm: undefined }, '5');
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    if (!/^[123]$/.test(k || '')) return pastPick(s, 'That key is not an option. ');
+    return pastShow(s, ymBack(Number(k)));
+  }
+  // The charges of that month, biggest first, for "put it in another category".
+  const pastTxs = (d, ym) => d.txs.filter((x) => x[0].slice(0, 7) === ym && x[1] > 0 && x[2] !== 'x' && x[2] !== 'i').sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? 1 : -1));
+  async function pastKey(s, k) {
+    const ym = s.pm;
+    if (k === '*' || !ym) return balBudgetKey({ ...s, s: 'balbg', pm: undefined, pg: undefined }, '5');
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    switch (k) {
+      case '1': return pastShow(s, ym, (Number(s.pg) || 0) + 1);
+      case '5': return pastShow(s, ym, 0);
+      case '2': return catAsk({ ...s, s: 'balpc' }, '', `${moneyLib.monthNameOf(ym)}. Which category's plan? Say it`);
+      case '3': return pastTxList(s, 0);
+      case '4': {
+        const prev = moneyLib.prevMonthOf(`${ym}-15`);
+        const x = await budgetData();
+        const oldest = x && x.d.txs.length ? x.d.txs[x.d.txs.length - 1][0] : '';
+        if (oldest && `${prev}-28` < oldest) return menu(s, `I only have your bank activity from ${moneyLib.monthNameOf(oldest.slice(0, 7))} on. ${pastKeys(false)}`);
+        return pastShow(s, prev);
+      }
+      case '6': {
+        const d = new Date(`${ym}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1);
+        const next = d.toISOString().slice(0, 7);
+        return next >= budgetLib.ymOf(moneyLib.todayIso(now())) ? balBudgetKey({ ...s, s: 'balbg', pm: undefined, pg: undefined }, '5') : pastShow(s, next);
+      }
+      default: return menu(s, `That key is not an option. ${pastKeys(false)}`);
+    }
+  }
+  async function pastCatSaid(s, speech, k) {
+    if (k === '*') return pastShow(s, s.pm);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const c = catOf(speech, k);
+    if (!c) return catAsk(s, 'I did not catch that category. ', 'Which category? Say it');
+    return menu({ ...s, s: 'balpca', ck: c }, `${cap1(moneyLib.KIND_NAME[c])} in ${moneyLib.monthNameOf(s.pm)}. Enter how many dollars were planned for that month, then press pound. To cancel, press star.`, { numDigits: 7, finishOnKey: '#', timeout: 12 });
+  }
+  async function pastCatAmt(s, k) {
+    if (k === '*' || !s.ck) return pastShow({ ...s, ck: undefined }, s.pm);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const d0 = String(k || '').replace(/[^0-9]/g, '');
+    if (!d0) return menu(s, 'I did not get a number. Enter the dollars, then press pound.', { numDigits: 7, finishOnKey: '#', timeout: 12 });
+    const b = await budgetLib.load(deps.store);
+    try { await budgetLib.setMonthCat(deps.store, b, s.pm, s.ck, Number(d0) * 100, now()); } catch { return menu(s, 'That amount is too big. Enter the dollars, then press pound.', { numDigits: 7, finishOnKey: '#', timeout: 12 }); }
+    audit('money-setting', { which: 'past-month' });
+    return pastShow({ ...s, ck: undefined }, s.pm, 0, `Saved. ${cap1(moneyLib.KIND_NAME[s.ck])} in ${moneyLib.monthNameOf(s.pm)} now had a plan of ${Number(d0).toLocaleString('en-US')} dollars. Your plan for other months did not change. `);
+  }
+  async function pastTxList(s, pg, pre = '') {
+    const x = await budgetData();
+    if (!x) return menu(s, `I cannot reach your bank right now. ${pastKeys(false)}`);
+    const all = pastTxs(x.d, s.pm);
+    if (!all.length) return menu(s, `I have no charges for ${moneyLib.monthNameOf(s.pm)}. ${pastKeys(false)}`);
+    const part = all.slice(pg * 6, pg * 6 + 6);
+    const more = all.length > (pg + 1) * 6;
+    const lines = part.map((t, j) => `${j + 1}. ${t[3] || 'A charge'}, ${moneyLib.dollars(t[1])}, ${moneyLib.daySay(t[0], moneyLib.todayIso(now()))}, now in ${moneyLib.KIND_NAME[t[2]] || 'other'}.`).join(' ');
+    return menu({ ...s, s: 'balptx', pg }, `${pre}${pg ? '' : `The biggest charges in ${moneyLib.monthNameOf(s.pm)}. `}To change one, press its number. ${lines} ${more ? 'For more charges, press 9. ' : ''}To go back, press star.`);
+  }
+  async function pastTxKey(s, k) {
+    if (k === '*') return pastShow({ ...s, pi: undefined }, s.pm);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    if (k === '9') return pastTxList(s, (Number(s.pg) || 0) + 1);
+    const x = await budgetData();
+    const t = x && pastTxs(x.d, s.pm)[(Number(s.pg) || 0) * 6 + Number(k) - 1];
+    if (!/^[1-6]$/.test(k || '') || !t) return pastTxList(s, Number(s.pg) || 0, 'That key is not an option. ');
+    return catAsk({ ...s, s: 'balptc', pi: (Number(s.pg) || 0) * 6 + Number(k) - 1 }, `${t[3] || 'That charge'}, ${moneyLib.dollars(t[1])}. `, 'Which category should it be in? Say it');
+  }
+  async function pastTxCat(s, speech, k) {
+    if (k === '*') return pastTxList({ ...s, pi: undefined }, Number(s.pg) || 0);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const c = catOf(speech, k);
+    if (!c) return catAsk(s, 'I did not catch that category. ', 'Which category should it be in? Say it');
+    const x = await budgetData();
+    const t = x && pastTxs(x.d, s.pm)[Number(s.pi)];
+    if (!t || !t[6]) return pastShow({ ...s, pi: undefined }, s.pm, 0, 'Sorry, I could not find that charge again. ');
+    const b = await budgetLib.load(deps.store);
+    await budgetLib.setTxCat(deps.store, b, t[6], c, now());
+    audit('money-setting', { which: 'charge-category' });
+    return pastShow({ ...s, pi: undefined }, s.pm, 0, `Done. ${t[3] || 'That charge'} is now in ${moneyLib.KIND_NAME[c]}. `);
+  }
+  // ---------- your own categories (December 22) ----------
+  const ORG_KEYS = 'To count one category as another, like restaurants as groceries, press 1. To leave a category out of the budget, like rent, or put it back, press 2. To always put one store in a category, press 3. To hear how you organized it, press 4. To undo all of it, press 6. To go back, press star.';
+  function orgMenu(s, pre = '') { return menu({ ...s, s: 'balorg', of: undefined, ck: undefined, sn: undefined }, `${pre || 'Your own categories. '}${ORG_KEYS}`); }
+  async function orgKey(s, k) {
+    if (k === '*') return balBudgetKey({ ...s, s: 'balbg' }, '5');
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    switch (k) {
+      case '1': return catAsk({ ...s, s: 'balog1' }, '', 'Which category should be counted as another? Say it');
+      case '2': return catAsk({ ...s, s: 'balosk' }, '', 'Which category should be left out, or put back? Say it');
+      case '3': return menu({ ...s, s: 'balost' }, 'Say the store\'s name, like Lowe\'s or Amazon. To cancel, press star.', { input: 'dtmf speech', numDigits: 1, timeout: 6, speechTimeout: 'auto' });
+      case '4': case '5': { const b = await budgetLib.load(deps.store); return orgMenu(s, `${budgetLib.ownSay(b)} `); }
+      case '6': return menu({ ...s, s: 'balorx' }, 'This puts every category back the way the banks sort them, and removes your store choices, moved charges and past month changes. Your plan stays. To do it, press 1. To cancel, press star.');
+      default: return orgMenu(s, 'That key is not an option. ');
+    }
+  }
+  async function orgCatSaid(s, speech, k) {
+    if (k === '*') return orgMenu(s);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const c = catOf(speech, k);
+    if (!c) return catAsk(s, 'I did not catch that category. ', 'Which category? Say it');
+    const b = await budgetLib.load(deps.store);
+    const N = (x) => moneyLib.KIND_NAME[x];
+    if (s.s === 'balog1') {
+      if (b.merge && b.merge[c]) { await budgetLib.setMerge(deps.store, b, c, null, now()); audit('money-setting', { which: 'merge' }); return orgMenu(s, `Done. ${cap1(N(c))} is its own category again. `); }
+      return catAsk({ ...s, s: 'balog2', of: c }, `${cap1(N(c))}. `, 'Count it as which category? Say it');
+    }
+    if (s.s === 'balog2') {
+      if (!s.of || c === s.of) return orgMenu(s, 'That is the same category, so nothing changed. ');
+      await budgetLib.setMerge(deps.store, b, s.of, c, now());
+      audit('money-setting', { which: 'merge' });
+      return orgMenu(s, `Done. ${cap1(N(s.of))} now counts as ${N(c)}, in the budget, spending and questions, past months too. To undo it, press 1 and say ${N(s.of)} again. `);
+    }
+    if (s.s === 'balosk') {
+      const on = await budgetLib.toggleSkip(deps.store, b, c, now());
+      audit('money-setting', { which: 'skip' });
+      return orgMenu(s, on ? `Done. ${cap1(N(c))} is left out of the budget. You still hear it in spending. ` : `Done. ${cap1(N(c))} is back in the budget. `);
+    }
+    if (s.s === 'balosc') {
+      if (!s.sn) return orgMenu(s);
+      try { await budgetLib.addRule(deps.store, b, s.sn, c, now()); } catch (e) { return orgMenu(s, e.kind === 'full' ? 'You already have the most store choices. Remove some on your website first. ' : 'Sorry, I could not save it. '); }
+      audit('money-setting', { which: 'store-rule' });
+      return orgMenu(s, `Done. Every charge at ${s.sn} is now in ${N(c)}, past ones too. `);
+    }
+    return orgMenu(s);
+  }
+  async function orgStoreSaid(s, speech, k) {
+    if (k === '*') return orgMenu(s);
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const said = String(speech || '').replace(/[^A-Za-z0-9' &.-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!said) return menu(s, 'I did not catch the name. Say the store\'s name, or press star to cancel.', { input: 'dtmf speech', numDigits: 1, timeout: 6, speechTimeout: 'auto' });
+    // The name as the bank writes it, when it is one of your stores.
+    const x = await budgetData();
+    const names = x ? [...new Set(x.d.txs.map((t) => t[3]).filter(Boolean))] : [];
+    const hit = names.find((n) => moneyLib.squash(n) === moneyLib.squash(said)) || names.find((n) => moneyLib.squash(n).startsWith(moneyLib.squash(said)) && moneyLib.squash(said).length >= 4) || said;
+    return catAsk({ ...s, s: 'balosc', sn: hit }, `${hit}. `, 'Which category should it always be in? Say it');
+  }
+  async function orgResetKey(s, k) {
+    if (k !== '1') return orgMenu(s, 'Nothing changed. ');
+    if (!stepUpFresh(s, now())) return balMenu(s);
+    const b = await budgetLib.load(deps.store);
+    await budgetLib.resetOwn(deps.store, b, now());
+    audit('money-setting', { which: 'own-reset' });
+    return orgMenu(s, 'Done. Your categories are back the way the banks sort them. ');
   }
   // Spending in one category ("how much did I spend at the hardware store").
   async function balCatSaid(s, speech, k) {
@@ -2321,8 +2605,9 @@ function createIvr(deps) {
       if (!rp) return emailHome(s, 'There is no place to continue from yet. ');
       const { ids } = await deps.gmail.list(rp.q);
       if (!ids.length) return emailHome(s, `${rp.nm} is empty now. `);
-      const at = ids.indexOf(rp.id);
-      return messageHeader({ ...s, s: 'msg', ids, i: Math.max(0, at), nm: rp.nm, q: rp.q }, at < 0 ? 'That email moved, so here is the newest one. ' : 'Continuing. ');
+      const found = ids.indexOf(rp.id);
+      const at = found < 0 ? 0 : Math.min(ids.length - 1, found + (rp.next ? 1 : 0));
+      return messageHeader({ ...s, s: 'msg', ids, i: at, nm: rp.nm, q: rp.q }, found < 0 ? 'That email moved, so here is the newest one. ' : 'Continuing. ');
     }
     return emailHome(s, 'That key is not an option. ');
   }
@@ -2348,6 +2633,11 @@ function createIvr(deps) {
     if (!ids.length) return emailHome(s, `${name}: no messages. `);
     const n = ids.length;
     const intro = `${name}. ${more ? 'More than ' : ''}${n} message${n === 1 ? '' : 's'}. ${hint}`;
+    // Stopped partway through this list last time: offer to go on from there
+    // before reading anything.
+    const rp = n > 1 ? await resumePoint() : null;
+    const at = rp && rp.q === q ? ids.indexOf(rp.id) + (rp.next ? 1 : 0) : -1;
+    if (at > 0 && at < n) return menu({ ...s, s: 'eres', ids, nm: name, q, i: at, pg: undefined }, `${intro}Last time you stopped at message ${at + 1}. To continue from there, press 1. To start from the newest, press 2. To go back, press star.`);
     if (late()) return goOn({ ...s, s: n === 1 ? 'msg' : 'elist', ids, i: n === 1 ? 0 : undefined, nm: name, q, pg: n === 1 ? undefined : 0, go: 1 }, intro + 'One moment.');
     if (n === 1) return messageHeader({ ...s, s: 'msg', ids, i: 0, nm: name, q, pg: undefined }, intro);
     return listPage({ ...s, ids, nm: name, q }, 0, intro);
@@ -2364,9 +2654,23 @@ function createIvr(deps) {
     const lines = ms.map((m, j) => m ? `${j + 1}. ${niceFrom(m.from)}, ${dayWord(m.date, now())}. ${niceSubject(m.subject, 14)}.` : `${j + 1}. This one could not load.`).join(' ');
     rememberSenders(ms.filter(Boolean).map((m) => niceFrom(m.from)));
     const last = from + ids.length >= s.ids.length;
-    const keys = `${pg > 0 ? 'For newer ones, press 7. ' : ''}${last ? '' : 'For older ones, press 8. '}To hear them one after another, press 9. To go back, press star.`;
+    // Heard this page: next time, go on after it. Coming back to the list
+    // from a message on this page keeps the spot at that message.
+    if (deps.store && s.q && ids.length) {
+      const rp = await resumePoint().catch(() => null);
+      const was = rp && rp.q === s.q ? s.ids.indexOf(rp.id) : -1;
+      if (was < from) deps.store.set('mail-resume', { q: s.q, nm: s.nm, id: ids[ids.length - 1], next: true }, 30 * 24 * 3600).catch(() => {});
+    }
+    const keys = `${pg > 0 ? 'For newer ones, press 7. ' : ''}${last ? 'To hear them one after another, press 9. ' : 'For the next ones, one at a time, press 9. To hear the next 6 as a list, press 8. '}To go back, press star.`;
     // The keys first, so the caller does not wait through the whole list.
     return menu({ ...s, s: 'elist', pg, i: undefined, k: undefined }, `${intro}Press a number anytime to open one. ${lines} ${keys}`);
+  }
+
+  async function resumeKey(s, k) {
+    if (k === '*') return emailHome(s);
+    if (k === '1') return messageHeader({ ...s, s: 'msg', pg: Math.floor(s.i / PAGE) }, 'Continuing. ');
+    if (k === '2') return listPage({ ...s, i: undefined }, 0);
+    return menu(s, `That key is not an option. To continue from message ${s.i + 1}, press 1. To start from the newest, press 2. To go back, press star.`);
   }
 
   async function listKey(s, k) {
@@ -2374,7 +2678,12 @@ function createIvr(deps) {
     if (k === '*') return emailHome(s);
     if (k === '7') return pg > 0 ? listPage(s, pg - 1) : listPage(s, 0, 'These are the newest. ');
     if (k === '8') return (pg + 1) * PAGE < s.ids.length ? listPage(s, pg + 1) : listPage(s, pg, 'There are no older ones here. ');
-    if (k === '9') return messageHeader({ ...s, s: 'msg', i: pg * PAGE });
+    // 9 goes on after the emails just read, one at a time, not from the top.
+    if (k === '9') {
+      const next = (pg + 1) * PAGE;
+      if (next < s.ids.length) return messageHeader({ ...s, s: 'msg', i: next, pg: pg + 1 }, 'Continuing after those. ');
+      return messageHeader({ ...s, s: 'msg', i: pg * PAGE });
+    }
     const i = pg * PAGE + Number(k) - 1;
     if (/^[1-6]$/.test(k) && i < s.ids.length) return messageHeader({ ...s, s: 'msg', i });
     return listPage(s, pg, 'That key is not an option. ');
@@ -2386,7 +2695,7 @@ function createIvr(deps) {
     const canAtt = m.attachments.length && deps.gmail.attachment;
     const att = m.attachments.length ? ` It has ${m.attachments.length} attachment${m.attachments.length === 1 ? '' : 's'}: ${m.attachments.slice(0, 3).map(fileLabel).join(', ')}.${canAtt ? ' To hear it, press 8.' : ''}` : '';
     if (deps.store && s.q) deps.store.set('mail-resume', { q: s.q, nm: s.nm, id: s.ids[s.i] }, 30 * 24 * 3600).catch(() => {});
-    const gate = require('./connectors/redact').hasGateCode(m.text) ? ' This email has a gate code. To hear it, press 1.' : '';
+    const gate = require('./connectors/redact').hasGateCode(m.text) ? ' This email has a gate code. To hear it, press 2.' : '';
     const text = `${intro}Message ${s.i + 1} of ${s.ids.length}. From ${niceFrom(m.from)}, ${dayWord(m.date, now(), true)}. ${niceSubject(m.subject)}.${att}${gate} ` + msgPrompt();
     return menu({ ...s, ai: undefined }, text);
   }
@@ -2394,8 +2703,10 @@ function createIvr(deps) {
   // An open email: the three most used choices, the rest on 0. The keys
   // are the same on every email; reply and forward tell how to turn them on
   // when the email script cannot do them yet.
-  const msgPrompt = () => `To hear it all, press 1. For the next message, press 2. To reply, press 3. For more choices, press 0. To go back, press star.`;
-  const msgAll = (att) => `To hear it all, press 1. For the next message, press 2. To reply, press 3. For the previous one, press 4. To repeat, press 5. For a summary, press 6. To forward, press 7.${att ? ' For the attachment, press 8.' : ''} To go back, press star.`;
+  // Keys in the order they are used most: the summary first, then the
+  // whole email, then moving between emails (3 next, 4 back, 5 again).
+  const msgPrompt = () => `For a summary, press 1. To hear it all, press 2. For the next message, press 3. To reply, press 6. For more choices, press 0. To go back, press star.`;
+  const msgAll = (att) => `For a summary, press 1. To hear it all, press 2. For the next message, press 3. For the previous one, press 4. To repeat, press 5. To reply, press 6. To forward, press 7.${att ? ' For the attachment, press 8.' : ''} To go back, press star.`;
 
   async function msgHelp(s) {
     let att = false;
@@ -2427,17 +2738,17 @@ function createIvr(deps) {
 
   async function messageKey(s, k) {
     switch (k) {
-      case '6': {
+      case '1': {
         const m = await deps.gmail.get(s.ids[s.i]);
         const sum = await deps.summarize(m);
         log('email-summary', { ai: sum.ai });
         return menu(s, `Summary. ${speakNumbers(sum.text)} ` + msgPrompt());
       }
-      case '1': return render({ ...s, s: 'read', k: 0 });
-      case '2': return s.i + 1 < s.ids.length ? messageHeader({ ...s, i: s.i + 1 }) : menu(s, 'That was the last message. ' + msgPrompt());
+      case '2': return render({ ...s, s: 'read', k: 0 });
+      case '3': return s.i + 1 < s.ids.length ? messageHeader({ ...s, i: s.i + 1 }) : menu(s, 'That was the last message. ' + msgPrompt());
       case '4': return s.i > 0 ? messageHeader({ ...s, i: s.i - 1 }) : menu(s, 'This is the first message. ' + msgPrompt());
       case '5': return messageHeader(s);
-      case '3': {
+      case '6': {
         if (!canReply()) return menu(s, 'Replying needs the email script from your website. ' + msgPrompt());
         const m = await deps.gmail.get(s.ids[s.i]);
         return menu({ ...s, s: 'reply' }, `Reply to ${m.from}. Say your reply after the tone, then stop talking. To cancel, press star.`, LISTEN);
@@ -2458,7 +2769,7 @@ function createIvr(deps) {
     }
   }
 
-  const READ_KEYS = 'While I read: 1 pauses, 2 next message, 4 goes back a part, 5 repeats it, 6 skips ahead, 7 slower, 9 faster, star stops.';
+  const READ_KEYS = 'While I read: 1 pauses, 3 next message, 4 goes back a part, 5 repeats it, 6 skips ahead, 7 slower, 9 faster, star stops.';
 
   async function readPart(s) {
     const m = await deps.gmail.get(s.ids[s.i]);
@@ -3382,6 +3693,7 @@ function createIvr(deps) {
       case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1', '1'], 'Directions.');
       case 'sites': return SITES_ON ? sitesMenu({ ...m, s: 'g3', sn: it.name ? String(it.name).slice(0, 30) : undefined }) : menu(m, 'The login helper is not set up. To set it up, open your website and go to Money, Bills on websites. ' + MAIN_KEYS);
       case 'balance':
+        if (BAL_ON && it.part === 'ask' && it.ask && deps.store) await deps.store.set(`mq:${m.c || 'x'}`, { q: String(it.ask).slice(0, 300) }, 300).catch(() => {});
         if (BAL_ON) return balMenu({ ...m, s: 'g3', bw: it.part || undefined, bm: it.part === 'store' && it.store ? String(it.store).slice(0, 40) : it.part === 'bank' && it.bank ? String(it.bank).slice(0, 40) : it.part === 'amount' && it.amt ? String(it.amt).slice(0, 7) : (it.part === 'cat' || it.part === 'catbg') && it.cat ? String(it.cat).slice(0, 3) : it.part === 'move' && it.move ? String(it.move).slice(0, 20) : undefined });
         return alertsKey({ ...m, s: 'al', ab: 'main' }, String(alertsLib.KINDS.indexOf(it.part === 'bills' ? 'bills' : 'bank') + 1));
       case 'alerts': {
@@ -3646,18 +3958,27 @@ function createIvr(deps) {
         return menu({ ...s, fs: undefined }, opt.reprompt || opt.wrong ? pre + 'Here are your choices. ' + MAIN_BRIEF : 'Main menu. ' + MAIN_SHORT);
       case 'idx': return indexPage(s);
       case 'su': return stepUpAsk(s);
+      case 'alc': return stepUpFresh(s, now()) ? callsMenu(s, opt.help ? 'Help. ' : '') : alertsMenu({ ...s, s: 'al' });
       case 'al': return alertsMenu(s, opt.help ? 'Help. Short alerts found in your email: money you got or sent with Zelle, bank and card alerts, bills and autopay, orders and shipping, and flight changes. Codes and account numbers are never read. ' : '');
       case 'alload': return alertsLoad(s);
       case 'balload': return balLoad(s);
-      case 'bal': return balLoad(s);
+      case 'bal': return opt.help && stepUpFresh(s, now()) ? menu({ ...s, s: 'balmore', bp: undefined }, MORE_KEYS) : balLoad(s);
       case 'balsp': case 'balbg': return balLoad({ ...s, bw: s.s === 'balsp' ? 'spend' : 'budget' });
+      case 'balask': return stepUpFresh(s, now()) ? askMoney(s, opt.help ? 'Help. ' : '') : balMenu(s);
+      case 'balaskgo': return balAskGo(s);
+      case 'balans': return stepUpFresh(s, now()) ? menu(s, `${opt.help ? 'Help. ' : ''}${ANS_KEYS}`, ASK_OPTS) : balMenu(s);
       case 'balerr': case 'balmore': return stepUpFresh(s, now()) ? menu(s, s.s === 'balerr' ? BAL_NAV : MORE_KEYS) : balMenu(s);
       case 'baleach': case 'balac': case 'balbl': return balLoad({ ...s, s: 'bal', bp: s.bp || (s.s === 'baleach' ? 'each' : s.s === 'balac' ? 'ch' : 'bills') });
       case 'balfind': return stepUpFresh(s, now()) ? amtFindAsk(s) : balMenu(s);
       case 'balst': return storeAsk(s);
       case 'balbk': return stepUpFresh(s, now()) ? bankAsk(s) : balMenu(s);
       case 'balbgl': case 'balwarn': case 'balpl': case 'balmv': case 'balmva': case 'balca': return balLoad({ ...s, s: 'bal', bw: 'budget' });
-      case 'balmvf': case 'balmvt': case 'balcs': case 'balcat': return stepUpFresh(s, now()) ? catAsk(s) : balMenu(s);
+      case 'balmvf': case 'balmvt': case 'balcs': case 'balcat': case 'balpc': case 'balptc': case 'balog1': case 'balog2': case 'balosk': case 'balosc': return stepUpFresh(s, now()) ? catAsk(s) : balMenu(s);
+      case 'balpm': return stepUpFresh(s, now()) ? pastPick(s, opt.help ? 'Help. ' : '') : balMenu(s);
+      case 'balpast': return stepUpFresh(s, now()) && s.pm ? pastShow(s, s.pm, Number(s.pg) || 0, opt.help ? 'Help. ' : '') : balMenu(s);
+      case 'balptx': return stepUpFresh(s, now()) && s.pm ? pastTxList(s, Number(s.pg) || 0) : balMenu(s);
+      case 'balpca': return stepUpFresh(s, now()) && s.pm ? pastShow(s, s.pm) : balMenu(s);
+      case 'balorg': case 'balost': case 'balorx': return stepUpFresh(s, now()) ? orgMenu(s, opt.help ? 'Help. ' : '') : balMenu(s);
       case 'sites': return sitesShow(s);
       case 'siw': return sitesWait(s);
       case 'siwk': return sitesWait({ ...s, s: 'siw' });
@@ -3671,13 +3992,15 @@ function createIvr(deps) {
       case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, places nearby, a taxi or car service, the cheapest flights, and family trips and outings. ' : '');
       case 'g3': return errMenu(s, opt.help ? 'Help. Your bank balances, read only, sending money with Gelt or your bank, and 3 connects you to an agent like Shopasgo, who can help with things that need a card or a log-in. Letters are in the Email menu: press 1, then 6. ' : '');
       case 'emenu':
-        return emailHome(s, opt.help ? 'Help. Press 1 to hear new emails, 2 to say a new email, 3 to track packages, 4 to find emails from someone, 5 for folders like Bills or Sent, 6 to send a letter by mail or fax. On an email, 1 reads it all, 2 is the next one, 3 replies by voice, and 0 gives every choice. ' : pre + 'Email. ');
+        return emailHome(s, opt.help ? 'Help. Press 1 to hear new emails, 2 to say a new email, 3 to track packages, 4 to find emails from someone, 5 for folders like Bills or Sent, 6 to send a letter by mail or fax. On an email, 1 is a summary, 2 reads it all, 3 is the next one, 6 replies by voice, and 0 gives every choice. ' : pre + 'Email. ');
       case 'efold':
         return menu({ ...s, pg: 0 }, paged((opt.help ? 'Help. ' : pre) + 'Folders. ' + FOLDERS));
       case 'reply':
         return menu(s, 'Say your reply now, or press star to cancel.', LISTEN);
       case 'rconf':
         return menu(s, `Your reply: ${s.d}. To send it, press 1. To say it again, press 2. To cancel, press star.`);
+      case 'eres':
+        return menu(s, `${opt.help ? 'Help. ' : ''}To continue from message ${s.i + 1}, where you stopped last time, press 1. To start from the newest, press 2. To go back, press star.`);
       case 'elist':
         return listPage(s, s.pg || 0, opt.help ? 'Help. Press a number to open that email. ' : '');
       case 'msg':

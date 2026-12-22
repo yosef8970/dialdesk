@@ -97,7 +97,7 @@ test('by phone: Email, then 8; bills read one at a time; Zelle asks the PIN agai
   let r = await c.press('1');
   assert.match(r.text, /For account alerts, press 8\./);
   r = await c.press('8');
-  assert.match(r.text, /^Account alerts\. Zelle, press 1\. Bills and autopay, press 3\. To check your email for new alerts, press 9\. To go back, press star\.$/);
+  assert.match(r.text, /^Account alerts\. Zelle, press 1\. Bills and autopay, press 3\. To check your email for new alerts, press 9\. To choose which alerts ring your phone, press 8\. To go back, press star\.$/);
   r = await c.press('3');
   assert.match(r.text, /^Bills and autopay\. 2 alerts\. Alert 1 of 2\. JCP&L: a bill of 112 dollars and 40 cents, due Dec 28\./);
   assert.match(r.text, /For the next one, press 2\./);

@@ -179,7 +179,7 @@ test('read out: ZIP, promo, coupon and confirmation codes; never security codes,
 });
 
 test('gate and door codes: hidden until the caller presses 1; never sent to the AI', async () => {
-  assert.equal(redactSecrets('The gate code is 4821.'), 'The gate code (to hear it, press 1).');
+  assert.equal(redactSecrets('The gate code is 4821.'), 'The gate code (to hear it, press 2).');
   assert.equal(redactSecrets('The gate code is 4821.', { gate: true }), 'The gate code is 4821.');
   assert.equal(redact('Door code: 1357#'), 'Door code (hidden)');
   assert.ok(hasGateCode('Front door code 2468'));
@@ -192,9 +192,9 @@ test('gate and door codes: hidden until the caller presses 1; never sent to the 
     await c.press('1');
     await c.press('1');
     let r = await c.press('1');
-    assert.match(r.text, /Your stay\..*This email has a gate code\. To hear it, press 1\./);
+    assert.match(r.text, /Your stay\..*This email has a gate code\. To hear it, press 2\./);
     assert.doesNotMatch(r.text, /4821/);
-    r = await c.press('1');
+    r = await c.press('2');
     assert.match(r.text, /gate code is 4 8 2 1|gate code is 4821/);
   }, {}, { mailbox });
 });
