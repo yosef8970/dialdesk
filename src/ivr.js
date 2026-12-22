@@ -83,7 +83,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(alload|balload|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(alload|balload|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   // Screens where a spoken item or shul name is expected, and the section each is in.
   const OFF_TOPIC_FROM = { sh: 'shop', shpo: 'shop', mncity: 'minyan' };
   const SECTION_OF = { email: 'mail', mailfrom: 'mail', packages: 'mail', weather: 'today', today: 'today', markets: 'today', stock: 'today', zmanim: 'minyan', minyan: 'minyan', flights: 'go', car: 'go', directions: 'go', outings: 'go', balance: 'money', money: 'money', letter: 'mail', writemail: 'mail', alerts: 'mail', shop: 'shop', list: 'shop', unlist: 'shop', bestprice: 'shop', orders: 'shop' };

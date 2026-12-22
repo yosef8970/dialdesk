@@ -110,12 +110,12 @@ test('boxes inside a frame from another website are never typed into; the user n
   assert.equal(runner.mayType(page('https://www.bank.com/'), null, 'www.bank.com'), false);
   // A fake page: the user name box is on another website. Nothing is typed.
   const typed = [];
-  const box = (at, kind) => ({ isVisible: async () => true, inputValue: async () => '', fill: async (v) => typed.push([kind, v]), press: async () => {}, click: async () => {}, innerText: async () => '', getAttribute: async () => '' });
+  const box = (at, kind) => ({ isVisible: async () => true, inputValue: async () => '', fill: async (v) => typed.push([kind, v]), evaluate: async () => [], press: async () => {}, click: async () => {}, innerText: async () => '', getAttribute: async () => '' });
   const frame = (url, has) => ({ url: () => url, locator: (sel) => {
     const items = /password/.test(sel) && !/autocomplete="username"/.test(sel) ? has.filter((x) => x === 'pw') : /one-time-code/.test(sel) ? [] : /autocomplete="username"/.test(sel) ? has.filter((x) => x === 'user') : [];
     return { count: async () => items.length, nth: (i) => box(url, items[i]), innerText: async () => '' };
   } });
-  const fake = (frames, top) => ({ frames: () => frames, url: () => top, title: async () => 'Sign in', waitForLoadState: async () => {} });
+  const fake = (frames, top) => ({ frames: () => frames, url: () => top, title: async () => 'Sign in', waitForLoadState: async () => {}, route: async () => {} });
   const cred = { u: 'me@example.com', p: 'secret-pw', h: 'www.bank.com' };
   let st = await runner.signIn(fake([frame('https://www.bank.com/login', []), frame('https://evil.example/x', ['user'])], 'https://www.bank.com/login'), cred);
   assert.equal(st, 'blocked');

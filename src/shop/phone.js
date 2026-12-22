@@ -8,7 +8,7 @@
 //   Ordering        "Place the order ... up to X. Press 1 to confirm."
 
 const T = require('../twiml');
-const { money, storeName, STORES } = require('./plan');
+const { money, storeName, STORES, blocked } = require('./plan');
 const { REFUSAL } = require('./ai');
 const { label, sizesFor } = require('./shop');
 const { fixItem, matchBrand, matchSize } = require('./spell');
@@ -210,7 +210,20 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     log('shop-size', {});
     return itemMenu({ ...s, s: 'shm' }, ctx, s.id, `Now ${label(it)}. `);
   }
+  // Nothing said is put on the list without asking first: speech mishears
+  // ("yes", a town, a shul), so the caller hears what would be added and
+  // presses 1.
+  function askAdd(s, ctx, name, qty, extra = {}, pre = '') {
+    // What is never sold here is refused at once, not offered.
+    if (blocked([name, extra.brand, extra.size].filter(Boolean).join(' '))) return addPrompt({ ...s, s: 'shv' }, ctx, REFUSAL + ' ');
+    const st = { ...base(s), s: 'sha', an: String(name).slice(0, 50), aq: qty > 1 ? Math.min(qty, 99) : undefined, ab: extra.brand ? String(extra.brand).slice(0, 30) : undefined, az: extra.size ? String(extra.size).slice(0, 30) : undefined };
+    const what = addedText({ name: st.an, qty: st.aq || 1, brand: st.ab || '', details: st.az || '' });
+    return ctx.menu(st, `${pre}Add ${what} to your list? Press 1. To say it again, press 2. To go back, press star.`, SAY);
+  }
   async function addSpoken(s, ctx, name, qty, extra = {}) {
+    return askAdd({ ...s, s: 'shv' }, ctx, name, qty, extra);
+  }
+  async function doAdd(s, ctx, name, qty, extra = {}) {
     const r = await shop.addItem(name, qty, { brand: extra.brand || '', details: extra.size || '' });
     if (!r.ok) return addPrompt(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
     log('shop-add', { voice: true, brand: !!extra.brand, size: !!extra.size });
@@ -399,7 +412,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (k === '3') return again();
         if (k !== '1' && k !== '2') return didYouMean(s, ctx, s.fk, s.fx, s.raw, { q: s.q });
         const v = k === '1' ? s.fx : s.raw;
-        if (s.fk === 'add') return addSpoken(s, ctx, v, s.q || 1);
+        if (s.fk === 'add') return doAdd(s, ctx, v, s.q || 1);
         if (s.fk === 'brand') return setBrand(s, ctx, v);
         return setSize(s, ctx, v);
       }
@@ -449,6 +462,13 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       }
       case 'shbw': return best({ ...s, s: 'shb' }, ctx);
       case 'shpl': return lookOne(s, ctx);
+      case 'sha': {
+        if (k === '1') return doAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az });
+        if (k === '2') return addPrompt({ ...s, s: 'shv' }, ctx);
+        if (k === '*') return listPage({ ...s, s: 'shl' }, ctx, s.pg || 0);
+        if (!k && said) return key({ ...s, s: 'shv' }, '', said, ctx);
+        return askAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az }, k ? 'That key is not an option. ' : 'I did not catch that. ');
+      }
       case 'shpo': {
         if (k === '*') return start(s, ctx);
         if (k === '5') return lookOne(s, ctx);
@@ -493,6 +513,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shn': return brandMenu(s, ctx, s.id, '', s.bp || 0);
       case 'shz': return sizeMenu(s, ctx, s.id, '', s.zp || 0);
       case 'shy': return didYouMean(s, ctx, s.fk, s.fx, s.raw, { q: s.q });
+      case 'sha': return askAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az });
       default: return start(s, ctx);
     }
   }
@@ -501,13 +522,9 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // then the shopping menu, whose first choice is the best price.
   async function addSaid(s, ctx, text) {
     if (!shop) return start(s, ctx);
-    const p = parseSpoken(text);
-    if (isFiller(p.name)) return start(s, ctx, 'I did not catch the item. ');
-    const r = await shop.addItem(p.name, p.qty, { brand: p.brand, details: p.size });
-    if (!r.ok) return start(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
-    log('shop-add', { voice: true, said: true });
-    // Ready for the next item right away.
-    return addPrompt({ ...base(s), s: 'shv', id: r.item.id }, ctx, `Added ${addedText(r.item)} to your list. ${pickMore(r.item)}Or say the next item, or press star when done. `);
+    const p = parseSpoken(String(text || '').replace(/^(?:please )?(?:add|put|buy)\s+/i, '').replace(/\s+(?:to|on) (?:my |the )?(?:shopping )?list$/i, ''));
+    if (!p.name || isFiller(p.name)) return start(s, ctx, 'I did not catch the item. ');
+    return askAdd({ ...base(s), s: 'shv' }, ctx, p.name, p.qty, { brand: p.brand, size: p.size });
   }
   // "Remove milk", "take the eggs off my list": the closest item on the
   // list goes, with a way to put it back.
@@ -529,14 +546,14 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const l = await shop.getList();
     let at = findItem(l.items, text);
     let it = at >= 0 ? l.items[at] : null;
-    let added = '';
+    const added = '';
     if (!it) {
+      // Not on the list: the price only, then "To add it to your list, press 1".
       const p = parseSpoken(text);
-      if (isFiller(p.name)) return start(s, ctx, 'I did not catch the item. ');
-      const r = await shop.addItem(p.name, p.qty, { brand: p.brand, details: p.size });
-      if (!r.ok) return start(s, ctx, (r.why === 'blocked' ? REFUSAL : r.why === 'full' ? 'Your list is full.' : 'I could not look that up.') + ' ');
-      it = r.item;
-      added = ' I added it to your list.';
+      if (!p.name || isFiller(p.name) || !shop.priceOne) return start(s, ctx, 'I did not catch the item. ');
+      const full = label({ name: p.name, brand: p.brand, details: p.size });
+      const w = { ...base(s), s: 'shpl', pn: p.name.slice(0, 50), pb: p.brand ? p.brand.slice(0, 30) : undefined, pz: p.size ? p.size.slice(0, 30) : undefined };
+      return T.response(ctx.speak(w, `One moment, I am checking prices for ${full}.`), T.redirect(ctx.url(w)));
     }
     const alts = (await shop.itemAlternatives(it.id).catch(() => [])).slice().sort((a, b) => a.p - b.p).slice(0, 3);
     log('shop-price', { found: alts.length });
@@ -555,8 +572,10 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   return { start, key, render, addSaid, removeSaid, priceSaid, list, orders: orderStatus };
 }
 
+// At most 5 names in one sentence: "milk, eggs, bread, rice, water and 8 more".
 function names(list) {
   const n = list.map((x) => x.name);
+  if (n.length > 5) return `${n.slice(0, 5).join(', ')} and ${n.length - 5} more`;
   return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || '';
 }
 
@@ -676,4 +695,4 @@ function parseSpoken(text) {
   return { name: t.trim(), qty, brand, size };
 }
 
-module.exports = { createShopPhone, isFiller, parseSpoken, spokenStatus, listCommand, findItem };
+module.exports = { createShopPhone, isFiller, parseSpoken, spokenStatus, listCommand, findItem, names };

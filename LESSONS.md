@@ -278,3 +278,9 @@ with these fixes already in place.
 - **One list for words that must match.** The website's Features page had its own names for the phone keys and drifted ("news" after the phone dropped news). Both now come from `AREAS` in `src/settings.js`.
 - **hebcal's parsha names are Sephardi** even when holidays are rendered Ashkenazi. `src/zmanim.js` keeps its own table of all 54 names.
 - **Long links and wide dropdowns push a phone page sideways.** Links and text wrap anywhere, and selects are never wider than the screen. Every private page is tested at 360 px.
+
+## Part 6B (December 22)
+
+- **Check where a password goes, not only where it is typed.** A form on the right page can post to another website, and a script can send what is typed. The login helper now (1) checks the form's action and every submit button's formaction, (2) stops if the page has moved to another website, and (3) while a password is on the page, blocks every request to another website that carries it (plain, URL-encoded or base64). With no guard, nothing is typed. `test/loginsites.test.js` signs in to 8 fake websites in a real browser, in CI.
+- **hebcal short names must never reach the voice.** "(CH''M)" was read as the day's own name before it was put in words. Spoken holiday text over two years is now tested for doubled apostrophes and capital-letter short names. Shabbos Chol Hamoed is named, not "no weekly parsha".
+- **Speech mishears, so never add on speech alone.** Every spoken item is asked about first ("Add X to your list? Press 1."), refused items are refused at once, and a price question never adds. Lists read at most 5 names, then "and 8 more".

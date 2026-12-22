@@ -157,12 +157,63 @@ async function clickSubmit(page) {
   }
   return false;
 }
+// While a password is on the page, no request that carries it may leave
+// the website it was locked for: a form posting to another website, a
+// script in a frame from another website, a beacon. Checked by registrable
+// domain, in the URL and the body, plain, URL-encoded, form-encoded and
+// base64.
+function leakForms(secret) {
+  const s = String(secret || '');
+  if (s.length < 4) return [];
+  const forms = new Set([s, encodeURIComponent(s), encodeURIComponent(s).replace(/%20/g, '+'), Buffer.from(s).toString('base64'), Buffer.from(s).toString('base64url')]);
+  return [...forms];
+}
+function carries(text, forms) {
+  if (!text) return false;
+  let dec = text;
+  try { dec = decodeURIComponent(text.replace(/\+/g, ' ')); } catch { dec = text; }
+  return forms.some((f) => text.includes(f) || dec.includes(f));
+}
+const guarded = new WeakSet();
+async function guardPage(page, cred) {
+  if (guarded.has(page)) return;
+  if (typeof page.route !== 'function') throw new Error('no guard');
+  const forms = leakForms(cred.p);
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    let body = '';
+    try { body = req.postData() || ''; } catch { body = ''; }
+    if (!sameSite(req.url(), cred.h) && cred.p && (carries(req.url(), forms) || carries(body, forms))) {
+      cred.leakStopped = true;
+      return route.abort('blockedbyclient').catch(() => {});
+    }
+    return route.fallback().catch(() => {});
+  });
+  guarded.add(page);
+}
+// Where a box's form sends what is typed: its action, and the formaction of
+// any submit button in it. Every one must be on the locked website.
+async function formGoesHome(box, h) {
+  const targets = await box.el.evaluate((e) => {
+    const f = e.form;
+    if (!f) return [];
+    const out = [f.action];
+    for (const b of f.querySelectorAll('button, input[type="submit"], input[type="image"]')) if (b.hasAttribute('formaction')) out.push(b.formAction);
+    return out;
+  }).catch(() => null);
+  if (!targets) return false;
+  return targets.every((u) => sameSite(u, h));
+}
 const USER_SEL = 'input[autocomplete="username"], input[type="email"], input[name*="user" i], input[id*="user" i], input[name*="email" i], input[id*="email" i], input[name*="login" i], input[id*="login" i], input[name*="userid" i], input[type="text"], input[type="tel"], input:not([type])';
 
 async function signIn(page, cred) {
+  // No guard, no typing.
+  try { await guardPage(page, cred); } catch { return 'blocked'; }
   for (let round = 0; round < 4; round++) {
     await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
     await sleep(1500);
+    // Sent to another website (a redirect, a meta refresh): stop there.
+    if (!sameSite(page.url(), cred.h)) return 'blocked';
     if (await robotWall(page)) return 'robot';
     if (await codeAsked(page)) return 'code';
     const pwBox = await firstWithFrame(page, 'input[type="password"]');
@@ -172,6 +223,7 @@ async function signIn(page, cred) {
       // The password (and the user name) go only to the website they were
       // locked for: the page and the frame holding each box.
       if (!mayType(page, pwBox, cred.h) || (user && !mayType(page, userBox, cred.h))) return 'blocked';
+      if (!(await formGoesHome(pwBox, cred.h)) || (user && !(await formGoesHome(userBox, cred.h)))) return 'blocked';
       if (user && !(await user.inputValue().catch(() => ''))) await user.fill(cred.u, { timeout: 4000 }).catch(() => {});
       await pw.fill(cred.p, { timeout: 4000 });
       if (!(await clickSubmit(page))) await pw.press('Enter').catch(() => {});
@@ -180,12 +232,13 @@ async function signIn(page, cred) {
       if (await robotWall(page)) return 'robot';
       if (await codeAsked(page)) return 'code';
       const still = await first(page, 'input[type="password"]');
+      if (cred.leakStopped) return 'blocked';
       if (still) return WRONG_WORDS.test(await pageText(page)) ? 'wrong' : 'nologin';
       return 'ok';
     }
     if (user && round < 3) {
       // User name first, password on the next page: the same check first.
-      if (!mayType(page, userBox, cred.h)) return 'blocked';
+      if (!mayType(page, userBox, cred.h) || !(await formGoesHome(userBox, cred.h))) return 'blocked';
       await user.fill(cred.u, { timeout: 4000 }).catch(() => {});
       if (!(await clickSubmit(page))) await user.press('Enter').catch(() => {});
       continue;
@@ -264,7 +317,7 @@ async function main() {
       let cred;
       try { cred = unlock(s.ct); } catch { await report(s.id, 'keybad'); continue; }
       if (!sameSite(s.url, cred.h) || (s.read && !sameSite(s.read, cred.h))) { cred = null; await report(s.id, 'blocked'); continue; }
-      const ctx = await browser.newContext({ userAgent: undefined, locale: 'en-US', timezoneId: 'America/New_York' });
+      const ctx = await browser.newContext({ serviceWorkers: 'block', userAgent: undefined, locale: 'en-US', timezoneId: 'America/New_York' });
       const page = await ctx.newPage();
       // Nothing is downloaded and no new window is followed.
       page.on('popup', (p) => p.close().catch(() => {}));
@@ -287,4 +340,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(() => { log('error'); process.exitCode = 1; });
-module.exports = { readFacts, sameSite, regDomain, mayType, unlock, signIn, pageText };
+module.exports = { readFacts, sameSite, regDomain, mayType, unlock, signIn, pageText, leakForms, carries };

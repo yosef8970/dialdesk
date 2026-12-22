@@ -192,9 +192,13 @@ test('by voice: "add milk to my shopping list" adds milk; "directions to Kings P
   let c = await login(srv);
   await c.press('8');
   let r = await c.sayWords('add milk to my shopping list');
-  assert.match(r.text, /^Added milk to your list\. To pick its brand and size, press 1\. Or say the next item, or press star when done\./);
+  assert.match(r.text, /^Add milk to your list\? Press 1\. To say it again, press 2\./, 'asked first, never added on its own');
+  r = await c.press('1');
+  assert.match(r.text, /^Added milk\. To pick its brand and size, press 1\. Or say the next item, or press star when done\./);
   r = await c.sayWords('eggs');
-  assert.match(r.text, /^Added eggs\./, 'the next item is added right away');
+  assert.match(r.text, /^Add eggs to your list\? Press 1\./, 'the next item is asked about too');
+  r = await c.press('1');
+  assert.match(r.text, /^Added eggs\./);
   c = await login(srv);
   await c.press('8');
   r = await c.sayWords('directions to Kings Plaza');

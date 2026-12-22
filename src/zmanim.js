@@ -64,16 +64,20 @@ function holidayName(raw) {
   if (c8) return 'the eighth day of Chanukah';
   // Adar in a leap year: Adar Aleph and Adar Beis (never "the first day of").
   t = t.replace(/\bAdar II\b/g, 'Adar Beis').replace(/\bAdar I\b/g, 'Adar Aleph');
+  // hebcal's short name "(CH''M)" is said in words, before anything else
+  // reads the brackets (Polly would spell out "C H").
+  t = t.replace(/\(CH''M\)/g, '(Chol HaMoed)').replace(/\bCH''M\b/g, 'Chol HaMoed');
+  // One spelling: Katan (Purim Katan, Yom Kippur Katan).
+  t = t.replace(/\bKoton\b/g, 'Katan');
   // "Sukkos VII (Hoshana Raba)": the day's own name.
   const own = / \((?!Chol HaMoed)([^)]+)\)$/.exec(t);
   if (own) return own[1].replace(/\bRaba\b/, 'Rabba');
   t = t.replace(/\bTa'anis\b/g, 'Taanis').replace(/\bTish'a B'Av\b/g, "Tisha B'Av").replace(/\bAsara B'Teves\b/g, "Asara B'Teves");
-  t = t.replace(/\bCH''M\b/g, 'Chol HaMoed');
   const cm = / \(Chol HaMoed\)$/.test(t);
   t = t.replace(/ \(Chol HaMoed\)$/, '');
   const m = t.match(/^(.*?)\s+(VIII|VII|VI|IV|V|III|II|I)$/);
   if (m) t = `the ${DAYS[ROMAN[m[2]]]} day of ${m[1]}`;
-  if (cm) t += ', Chol HaMoed';
+  if (cm) t += ', Chol Hamoed';
   return t;
 }
 
@@ -224,7 +228,13 @@ function parshaOf(nowMs, tz = 'America/New_York', il = false) {
   const ahead = (6 - day.w + 7) % 7;
   const sat = new HDate(new Date(Date.UTC(day.y, day.m - 1, day.d + ahead, 12)));
   const r = new Sedra(sat.getFullYear(), il).lookup(sat);
-  if (!r || r.chag || !Array.isArray(r.parsha) || !r.parsha.length) return 'This Shabbos is Yom Tov, so there is no weekly parsha.';
+  if (!r || r.chag || !Array.isArray(r.parsha) || !r.parsha.length) {
+    // Shabbos Chol Hamoed has its own reading, not a weekly parsha.
+    const evs = HebrewCalendar.getHolidaysOnDate(sat, il) || [];
+    const cm = evs.map((e) => String(e.render('ashkenazi')).replace(/[’‘]/g, "'")).find((n) => /CH''M/.test(n));
+    if (cm) return `This Shabbos is Shabbos Chol Hamoed ${/^Sukk/.test(cm) ? 'Sukkos' : 'Pesach'}.`;
+    return 'This Shabbos is Yom Tov, so there is no weekly parsha.';
+  }
   // A double parsha is said as one name: Parshas Chukas-Balak.
   return `This week's parsha is Parshas ${r.parsha.map(parshaName).join('-')}.`;
 }

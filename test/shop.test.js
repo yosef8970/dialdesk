@@ -139,13 +139,15 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   r = await c.press('8');
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('two gallons of milk');
+  assert.match(r.text, /^Add 2 gallons of milk to your list\? Press 1\. To say it again, press 2\. To go back, press star\.$/);
+  r = await c.press('1');
   assert.match(r.text, /^Added 2 gallons of milk\. To pick its brand, press 1\. Or say the next item, or press star when done\.$/);
   r = await c.sayWords('papr towls');
   assert.match(r.text, /^Did you mean paper towels\? If yes, press 1\. To use what you said, press 2\./);
   r = await c.press('2');
   assert.match(r.text, /^Added papr towls\. /);
   r = await c.sayWords('one chiken');
-  r = await c.press('1');
+  r = await c.press('1');                    // "Did you mean chicken?" is the question
   assert.match(r.text, /^Added chicken\. /);
   r = await c.press('1');
   assert.match(r.text, /^Brand for chicken\./);
@@ -330,12 +332,14 @@ test('kosher only: food shows and orders only kosher brands, Jewish brands first
   await c.press('2');
   await c.press('8');
   let r = await c.sayWords('one chicken');
-  r = await c.press('1');
+  r = await c.press('1');                    // yes, add it
+  r = await c.press('1');                    // pick its brand
   assert.match(r.text, /^Brand for chicken\. Kosher only\. Checked Jewish brands first, then brands listed as kosher\. For Empire Kosher, press 1\. For any brand, press 9\./);
   assert.doesNotMatch(r.text, /Tyson|Great Value|Manischewitz/);
   r = await c.press('*');                    // back one step: the list
   r = await c.press('8');
   r = await c.sayWords('grape juice');
+  r = await c.press('1');
   r = await c.press('1');
   assert.match(r.text, /Kosher only\. Checked Jewish brands first, then brands listed as kosher\. For Kedem, press 1\. For any brand, press 9\./);
   assert.doesNotMatch(r.text, /Welch|Great Value/);

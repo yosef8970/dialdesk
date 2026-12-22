@@ -26,10 +26,12 @@ test('shopping: "yes", "okay", "no", "um" or "thank you" is asked again, never p
   }
   // At "say the next item" after adding one: no item named "yes".
   r = await c.sayWords('add milk');
+  assert.match(r.text, /^Add milk to your list\? Press 1\./);
+  r = await c.press('1');
   assert.match(r.text, /Added .*milk/i);
   for (const w of ['yes', 'thank you', 'um']) {
     r = await c.sayWords(w);
-    assert.doesNotMatch(r.text, /Size for|Added/, w);
+    assert.doesNotMatch(r.text, /Size for|Added|Add (?:yes|thank|um)/i, w);
   }
   const list = await srv.store.get('list');
   const names = ((list && list.items) || []).map((x) => x.name.toLowerCase());
@@ -42,4 +44,39 @@ test('money key 4 without the login helper says how to set it up', () => withSer
   const r = await c.press('4');
   assert.doesNotMatch(r.text, /That key is not an option/);
   assert.match(r.text, /^The login helper is not set up\. .*go to Money, Bills on websites\. Money\./);
+}));
+
+test('shopping: nothing said goes on the list without "Add X to your list? Press 1."; lists say at most 5 names', () => withServer({ DIALDESK_SPEECH: 'on', DIALDESK_CONNECT: 'on' }, async (srv) => {
+  const c = await signIn(srv);
+  await c.press('3');
+  const before = (((await srv.store.get('list')) || {}).items || []).length;
+  // What one random walk once put on the list.
+  let r = await c.sayWords('add young israel of lawrence');
+  assert.match(r.text, /^Add young israel of lawrence to your list\? Press 1\./);
+  await c.press('2');                         // say it again: the next item
+  const said = ['newark', 'thank you very much', 'all mom', 'yes', 'orlando', 'main street pharmacy in monsey', 'no', 'verizon', 'boro park'];
+  for (const w of said) {
+    r = await c.sayWords(w);
+    assert.doesNotMatch(r.text, /^Added|I added it/, w);
+    if (/^(?:yes|no|thank you very much)$/.test(w)) assert.match(r.text, /^I did not catch that\./, w);
+    else { assert.match(r.text, /^(?:Add .+ to your list\? Press 1\.|Did you mean .+\? If yes, press 1\.)/, w); await c.press(/^Did/.test(r.text) ? '3' : '2'); }
+  }
+  await c.press('*');
+  await c.press('*');
+  // A price question never adds either.
+  await c.press('3');
+  r = await c.sayWords('how much is pizza');
+  assert.doesNotMatch(r.text, /I added it/);
+  const after = (((await srv.store.get('list')) || {}).items || []).length;
+  assert.equal(after, before, 'nothing was added');
+  // Pressing 1 does add it.
+  r = await c.sayWords('add water');
+  r = await c.press('1');
+  assert.match(r.text, /^Added water\./);
+  // At most 5 names in one sentence.
+  const { names } = require('../src/shop/phone');
+  const n = (k) => Array.from({ length: k }, (_, i) => ({ name: `item ${i + 1}` }));
+  assert.equal(names(n(3)), 'item 1, item 2 and item 3');
+  assert.equal(names(n(5)), 'item 1, item 2, item 3, item 4 and item 5');
+  assert.equal(names(n(13)), 'item 1, item 2, item 3, item 4, item 5 and 8 more');
 }));

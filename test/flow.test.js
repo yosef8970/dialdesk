@@ -173,7 +173,9 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     assert.match(r.text, /^Shkia, sunset, today in Lakewood/);
     c = await login(srv);
     r = await c.sayWords('i am shopping for paper towels');
-    assert.match(r.text, /^Added paper towels to your list\./);
+    assert.match(r.text, /^Add paper towels to your list\? Press 1\./);
+    r = await c.press('1');
+    assert.match(r.text, /^Added paper towels\./);
     c = await login(srv);
     r = await c.sayWords('what is the best price for paper towels');
     assert.match(r.text, /paper towels/i);
