@@ -166,8 +166,38 @@ async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history 
 // otherwise one model call with web search. Returns an https address or ''.
 const CHAT_SYSTEM = 'You find the official customer service live chat web page of a company, one that works without logging in. Use web search. Reply with only the full https address of the best page (a chat, contact or help page on the company\'s own site) and nothing else. If there is none, reply NONE.';
 const CHATTY = /chat|contact|support|help|customer/i;
+// Sites that write about companies, never a company's own chat page.
+const NOT_OFFICIAL = /(^|\.)(gethuman|reddit|quora|yelp|facebook|twitter|x|instagram|youtube|tiktok|linkedin|wikipedia|trustpilot|bbb|complaintsboard|pissedconsumer|glassdoor|indeed|tripadvisor|sitejabber|consumeraffairs|customerservicenumbers|contacthelp|800notes|medium|pinterest|google|bing)\.[a-z.]+$/;
+const FILLER = /\b(?:i want to|i would like to|i'd like to|can i|let me|please|chat|talk|speak|with|to|the|a|live|online|website|web site|customer|service|services|support|agent|representative|company|their|on|for|at)\b/g;
+// "I want to chat with Verizon customer service" -> "Verizon".
+function companyOf(said) {
+  const t = String(said || '').toLowerCase().replace(/[^a-z0-9&' .-]/g, ' ');
+  const left = t.replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
+  return left.length >= 2 ? left : t.trim();
+}
+const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
+// The company's own site first, a chat page before a contact page;
+// directories and social sites never.
+function rankChat(links, name) {
+  const words = companyOf(name).split(' ').filter((w) => w.length >= 3);
+  const squashed = companyOf(name).replace(/[^a-z0-9]/g, '');
+  const scored = [];
+  for (const l of links) {
+    if (!/^https:\/\//.test(l || '')) continue;
+    const h = hostOf(l);
+    if (!h || NOT_OFFICIAL.test(h)) continue;
+    const label = h.split('.').slice(0, -1).join('');
+    const own = (squashed.length >= 3 && label.includes(squashed)) || words.some((w) => label.includes(w));
+    const path = l.slice(l.indexOf(h) + h.length);
+    const score = (own ? 4 : 0) + (/chat/i.test(path) || /^chat\./.test(h) ? 3 : CHATTY.test(path) || /^(help|support|contact)\./.test(h) ? 1 : 0);
+    if (score > 0) scored.push({ l, score, own });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const best = scored[0];
+  return best && (best.own || best.score >= 3) ? best.l : '';
+}
 async function findChatPage(name, { apiKey, serpKey = '', fetchImpl = fetch, timeoutMs = 8000 } = {}) {
-  const q = String(name || '').slice(0, 80);
+  const q = companyOf(name).slice(0, 80);
   if (!q) return '';
   const t0 = Date.now();
   if (serpKey) {
@@ -178,7 +208,7 @@ async function findChatPage(name, { apiKey, serpKey = '', fetchImpl = fetch, tim
       const r = await fetchImpl(u.toString(), { signal: ctrl.signal }).finally(() => clearTimeout(tm));
       if (r.ok) {
         const links = ((await r.json()).organic_results || []).map((o) => o.link).filter((l) => /^https:\/\//.test(l || ''));
-        const best = links.find((l) => /chat/i.test(l)) || links.find((l) => CHATTY.test(l));
+        const best = rankChat(links, q);
         if (best) return best;
       }
     } catch { /* try the model */ }
@@ -198,12 +228,11 @@ async function findChatPage(name, { apiKey, serpKey = '', fetchImpl = fetch, tim
     if (!res.ok) return '';
     const j = await res.json();
     const text = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ');
-    const said = (text.match(/https:\/\/[^\s"'<>)]+/) || [])[0];
-    if (said) return said.replace(/[.,;]+$/, '');
-    // The model gave no address: take the best search result itself.
-    const hits = [];
+    const said = ((text.match(/https:\/\/[^\s"'<>)]+/) || [])[0] || '').replace(/[.,;]+$/, '');
+    // The model's answer, then the search results, all ranked the same way.
+    const hits = said ? [said] : [];
     for (const b of j.content || []) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const h of b.content) if (/^https:\/\//.test(h.url || '')) hits.push(h.url);
-    return hits.find((l) => /chat/i.test(l)) || hits.find((l) => CHATTY.test(l)) || '';
+    return rankChat(hits, q);
   } catch { return ''; } finally { clearTimeout(timer); }
 }
 
@@ -271,4 +300,4 @@ async function webTaxis(place, { apiKey = '', serpKey = '', fetchImpl = fetch, t
   return found.filter((x) => !seen.has(x.number) && seen.add(x.number) && !badText(x.name)).slice(0, 15).map((x) => (jwPhones.has(x.number) ? { ...x, jw: 1 } : x));
 }
 
-module.exports = { ask, spoken, serpSearch, findChatPage, webTaxis, BLOCKED, REFUSE, SYSTEM, PERSONAL, CHOICE, CRISIS };
+module.exports = { ask, spoken, serpSearch, findChatPage, rankChat, companyOf, webTaxis, BLOCKED, REFUSE, SYSTEM, PERSONAL, CHOICE, CRISIS };

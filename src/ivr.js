@@ -669,6 +669,8 @@ function createIvr(deps) {
       case 'balaskgo': return balAskGo(s);
       case 'balans': return balAnsKey(s, digits, speech);
       case 'sites': return sitesKey(s, digits);
+      case 'sitac': return actsKey(s, digits);
+      case 'sitacok': return actsOkKey(s, digits);
       case 'siwk': return sitesWaitKey(s, digits);
       case 'siw': return sitesWait(s);
       case 'emenu': return emailMenuKey(s, digits);
@@ -1697,6 +1699,40 @@ function createIvr(deps) {
   // helper in the owner's GitHub repository and waits up to 4 minutes.
   const sitesLib = require('./sites');
   const SITE_NAV = 'To check one again now, press its number. To check all of them now, press 9. To go back, press star.';
+  const ACTS_NAV = 'For offers and call-back buttons, press 0. ';
+  // Offers and call-back buttons the helper saw, on all the accounts.
+  async function siteActs(store) {
+    const [v, f] = await Promise.all([sitesLib.load(store), sitesLib.facts(store)]);
+    const out = [];
+    for (const x of v.list.slice(0, 8)) for (const a of ((f[x.id] && f[x.id].st === 'ok' && f[x.id].acts) || [])) if (out.length < 8) out.push({ id: x.id, name: x.name, l: a.l, c: a.c });
+    return out;
+  }
+  async function actsMenu(s, pre = '') {
+    const acts = await siteActs(deps.store);
+    if (!acts.length) return sitesShow({ ...s, s: 'sites' }, `${pre}No offers or call-back buttons were found on your accounts. `);
+    const lines = acts.map((a, i) => `${i + 1}: ${a.name}, ${a.l}${a.c ? `: ${a.c}` : ''}.`).join(' ');
+    return menu({ ...s, s: 'sitac' }, `${pre}Offers and call-back buttons. ${lines} To have Dialdesk click one, press its number. It only turns on offers and asks for call backs; it never pays, buys or moves money. To go back, press star.`);
+  }
+  async function actsKey(s, k) {
+    if (k === '*') return sitesShow({ ...s, s: 'sites' });
+    if (!stepUpFresh(s, now())) return sitesMenu(s);
+    const acts = await siteActs(deps.store);
+    const a = acts[Number(k) - 1];
+    if (!a) return actsMenu(s, 'That key is not an option. ');
+    return menu({ ...s, s: 'sitacok', ak: Number(k) }, `${a.name}: ${a.l}${a.c ? `, ${a.c}` : ''}. To have Dialdesk click it now, press 1. To go back, press star.`);
+  }
+  async function actsOkKey(s, k) {
+    if (k !== '1') return actsMenu({ ...s, ak: undefined });
+    if (!stepUpFresh(s, now())) return sitesMenu(s);
+    const acts = await siteActs(deps.store);
+    const a = acts[(s.ak || 0) - 1];
+    if (!a || !(await sitesLib.chooseClick(deps.store, a.id, a))) return actsMenu({ ...s, ak: undefined }, 'That button is no longer there. ');
+    let r;
+    try { r = await sitesLib.startCheck({ store: deps.store, ...deps.webchat, base: cfg.baseUrl, ids: [a.id] }); } catch { r = { ok: false }; }
+    audit('site-click', {});
+    if (!r.ok) return actsMenu({ ...s, ak: undefined }, 'The helper did not start. Please try again in a few minutes. ');
+    return goOn({ ...s, s: 'siw', ak: undefined, sj: now(), si: a.id, sw: 0, go: 1 }, `Signing in to ${a.name} to click ${a.l}. It takes about 2 minutes. Please hold, or press star to stop waiting.`);
+  }
   async function sitesMenu(s, pre = '') {
     if (!SITES_ON) return errMenu(s, pre + 'The login helper is not set up. ');
     const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
@@ -1719,7 +1755,8 @@ function createIvr(deps) {
     const want = s.sn ? list.findIndex((x) => { const a = squashName(x.name); const b = squashName(s.sn); return a && b && (a.includes(b) || b.includes(a)); }) : -1;
     if (want >= 0) return menu({ ...s, sn: undefined }, `${pre}${sitesLib.siteSay(list[want], f[list[want].id], now())} To check it again now, press ${want + 1}. For all your website accounts, press 5. To go back, press star.`);
     const lines = list.map((x, i) => `${i + 1}: ${sitesLib.siteSay(x, f[x.id], now())}`).join(' ');
-    return menu({ ...s, sn: undefined }, `${pre}${s.sn ? `I did not find ${s.sn} in your website accounts. ` : ''}Your accounts on websites. ${lines} ${SITE_NAV}`);
+    const anyActs = list.some((x) => f[x.id] && f[x.id].st === 'ok' && (f[x.id].acts || []).length);
+    return menu({ ...s, sn: undefined }, `${pre}${s.sn ? `I did not find ${s.sn} in your website accounts. ` : ''}Your accounts on websites. ${lines} ${anyActs ? ACTS_NAV : ''}${SITE_NAV}`);
   }
   async function sitesKey(s, k) {
     if (k === '*') return errMenu(s);
@@ -1748,7 +1785,8 @@ function createIvr(deps) {
     const done = ids.every((id) => f[id] && f[id].t >= s.sj);
     if (done) {
       const lines = v.list.filter((x) => ids.includes(x.id)).map((x) => sitesLib.siteSay(x, f[x.id], now())).join(' ');
-      return menu({ ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined }, `${lines} ${SITE_NAV}`);
+      const anyActs = ids.some((id) => f[id] && f[id].st === 'ok' && (f[id].acts || []).length);
+      return menu({ ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined }, `${lines} ${anyActs ? ACTS_NAV : ''}${SITE_NAV}`);
     }
     const sw = (s.sw || 0) + 1;
     if (sw > 24) return menu({ ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined }, `It is not done yet. The answer will be here when you call back. ${SITE_NAV}`);
@@ -3979,7 +4017,9 @@ function createIvr(deps) {
       case 'balptx': return stepUpFresh(s, now()) && s.pm ? pastTxList(s, Number(s.pg) || 0) : balMenu(s);
       case 'balpca': return stepUpFresh(s, now()) && s.pm ? pastShow(s, s.pm) : balMenu(s);
       case 'balorg': case 'balost': case 'balorx': return stepUpFresh(s, now()) ? orgMenu(s, opt.help ? 'Help. ' : '') : balMenu(s);
-      case 'sites': return sitesShow(s);
+      // Key 0 on the website accounts: the offers and call-back buttons.
+      case 'sites': return opt.help && stepUpFresh(s, now()) && (await siteActs(deps.store).catch(() => [])).length ? actsMenu({ ...s, hp: undefined }) : sitesShow(s);
+      case 'sitac': case 'sitacok': return actsMenu(s);
       case 'siw': return sitesWait(s);
       case 'siwk': return sitesWait({ ...s, s: 'siw' });
       case 'balamt': return amountAsk(s);

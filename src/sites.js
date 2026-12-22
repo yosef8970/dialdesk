@@ -138,16 +138,41 @@ const ST = /^(ok|code|robot|wrong|nologin|failed|blocked|keybad)$/;
 function cleanFacts(raw) {
   let a = [];
   try { a = JSON.parse(raw || '[]'); } catch { a = []; }
-  return (Array.isArray(a) ? a : []).slice(0, 6).map((x) => ({
+  return (Array.isArray(a) ? a : []).slice(0, 10).map((x) => ({
     l: String((x && x.l) || '').replace(/[^A-Za-z ]/g, '').trim().slice(0, 30),
     v: String((x && x.v) || '').replace(/\d[\d\s-]{6,}\d/g, (m) => (/^\d{4}-\d{2}-\d{2}$/.test(m) ? m : '')).replace(/[^\w $.,/:-]/g, '').trim().slice(0, 40),
   })).filter((x) => x.l && x.v && /\d/.test(x.v));
+}
+// Safe buttons as they come back (offers and call-backs only), and the
+// one the helper clicked, if any.
+const SAFE_ACT = /^\s*(activate(?: offer| now)?|add (?:offer|to card)|save (?:offer|to card)|enroll(?: now)?|request (?:a )?call(?: ?back)?|call me(?: back)?|schedule (?:a )?call(?: ?back)?|get a call ?back)\s*$/i;
+const NEVER_ACT = /\b(pay|transfer|send|withdraw|zelle|wire|buy|order|purchase|checkout|delete|close account|cancel)\b/i;
+const safeAct = (l) => SAFE_ACT.test(String(l || '')) && !NEVER_ACT.test(String(l || ''));
+function cleanActs(raw) {
+  let a = null;
+  try { a = JSON.parse(raw || 'null'); } catch { a = null; }
+  if (!a || typeof a !== 'object') return null;
+  const list = (Array.isArray(a.a) ? a.a : []).slice(0, 8).map((x) => ({
+    l: String((x && x.l) || '').replace(/[^A-Za-z ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40),
+    c: String((x && x.c) || '').replace(/\d[\d\s-]{6,}\d/g, '').replace(/[^\w $%.,&'/:-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80),
+  })).filter((x) => safeAct(x.l));
+  const done = safeAct(a.done) ? String(a.done).slice(0, 40) : '';
+  return { list, done };
+}
+const CLICK_KEY = (id) => 'siteclick:' + id;
+// The owner chose a button by phone: the next check of that site clicks it.
+async function chooseClick(store, id, act) {
+  if (!act || !safeAct(act.l)) return false;
+  await store.set(CLICK_KEY(id), { l: act.l, c: act.c || '' }, 6 * 3600);
+  return true;
 }
 async function runnerRequest(params, { store, log = () => {}, now = Date.now }) {
   const v = await load(store);
   const p = String(params.p || ''); const jid = String(params.jid || '');
   if (!/^(all|test|[0-9a-f]{12})$/.test(jid)) return { status: 404, body: '{}' };
-  const body = p === 'siteres' ? `${params.id || ''}|${params.st || ''}|${params.facts || ''}` : '';
+  // Helpers from before safe clicks sign without the acts part.
+  const hasActs = params.acts !== undefined && params.acts !== null;
+  const body = p === 'siteres' ? `${params.id || ''}|${params.st || ''}|${params.facts || ''}${hasActs ? `|${params.acts}` : ''}` : '';
   if (!verify(v.pub, p, jid, params.t, body, params.sig)) { log('sites', { step: 'bad-signature' }); return { status: 404, body: '{}' }; }
   if (p === 'sitejob') {
     if (!v.keyOk) { v.keyOk = now(); await save(store, v); log('sites', { step: 'key-ok' }); }
@@ -160,7 +185,11 @@ async function runnerRequest(params, { store, log = () => {}, now = Date.now }) 
       const job = await store.get('sitejob:' + jid).catch(() => null);
       ids = (job && Array.isArray(job.ids) ? job.ids : []).filter((id) => !wrongPw(f[id]));
     }
-    const sites = v.list.filter((x) => ids.includes(x.id)).map((x) => ({ id: x.id, url: x.url, read: x.read, ct: x.ct }));
+    const sites = [];
+    for (const x of v.list.filter((y) => ids.includes(y.id))) {
+      const click = await store.get(CLICK_KEY(x.id)).catch(() => null);
+      sites.push({ id: x.id, url: x.url, read: x.read, ct: x.ct, ...(click && safeAct(click.l) ? { click } : {}) });
+    }
     log('sites', { step: 'job', n: sites.length });
     return { status: 200, body: JSON.stringify({ sites }) };
   }
@@ -169,7 +198,15 @@ async function runnerRequest(params, { store, log = () => {}, now = Date.now }) 
     if (!v.list.some((x) => x.id === id) || !ST.test(String(params.st || ''))) return { status: 404, body: '{}' };
     const f = await facts(store);
     const st = String(params.st);
-    f[id] = { t: now(), st, facts: st === 'ok' ? cleanFacts(params.facts) : (f[id] && f[id].facts) || [], ft: st === 'ok' ? now() : (f[id] && f[id].ft) || 0 };
+    const old = f[id] || {};
+    const acts = st === 'ok' && hasActs ? cleanActs(params.acts) : null;
+    f[id] = { t: now(), st, facts: st === 'ok' ? cleanFacts(params.facts) : old.facts || [], ft: st === 'ok' ? now() : old.ft || 0, acts: acts ? acts.list : old.acts || [] };
+    // The chosen click: done, or still waiting (said on the phone).
+    const want = await store.get(CLICK_KEY(id)).catch(() => null);
+    if (want) {
+      f[id].clicked = acts && acts.done && acts.done.toLowerCase() === String(want.l).toLowerCase() ? { l: want.l, c: want.c, ok: 1 } : { l: want.l, c: want.c, ok: 0 };
+      await store.del(CLICK_KEY(id)).catch(() => {});
+    } else delete f[id].clicked;
     await store.set(FACTS_KEY, f);
     log('sites', { step: 'result', st });
     return { status: 200, body: '{}' };
@@ -240,7 +277,10 @@ function siteSay(site, f, nowMs) {
   if (!f) return `${site.name}: not checked yet.`;
   if (f.st === 'saved') return `${site.name}: saved again, not checked yet.`;
   const fx = pastFirst(f.facts).map((x) => factSay(x, nowMs)).join('. ');
-  if (f.st === 'ok') return `${site.name}, checked ${ago(f.t, nowMs)}. ${fx ? `${fx}.` : 'No amount or date was found on the page.'}`;
+  const ck = f.clicked ? (f.clicked.ok ? ` Done: ${f.clicked.l}${f.clicked.c ? `, ${f.clicked.c}` : ''}.` : ` ${f.clicked.l} was not on the page this time, so nothing was clicked.`) : '';
+  const na = Array.isArray(f.acts) ? f.acts.length : 0;
+  const acts = na ? ` ${na === 1 ? 'One offer or call-back button' : `${na} offers or call-back buttons`} on the page.` : '';
+  if (f.st === 'ok') return `${site.name}, checked ${ago(f.t, nowMs)}.${ck} ${fx ? `${fx}.` : 'No amount or date was found on the page.'}${acts}`;
   const old = fx ? ` Last time, ${ago(f.ft, nowMs)}: ${fx}.` : '';
   return `${site.name}: the last check, ${ago(f.t, nowMs)}, did not finish: ${WHY[f.st] || 'it stopped'}.${paused(f) ? ` ${PAUSED_SAY}.` : ''}${old}`;
 }
@@ -280,4 +320,4 @@ function billsFromSites(v, f, nowMs) {
   return out;
 }
 
-module.exports = { PAUSE, paused, wrongPw, centsOf, factSay, SITES_KEY, FACTS_KEY, MAX_SITES, load, facts, setKeys, addSite, removeSite, setOn, checkPub, cleanUrl, cleanLocked, cleanFacts, verify, runnerRequest, startCheck, siteSay, billsFromSites, dueOf, WHY };
+module.exports = { safeAct, cleanActs, chooseClick, CLICK_KEY, PAUSE, paused, wrongPw, centsOf, factSay, SITES_KEY, FACTS_KEY, MAX_SITES, load, facts, setKeys, addSite, removeSite, setOn, checkPub, cleanUrl, cleanLocked, cleanFacts, verify, runnerRequest, startCheck, siteSay, billsFromSites, dueOf, WHY };

@@ -178,3 +178,56 @@ test('by phone: 7, 4 asks the PIN, reads each website account, and a check now w
     assert.doesNotMatch(JSON.stringify(srv.logs), /Correct-Horse|PSE|80\.00/);
   } finally { await srv.close(); }
 });
+
+test('safe clicks: offers and call-back buttons only; the owner picks one by phone and the next check clicks only it', async () => {
+  assert.ok(runner.safeLabel('Activate offer'));
+  assert.ok(runner.safeLabel('Request a call back'));
+  assert.ok(runner.safeLabel('Call me'));
+  for (const bad of ['Pay now', 'Transfer', 'Buy', 'Activate and pay', 'Send money', 'Cancel', 'Activate card', 'Sign in']) assert.equal(runner.safeLabel(bad), false, bad);
+  const srv = await startServer(GH);
+  try {
+    const keys = await makeKeys();
+    await sites.setKeys(srv.store, keys.enc, keys.sig);
+    const { id } = await sites.addSite(srv.store, { name: 'Chase', url: 'https://www.chase.com/login', ct: await lock(keys.enc, 'u', PASSWORD, 'www.chase.com') });
+    // The daily check saw two offers, one call-back button and a pay button.
+    const facts = JSON.stringify([{ l: 'Statement Balance', v: '$120.00' }]);
+    const acts = JSON.stringify({ a: [{ l: 'Activate offer', c: '5% back at Target, up to $10' }, { l: 'Request a call back', c: 'Talk to a banker 4111 1111 1111 1111' }, { l: 'Pay now', c: 'Pay your bill' }], done: '' });
+    let res = await sites.runnerRequest(signed(keys, 'siteres', 'all', { id, st: 'ok', facts, acts }, `${id}|ok|${facts}|${acts}`), { store: srv.store });
+    assert.equal(res.status, 200);
+    const saved = (await sites.facts(srv.store))[id].acts;
+    assert.deepEqual(saved.map((x) => x.l), ['Activate offer', 'Request a call back'], 'never a pay button');
+    assert.doesNotMatch(JSON.stringify(saved), /4111/, 'no long numbers kept');
+    // An older helper that signs without the acts part still works.
+    res = await sites.runnerRequest(signed(keys, 'siteres', 'all', { id, st: 'ok', facts }, `${id}|ok|${facts}`), { store: srv.store });
+    assert.equal(res.status, 200);
+    assert.equal((await sites.facts(srv.store))[id].acts.length, 2, 'the buttons seen before are kept');
+
+    const c = new Call(srv);
+    c.classic = false;
+    c.autoStepUp = false;
+    await c.dial();
+    await c.press(PIN);
+    await c.press('7');
+    await c.press('4');
+    let r = await c.press(PIN);
+    assert.match(r.text, /2 offers or call-back buttons on the page\./);
+    assert.match(r.text, /For offers and call-back buttons, press 0\./);
+    r = await c.press('0');
+    assert.match(r.text, /^Offers and call-back buttons\. 1: Chase, Activate offer: 5% back at Target, up to \$10\. 2: Chase, Request a call back: Talk to a banker\./);
+    assert.match(r.text, /it never pays, buys or moves money/);
+    r = await c.press('1');
+    assert.match(r.text, /^Chase: Activate offer, 5% back at Target, up to \$10\. To have Dialdesk click it now, press 1\./);
+    r = await c.press('1');
+    assert.match(r.text, /Signing in to Chase to click Activate offer\./);
+    const jid = srv.calls.github[0].body.inputs.jid;
+    // The helper is told which button, and only that one.
+    const job = JSON.parse((await sites.runnerRequest(signed(keys, 'sitejob', jid), { store: srv.store })).body);
+    assert.deepEqual(job.sites[0].click, { l: 'Activate offer', c: '5% back at Target, up to $10' });
+    const after = JSON.stringify({ a: [{ l: 'Request a call back', c: 'Talk to a banker' }], done: 'Activate offer' });
+    await sites.runnerRequest(signed(keys, 'siteres', jid, { id, st: 'ok', facts, acts: after }, `${id}|ok|${facts}|${after}`), { store: srv.store });
+    if (!/Done:/.test(r.text)) r = await c.post(c.next, {});
+    assert.match(r.text, /Chase, checked just now\. Done: Activate offer, 5% back at Target, up to \$10\./);
+    assert.equal(await srv.store.get(sites.CLICK_KEY(id)), null, 'a choice is used once');
+    assert.doesNotMatch(JSON.stringify(srv.logs), /Correct-Horse|Target|Chase/);
+  } finally { await srv.close(); }
+});

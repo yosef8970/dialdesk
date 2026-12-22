@@ -137,14 +137,15 @@ async function dump(page) {
 }
 
 // The site's own Contact us or Help page (same site), or null.
-async function helpPage(page) {
+async function helpPage(page, tried = new Set()) {
   const here = new URL(page.url());
   const base = here.hostname.split('.').slice(-2).join('.');
   const links = await page.locator('a[href]').evaluateAll((els) => els.map((e) => ({ href: e.href, text: (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60) }))).catch(() => []);
   const ok = links.filter((l) => { try { const u = new URL(l.href); return /^https?:$/.test(u.protocol) && u.hostname.endsWith(base) && u.href !== here.href && (HELP_LINK.test(l.text) || /contact|help|support|customer-?service/i.test(u.pathname + u.hostname.split('.')[0])); } catch { return false; } });
   const rank = (l) => (/contact/i.test(l.text + l.href) ? 0 : /chat/i.test(l.href) ? 0 : /help|support/i.test(l.text + l.href) ? 1 : 2);
   ok.sort((a, b) => rank(a) - rank(b));
-  return ok.length ? ok[0].href : null;
+  // Up to 3 different pages, best first (a contact page, then help).
+  return [...new Set(ok.map((l) => l.href.split('#')[0]))].filter((h) => !tried.has(h)).slice(0, 3);
 }
 
 // A start form inside a chat window (not the page's own search boxes).
@@ -466,13 +467,17 @@ async function main() {
   // Help page is opened (one of them), where most chats are.
   let input = await findInput(page);
   let formAt = input ? null : await findForm(page);
-  let moved = false;
+  // Up to 2 of the site's own help or contact pages are tried, when the
+  // page has no chat button.
+  let moved = 0;
+  const pagesSeen = new Set([page.url().split('#')[0]]);
   let tried = 0;
-  for (let round = 0; !input && !formAt && round < 6; round++) {
+  for (let round = 0; !input && !formAt && round < 8; round++) {
     const ls = await launchers(page);
-    if (!ls.length && round >= 2 && !moved) {
-      moved = true;
-      const to = await helpPage(page);
+    if (!ls.length && round >= 2 && moved < 2) {
+      moved++;
+      const to = (await helpPage(page, pagesSeen))[0];
+      if (to) pagesSeen.add(to);
       if (to) {
         log('help-page');
         await page.goto(to, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});

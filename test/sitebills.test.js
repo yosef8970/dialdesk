@@ -38,7 +38,8 @@ test('10 sample bill pages: amount, due date and speech', () => {
   r = run('card');
   assert.equal(r.bill.due, '2027-01-12', 'the card due date is kept (not "Minimum Payment Due")');
   assert.equal(r.bill.a, 3500);
-  assert.doesNotMatch(r.say, /3,765/, 'available credit is not said as a bill');
+  assert.doesNotMatch(r.say, /due[^.]*3,765/i, 'available credit is not said as a bill');
+  assert.match(r.say, /Available credit: 3,765 dollars and 44 cents\./, 'the helper reads more: available credit is its own fact');
   r = run('zero');
   assert.equal(r.bill, undefined, 'a paid bill ($0.00) does not warn');
   assert.match(r.say, /Nothing is due/);

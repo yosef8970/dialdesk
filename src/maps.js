@@ -770,7 +770,8 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const qs = ['taxi', 'car service', 'taxi service', 'transportation service'];
     // The Jewish searches always run, for the "Jewish car services" key;
     // in a Jewish neighborhood their finds also come first in the full list.
-    const pq = ['Jewish car service', 'heimish car service', 'frum taxi'];
+    // Google's id-only searches cost nothing, so several names are tried.
+    const pq = ['Jewish car service', 'heimish car service', 'heimishe car service', 'frum taxi', 'orthodox car service', 'chassidish car service', 'yeshiva car service'];
     const [found, pref, jewish] = await Promise.all([
       Promise.all(qs.map((q) => provider.search(q, { lat, lng, radius: 15000, max: 20 }).catch(() => []))),
       Promise.all(pq.map((q) => provider.search(q, { lat, lng, radius: 15000, max: 10 }).catch(() => []))),

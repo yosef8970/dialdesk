@@ -50,10 +50,64 @@ async function talk(p, extra = {}, body = '') {
   }
   return { failed: true };
 }
-async function report(id, st, facts = []) {
+async function report(id, st, facts = [], acts = null) {
   const f = JSON.stringify(facts);
-  await talk('siteres', { id, st, facts: f }, `${id}|${st}|${f}`);
-  log('result', { st });
+  if (acts) {
+    const a = JSON.stringify(acts);
+    await talk('siteres', { id, st, facts: f, acts: a }, `${id}|${st}|${f}|${a}`);
+  } else await talk('siteres', { id, st, facts: f }, `${id}|${st}|${f}`);
+  log('result', { st, acts: acts ? acts.a.length : 0, done: acts ? !!acts.done : false });
+}
+
+// ---------- safe clicks (the owner chose these by phone) ----------
+// Only buttons that turn on an offer or ask the company to call back.
+// Never anything that pays, moves money, buys, sends, deletes or cancels,
+// and never past a code or a robot check.
+const SAFE = /^\s*(activate(?: offer| now)?|add (?:offer|to card)|save (?:offer|to card)|enroll(?: now)?|request (?:a )?call(?: ?back)?|call me(?: back)?|schedule (?:a )?call(?: ?back)?|get a call ?back)\s*$/i;
+const safeLabel = (t) => SAFE.test(t) && !NEVER.test(t);
+async function safeActs(page) {
+  const out = [];
+  const els = page.locator('button:visible, a:visible, [role="button"]:visible');
+  const n = Math.min(await els.count().catch(() => 0), 400);
+  for (let i = 0; i < n && out.length < 8; i++) {
+    const el = els.nth(i);
+    const l = (await el.innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+    if (!l || l.length > 40 || !safeLabel(l)) continue;
+    // What the offer is: the nearest box's first line that is not the button.
+    const c = await el.evaluate((e) => {
+      let box = e.parentElement;
+      for (let k = 0; k < 4 && box && (box.innerText || '').trim().length < 12; k++) box = box.parentElement;
+      const lines = String((box && box.innerText) || '').split(/\n+/).map((x) => x.trim()).filter((x) => x && x !== (e.innerText || '').trim());
+      return (lines[0] || '').slice(0, 80);
+    }).catch(() => '');
+    out.push({ l, c: c.replace(/\d[\d\s-]{6,}\d/g, '') });
+  }
+  return out;
+}
+// Clicks the one button the owner chose, if it is still there and still
+// safe. True when clicked and no code or robot check came up.
+async function clickChosen(page, want) {
+  if (!want || !safeLabel(String(want.l || ''))) return false;
+  const all = await safeActs(page);
+  const at = all.findIndex((x) => x.l.toLowerCase() === String(want.l).toLowerCase() && (!want.c || x.c === want.c));
+  if (at < 0) return false;
+  const els = page.locator('button:visible, a:visible, [role="button"]:visible');
+  const n = Math.min(await els.count().catch(() => 0), 400);
+  let seen = -1;
+  for (let i = 0; i < n; i++) {
+    const el = els.nth(i);
+    const l = (await el.innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+    if (!l || l.length > 40 || !safeLabel(l)) continue;
+    seen++;
+    if (seen !== at) continue;
+    const href = await el.getAttribute('href').catch(() => null);
+    // A link to another website is never followed.
+    if (href && /^https?:/i.test(href) && !sameSite(href, new URL(page.url()).hostname)) return false;
+    await el.click({ timeout: 4000 }).catch(() => {});
+    await sleep(3500);
+    return true;
+  }
+  return false;
 }
 
 // The locked password: AES-GCM under a key wrapped with RSA-OAEP (SHA-256),
@@ -263,8 +317,8 @@ async function signIn(page, cred) {
 }
 
 // ---------- the facts ----------
-const MONEY_LABELS = ['past due amount', 'amount past due', 'past due', 'total amount due', 'amount due', 'minimum payment due', 'minimum payment', 'payment due', 'balance due', 'statement balance', 'new balance', 'current balance', 'available balance', 'account balance', 'total due', 'balance'];
-const DATE_LABELS = ['payment due date', 'due date', 'due by', 'due on', 'pay by'];
+const MONEY_LABELS = ['past due amount', 'amount past due', 'past due', 'total amount due', 'amount due', 'minimum payment due', 'minimum payment', 'payment due', 'balance due', 'statement balance', 'new balance', 'current balance', 'available balance', 'account balance', 'total due', 'available credit', 'credit limit', 'last payment amount', 'last payment', 'rewards balance', 'cash back balance', 'pending charges', 'balance'];
+const DATE_LABELS = ['payment due date', 'due date', 'due by', 'due on', 'pay by', 'last payment date', 'statement date', 'statement closing date'];
 // "$1,234.56", "-$25.00", "($25.00)", "$25.00 CR", "142.37 USD", "142.37".
 const MONEY = /\(?-?\$\s?\d{1,3}(?:,\d{3})+(?:\.\d{2})?\)?(?:\s?CR\b)?|\(?-?\$\s?\d+(?:\.\d{2})?\)?(?:\s?CR\b)?|(?<![\d.,/-])-?\d{1,3}(?:,\d{3})*\.\d{2}(?![\d/-])(?:\s?(?:USD|dollars)\b)?(?:\s?CR\b)?/i;
 const DATE = /\b\d{4}-\d{2}-\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2}(?:,? \d{4})?\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/i;
@@ -284,7 +338,7 @@ function readFacts(text) {
   const take = (labels, re, money) => {
     for (const l of labels) {
       let at = low.indexOf(l);
-      while (at >= 0 && out.length < 6) {
+      while (at >= 0 && out.length < 10) {
         // The value is the first one after the label, up to 160 letters on,
         // but never past the next label (that value is the next label's).
         let after = t.slice(at + l.length, at + l.length + 160);
@@ -303,7 +357,7 @@ function readFacts(text) {
   };
   take(MONEY_LABELS, MONEY, true);
   take(DATE_LABELS, DATE, false);
-  return out.slice(0, 6);
+  return out.slice(0, 10);
 }
 
 // ---------- run ----------
@@ -325,7 +379,7 @@ async function main() {
       const page = await ctx.newPage();
       // Nothing is downloaded and no new window is followed.
       page.on('popup', (p) => p.close().catch(() => {}));
-      let st = 'failed'; let facts = [];
+      let st = 'failed'; let facts = []; let acts = null;
       try {
         await page.goto(s.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
         st = await signIn(page, cred);
@@ -333,15 +387,23 @@ async function main() {
           if (s.read) { await page.goto(s.read, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {}); }
           await sleep(2500);
           if (await codeAsked(page)) st = 'code';
-          else facts = readFacts(await pageText(page));
+          else {
+            let done = '';
+            if (s.click && await clickChosen(page, s.click)) {
+              if (await codeAsked(page)) st = 'code';
+              else if (await robotWall(page)) st = 'robot';
+              else done = String(s.click.l);
+            }
+            if (st === 'ok') { facts = readFacts(await pageText(page)); acts = { a: await safeActs(page), done }; }
+          }
         }
       } catch { st = st === 'failed' ? 'failed' : st; }
       cred.p = ''; cred = null;
       await ctx.close().catch(() => {});
-      await report(s.id, st, facts);
+      await report(s.id, st, facts, acts);
     }
   } finally { await browser.close().catch(() => {}); }
 }
 
 if (require.main === module) main().catch(() => { log('error'); process.exitCode = 1; });
-module.exports = { readFacts, sameSite, regDomain, mayType, unlock, signIn, pageText, leakForms, carries };
+module.exports = { readFacts, safeLabel, safeActs, clickChosen, sameSite, regDomain, mayType, unlock, signIn, pageText, leakForms, carries };
