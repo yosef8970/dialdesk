@@ -996,12 +996,12 @@ function createIvr(deps) {
   // The money menu, December 22: balances two ways first (by kind of
   // account, then bank by bank), cards with due dates, spending, activity,
   // budget, bills, and a question in your own words. The rest is on 0.
-  const BAL_KEYS = 'For your balances by type of account, like checking, savings, certificates of deposit and investments, press 1. Bank by bank, press 2. For credit cards, with due dates, press 3. For spending, press 4. For recent activity and deposits, press 6. For your budget, press 7. For bills and subscriptions, press 8. To ask any question about your money, press 9. To hear it again, press 5. For more choices, press 0. To go back, press star.';
-  const PAGE_NAV = 'To hear it again, press 5. For the other bank choices, press star.';
-  const EACH_KEYS = 'By type, press 1. Bank by bank, press 2. For one bank, press 3, then say its name. For checking, press 4. For savings, press 6. For certificates of deposit, press 7. For investments, press 8. For credit cards, press 9. To hear it again, press 5. For the other money choices, press star.';
-  const ACT_KEYS = 'For more activity, press 1. For money that came in, press 2. For pending charges, press 3. For the biggest charges this month, press 4. To find a charge by its amount, press 6. For one store, press 7. To hear it again, press 5. For the other bank choices, press star.';
-  const BILL_KEYS = 'For every charge that comes back each month, like subscriptions, press 1. To hear it again, press 5. For the other bank choices, press star.';
-  const MORE_KEYS = 'More choices. For money in and money out this month, press 1. For every account one by one, press 2. To hear if you are on track this month, press 3. For the last 3 months, press 4. For this week and last week, press 6. For spending by card, press 7. For your paydays, press 8. To check your banks again now, press 9. To go back, press star.';
+  const BAL_KEYS = 'Press 1 for accounts by type, 2 bank by bank, 3 credit cards, 4 spending, 6 activity, 7 budget, 8 bills, or 9 to ask a question. 5 repeats, 0 for more, star goes back.';
+  const PAGE_NAV = '5 repeats, star goes back.';
+  const EACH_KEYS = 'Press 1 by type, 2 bank by bank, 3 one bank, 4 checking, 6 savings, 7 certificates of deposit, 8 investments, or 9 credit cards. 5 repeats, star goes back.';
+  const ACT_KEYS = 'Press 1 for more, 2 money that came in, 3 pending charges, 4 the biggest charges, 6 a charge by its amount, or 7 one store. 5 repeats, star goes back.';
+  const BILL_KEYS = 'Press 1 for charges that come back each month. 5 repeats, star goes back.';
+  const MORE_KEYS = 'More choices. Press 1 for money in and out this month, 2 every account, 3 on track this month, 4 the last 3 months, 6 this week and last week, 7 spending by card, 8 your paydays, or 9 to check your banks again. Star goes back.';
   // The page a spoken request asked for ("how much do I owe on my credit
   // cards"): bw, and the store's name for "at ShopRite": bm.
   const BAL_PAGES = { spend: 'sp', store: 'st', cards: 'cards', savings: 'sav', budget: 'bg', bills: 'bills', each: 'each', ch: 'ch', in: 'in', pend: 'pend', big: 'big', subs: 'subs', flow: 'flow', pace: 'pace', months: 'months', weeks: 'weeks', bybank: 'bybank', cds: 'cd', investments: 'inv', checking: 'chk', bank: 'bank', types: 'types', amount: 'amt', cat: 'cat', cats: 'cats', catbg: 'catbg', plan: 'plan', move: 'move', fifty: 'fifty', ask: 'ask' };
@@ -1072,10 +1072,22 @@ function createIvr(deps) {
     const some = `${r.relogin && !(Array.isArray(r.relog) && r.relog.length) ? ` ${RELOGIN}` : ''}${slow ? ` ${slow}` : ''}`;
     const head = r.banks > 1 ? `From your ${r.banks} banks. ` : '';
     const nums = Array.isArray(r.nums) ? r.nums : null;
-    const body = nums ? plaidLib.rollupSay(plaidLib.rollup(nums)) : r.accounts.join(' ');
+    // Short: cash, cards and anything to watch. The details are a key away.
+    const body = nums ? shortSum(plaidLib.rollup(nums)) : r.accounts.join(' ');
     let warn = '';
-    try { const d = await moneyData(r); const ci = await cardInfo(d, 1200); const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts, d.sites).concat(ci.warn); if (w.length) warn = ` Warnings: ${w.join(' ')}`; } catch { /* the totals alone */ }
+    try { const d = await moneyData(r); const ci = await cardInfo(d, 1200); const w = moneyLib.warnings(d.set, d.nums, d.txs, now(), d.alerts, d.sites).concat(ci.warn); if (w.length) warn = ` ${w.length === 1 ? 'One warning' : `${w.length} warnings`}: ${w.join(' ')}`; } catch { /* the totals alone */ }
     return menu({ ...s, s: 'bal', bp: undefined }, `${head}${body}${warn}${some} ${BAL_KEYS}`);
+  }
+  // The money summary in a few words (the full totals are on 1).
+  function shortSum(t) {
+    const d = (v) => `${Number(v) < 0 ? 'minus ' : ''}${plaidLib.dollars ? plaidLib.dollars(v) : String(v)}`;
+    const out = [];
+    if (t.cash.n) out.push(`Cash: ${d(t.cash.avail)}${t.cash.n > 1 ? ` in ${t.cash.n} accounts` : ''}.`);
+    if (t.credit.n) out.push(t.credit.owed < 0 ? `Credit cards: a credit of ${d(-t.credit.owed)}.` : `Credit cards: you owe ${d(t.credit.owed)}.`);
+    if (t.cd.n) out.push(`Certificates of deposit: ${d(t.cd.c / 100)}.`);
+    if (t.inv.n) out.push(`Investments: ${d(t.inv.c / 100)}.`);
+    if (!out.length) out.push('No account balance came back from your bank.');
+    return out.join(' ');
   }
   async function balPage(s, part, r, said = '') {
     const d = await moneyData(r);
@@ -1181,7 +1193,7 @@ function createIvr(deps) {
       default: return balShow(t, r);
     }
   }
-  const SPEND_KEYS = 'For spending by category, like groceries and hardware, press 1. For last month, press 2. For one store, press 3, then say its name. For the last 3 months, press 4. For this week and last week, press 6. For spending by card, press 7. To hear if you are on track this month, press 8. For one category, press 9, then say it. To go back, press star.';
+  const SPEND_KEYS = 'Press 1 by category, 2 last month, 3 one store, 4 the last 3 months, 6 this week and last week, 7 by card, 8 on track this month, or 9 one category. Star goes back.';
   // The budget, by category (budget.js). Key 1 the categories, 2 move
   // money between them, 3 make a plan, 4 change one, 6 the monthly total,
   // 7 warnings, 8 rollover, 9 the 50 30 20 check.

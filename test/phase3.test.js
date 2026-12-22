@@ -122,8 +122,8 @@ test('by phone: 7, then 1 asks the confirmation PIN, then reads balances and cha
   assert.equal(srv.plaidSeen.length, 0, 'nothing is read before the PIN');
   r = await c.press(PIN);
   if (/One moment/.test(r.text)) r = await c.post(c.next, {});
-  assert.match(r.text, /^Total cash in /);
-  assert.match(r.text, /For your balances by type of account, like checking, savings, certificates of deposit and investments, press 1\. Bank by bank, press 2\. For credit cards, with due dates, press 3\. For spending, press 4\. For recent activity and deposits, press 6\. For your budget, press 7\. For bills and subscriptions, press 8\. To ask any question about your money, press 9\. To hear it again, press 5\. For more choices, press 0\. To go back, press star\.$/);
+  assert.match(r.text, /^Cash: /);
+  assert.match(r.text, /Press 1 for accounts by type, 2 bank by bank, 3 credit cards, 4 spending, 6 activity, 7 budget, 8 bills, or 9 to ask a question\./);
   r = await c.press('2');
   assert.match(r.text, /ending in 0 0 0 0/);
   r = await c.press('*');
@@ -131,7 +131,7 @@ test('by phone: 7, then 1 asks the confirmation PIN, then reads balances and cha
   assert.match(r.text, /Recent activity: United Airlines, 500 dollars[.,]/);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|100 dollars|United/);
   r = await c.press('*');
-  assert.match(r.text, /^For your balances by type of account/, 'star from a page: the bank choices');
+  assert.match(r.text, /^Press 1 for accounts by type/, 'star from a page: the bank choices');
   r = await c.press('*');
   assert.match(r.text, /^Money\./);
 }, { DIALDESK_CONCIERGE: '' }));

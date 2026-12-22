@@ -19,7 +19,7 @@ test('a demo call: PIN, made-up email, made-up bank, spoken request', async () =
   r = await steps(d, ['123456#', '1', '1']);
   assert.match(r.say, /Rivka Cohen, today\. Shabbos plans\. 2\. Lakewood Water/);
   r = await steps(d, ['123456#', '7', '1', '123456#']);
-  assert.match(r.say, /Total cash in 2 bank accounts/);
+  assert.match(r.say, /Cash: [\d,]+ dollars.* in 2 accounts\./);
   r = await steps(d, ['123456#', '8', { speech: 'when is candle lighting this Friday' }]);
   assert.match(r.say, /candle lighting at/);
   r = await steps(d, ['123456#', '9']);

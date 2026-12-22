@@ -101,7 +101,7 @@ test('by phone: money menu 9, say the question, hear the exact answer; 5 repeats
     await c.press('7');
     let r = await c.press('1');
     if (/One moment/.test(r.text)) r = await c.post(c.next, {});
-    assert.match(r.text, /To ask any question about your money, press 9\./);
+    assert.match(r.text, /or 9 to ask a question\./);
     r = await c.press('9');
     assert.match(r.text, /Ask your question about your money after the tone/);
     r = await c.sayWords('how much did I spend in ever green last week');
@@ -112,6 +112,6 @@ test('by phone: money menu 9, say the question, hear the exact answer; 5 repeats
     r = await c.press('5');
     assert.match(r.text, /you spent 85 dollars and 10 cents/);
     r = await c.press('*');
-    assert.match(r.text, /For your balances by type of account/);
+    assert.match(r.text, /Press 1 for accounts by type, 2 bank by bank, 3 credit cards, 4 spending, 6 activity, 7 budget, 8 bills, or 9 to ask a question\./);
   } finally { await srv.close(); }
 });

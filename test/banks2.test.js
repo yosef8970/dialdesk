@@ -140,12 +140,11 @@ test('by phone: CDs and investments in the totals; 6 by type; 1 then 7 investmen
   await c.press('7');
   await c.press('1');
   let r = await after(c, await c.press(PIN));
-  assert.match(r.text, /Certificates of deposit: 22,500 dollars in 3 certificates of deposit, all at Santander Bank\./);
-  assert.match(r.text, /Investments: worth 3,100 dollars in 1 investment account, at Robinhood\./);
-  assert.match(r.text, /For your balances by type of account, like checking, savings, certificates of deposit and investments, press 1\./);
+  assert.match(r.text, /Certificates of deposit: 22,500 dollars\. Investments: 3,100 dollars\./);
+  assert.match(r.text, /Press 1 for accounts by type, 2 bank by bank, 3 credit cards, 4 spending, 6 activity, 7 budget, 8 bills, or 9 to ask a question\./);
   r = await c.press('1');
   assert.match(r.text, /^Checking: .*Certificates of deposit: 22,500 dollars.*Investments: worth 3,100 dollars.*Everything together, minus what you owe/);
-  assert.match(r.text, /For certificates of deposit, press 7\. For investments, press 8\./);
+  assert.match(r.text, /7 certificates of deposit, 8 investments, or 9 credit cards\./);
   r = await c.press('8');
   assert.match(r.text, /^Robinhood investment account ending in 5 5 5 5, a brokerage account: worth 3,155 dollars\. Today it is up 61 dollars, 2 percent\./);
   assert.match(r.text, /Apple, 10 shares, 2,555 dollars, up 55 dollars, 2\.2 percent today\./);
