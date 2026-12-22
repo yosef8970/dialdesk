@@ -163,7 +163,7 @@ function applySettings(env, saved) {
   const cap = (key, fallback, want) => String(Math.min(Number(env[key]) > 0 ? Number(env[key]) : fallback, want));
   const out = {
     ...env,
-    DIALDESK_CONNECT: s.connect && env.DIALDESK_CONNECT === 'on' ? 'on' : 'off',
+    DIALDESK_CONNECT: s.connect && env.DIALDESK_CONNECT !== 'off' ? 'on' : 'off',
     DIALDESK_SHOP_SPEECH: s.shopSpeech ? 'on' : 'off',
     DIALDESK_SPEECH: s.speech ? 'on' : 'off',
     DIALDESK_VOICE: s.voice,

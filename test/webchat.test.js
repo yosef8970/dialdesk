@@ -49,7 +49,8 @@ test('not set up: tells you where to turn it on', async () => {
 });
 
 test('by phone: find the chat, start it, form, hear the agent, answer, end', async () => {
-  const srv = await startServer(ENV);
+  // With connecting calls turned off by the owner, the chat is offered instead.
+  const srv = await startServer({ ...ENV, DIALDESK_CONNECT: 'off' });
   try {
     const c = new Call(srv);
     await c.dial(); await c.press(PIN);

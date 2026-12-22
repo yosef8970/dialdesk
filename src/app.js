@@ -52,7 +52,10 @@ function configFromEnv(env) {
     mailFolders: parseJson(env.DIALDESK_MAIL_FOLDERS, null),
     // Connecting the caller to another number (a store) costs
     // about 2 cents a minute on Twilio (both call legs): off unless set to "on".
-    connect: env.DIALDESK_CONNECT === 'on',
+    // On unless the owner turns it off in Twilio (DIALDESK_CONNECT=off). The
+    // website's Settings switch is the everyday control (src/settings.js).
+    // Older installs had no such setting: missing means on (LESSONS.md).
+    connect: env.DIALDESK_CONNECT !== 'off',
     banks: parseJson(env.DIALDESK_BANKS, null),
     geltNumber: String(env.DIALDESK_GELT_NUMBER || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''),
     // PIN entry ends by itself after this many digits (pound still works).

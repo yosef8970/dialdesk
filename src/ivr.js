@@ -3916,7 +3916,7 @@ function createIvr(deps) {
   }
   function investCall(s) {
     if (!DESK) return marketsSay(s, NO_DESK);
-    if (!cfg.investPhone) return marketsSay(s, 'That key is not an option. ');
+    if (!cfg.investPhone) return marketsSay(s, 'No invest-by-phone line is chosen yet. To choose one, open your website, Today. ');
     if (!cfg.connect) return marketsSay(s, 'Connecting calls is turned off on your website, in Settings. ');
     return connect({ ...s, s: 'tdm' }, cfg.investPhone, cfg.investName || 'your invest by phone line', 'Dialdesk only connects the call. It never moves money, and it does not hear or keep anything you type to them. ') || marketsSay(s, 'I cannot call that number from here. ');
   }
@@ -3924,7 +3924,7 @@ function createIvr(deps) {
     if (k === '*') return todayMenu(s);
     if (k === '5') return marketsSay(s);
     if (k === '1') return stockAsk(s);
-    if (k === '2' && cfg.investPhone) return investCall(s);
+    if (k === '2') return investCall(s);
     return marketsSay(s, 'That key is not an option. ');
   }
 

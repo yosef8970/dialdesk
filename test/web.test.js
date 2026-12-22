@@ -392,7 +392,8 @@ test('guide page: every inline script parses (a stray apostrophe once broke the 
   const scripts = [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter((m) => !/type=/.test(m[1] || ''));
   assert.ok(scripts.length >= 1);
   for (const m of scripts) assert.doesNotThrow(() => new vm.Script(m[2]), 'a script in guide/index.html does not parse');
-  assert.equal(require('../src/shop/guide'), require('../src/shop/theme').buildGuide(html), 'run node scripts/sync-guide.js');
+  const news = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'whatsnew.json'), 'utf8'));
+  assert.equal(require('../src/shop/guide'), require('../src/shop/theme').buildGuide(require('../src/shop/news').fillNews(html, news)), 'run node scripts/sync-guide.js');
 });
 
 test('website: tips from Contact a company calls are listed under Services, and can be cleared', async () => {

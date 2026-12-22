@@ -1,0 +1,82 @@
+# On every push to main (tester list 6, item 4): the full test suite and the
+# fresh-install check first. Only if both pass, the Twilio Function and the
+# Cloudflare Worker are deployed, then mydialdesk.com and a test call path
+# are checked. If the deploy or the check fails, the build that was live
+# before goes back live by itself, and the run shows why.
+# Runs only in the owner's own repository, with the keys the owner typed on
+# GitHub's Secrets page (never in the code): TWILIO_ACCOUNT_SID,
+# TWILIO_API_KEY, TWILIO_API_SECRET, and for the Worker CLOUDFLARE_API_TOKEN
+# and CLOUDFLARE_ACCOUNT_ID.
+name: deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.repository == 'yosef8970/dialdesk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - name: Full test suite
+        run: npm test
+      - name: Fresh install check
+        run: bash scripts/fresh-install.sh "$GITHUB_WORKSPACE"
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HAS_TWILIO: ${{ secrets.TWILIO_API_SECRET != '' }}
+      HAS_WORKER: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Keys on GitHub's Secrets page
+        run: |
+          if [ "$HAS_TWILIO" != "true" ]; then
+            echo "::warning::Nothing deployed: the Twilio keys are not on GitHub's Secrets page yet."
+          fi
+      - name: Build the bundle
+        if: env.HAS_TWILIO == 'true'
+        run: node scripts/build-twilio.js
+      - name: Deploy the Twilio Function
+        id: tw
+        if: env.HAS_TWILIO == 'true'
+        run: node scripts/deploy-twilio.js
+        env:
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_API_KEY: ${{ secrets.TWILIO_API_KEY }}
+          TWILIO_API_SECRET: ${{ secrets.TWILIO_API_SECRET }}
+      - name: Deploy the Worker
+        if: env.HAS_TWILIO == 'true' && env.HAS_WORKER == 'true'
+        run: node scripts/deploy-worker.js "${{ steps.tw.outputs.domain }}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Check mydialdesk.com and a test call
+        if: env.HAS_TWILIO == 'true'
+        run: |
+          sleep 15
+          node scripts/check-live.js "${{ steps.tw.outputs.domain }}"
+      - name: Roll back to the build that was live before
+        if: failure() && steps.tw.outputs.previous != ''
+        run: node scripts/deploy-twilio.js rollback "${{ steps.tw.outputs.previous }}"
+        env:
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_API_KEY: ${{ secrets.TWILIO_API_KEY }}
+          TWILIO_API_SECRET: ${{ secrets.TWILIO_API_SECRET }}

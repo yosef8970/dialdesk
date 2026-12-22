@@ -20,6 +20,16 @@ for (const f of files) {
   const key = path.relative(root, f).split(path.sep).join('/');
   out += `__mods[${JSON.stringify(key)}] = function (module, exports, require) {\n${fs.readFileSync(f, 'utf8')}\n};\n`;
 }
+// The version, kept in the bundle (src/version.js): the commit and its date,
+// and the What's new list as it was at this commit.
+const { execSync } = require('child_process');
+const git = (c) => { try { return execSync(`git ${c}`, { cwd: path.join(__dirname, '..'), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return ''; } };
+const version = {
+  commit: String(process.env.GITHUB_SHA || git('rev-parse HEAD')).slice(0, 7),
+  built: git('log -1 --format=%cI') || new Date().toISOString(),
+  news: JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'whatsnew.json'), 'utf8')),
+};
+out += `__mods["version.js"] = function (module) {\nmodule.exports = ${JSON.stringify(version)};\n};\n`;
 out += "module.exports = __req('index.js', './app');\n";
 fs.mkdirSync(path.join(__dirname, '..', 'assets'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, '..', 'assets', 'dialdesk.private.js'), out);

@@ -2,7 +2,9 @@
 # Fresh install check, run before each deploy (LESSONS.md): a clean clone with
 # no settings at all, then npm test, the Twilio build (and that the bundle
 # loads), then the first call from the website's steps (PIN, 5, 1, ZIP) and
-# every main-menu key with nothing connected (test/fresh.test.js).
+# every main-menu key with nothing connected, then, with the settings the
+# setup prompt makes (and an older install's), one taxi call (2, 2, 1) and one
+# speed dial (test/fresh.test.js).
 # Usage: bash scripts/fresh-install.sh [repository path or URL]
 # Only committed files are in the clone, so commit first.
 set -euo pipefail

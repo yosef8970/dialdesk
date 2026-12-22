@@ -43,7 +43,8 @@ test('fresh install: every main-menu key answers, and what is not connected says
     [['1'], /Email is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connections page/],
     [['2'], /^Getting around\. /],
     [['2', '1'], /Directions need Google Maps, on your website, on the Connections page/],
-    [['2', '2'], /Connecting calls is turned off on your website, in Settings/],
+    // Connecting calls is on in a fresh install (tester list 6, item 1).
+    [['2', '2'], /^Call a car or taxi\. For taxis and car services near you/],
     [['2', '3'], /Flights need a free Serp A P I key\. Add it on your website, on the Connections page/],
     [['2', '4'], /Trips and outings need Google Maps, on your website, on the Connections page/],
     [['3'], /^Shopping\. /],
@@ -255,4 +256,39 @@ test('"will it rain motzei Shabbos" is the weather on Saturday night, not Shabbo
   assert.deepEqual(rules('what is the weather motzai shabbat'), { do: 'weather', day: 'motzei shabbos' });
   assert.equal(rules('when is motzei shabbos').do, 'zmanim');
   assert.equal(rules('when does shabbos end').do, 'zmanim');
+});
+
+// Tester list 6, items 1 and 10: an install made before DIALDESK_CONNECT was
+// needed (no such setting in Twilio), updated to this version, must connect
+// calls: a taxi from the list, and speed dial. Only the owner's
+// DIALDESK_CONNECT=off, or the website's Settings switch, turns it off.
+test('old install, updated: with no DIALDESK_CONNECT, calls connect; off still turns it off', async () => {
+  const { applySettings } = require('../src/settings');
+  assert.equal(applySettings({}, { connect: true }).DIALDESK_CONNECT, 'on', 'website switch on, no Twilio setting');
+  assert.equal(applySettings({ DIALDESK_CONNECT: 'off' }, { connect: true }).DIALDESK_CONNECT, 'off', 'the owner kill switch wins');
+  assert.equal(applySettings({}, { connect: false }).DIALDESK_CONNECT, 'off', 'the website switch turns it off');
+  // The setup's first extra is Google Maps (a fake one here); nothing sets DIALDESK_CONNECT.
+  // Both the settings the setup prompt makes now (DIALDESK_CONNECT=on) and an
+  // older install's (no such setting).
+  for (const connect of [undefined, 'on']) {
+  const old = { ...BARE, GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_WEATHER_LAT: '40.0954', DIALDESK_WEATHER_LON: '-74.2221', DIALDESK_WEATHER_PLACE: 'Lakewood' };
+  delete old.DIALDESK_CONNECT;
+  if (connect) old.DIALDESK_CONNECT = connect;
+  const srv = await startServer(old);
+  try {
+    // A taxi: 2, 2, 1, then the first one on the list is connected.
+    let c = await signIn(srv);
+    await c.press('2'); await c.press('2');
+    let r = await c.press('1');
+    assert.doesNotMatch(r.text, /turned off/);
+    for (let i = 0; i < 3 && !/<Dial[\s>]/.test(r.xml); i++) r = await c.press('1');
+    assert.match(r.xml, /<Dial[\s>]/, 'a taxi is connected');
+    // Speed dial: pound, then 1.
+    await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }]);
+    c = await signIn(srv);
+    await c.press('#');
+    r = await c.press('1');
+    assert.match(r.xml, /<Number>\+17325550188<\/Number>/, 'speed dial 1 is called');
+  } finally { await srv.close(); }
+  }
 });

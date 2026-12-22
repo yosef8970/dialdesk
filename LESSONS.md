@@ -294,3 +294,43 @@ with these fixes already in place.
 - **A certificate of deposit is not savings, and an investment is not cash.** Plaid calls a CD a depository account; it is now its own group, and investments are read from their holdings with today's move.
 - GitHub's free scheduled Action does not run hourly in practice: in December 2026 it ran every 3 to 7 hours. Never promise users "within an hour" for anything driven by it (alert calls, trip alerts); say "a few hours".
 - Clock-shift test runs catch tests that hard-code "this month" (like '2026-12'); build dates in tests from the current clock instead.
+
+## Updates and connecting calls (tester list 6, December 22)
+
+- **Connecting calls must be on after setup.** Connecting used to need
+  `DIALDESK_CONNECT=on` in Twilio, which nothing in the setup set, so every new
+  line had taxis, speed dial, airlines, the shul, Gelt and the bank turned off,
+  and the website could only turn it off. Now it is on unless the owner sets
+  `DIALDESK_CONNECT=off` (a kill switch); the everyday control is the On/Off
+  switch in the website's Settings. The setup prompt sets `DIALDESK_CONNECT=on`
+  anyway, and `scripts/fresh-install.sh` places a taxi call (2, 2, 1) and a
+  speed dial with the setup's own settings.
+- **Fixes on GitHub do not reach existing installs; every change that needs a
+  new setting must include a migration and appear in What's new.** Each owner
+  runs their own copy in their own Twilio account. A new setting gets a safe
+  default in the code, so an older install that never had it keeps working
+  (test/fresh.test.js starts from an "old install" with no
+  `DIALDESK_CONNECT`). Add a line to whatsnew.json (newest first, plain words,
+  one line each; `"mailScript": true` when the Google Apps Script changed): it
+  is shown on mydialdesk.com, and each install's home page compares it with
+  its own copy, once a day, read-only, and offers the update message. Nothing
+  updates by itself: each owner approves their own update.
+- **Updating an install:** read this file, keep every saved setting, list and
+  key in Twilio exactly as it is, run the tests and `scripts/fresh-install.sh`,
+  deploy, call the line once, and check Twilio's error log.
+- **Support fixes arrive from the daily support task as small merged pull
+  requests** (branches `support-YYYYMMDD-N`), after an independent review. It
+  never changes the protected areas: the PIN, login, sessions, security, the
+  vault and keys, money and Plaid, orders and payments, sending email, placing
+  or connecting calls, alert calls, the login helper, the Worker's security
+  headers, GitHub workflows, package.json dependencies, and scripts.
+- **Every push to main is tested, then deployed by GitHub** (.github/workflows/deploy.yml):
+  the full test suite and `scripts/fresh-install.sh` first; only if both pass,
+  the Twilio Function and the Worker are deployed and mydialdesk.com and a test
+  call path are checked. If the check fails, the previous Twilio build goes
+  back live by itself.
+- **Key pages move.** Anthropic's key page is now
+  platform.claude.com/keys/api-keys (the old console.anthropic.com address
+  redirects there). Telnyx drops the `#/...` part of a link after sign-in, so
+  the fax steps say where to click after signing in instead of linking deep.
+

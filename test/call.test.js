@@ -285,7 +285,7 @@ test('banks: with connecting off, transfers stay off and nothing is dialed', () 
   assert.match(r.text, /Your bank is set to Example Bank/);
   assert.match(r.text, /never ask for a banking password, PIN or code/);
   assert.doesNotMatch(r.xml, /<Dial/);
-}, { DIALDESK_BANK_NAME: 'Example Bank' }));
+}, { DIALDESK_BANK_NAME: 'Example Bank', DIALDESK_CONNECT: 'off' }));
 
 test('maps say plainly when no maps key is set', () => withServer(async (srv) => {
   const c = await login(srv);

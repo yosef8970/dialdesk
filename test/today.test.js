@@ -49,6 +49,12 @@ test('Today menu: the date, the weather and the markets; no news', () => withSer
   r = await c.press('*');
   assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
   assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 0, 'no news is read');
+  // Tester list 6, item 13: with no invest line chosen, 2 says how to choose one.
+  const c2 = await login(srv);
+  await c2.press('5'); await c2.press('2');
+  r = await c2.press('2');
+  assert.match(r.text, /^No invest-by-phone line is chosen yet\. To choose one, open your website, Today\./);
+  assert.doesNotMatch(r.xml, /<Dial/);
 }, { DIALDESK_STOCKS: '["AAPL"]' }, { now: () => NOW }));
 
 test('speed dial in one step: pound, then the number; the main help says so; no other shortcuts', () => withServer(async (srv) => {
