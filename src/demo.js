@@ -137,8 +137,8 @@ async function newCopy(now) {
   // Made-up shuls and minyan times near the demo's home (key 6, and "Mincha
   // near home"), kept where a finished search would keep them, so nothing is
   // searched. The names say they are made up.
-  // A made-up address book, for speed dial and "call Mom".
-  try { await store.set('book', [{ name: 'Mom', phone: '7325550188' }, { name: 'Rivka Cohen', phone: '7325550142' }]); } catch { /* none */ }
+  // A made-up address book (emails only: it keeps no phone numbers).
+  try { await store.set('book', [{ name: 'Mom', email: 'mom@example.com' }, { name: 'Rivka Cohen', email: 'rivka@example.com' }]); } catch { /* none */ }
   try { await store.set(`mnarea:${Number(env.DIALDESK_WEATHER_LAT).toFixed(3)},${Number(env.DIALDESK_WEATHER_LON).toFixed(3)}`, demoShuls(), 3 * 24 * 3600); } catch { /* key 6 then searches and finds none */ }
   return app;
 }

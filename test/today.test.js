@@ -57,25 +57,6 @@ test('Today menu: the date, the weather and the markets; no news', () => withSer
   assert.doesNotMatch(r.xml, /<Dial/);
 }, { DIALDESK_STOCKS: '["AAPL"]' }, { now: () => NOW }));
 
-test('speed dial in one step: pound, then the number; the main help says so; no other shortcuts', () => withServer(async (srv) => {
-  await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }]);
-  let c = await login(srv);
-  const h = await c.press('0');
-  assert.match(h.text, /To call someone on your speed dial, press pound, then their number\./);
-  assert.match(h.text, /To go back, press star\.$/);
-  c = await login(srv);
-  let r = await c.press('#');
-  assert.match(r.text, /^Speed dial number\?$/);
-  assert.equal(r.gather.numDigits, '1');
-  r = await c.press('1');
-  assert.match(r.xml, /<Number>\+17325550188<\/Number>/, 'speed dial 1 is called');
-  c = await login(srv);
-  await c.press('#');
-  r = await c.press('7');
-  assert.match(r.text, /^No one is saved as number 7\. /);
-  assert.doesNotMatch(r.xml, /<Dial/);
-  for (const x of c.history) assert.doesNotMatch(x.text, /shortcut/i);
-}, { DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
 
 test('say what you want: words go straight to the right place', () => {
   const cases = {
@@ -101,10 +82,11 @@ test('say what you want: words go straight to the right place', () => {
 });
 
 test('say what you want on the phone: no news, weather at home, call a saved person, a question', () => withServer(async (srv) => {
+  // An old address book entry with a phone number: never called (tester list 7).
   await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }]);
   const c = await login(srv);
   let r = await c.press('8');
-  assert.match(r.text, /^Assistant\. Ask me anything, or tell me what to do, like: call Mom, send an email, or Mincha near home\. To go back, press star\./);
+  assert.match(r.text, /^Assistant\. Ask me anything, or tell me what to do, like: call ShopRite, send an email, or Mincha near home\. To go back, press star\./);
   assert.match(r.xml, /input="dtmf speech"/);
   r = await c.sayWords('the news please');
   assert.match(r.text, /^Dialdesk does not read the news\. For the weather, press 1\./);
@@ -116,8 +98,8 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   assert.match(r.text, /^Main menu\./);
   await c.press('8');
   r = await c.sayWords('call my mother');
-  assert.match(r.text, /Connecting you to Mom\./);
-  assert.match(r.xml, /\+17325550188/);
+  assert.doesNotMatch(r.text, /Connecting you to Mom/);
+  assert.doesNotMatch(r.xml, /\+17325550188/, 'the address book keeps no numbers to call');
   assert.ok(!srv.logs.some((l) => /mother|7325550188/.test(l)), 'what was said and the number stay out of the logs');
   // The same keys a caller would press.
   const say = async (words) => { const k = await login(srv); await k.press('8'); return k.sayWords(words); };
@@ -138,15 +120,6 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   assert.doesNotMatch(r.text, /^Best price for your shopping list\./, 'the item asked about is priced, not the whole list');
 }, { DIALDESK_WEATHER_LAT: '40.7128', DIALDESK_WEATHER_LON: '-74.0060', DIALDESK_WEATHER_PLACE: 'Home', DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
 
-test('speed dial: 4, then 4, lists saved phone numbers; one key connects', () => withServer(async (srv) => {
-  await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }, { name: 'Dr Cohen', phone: '7325550177' }, { name: 'Shoprite', email: 'x@y.com' }]);
-  const c = await login(srv);
-  await c.press('4');
-  let r = await c.press('4');
-  assert.match(r.text, /^Speed dial\. For Mom, press 1\. For Dr Cohen, press 2\. To go back, press star\.$/);
-  r = await c.press('2');
-  assert.match(r.text, /Connecting you to Dr Cohen/);
-}, { DIALDESK_CONNECT: 'on' }, { now: () => NOW }));
 
 test('packages: numbers found in tracking links, the place from the email, carrier by number shape', () => {
   const p = P.detect({ id: 'a', from: 'Target', date: 1, subject: 'Your order has shipped', text: 'Track it: https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111899223197428490 . It arrived at the USPS facility in Kearny, NJ.' });
@@ -290,16 +263,6 @@ test('section words stay in their section: "school" is not changed outside the m
   assert.equal(require('../src/intent').rules('school supplies').do, 'ask');
 });
 
-test('call a saved name the phone heard a little wrong: it asks first, then calls', () => withServer(async (srv) => {
-  await srv.store.set('book', [{ name: 'Shloimie Katz', phone: '7325550166' }, { name: 'Mom', phone: '7325550188' }]);
-  const c = await login(srv);
-  await c.press('8');
-  let r = await c.sayWords('call Shloimy');
-  assert.match(r.text, /^Did you mean Shloimie Katz, from your address book\? To call, press 1\. If not, press 2/);
-  assert.doesNotMatch(r.xml, /<Dial/);
-  r = await c.press('1');
-  assert.match(r.xml, /<Number>\+17325550166<\/Number>/);
-}, { DIALDESK_CONNECT: 'on' }));
 
 test('say what you want: "Lutzk shul" goes straight to that shul', () => withServer(async (srv) => {
   const c = await login(srv);
@@ -308,49 +271,9 @@ test('say what you want: "Lutzk shul" goes straight to that shul', () => withSer
   assert.match(r.text, /Bais Medrash Lutzk\. 520 New Egypt Rd, Lakewood/);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_WEATHER_LAT: '40.0954', DIALDESK_WEATHER_LON: '-74.2221', DIALDESK_WEATHER_PLACE: 'Lakewood' }));
 
-test('call by name: two saved names match, so it asks which one and never dials', () => withServer(async (srv) => {
-  await srv.store.set('book', [{ name: 'Avi Cohen', phone: '7325550101' }, { name: 'Ari Cohen', phone: '7325550102' }, { name: 'Mom', phone: '7325550188' }, { name: 'Mommy Rivka', phone: '7325550189' }]);
-  const c = await login(srv);
-  await c.press('8');
-  let r = await c.sayWords('call Cohen');
-  assert.match(r.text, /^Did you mean Avi Cohen\? Press 1\. Ari Cohen, press 2\. To go back, press star\./);
-  assert.doesNotMatch(r.xml, /<Dial/);
-  r = await c.press('2');
-  assert.match(r.xml, /<Number>\+17325550102<\/Number>/);
-}, { DIALDESK_CONNECT: 'on' }));
 
-test('call by name: "call Mommy" with Mom and Mommy Rivka saved asks', () => withServer(async (srv) => {
-  await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }, { name: 'Mommy Rivka', phone: '7325550189' }]);
-  const c = await login(srv);
-  await c.press('8');
-  const r = await c.sayWords('call Mommy');
-  assert.match(r.text, /^Did you mean .*Press 1\. .*press 2\. To go back, press star\./);
-  assert.doesNotMatch(r.xml, /<Dial/);
-}, { DIALDESK_CONNECT: 'on' }));
 
-test('call by name: "call Abi" sounds like Avi and Ari, so it asks instead of searching', () => withServer(async (srv) => {
-  await srv.store.set('book', [{ name: 'Avi', phone: '7325550101' }, { name: 'Ari', phone: '7325550102' }]);
-  const c = await login(srv);
-  await c.press('8');
-  const r = await c.sayWords('call Abi');
-  assert.match(r.text, /^Did you mean (Avi|Ari)\? Press 1\. (Avi|Ari), press 2\. To go back, press star\./);
-  assert.doesNotMatch(r.xml, /<Dial/);
-  assert.doesNotMatch(r.text, /looking on the web/);
-}, { DIALDESK_CONNECT: 'on' }));
 
-test('call by name: a dash in a saved name counts as a space', () => withServer(async (srv) => {
-  await srv.store.set('book', [{ name: 'Yaakov-Moshe', phone: '7325550177' }]);
-  const c = await login(srv);
-  await c.press('8');
-  let r = await c.sayWords('call Yaakov  Moshe');
-  assert.match(r.xml, /<Number>\+17325550177<\/Number>/);
-  const c2 = await login(srv);
-  await c2.press('8');
-  r = await c2.sayWords('call yakov moishe');
-  assert.match(r.text, /^Did you mean Yaakov-Moshe, from your address book\? To call, press 1\./);
-  r = await c2.press('1');
-  assert.match(r.xml, /<Number>\+17325550177<\/Number>/);
-}, { DIALDESK_CONNECT: 'on' }));
 
 test('911: key 8 and the phone finder say to hang up and dial 9 1 1, with no search and no dial', () => withServer(async (srv) => {
   const c = await login(srv);

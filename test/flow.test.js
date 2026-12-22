@@ -237,13 +237,14 @@ test('call a car: one list on 1 with Jewish car services first, saved on 2, Uber
     let c = await login(srv);
     await c.press('2');
     let r = await c.press('2');
-    assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, Jewish car services first, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
+    assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
     r = await c.press('1');
-    assert.match(r.text, /Taxis and car services near Lakewood, from Google Maps\. First, the \d Jewish car services?, .*Press a number anytime to call one\. 1\. Heimish Car Service/);
+    assert.match(r.text, /Taxis and car services near Lakewood\. Press a number anytime to call one\. 1\. Heimish Car Service/);
     r = await c.press('*');
     assert.match(r.text, /^Call a car or taxi\./, 'star goes back to the car menu');
     c = await login(srv);
     r = await c.sayWords('call me a Jewish taxi');
-    assert.match(r.text, /First, the \d Jewish car services?/);
+    assert.match(r.text, /Taxis and car services near Lakewood\. Press a number anytime to call one\. 1\. Heimish Car Service/);
+    assert.doesNotMatch(r.text, /Jewish/, 'Jewish ones come first without saying so');
   }, { ...HOME, DIALDESK_CONNECT: 'on' });
 });

@@ -623,8 +623,7 @@ function createIvr(deps) {
       case 'tdn': return todayMenu(s);
       case 'tdm': return marketsKey(s, digits);
       case 'tdsq': return stockHeard(s, digits, speech);
-      case 'sd': return speedKey(s, digits);
-      case 'sdh': return speedPound(s, digits);
+      case 'sd': case 'sdh': return askMenu(s);
       case 'pktype': return pkgTyped(s, digits);
       case 'pktl': return pkgTypedKey(s, digits);
       case 'g2': return goKey(s, digits);
@@ -870,7 +869,7 @@ function createIvr(deps) {
   const MAIN_PROMPT = `${only(AREA_LIST.map((a) => [a.key, `${!DESK && a.sayNoPay ? a.sayNoPay : a.say}, press ${a.key}.`]))} To end the call, press 9. For help, press 0.`;
   // The way in: say what you want first. Speech is on only here, once a
   // call (each listen costs about 2 cents), and keys still work.
-  const MAIN_SAY = 'How may I help you? Please tell me what you need, for example, Mincha near home, or call Mom. For the full list of options, press 0.';
+  const MAIN_SAY = 'How may I help you? Please tell me what you need, for example, Mincha near home, or call ShopRite. For the full list of options, press 0.';
   // The start listens a little longer: callers often pause before they speak.
   const START_OPTS = () => ({ input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', hints: SAY_HINTS });
   // The keys in brief (0 at the main menu); 0 again gives the full sentences.
@@ -885,7 +884,8 @@ function createIvr(deps) {
     // Before 4 AM it is still the night before: "Good evening".
     return `Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 17 ? 'afternoon' : 'evening'}${short ? '.' : ', and welcome to Dialdesk.'}`;
   }
-  const SPEED_HINT = 'To call someone on your speed dial, press pound, then their number. ';
+  // No speed dial: the address book keeps no phone numbers (tester list 7).
+  const SPEED_HINT = '';
   const MAIN_HELP = 'On every menu, star goes back. To hear where to find each thing, press 0 again.';
   // Where to find each thing, by what people look for (0, 0, 0 at the
   // main menu). Short pages; the first key of any line goes there.
@@ -894,7 +894,7 @@ function createIvr(deps) {
     'Your emails: 1, then 1. Write an email: 1, then 2. Your packages: 1, then 3. A letter by mail or fax: 1, then 6. Bank balances: 7, then 1. Paying someone through Gelt or your bank: 7, then 2.' + (AGENTS ? ' An agent like Shopasgo: 7, then 3.' : ''),
     'Directions: 2, then 1. Places nearby, like kosher food, a shul or a pharmacy: 2, 1, then 2. A taxi or car service: 2, then 2. Flights: 2, then 3. Trips and Chol HaMoed outings: 2, then 4.',
     'The best price for your shopping list: 3, then 1. Your list: 3, then 2. Your orders: 3, then 4.',
-    'Find a phone number: 4, then 1. Reach a company without logging in: 4, then 2. Your address book: 4, then 3. Speed dial: 4, then 4. Ask the assistant any question: 8.',
+    'Find a phone number: 4, then 1. Reach a company without logging in: 4, then 2. Your address book: 4, then 3. Ask the assistant any question: 8.',
   ];
   // Lines for parts that are turned off are left out.
   const INDEX = INDEX_ALL.map((pg) => pg.split(/(?<=\.)\s+(?=[A-Z])/).filter((x) => { const k = /:\s*(\d)/.exec(x); return !k || !offKey(k[1]); }).join(' ')).filter((pg) => /:\s*\d/.test(pg));
@@ -1777,8 +1777,6 @@ function createIvr(deps) {
       case '8': return sayWhat(s);
       case '9': log('hangup', { reason: 'caller' }); return goodbye(s);
       case '*': return render(s);
-      // Speed dial in one step: pound, then the person's number.
-      case '#': return menu({ ...s, s: 'sdh' }, 'Speed dial number?', { numDigits: 1, timeout: 5 });
       default: return menu(s, 'That key is not an option. ' + MAIN_KEYS);
     }
   }
@@ -1864,7 +1862,7 @@ function createIvr(deps) {
   // Call a car or taxi: the same keys every time.
   // 1 taxis and car services near you (Jewish car services first, on their
   // own, no separate key), 2 the caller's saved car services, 3 Uber, 8 add one.
-  const CAR_PROMPT = 'For taxis and car services near you, Jewish car services first, press 1. For your saved car services, press 2. For Uber, press 3. To add a car service, press 8. For more choices, press 0. To go back, press star.';
+  const CAR_PROMPT = 'For taxis and car services near you, press 1. For your saved car services, press 2. For Uber, press 3. To add a car service, press 8. For more choices, press 0. To go back, press star.';
   async function carMenu(s, pre = '') {
     if (!cfg.connect) return goMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
     const keys = /^Help\. /.test(pre) ? CAR_PROMPT.replace(' For more choices, press 0.', '') : CAR_PROMPT;
@@ -1968,7 +1966,8 @@ function createIvr(deps) {
     const show = list.slice(page * 6, page * 6 + 6);
     const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : t.web ? ', found on the web' : ''}.`).join(' ');
     const more = list.length > (page + 1) * 6 ? ' For more, press 9.' : page ? ' To start the list again, press 9.' : '';
-    const head = `Taxis and car services near ${area.name}, from Google Maps${list.some((t) => t.web) ? ' and the web' : ''}${jw ? `. First, ${jw === 1 ? 'the 1 Jewish car service' : `the ${jw} Jewish car services`}, as found when searching for Jewish and heimish car services there` : ''}. `;
+    // Jewish car services come first, without saying so (tester list 7).
+    const head = `Taxis and car services near ${area.name}. `;
     return menu({ ...s, s: 'taxi', tp: page, tx: show.map((t) => (t.website ? { name: t.name, number: t.number, website: t.website } : { name: t.name, number: t.number })) }, `${pre}${page ? '' : head}Press a number anytime to call one. ${lines}${more} For a different ZIP code, press 8. To go back, press star.`);
   }
   async function taxiKey(s, k, from) {
@@ -2448,7 +2447,7 @@ function createIvr(deps) {
     // Anywhere else: say it, then pick up that menu again.
     return goOn(x.s, (pre || 'OK.').trim());
   }
-  const AB_PROMPT = 'Address book. To add a person or place, press 1. To hear your contacts and call or remove one, press 2. To go back, press star.';
+  const AB_PROMPT = 'Address book. To add a person or place, press 1. To hear your contacts and change or remove one, press 2. To go back, press star.';
   function bookMenu(s, pre = '') {
     if (!deps.store) return askMenu(s, 'The address book is not set up on this line. ');
     return menu({ ...s, s: 'ab', ai: undefined }, pre + AB_PROMPT);
@@ -2473,14 +2472,14 @@ function createIvr(deps) {
     return bookKind({ ...s, s: 'abkind' }, `${name}. `);
   }
   function bookKind(s, pre = '') {
-    return menu({ ...s, s: 'abkind' }, pre + 'What do you want to save? For a mailing address, press 1. For an email address, press 2. For a fax number, press 3. For a phone number, press 4. To cancel, press star.');
+    return menu({ ...s, s: 'abkind' }, pre + 'What do you want to save? For a mailing address, press 1. For an email address, press 2. For a fax number, press 3. To cancel, press star.');
   }
   async function bookKindKey(s, k) {
     if (k === '*' && s.abr) return backHere(s, s.sv ? '' : 'Nothing was saved. ');
     if (k === '*') return bookMenu({ ...s, sv: undefined }, s.sv ? 'Done. ' : 'Nothing was saved. ');
     if (k === '1') return menu({ ...s, s: 'abaddr' }, 'Say the full mailing address: the house number and street, the town, the state and the ZIP code.', { input: 'speech', timeout: 8, speechTimeout: 3 });
     if (k === '2') return menu({ ...s, s: 'abmail' }, 'Say the email address, like john dot smith at gmail dot com.', { input: 'speech', timeout: 8, speechTimeout: 3 });
-    if (k === '3' || k === '4') return menu({ ...s, s: 'abnum', ak: k === '3' ? 'fax' : 'phone' }, `Type the 10 digit ${k === '3' ? 'fax' : 'phone'} number.`, { numDigits: 10, timeout: 12 });
+    if (k === '3') return menu({ ...s, s: 'abnum', ak: 'fax' }, 'Type the 10 digit fax number.', { numDigits: 10, timeout: 12 });
     return bookKind(s, 'That key is not an option. ');
   }
   async function bookAddr(s, speech, k) {
@@ -2517,7 +2516,7 @@ function createIvr(deps) {
       const p = d.pend || {};
       if (p.line1) return bookKindKey({ ...s, s: 'abkind' }, '1');
       if (p.email) return bookKindKey({ ...s, s: 'abkind' }, '2');
-      return bookKindKey({ ...s, s: 'abkind' }, p.fax ? '3' : '4');
+      return bookKindKey({ ...s, s: 'abkind' }, '3');
     }
     if (k !== '1' || !d.name || !d.pend) return s.abr ? backHere(s, 'Nothing was saved. ') : bookMenu(s, 'Nothing was saved. ');
     const book = await getBook();
@@ -2548,15 +2547,13 @@ function createIvr(deps) {
     return bookOne({ ...s, s: 'abone', ai: i }, x);
   }
   function bookOne(s, x, pre = '') {
-    const parts = [x.line1 ? `Address: ${x.line1}, ${x.city}.` : '', x.email ? `Email: ${spellEmail(x.email)}.` : '', x.phone ? `Phone: ${sayPhoneNum(x.phone)}.` : '', x.fax ? `Fax: ${sayPhoneNum(x.fax)}.` : ''].filter(Boolean).join(' ');
-    const call = x.phone && cfg.connect ? ' To call them, press 1.' : '';
-    return menu(s, `${pre}${x.name}. ${parts}${call} To add or change something, press 2. To remove ${x.name}, press 3. To go back, press star.`);
+    const parts = [x.line1 ? `Address: ${x.line1}, ${x.city}.` : '', x.email ? `Email: ${spellEmail(x.email)}.` : '', x.fax ? `Fax: ${sayPhoneNum(x.fax)}.` : ''].filter(Boolean).join(' ');
+    return menu(s, `${pre}${x.name}. ${parts} To add or change something, press 2. To remove ${x.name}, press 3. To go back, press star.`);
   }
   async function bookOneKey(s, k) {
     const book = await getBook();
     const x = book[s.ai];
     if (!x || k === '*') return bookList({ ...s, ai: undefined });
-    if (k === '1' && x.phone && cfg.connect) return connect({ ...s }, x.phone, x.name) || bookOne(s, x, 'I cannot call that number from here. ');
     if (k === '2') { await deps.store.set(AB_NEW(s), { ...x }, 900); return bookKind({ ...s, s: 'abkind' }, `${x.name}. `); }
     if (k === '3') return menu({ ...s, s: 'abdel' }, `Remove ${x.name} from your address book? To remove, press 1. To keep it, press star.`);
     return bookOne(s, x, 'That key is not an option. ');
@@ -2936,14 +2933,13 @@ function createIvr(deps) {
   };
   // Calls and contacts (main menu 4). Questions are for the assistant (8).
   function askMenu(s, pre = '') {
-    return menu({ ...s, s: 'ask' }, pre + `Calls and contacts. To find a phone number and call it, press 1. To reach a company by chat, phone or email, without logging in, press 2. For your address book, press 3. For speed dial, to call someone you saved, press 4. To go back, press star.`);
+    return menu({ ...s, s: 'ask' }, pre + `Calls and contacts. To find a phone number and call it, press 1. To reach a company by chat, phone or email, without logging in, press 2. For your address book, press 3. To go back, press star.`);
   }
   async function askMenuKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
     if (k === '1') return phoneSay(s);
     if (k === '2') return support.ask(s, sctx);
     if (k === '3') return bookMenu(s);
-    if (k === '4') return speedList(s);
     return askMenu(s, 'That key is not an option. ');
   }
   function askSay(s, pre = '') {
@@ -2976,7 +2972,7 @@ function createIvr(deps) {
   }
   async function askAnswerKey(s, k, speech = '') {
     if (k === '*') { await askForget(s); return backOne(s); }
-    // The next thing said in the conversation: "call Mom" is done; a
+    // The next thing said in the conversation: "call ShopRite" is done; a
     // question is answered, with what came before.
     if (speech && !k) {
       const it = intent.rules(speech);
@@ -3017,7 +3013,7 @@ function createIvr(deps) {
       log('phone-find', { step: 'filler' });
       return phoneSay(s, 'Please say the name of the business or person you want to call. ');
     }
-    // Someone in the address book ("call Mom"): call them, no search.
+    // Someone in the address book ("call ShopRite"): call them, no search.
     const who = speech.replace(/^(?:please )?(?:call|phone|dial|ring|get me|connect me (?:to|with))\s+/i, '');
     const want = normName(who);
     if (want) {
@@ -3515,12 +3511,12 @@ function createIvr(deps) {
     const names = await myNames().catch(() => []);
     return { ...START_OPTS(), hints: hintsOf(SAY_HINTS, names) };
   }
-  const SAY_HINTS = 'shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, daven, davening, vasikin, shtiebel, Bais Medrash, the fast, when is the fast over, taanis, weather, weather tomorrow, weather in Lakewood, live agent, customer service, car service, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat, speed dial';
+  const SAY_HINTS = 'shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, daven, davening, vasikin, shtiebel, Bais Medrash, the fast, when is the fast over, taanis, weather, weather tomorrow, weather in Lakewood, live agent, customer service, car service, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat';
   // The assistant (main menu 8): ask anything, or say what to do.
   async function sayWhat(s, pre = '') {
     const names = await myNames().catch(() => []);
     await askForget(s);
-    return menu({ ...s, s: 'say' }, pre + 'Assistant. Ask me anything, or tell me what to do, like: call Mom, send an email, or Mincha near home. To go back, press star.', { input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', hints: hintsOf(SAY_HINTS, names) });
+    return menu({ ...s, s: 'say' }, pre + 'Assistant. Ask me anything, or tell me what to do, like: call ShopRite, send an email, or Mincha near home. To go back, press star.', { input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', hints: hintsOf(SAY_HINTS, names) });
   }
   // The forecast period for a day said out loud ("tomorrow", "Shabbos").
   function dayIndex(list, day) {
@@ -3764,11 +3760,14 @@ function createIvr(deps) {
     }
   }
 
-  // ---------- speed dial (4, then 4) and "call Mom" ----------
+  // ---------- calling an agent by name ("call Shopasgo") ----------
   async function savedPhones() {
     const book = deps.store ? await getBook().catch(() => []) : [];
     const out = [];
-    for (const x of [...book, ...(await getAgents().catch(() => []))]) {
+    // The address book keeps no phone numbers to call (tester list 7): only
+    // the agents saved on the website can be called by name.
+    void book;
+    for (const x of await getAgents().catch(() => [])) {
       const ph = String(x.phone || x.number || '');
       if (x.name && /^\d{10}$/.test(ph) && !out.some((o) => o.phone === ph)) out.push({ name: x.name, phone: ph });
     }
@@ -3808,7 +3807,7 @@ function createIvr(deps) {
     const words = want.split(' ');
     // Every saved name that matches: the whole name, or a word of it.
     let hits = list.filter((x) => normName(x.name) === want || normName(x.name).split(' ').some((w) => w.length > 1 && words.includes(w)));
-    // One saved name that is exactly what was said ("call Mom" with Mom and
+    // One saved name that is exactly what was said ("call ShopRite" with Mom and
     // Mommy Rivka saved) is called right away.
     const plain = (t) => String(t || '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\b(my|the|please)\b/g, '').replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean).join(' ');
     const exact = hits.filter((x) => plain(x.name) === plain(name));
@@ -3844,29 +3843,6 @@ function createIvr(deps) {
     log('say', { step: 'call-saved' });
     return connect({ ...s, s: 'main' }, hit.phone, hit.name) || menu({ ...s, s: 'main' }, 'I cannot call that number from here. ' + MAIN_KEYS);
   }
-  async function speedList(s, pre = '') {
-    if (!cfg.connect) return askMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
-    const list = await savedPhones();
-    if (!list.length) return askMenu(s, `${pre}No one is saved with a phone number yet. To save someone, press 3, then 1. `);
-    return menu({ ...s, s: 'sd' }, `${pre}Speed dial. ` + list.map((x, i) => `For ${x.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
-  }
-  // Main menu, pound, then a number: that person on the speed dial list.
-  async function speedPound(s, k) {
-    if (!/^[1-9]$/.test(k || '')) return menu({ ...s, s: 'main' }, 'Main menu. ' + MAIN_SHORT);
-    if (!cfg.connect) return menu({ ...s, s: 'main' }, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_SHORT);
-    const x = (await savedPhones())[Number(k) - 1];
-    if (!x) return speedList({ ...s, s: 'ask' }, `No one is saved as number ${k}. `);
-    log('speed-dial', { how: 'pound' });
-    return connect({ ...s, s: 'main' }, x.phone, x.name) || menu({ ...s, s: 'main' }, 'I cannot call that number from here. ' + MAIN_SHORT);
-  }
-  async function speedKey(s, k) {
-    if (k === '*') return askMenu(s);
-    const x = (await savedPhones())[Number(k) - 1];
-    if (!x || !/^[1-9]$/.test(k)) return speedList(s, 'That key is not an option. ');
-    log('speed-dial', {});
-    return connect({ ...s, s: 'ask' }, x.phone, x.name) || speedList(s, 'I cannot call that number from here. ');
-  }
-
   // ---------- Today (main menu 5): weather, markets (src/today.js) ----------
   const TODAY_PROMPT = 'For the weather, press 1. For the markets and dollar rates, press 2. To go back, press star.';
   function todayLine({ parsha = false } = {}) {
@@ -3956,7 +3932,7 @@ function createIvr(deps) {
     switch (s.s) {
       case 'main':
         // Quiet after "How may I help you?": one more chance to speak.
-        if (opt.reprompt && s.fs) return menu({ ...s, fs: undefined }, 'I am listening. Tell me what you need, like the weather, or call Mom. Or press 0 to hear your choices.', START_OPTS());
+        if (opt.reprompt && s.fs) return menu({ ...s, fs: undefined }, 'I am listening. Tell me what you need, like the weather, or call ShopRite. Or press 0 to hear your choices.', START_OPTS());
         // 0: the keys in brief. 0 again: each key in detail. 0 a third
         // time: where to find each thing, by what people look for.
         if (opt.help && s.hl === 2) return indexPage({ ...s, s: 'idx', hl: undefined, ip: 0 });
@@ -4034,8 +4010,7 @@ function createIvr(deps) {
       case 'tdn': case 'tdload': return todayMenu(s);
       case 'tdm': return marketsSay(s, opt.help ? 'Help. ' : '');
       case 'tdsq': return stockAsk(s, opt.help ? 'Help. Say the name of a company or fund, and hear its stock price. ' : '');
-      case 'sdh': return speedList({ ...s, s: 'sd' }, opt.help ? 'Help. ' : '');
-      case 'sd': return speedList(s, opt.help ? 'Help. Press a number to call that person. To save people, go to your address book: press 4, then 3. ' : '');
+      case 'sdh': case 'sd': return askMenu(s);
       case 'pkgl':
         if (!deps.gmail || s.nf) return menu(s, (opt.help ? 'Help. ' : '') + 'To check a tracking number you have, press 7. To go back, press star.');
         return opt.help ? pkgList(s, null, 'Help. Press a number to hear that package. I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. ') : pkgList(s, null, ' ');
@@ -4091,7 +4066,7 @@ function createIvr(deps) {
       case 'tzip':
         return taxiZipAsk(s);
       case 'ask':
-        return askMenu(s, opt.help ? 'Help. Find any phone number by name and be connected, reach a company without logging in, your address book, and speed dial. To ask a question, use the assistant: from the main menu, press 8. ' : '');
+        return askMenu(s, opt.help ? 'Help. Find any phone number by name and be connected, reach a company without logging in, and your address book. To ask a question, use the assistant: from the main menu, press 8. ' : '');
       case 'asksay':
         return askSay(s, opt.help ? 'Help. Just ask, the way you would ask a person. ' : '');
       case 'askrun':

@@ -124,14 +124,6 @@ test('a card or Social Security number said into every listening screen is never
 }));
 
 // ---------- C1: exact name wins ----------
-test('call by name: "call Mom" with Mom and Mommy Rivka saved calls Mom right away', () => withServer(async (srv) => {
-  await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }, { name: 'Mommy Rivka', phone: '7325550189' }]);
-  const c = await login(srv);
-  await c.press('8');
-  const r = await c.sayWords('call Mom');
-  assert.match(r.xml, /<Dial[^>]*><Number>\+17325550188<\/Number>/);
-  assert.match(r.text, /Connecting you to Mom\. This costs about 2 cents a minute\./);
-}));
 
 // ---------- C2: flights with one city ----------
 test('flights by voice with one city: only the other city is asked', () => withServer(async (srv) => {
@@ -287,3 +279,31 @@ test('minyan menu: the same keys near home and in any city; 9 types a shul name'
   assert.match(city.text, /^Brooklyn, NY\. .*For the next minyan, press 1\. For Shacharis, Mincha or Maariv, press 2, 3 or 4\./);
   assert.match((await c.press('5')).text, /^Zmanim for Brooklyn/);
 }));
+
+// Tester list 7: the address book keeps no phone numbers to call. No speed
+// dial, no calling a saved person by name; fax numbers stay.
+test('address book: no phone numbers, no speed dial; a fax number can still be saved', () => withServer(async (srv) => {
+  await srv.store.set('book', [{ name: 'Mom', phone: '7325550188', fax: '7325550199' }]);
+  let c = await login(srv);
+  let r = await c.press('4');
+  assert.doesNotMatch(r.text, /speed dial/i);
+  r = await c.press('4');
+  assert.match(r.text, /That key is not an option/);
+  c = await login(srv);
+  r = await c.press('#');
+  assert.doesNotMatch(r.xml, /<Dial/);
+  c = await login(srv);
+  await c.press('8');
+  r = await c.sayWords('call Mom');
+  assert.doesNotMatch(r.xml, /7325550188/);
+  c = await login(srv);
+  await c.press('4'); await c.press('3'); await c.press('2');
+  r = await c.press('1');
+  assert.match(r.text, /^Mom\. Fax: 7 3 2, 5 5 5, 0 1 9 9\./);
+  assert.doesNotMatch(r.text, /Phone|To call them/);
+  c = await login(srv);
+  await c.press('4'); await c.press('3'); await c.press('1');
+  r = await c.sayWords('Dovid');
+  assert.match(r.text, /For a fax number, press 3\. To cancel, press star\.$/);
+  assert.doesNotMatch(r.text, /phone number/);
+}, { DIALDESK_CONNECT: 'on' }));

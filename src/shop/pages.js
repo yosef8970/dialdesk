@@ -37,7 +37,7 @@ const PAGES = {
 <li><b>1</b> Email, packages and letters: hear new emails and reply by voice, hear where your deliveries are, and send a letter by mail or fax.</li>
 <li><b>2</b> Getting around: directions by car, bus or walking with live traffic, a taxi or car service, flights, and trips.</li>
 <li><b>3</b> Shopping: your shopping list and the best price across stores.</li>
-<li><b>4</b> Calls and contacts: find a phone number, reach a company, your address book and speed dial.</li>
+<li><b>4</b> Calls and contacts: find a phone number, reach a company, and your address book.</li>
 <li><b>5</b> Today: the date and Hebrew date, the weather for any ZIP code, and the markets.</li>
 <li><b>6</b> Minyan and zmanim.</li>
 <li><b>7</b> Money: your bank balances (read-only, once you link your bank) and paying someone through Gelt or your bank's own phone line.</li>
@@ -65,7 +65,7 @@ const PAGES = {
 <ol>
 <li>You call your Dialdesk number from any phone: a landline, a flip phone or a kosher phone.</li>
 <li>You type your PIN. After 3 wrong tries, the call ends.</li>
-<li>The main menu opens. Press 1 for email, packages and letters, 2 for getting around (directions, a car, flights or trips), 3 for shopping, 4 for calls and contacts (find a number, reach a company, your address book, speed dial), 5 for today's weather and markets, 6 for minyan and zmanim, and 7 for money (bank balances and paying someone). Press 8 for the assistant: ask anything or say what you want. 9 hangs up, and 0 is help. Star goes back one step.</li>
+<li>The main menu opens. Press 1 for email, packages and letters, 2 for getting around (directions, a car, flights or trips), 3 for shopping, 4 for calls and contacts (find a number, reach a company, your address book), 5 for today's weather and markets, 6 for minyan and zmanim, and 7 for money (bank balances and paying someone). Press 8 for the assistant: ask anything or say what you want. 9 hangs up, and 0 is help. Star goes back one step.</li>
 <li>Dialdesk speaks the answer: your newest emails, directions with live traffic, the weather, where a package is, or a short answer to a question you asked out loud.</li>
 </ol>
 <h2>Built for how people really talk</h2>

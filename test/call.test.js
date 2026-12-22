@@ -404,7 +404,7 @@ test('more services: saved car service with a pickup place, local taxis near hom
   let r = await c.press('5');
   assert.match(r.text, /^More services\./);
   r = await c.press('1');
-  assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, Jewish car services first, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
+  assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
   r = await c.press('2');
   assert.match(r.text, /^Your saved car services\. For Town Car, press 1\. To add one, press 8\./);
   r = await c.press('1');
@@ -417,7 +417,7 @@ test('more services: saved car service with a pickup place, local taxis near hom
   r = await c2.press('1');
   // Lakewood is a Jewish neighborhood: what Google finds for Jewish and
   // heimish car services there comes first, in the one list.
-  assert.match(r.text, /^One moment, I am finding taxis and car services near you\. Taxis and car services near Lakewood, from Google Maps\. First, the 2 Jewish car services, as found when searching for Jewish and heimish car services there\. Press a number anytime to call one\. 1\. Heimish Car Service, rated 4\.7 by 60 people\. 2\. Route 9 Taxi, rated 4\.6 by 30 people\. 3\. No Site Taxi, rated 4\.9 by 500 people\. 4\. Lakeview Taxi, rated 4\.8 by 320 people\. 5\. Quick Cab/);
+  assert.match(r.text, /^One moment, I am finding taxis and car services near you\. Taxis and car services near Lakewood\. Press a number anytime to call one\. 1\. Heimish Car Service, rated 4\.7 by 60 people\. 2\. Route 9 Taxi, rated 4\.6 by 30 people\. 3\. No Site Taxi, rated 4\.9 by 500 people\. 4\. Lakeview Taxi, rated 4\.8 by 320 people\. 5\. Quick Cab/);
   assert.doesNotMatch(r.text, /Bad Taxi/, 'low rating: left out');
   r = await c2.press('4');
   r = await c2.press('9');
@@ -607,7 +607,7 @@ test('car services: add one by phone that is not on Google, it comes first', () 
   r = await c.sayWords('Lakeway');
   assert.match(r.text, /Lakeway\. Type its 10 digit phone number\./);
   r = await c.press('7325550188');
-  assert.match(r.text, /Saved Lakeway\. It is now on your list\. Call a car or taxi\. For taxis and car services near you, Jewish car services first, press 1\./);
+  assert.match(r.text, /Saved Lakeway\. It is now on your list\. Call a car or taxi\. For taxis and car services near you, press 1\./);
   r = await c.press('2');
   assert.match(r.text, /^Your saved car services\. For Lakeway, press 1\./);
   r = await c.press('1');
@@ -618,13 +618,13 @@ test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local
   const c = await login(srv);
   await c.press('5');
   let r = await c.press('1');
-  assert.match(r.text, /For taxis and car services near you, Jewish car services first, press 1\./);
+  assert.match(r.text, /For taxis and car services near you, press 1\./);
   assert.doesNotMatch(r.text, /For Jewish car services near you/, 'no separate key for Jewish car services');
   r = await c.press('1');
   assert.match(r.text, /Type the 5 digit ZIP code where you want to be picked up/);
   assert.match(r.xml, /numDigits="5"/);
   r = await c.press('08701');
-  assert.match(r.text, /^One moment, I am finding taxis and car services near Lakewood\. Taxis and car services near Lakewood, from Google Maps\. First, the 2 Jewish car services, .* 1\. Heimish Car Service/);
+  assert.match(r.text, /^One moment, I am finding taxis and car services near Lakewood\. Taxis and car services near Lakewood\. .* 1\. Heimish Car Service/);
   const c2 = await login(srv);
   await c2.press('5'); await c2.press('1');
   r = await c2.press('1');
@@ -701,7 +701,7 @@ test('phone finder: a company not on the map is looked up on the web', () => wit
   assert.match(r.text, /I did not find it on the map\. One moment, I am looking on the web\./);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
 
-test('address book by phone: add an address, an email and a phone number, then use them', () => withServer(async (srv) => {
+test('address book by phone: add an address and an email (no phone numbers), then see them', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('5');
   let r = await c.press('3');
@@ -720,17 +720,13 @@ test('address book by phone: add an address, an email and a phone number, then u
   assert.match(r.text, /I heard r i v k y dot c o h e n, at gmail dot com\. To save it, press 1\./);
   r = await c.press('1');
   r = await c.press('4');
-  r = await c.press('7325550188');
-  assert.match(r.text, /The phone number is 7 3 2, 5 5 5, 0 1 8 8\./);
-  r = await c.press('1');
+  assert.match(r.text, /^That key is not an option\./, 'no phone numbers in the address book');
   r = await c.press('*');
   assert.match(r.text, /Nothing was saved|Address book/);
   r = await c.press('2');
   assert.match(r.text, /Your contacts\. For Aunt Rivky, press 1\./);
   r = await c.press('1');
-  assert.match(r.text, /Aunt Rivky\. Address: 12 Main St, Lakewood\. Email: r i v k y dot c o h e n, at gmail dot com\. Phone: 7 3 2, 5 5 5, 0 1 8 8\. To call them, press 1\./);
-  r = await c.press('1');
-  assert.match(r.xml, /<Number>\+17325550188<\/Number>/);
+  assert.match(r.text, /Aunt Rivky\. Address: 12 Main St, Lakewood\. Email: r i v k y dot c o h e n, at gmail dot com\. To add or change something, press 2\./);
   const logs = srv.logs.join('\n');
   for (const bad of ['Rivky', 'cohen', '5550188', 'Main St']) assert.ok(!logs.includes(bad), `log leaked ${bad}`);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));

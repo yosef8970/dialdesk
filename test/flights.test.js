@@ -18,7 +18,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\? Please tell me what you need, for example, Mincha near home, or call Mom\. For the full list of options, press 0\./);
+  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\? Please tell me what you need, for example, Mincha near home, or call ShopRite\. For the full list of options, press 0\./);
   assert.match(r.xml, /input="dtmf speech"/);
   return c;
 }
@@ -53,7 +53,7 @@ test('grouped menu: each group is short and star goes back', () => withServer(as
   assert.match(r.text, /^Money\./);
   await c.press('*');
   r = await c.press('4');
-  assert.match(r.text, /^Calls and contacts\..*For your address book, press 3\. For speed dial, to call someone you saved, press 4\./);
+  assert.match(r.text, /^Calls and contacts\..*For your address book, press 3\./);
   await c.press('*');
   r = await c.press('1');
   assert.match(r.text, /To write an email, press 2\. To track your packages, press 3\. To find emails from someone, press 4\. For folders, press 5\. To send a letter by mail or fax, press 6\./);

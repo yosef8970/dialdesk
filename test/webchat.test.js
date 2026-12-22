@@ -135,7 +135,7 @@ test('taxis near you: car services that are not on Google Maps are found on the 
     c.classic = false;
     await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2');
     const r = await c.press('1');
-    assert.match(r.text, /from Google Maps and the web\. First, the \d Jewish car services/);
+    assert.match(r.text, /Taxis and car services near Lakewood(, NJ)?\. Press a number/);
     assert.match(r.text, /3\. Lakeway Car Service, found on the web\./);
     assert.doesNotMatch(r.text, /Made Up Cars/, 'a number that is not in the search results is never used');
     assert.doesNotMatch(r.text, /Yelp|BEST 10/);

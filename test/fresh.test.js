@@ -283,12 +283,6 @@ test('old install, updated: with no DIALDESK_CONNECT, calls connect; off still t
     assert.doesNotMatch(r.text, /turned off/);
     for (let i = 0; i < 3 && !/<Dial[\s>]/.test(r.xml); i++) r = await c.press('1');
     assert.match(r.xml, /<Dial[\s>]/, 'a taxi is connected');
-    // Speed dial: pound, then 1.
-    await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }]);
-    c = await signIn(srv);
-    await c.press('#');
-    r = await c.press('1');
-    assert.match(r.xml, /<Number>\+17325550188<\/Number>/, 'speed dial 1 is called');
   } finally { await srv.close(); }
   }
 });

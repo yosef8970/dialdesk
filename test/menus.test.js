@@ -68,10 +68,10 @@ test('Email by voice: "send an email to my mother" starts writing one; "new emai
 
 // ---------- Calls and contacts ----------
 
-test('Calls and contacts: 1 find a number, 2 reach a company, 3 address book, 4 speed dial; star goes back one step', () => withServer(HOME, async (srv) => {
+test('Calls and contacts: 1 find a number, 2 reach a company, 3 address book; star goes back one step', () => withServer(HOME, async (srv) => {
   const c = await signIn(srv);
   let r = await c.press('4');
-  assert.match(r.text, /^Calls and contacts\. To find a phone number and call it, press 1\. To reach a company by chat, phone or email, without logging in, press 2\. For your address book, press 3\. For speed dial, to call someone you saved, press 4\. To go back, press star\.$/);
+  assert.match(r.text, /^Calls and contacts\. To find a phone number and call it, press 1\. To reach a company by chat, phone or email, without logging in, press 2\. For your address book, press 3\. To go back, press star\.$/);
   assert.doesNotMatch(r.text, /ask a question/i, 'questions are for the assistant, on 8');
   r = await c.press('1');
   assert.match(r.text, /Say the business name/);
