@@ -69,13 +69,18 @@ Every menu: **0** = help, **\*** = back. Type your PIN when you call (3 tries). 
 Read [LESSONS.md](LESSONS.md) first: every problem we hit while building the first line, and how it was fixed.
 
 
-1. `node scripts/hash-pin.js` gives `DIALDESK_PIN_HASH`.
-2. Gmail read-only: create an OAuth client with scope `https://www.googleapis.com/auth/gmail.readonly` and get a refresh token. This gives `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`.
-3. `node scripts/build-twilio.js`, then deploy `functions/voice.protected.js` as `/voice` (Protected) and `assets/dialdesk.private.js` as a Private asset to a Twilio Functions service.
-4. Set these environment variables: `DIALDESK_BASE_URL` (the service's https URL), `DIALDESK_SESSION_SECRET` (64 random hex characters), `DIALDESK_PIN_HASH`, the Gmail variables, and optionally `ANTHROPIC_API_KEY`, `DIALDESK_FAVORITE_SENDERS`, `DIALDESK_SAVED_PLACES`, `DIALDESK_BANK_NAME`, and for weather `DIALDESK_WEATHER_LAT`, `DIALDESK_WEATHER_LON` and `DIALDESK_WEATHER_PLACE` (free, no key).
-5. Set `DIALDESK_MASTER_KEY` (64 random hex characters) to keep saved keys encrypted. **Keep a copy of it somewhere safe.** If it is lost or changed, saved keys and bank links can't be opened: Dialdesk treats them as missing and the website asks you to enter them again on the Connections page.
-6. On the website's Security page, add your home and cell numbers as trusted numbers.
-7. Only after checking the number's current inbound setting: set the number's "A call comes in" webhook to `POST <service>/voice`, and keep the old setting written down as the rollback.
+The easiest way is the setup prompt on the public website (mydialdesk.com, "Setup"): paste it into Claude Code on the web and it does these steps with you. By hand:
+
+1. Get the code: `git clone https://github.com/yosef8970/dialdesk`, then `npm install` and `npm test`. Read LESSONS.md first.
+2. `node scripts/build-twilio.js`. Deploy to a Twilio Functions service named `dialdesk`:
+   - `functions/voice.protected.js` as `/voice` (Protected): the phone line;
+   - `functions/shop.js` as `/shop` (Public): your private website, which opens with your PIN;
+   - `assets/dialdesk.private.js` as `/dialdesk.js` (Private asset);
+   - Dependencies (the npm packages the bundle needs, also in package.json): `@hebcal/core 5.4.11` and `@photostructure/tz-lookup 11.8.0`. Runtime node22. Keep the previous build, to roll back.
+3. Set these environment variables: `DIALDESK_BASE_URL` (the service's https address), `DIALDESK_SESSION_SECRET` (64 random hex characters), `DIALDESK_MASTER_KEY` (64 random hex characters; keeps saved keys encrypted), and `DIALDESK_PIN_HASH` from `node scripts/hash-pin.js` (a random 8-digit PIN; keep the PIN private, never in chat or logs). **Keep a copy of the master key somewhere safe.** If it is lost or changed, saved keys and bank links can't be opened: Dialdesk treats them as missing and the website asks you to enter them again on the Connections page.
+4. Before changing the phone number, write down its current "A call comes in" setting as the rollback. Then set it to `POST <service>/voice`. Make a test call, and check Twilio's error log (Monitor > Logs > Errors).
+5. Sign in to your website at `<service>/shop`. On the Security page, add your own phone numbers as trusted numbers, so the wrong-PIN lock can never lock you out.
+6. Everything else is added on the website, only when you want it, on the Connections page (keys are typed there, never in a chat): email (a small Google Apps Script in your own Gmail: the page gives you the script to paste and you paste back its web app address; no Gmail password or OAuth key is ever given to Dialdesk), Google Maps, the AI (your own Anthropic key), live package tracking (Ship24), flights (SerpApi), shopping (Zinc, practice mode first), letters (PostGrid), fax (Telnyx), website chat and the login helper (your own private GitHub repository), and read-only bank balances (Plaid, sandbox first). Weather, zmanim, minyanim and markets need no key.
 
 Optional, paid, off until approved: `DIALDESK_SPEECH=on` (Twilio speech recognition) and `GOOGLE_MAPS_KEY` (Google Maps Platform).
 

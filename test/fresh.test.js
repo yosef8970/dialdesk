@@ -127,7 +127,10 @@ test('public text no longer says email is read-only; the bank stays read-only; t
   assert.match(prompt, /save it as a trusted number/);
   assert.match(prompt, /Monitor > Logs > Errors/);
   assert.match(prompt, /record its version/);
-  assert.match(prompt, /Dialdesk never moves money and never signs in to a bank for you\. To pay someone, it connects your call to Gelt or your bank's own phone line, where you finish it yourself\. To hear balances, you link your bank yourself on Plaid's own page \(read-only\)\./);
+  assert.match(prompt, /1\. Get the Dialdesk code from its GitHub repository, https:\/\/github\.com\/yosef8970\/dialdesk, and run its tests\./);
+  assert.match(prompt, /The optional login helper is meant for utilities, phone and store accounts/);
+  assert.doesNotMatch(prompt, /never signs in to a bank/);
+  assert.match(prompt, /Dialdesk never moves money\. For banks, use Plaid \(read-only\)\. To pay someone, it connects your call to Gelt or your bank's own phone line, where you finish it yourself\. To hear balances, you link your bank yourself on Plaid's own page \(read-only\)\./);
   // Maps: both places say Claude sets it up.
   assert.match(g, /Google Cloud \(a Maps key; Claude sets it up with you\)/);
   assert.match(g, /Claude sets up Google Maps for you\./);

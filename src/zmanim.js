@@ -196,6 +196,27 @@ function nextFast(lat, lng, nowMs) {
   return null;
 }
 
+// Parsha names the Ashkenazi way, like "Shabbos" and "Teves" everywhere
+// else. hebcal's own names are Sephardi (Shemot, Yitro, Ki Tisa). Spelled so
+// the phone voice says them right.
+const PARSHA_ASHK = {
+  Bereshit: 'Bereishis', Noach: 'Noach', 'Lech-Lecha': 'Lech Lecha', Vayera: 'Vayeira', 'Chayei Sara': 'Chayei Sarah',
+  Toldot: 'Toldos', Vayetzei: 'Vayeitzei', Vayishlach: 'Vayishlach', Vayeshev: 'Vayeishev', Miketz: 'Mikeitz',
+  Vayigash: 'Vayigash', Vayechi: 'Vayechi', Shemot: 'Shemos', Vaera: "Va'eira", Bo: 'Bo', Beshalach: 'Beshalach',
+  Yitro: 'Yisro', Mishpatim: 'Mishpatim', Terumah: 'Terumah', Tetzaveh: 'Tetzaveh', 'Ki Tisa': 'Ki Sisa',
+  Vayakhel: 'Vayakhel', Pekudei: 'Pekudei', Vayikra: 'Vayikra', Tzav: 'Tzav', Shmini: 'Shemini', Tazria: 'Tazria',
+  Metzora: 'Metzora', 'Achrei Mot': 'Acharei Mos', Kedoshim: 'Kedoshim', Emor: 'Emor', Behar: 'Behar',
+  Bechukotai: 'Bechukosai', Bamidbar: 'Bamidbar', Nasso: 'Naso', "Beha'alotcha": 'Behaaloscha', "Sh'lach": 'Shelach',
+  Korach: 'Korach', Chukat: 'Chukas', Balak: 'Balak', Pinchas: 'Pinchas', Matot: 'Mattos', Masei: 'Masei',
+  Devarim: 'Devarim', Vaetchanan: "Va'eschanan", Eikev: 'Eikev', "Re'eh": "Re'eh", Shoftim: 'Shoftim',
+  'Ki Teitzei': 'Ki Seitzei', 'Ki Tavo': 'Ki Savo', Nitzavim: 'Nitzavim', Vayeilech: 'Vayeilech', "Ha'azinu": 'Haazinu',
+  'Vezot Haberakhah': "V'zos Habracha",
+};
+function parshaName(n) {
+  const k = String(n).replace(/[’‘]/g, "'");
+  return PARSHA_ASHK[k] || k;
+}
+
 // This week's parsha: the one read on the coming Shabbos (today, on Shabbos).
 function parshaOf(nowMs, tz = 'America/New_York', il = false) {
   const { Sedra } = require('@hebcal/core');
@@ -204,7 +225,7 @@ function parshaOf(nowMs, tz = 'America/New_York', il = false) {
   const sat = new HDate(new Date(Date.UTC(day.y, day.m - 1, day.d + ahead, 12)));
   const r = new Sedra(sat.getFullYear(), il).lookup(sat);
   if (!r || r.chag || !Array.isArray(r.parsha) || !r.parsha.length) return 'This Shabbos is Yom Tov, so there is no weekly parsha.';
-  const names = r.parsha.map((n) => sayMonths(String(n).replace(/[’']/g, "'")));
-  return `This week's parsha is Parshas ${names.join(' and ')}.`;
+  // A double parsha is said as one name: Parshas Chukas-Balak.
+  return `This week's parsha is Parshas ${r.parsha.map(parshaName).join('-')}.`;
 }
-module.exports = { nextFast, parshaOf, holidayName, sayMonths, dayInfo, sayZmanim, sayNext, upcoming, sayDayNote, sayClock, atClock, localDay, tzOf, window };
+module.exports = { PARSHA_ASHK, parshaName, nextFast, parshaOf, holidayName, sayMonths, dayInfo, sayZmanim, sayNext, upcoming, sayDayNote, sayClock, atClock, localDay, tzOf, window };

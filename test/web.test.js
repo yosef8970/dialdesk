@@ -316,7 +316,7 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(ll.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/landline">/);
   assert.match(ll.body, /href="\/">See the free guide</);
   // The keys on the page are the real main menu keys.
-  const { MAIN_PROMPT } = { MAIN_PROMPT: require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8').match(/const MAIN_PROMPT = (.+?);\n/)[1].replace(/[`']\], \['\d', [`']/g, ' ').replace(/'\]\]\)\} /g, ' ') };
+  const MAIN_PROMPT = require('../src/settings').AREAS.map((a) => `${a.say}, press ${a.key}.`).join(' ') + ' To end the call, press 9. For help, press 0.';
   assert.match(MAIN_PROMPT, /For email, packages and letters, press 1\..*For directions.*press 2\..*weather and markets today, press 5\. For minyanim and zmanim, press 6\./);
   assert.match(ll.body, /<b>5<\/b> Today: the date and Hebrew date, the weather/);
   const sm = (await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body;

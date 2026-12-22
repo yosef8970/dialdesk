@@ -271,3 +271,10 @@ with these fixes already in place.
 - Read amounts by type: a due date is a fact whose value is a date; a $0.00 or a credit is no bill. Say facts in words, never raw page text.
 - Test pages at 320 and 390 px wide in a real browser; one long word in a table made the homepage scroll sideways.
 - A faded parent (opacity) lowers link contrast: measure the color after fading.
+
+## Tester list, December 21 (second part)
+
+- **A package the code needs must be in package.json.** The shopping AI loaded `@anthropic-ai/sdk`, which was never listed, so new builders got no AI matcher and no message. It now calls Claude with plain `fetch`, like `src/ask.js`, and `test/bundle.test.js` fails if the code needs a package that package.json and the README don't list.
+- **One list for words that must match.** The website's Features page had its own names for the phone keys and drifted ("news" after the phone dropped news). Both now come from `AREAS` in `src/settings.js`.
+- **hebcal's parsha names are Sephardi** even when holidays are rendered Ashkenazi. `src/zmanim.js` keeps its own table of all 54 names.
+- **Long links and wide dropdowns push a phone page sideways.** Links and text wrap anywhere, and selects are never wider than the screen. Every private page is tested at 360 px.

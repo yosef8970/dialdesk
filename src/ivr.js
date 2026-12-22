@@ -36,7 +36,6 @@ function createIvr(deps) {
   // (like Shopasgo) are a separate switch, off unless DIALDESK_CONCIERGE=on.
   const DESK = cfg.liveAgents !== false;
   const AGENTS = DESK && !!cfg.concierge;
-  const LETTERS = 'Money';
   // Website chat with a company's own customer support stays on (the
   // owner wants it). Only concierge and errand agents are behind AGENTS.
   const CHAT_ON = () => !!(deps.webchat && deps.ask && deps.store);
@@ -803,14 +802,17 @@ function createIvr(deps) {
   const OFF_SAY = 'That part is turned off. You can turn it back on on your website, on the Features page. ';
   // What each spoken request belongs to, so a part that is off stays off.
   const INTENT_AREA = { email: 'mail', mailfrom: 'mail', packages: 'mail', letter: 'mail', writemail: 'mail', alerts: 'mail', flights: 'travel', car: 'travel', directions: 'travel', nearby: 'travel', outings: 'travel', bestprice: 'shop', shop: 'shop', list: 'shop', unlist: 'shop', orders: 'shop', call: 'calls', find: 'calls', book: 'calls', chat: 'calls', support: 'calls', today: 'today', weather: 'today', news: 'today', markets: 'today', stock: 'today', invest: 'today', minyan: 'minyan', zmanim: 'minyan', fast: 'minyan', balance: 'money', money: 'money', sites: 'money', agent: 'money', ask: 'ask' };
-  const MAIN_PROMPT = `${only([['1', 'For email, packages and letters, press 1.'], ['2', 'For directions, a taxi, flights or trips, press 2.'], ['3', 'For shopping, press 3.'], ['4', 'To find a phone number, reach a company or call someone, press 4.'], ['5', 'For the weather and markets today, press 5.'], ['6', 'For minyanim and zmanim, press 6.'], ['7', `For bank balances${DESK ? ' and paying someone' : ''}, press 7.`], ['8', 'To ask the assistant anything, or say what you want, press 8.']])} To end the call, press 9. For help, press 0.`;
+  // Built from the one list of parts (src/settings.js AREAS), which the
+  // website's Features page shows too.
+  const AREA_LIST = require('./settings').AREAS;
+  const MAIN_PROMPT = `${only(AREA_LIST.map((a) => [a.key, `${!DESK && a.sayNoPay ? a.sayNoPay : a.say}, press ${a.key}.`]))} To end the call, press 9. For help, press 0.`;
   // The way in: say what you want first. Speech is on only here, once a
   // call (each listen costs about 2 cents), and keys still work.
   const MAIN_SAY = 'How may I help you? Please tell me what you need, for example, Mincha near home, or call Mom. For the full list of options, press 0.';
   // The start listens a little longer: callers often pause before they speak.
   const START_OPTS = () => ({ input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', hints: SAY_HINTS });
   // The keys in brief (0 at the main menu); 0 again gives the full sentences.
-  const BRIEF_PARTS = [['1', 'Email, 1.'], ['2', 'Getting around, 2.'], ['3', 'Shopping, 3.'], ['4', 'Calls and contacts, 4.'], ['5', 'Today, 5.'], ['6', 'Minyan and zmanim, 6.'], ['7', `${LETTERS}, 7.`], ['8', 'Ask the assistant, 8.']];
+  const BRIEF_PARTS = AREA_LIST.map((a) => [a.key, `${a.name}, ${a.key}.`]);
   const MAIN_BRIEF = `${only(BRIEF_PARTS)} Hang up, 9. For more detail on any key, press 0 again.`;
   const MAIN_KEYS = `${only(BRIEF_PARTS)} Hang up, 9. Help, 0.`;
   const MAIN_SHORT = 'How may I help you? To speak your request, press 8. For the full list of options, press 0.';

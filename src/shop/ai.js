@@ -15,15 +15,29 @@ const PRICES = { // dollars per million tokens (input, output)
   'claude-opus-5-5': [4, 20],
 };
 
-function makeClient({ apiKey, client }) {
+// Claude through plain fetch, like src/ask.js: no extra package to
+// install, so a new setup never ends up with the AI silently off. Same
+// shape as the SDK's client.messages.create.
+function makeClient({ apiKey, client, fetchImpl = globalThis.fetch, timeoutMs = 6000 }) {
   if (client) return client;
-  if (!apiKey) return null;
-  try {
-    const Anthropic = require('@anthropic-ai/sdk');
-    return new Anthropic({ apiKey, maxRetries: 0, timeout: 6000 });
-  } catch {
-    return null;
-  }
+  if (!apiKey || typeof fetchImpl !== 'function') return null;
+  return {
+    messages: {
+      async create(body) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+          const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
+            method: 'POST', signal: ctrl.signal,
+            headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+            body: JSON.stringify(body),
+          });
+          if (!res || !res.ok) { const e = new Error('claude ' + (res ? res.status : 0)); e.kind = 'ai-http'; throw e; }
+          return await res.json();
+        } finally { clearTimeout(timer); }
+      },
+    },
+  };
 }
 
 function costCents(model, usage) {

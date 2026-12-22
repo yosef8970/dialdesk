@@ -73,3 +73,20 @@ test('website: grouped by phone keys, short tabs, a Features page, and each page
   r = await post({ k: r.k, p: 'list' });
   assert.match(r.body, /This part is turned off on the phone \(key 3 is left out of the menus\)/);
 });
+
+test('the Features page uses the phone\'s own words for each key', async () => {
+  const { AREAS } = require('../src/settings');
+  const { startServer, Call, PIN } = require('./sim');
+  const srv = await startServer({});
+  try {
+    const c = new Call(srv); c.classic = false;
+    await c.dial(); await c.press(PIN);
+    const r = await c.press('0');
+    for (const a of AREAS) assert.ok(r.text.includes(`${a.name}, ${a.key}.`) || r.text.includes(`${a.say}, press ${a.key}.`), `key ${a.key}: ${a.name}`);
+  } finally { await srv.close(); }
+  assert.deepEqual(AREAS.map((a) => a.name), ['Email', 'Getting around', 'Shopping', 'Calls and contacts', 'Today', 'Minyan and zmanim', 'Money', 'Ask the assistant']);
+  assert.ok(!AREAS.some((a) => /news/i.test(a.name + a.say)), 'the phone has no news');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
+  assert.match(src, /const MAIN_PROMPT = `\$\{only\(AREA_LIST\.map/);
+  assert.match(src, /const BRIEF_PARTS = AREA_LIST\.map/);
+});

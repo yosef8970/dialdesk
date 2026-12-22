@@ -138,7 +138,7 @@ function createShopping(env, { fetchImpl = fetch, log = defaultLog, now, store =
   const st = store || createSyncStore({ accountSid: env.ACCOUNT_SID, authToken: env.AUTH_TOKEN, service: env.DIALDESK_SYNC_SERVICE || 'default', fetchImpl });
   if (!st) return null;
   const zinc = createZinc({ apiKey: env.ZINC_API_KEY, fetchImpl });
-  const ai = makeClient({ apiKey: env.ANTHROPIC_API_KEY, client });
+  const ai = makeClient({ apiKey: env.ANTHROPIC_API_KEY, client, fetchImpl });
   const limits = {
     perOrder: clampCents(env.DIALDESK_ORDER_LIMIT, 15000),
     perMonth: clampCents(env.DIALDESK_MONTH_LIMIT, 30000),

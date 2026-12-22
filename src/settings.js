@@ -56,15 +56,18 @@ function folderList(folders) {
 // The phone's main menu, by key. Each part can be turned off on the
 // website (Features); its key then is left out of the menus, and the
 // other keys keep their numbers.
+// The phone builds its main menu from this list (src/ivr.js): `name` is
+// what the short menu says ("Today, 5."), `say` is the full menu
+// sentence. The Features page shows the same words, so they never drift.
 const AREAS = [
-  { key: '1', id: 'mail', name: 'Email, packages and letters' },
-  { key: '2', id: 'travel', name: 'Getting around: directions, taxis, flights and trips' },
-  { key: '3', id: 'shop', name: 'Shopping' },
-  { key: '4', id: 'calls', name: 'Phone numbers, companies and calls' },
-  { key: '5', id: 'today', name: 'Today: weather, news and markets' },
-  { key: '6', id: 'minyan', name: 'Minyanim and zmanim' },
-  { key: '7', id: 'money', name: 'Money: banks, budget and bills' },
-  { key: '8', id: 'ask', name: 'Ask the assistant' },
+  { key: '1', id: 'mail', name: 'Email', say: 'For email, packages and letters' },
+  { key: '2', id: 'travel', name: 'Getting around', say: 'For directions, a taxi, flights or trips' },
+  { key: '3', id: 'shop', name: 'Shopping', say: 'For shopping' },
+  { key: '4', id: 'calls', name: 'Calls and contacts', say: 'To find a phone number, reach a company or call someone' },
+  { key: '5', id: 'today', name: 'Today', say: 'For the weather and markets today' },
+  { key: '6', id: 'minyan', name: 'Minyan and zmanim', say: 'For minyanim and zmanim' },
+  { key: '7', id: 'money', name: 'Money', say: 'For bank balances and paying someone', sayNoPay: 'For bank balances' },
+  { key: '8', id: 'ask', name: 'Ask the assistant', say: 'To ask the assistant anything, or say what you want' },
 ];
 const DEFAULTS = { off: [], connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], agents: [], mailTo: [], faxTo: [], folders: null, news: ['gnews', 'ywn'], stocks: [], investPhone: '', investName: '' };
 
