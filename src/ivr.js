@@ -160,6 +160,8 @@ function createIvr(deps) {
   const SLOW_SAY = 'That took too long. Please try again.';
   // Screens where speech is answered at once (no AI, no lookups).
   const SPEECH_NOW = /^(pin|su|wcs|wcw)$/;
+  // Spoken requests the menu words settle, with no need to wait for the AI.
+  const QUICK_SAY = new Set(['email', 'writemail', 'main', 'help', 'hangup', 'today']);
   function handle(req) {
     const ctx = {};
     const t0 = Date.now();
@@ -230,7 +232,10 @@ function createIvr(deps) {
     // A spoken request (3 words or more) may need the AI, maps or the web:
     // "One moment" first, then the next request works on it with the full
     // time, so the caller never sits in silence.
-    if (speech && !st.sp && !st.kq && speech.split(/\s+/).length >= 3 && !SPEECH_NOW.test(st.s)) {
+    // Not when there is no AI key (nothing slow to wait for), and not for a
+    // sentence the menu words already settle ("read my email", "send an
+    // email to Rivka"): those answer right away (tester list 6).
+    if (speech && !st.sp && !st.kq && speech.split(/\s+/).length >= 3 && !SPEECH_NOW.test(st.s) && deps.hasAi && !QUICK_SAY.has(intent.rules(speech).do)) {
       return goOn({ ...st, n: 0, sp: speech.slice(0, 300) });
     }
     if (!digits && !speech && st.sp) { speech = st.sp; st = { ...st, sp: undefined }; }
@@ -3618,7 +3623,8 @@ function createIvr(deps) {
     if (decency.badText(speech)) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_KEYS); }
     if (is911(speech)) { log('say', { do: 'emergency' }); return menu(m, EMERGENCY + MAIN_KEYS); }
     let it;
-    try { it = deps.understand ? await deps.understand(speech) : intent.rules(speech); } catch { it = intent.rules(speech); }
+    const quick = intent.rules(speech);
+    try { it = QUICK_SAY.has(quick.do) || !deps.understand ? quick : await deps.understand(speech); } catch { it = quick; }
     log('say', { do: it.do });
     if (OFF.has(INTENT_AREA[it.do])) return menu(m, OFF_SAY + MAIN_KEYS);
     const placeKeys = async (place, last) => {

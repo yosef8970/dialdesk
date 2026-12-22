@@ -31,10 +31,15 @@ exports.handler = async function (context, event, callback) {
     const ctype = String(((req.headers || {})['content-type']) || '');
     const posted = req.headers ? /x-www-form-urlencoded|multipart\/form-data/i.test(ctype) : undefined;
     // A short hiccup (the data store slow to answer) gets one more try.
+    // Who is visiting, hashed (for the try-it phone's per-visitor limit):
+    // the address the owner's Worker passes on, else Twilio's own.
+    const hd = req.headers || {};
+    const ip = String(hd['x-dd-visitor'] || hd['cf-connecting-ip'] || String(hd['x-forwarded-for'] || '').split(',')[0] || '').trim();
+    const visitor = ip ? require('crypto').createHash('sha256').update('dialdesk-demo:' + ip).digest('hex').slice(0, 32) : '';
     let out;
-    try { out = await web.handle({ params, cookie, posted }); } catch (e) {
+    try { out = await web.handle({ params, cookie, posted, visitor }); } catch (e) {
       console.log(JSON.stringify({ dialdesk: 'shop-retry', kind: e.kind || e.name || 'error', at: where(e) }));
-      out = await web.handle({ params, cookie, posted });
+      out = await web.handle({ params, cookie, posted, visitor });
     }
     if (out.setCookie) res.setCookie(web.COOKIE, out.setCookie, ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/shop', `Max-Age=${web.SESSION_MS / 1000}`]);
     if (out.clearCookie) res.removeCookie(web.COOKIE);

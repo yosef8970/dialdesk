@@ -57,7 +57,7 @@
 <div class="pad" id="pad"></div>
 </div>
 <div class="card out kinfo" id="kinfo" aria-live="polite"><h3>Try the keypad</h3><p>Tap a key to see what it does.</p></div>
-<div class="card out tcall" id="tcall">
+<!--TCALL--><div class="card out tcall" id="tcall">
 <h3>Try a call</h3>
 <p>Call a demo Dialdesk right here. Press the keys above, or talk. Everything you hear is made up. The demo PIN is 1 2 3 4 5 6, then pound.</p>
 <div class="trow"><button type="button" class="btn" id="tstart"><svg class="ic" aria-hidden="true"><use href="#i-call"/></svg>Start a call</button><button type="button" class="btn out" id="tend" hidden><svg class="ic" aria-hidden="true"><use href="#i-call_end"/></svg>Hang up</button></div>
@@ -67,7 +67,7 @@
 <form class="trow" id="tform"><label class="vh" for="ttext">What you would say</label><input id="ttext" maxlength="200" autocomplete="off" placeholder="Or type what you would say"><button class="btn out" type="submit">Say it</button></form>
 </div>
 <p class="small">A practice copy of Dialdesk with a made-up mailbox and bank. It places no calls and sends nothing. The Talk button uses your browser's own speech recognition.</p>
-</div>
+</div><!--/TCALL-->
 </div>
 </div></section>
 
@@ -324,7 +324,7 @@ const press=key=>{const b=padEl.querySelector(`[data-k="${CSS.escape(key)}"]`);i
  if(k&&k[3]){const m=document.createElement('button');m.type='button';m.className='btn txt';m.textContent='All the choices';m.addEventListener('click',()=>openSheet(key));kinfo.append(m)}};
 padEl.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!(window.ddKey&&window.ddKey(b.dataset.k)))press(b.dataset.k)});
 document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const a=document.activeElement;if(a&&a!==document.body&&!padEl.contains(a))return;if(/^[0-9*#]$/.test(e.key)&&!(window.ddKey&&window.ddKey(e.key)))press(e.key)});
-{const L={on:false,id:'',next:'',num:0,fin:'',to:5,sp:false,buf:'',tm:0,busy:false,gen:0,q:[]};
+if(document.getElementById('tstart')){const L={on:false,id:'',next:'',num:0,fin:'',to:5,sp:false,buf:'',tm:0,busy:false,gen:0,q:[]};
 const $=i=>document.getElementById(i),dev=padEl.closest('.dev'),say=$('tsay'),talk=$('ttalk'),SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const speak=t=>{if(!window.speechSynthesis)return;speechSynthesis.cancel();if(!$('tvoice').checked||!t)return;(t.match(/[^.?!]+[.?!]*/g)||[t]).forEach(x=>{const u=new SpeechSynthesisUtterance(x.trim());u.lang='en-US';speechSynthesis.speak(u)})};
 const quiet=()=>{if(window.speechSynthesis)speechSynthesis.cancel()};

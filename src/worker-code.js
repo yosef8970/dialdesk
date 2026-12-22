@@ -98,9 +98,13 @@ async function handle(request) {
     // A form sent to a public page goes to the private site as it is, so
     // the page name is never given twice (in the link and in the form).
     const post = request.method === 'POST';
+    // The visitor's address, so the try-it phone can limit each visitor (it
+    // is only hashed, never kept).
+    const fwd = new Headers(request.headers);
+    fwd.set('x-dd-visitor', request.headers.get('cf-connecting-ip') || '');
     const res = await fetch(SITE + (post ? '/shop' : pg ? '/shop?p=' + pg : guide ? '/shop?p=guide' : url.pathname + url.search), {
       method: request.method,
-      headers: request.headers,
+      headers: fwd,
       body: request.method === 'POST' ? await request.arrayBuffer() : undefined,
       redirect: 'manual',
     });

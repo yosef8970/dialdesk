@@ -85,6 +85,8 @@ const acctLib = require('../connectors/plaid/accounts');
     ? require('../gmail').makeGmail({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: env.GMAIL_REFRESH_TOKEN, fetchImpl })
     : env.DIALDESK_MAIL_URL && env.DIALDESK_MAIL_SECRET ? require('../mailscript').makeScriptMail({ url: env.DIALDESK_MAIL_URL, secret: env.DIALDESK_MAIL_SECRET, fetchImpl }) : null);
   let pricing = null; // the price search in progress (see pricePage)
+  // The try-it phone: only on the public site, where DIALDESK_DEMO=on.
+  const DEMO_ON = env.DIALDESK_DEMO === 'on';
   let demo = null; // the website's try-a-call phone (see src/demo.js)
   const getSecrets = async () => (await store.get('secrets')) || {};
   const putSecret = async (k, v) => { const s0 = await getSecrets(); s0[k] = v; await store.set('secrets', s0); };
@@ -101,7 +103,7 @@ const acctLib = require('../connectors/plaid/accounts');
   }
   const csrf = (p) => sign('csrf|' + p).slice(0, 24);
 
-  async function handle({ params: raw = {}, cookie = '', posted }) {
+  async function handle({ params: raw = {}, cookie = '', posted, visitor = '' }) {
     // A name given twice (in the link and in the form) arrives as a list:
     // the first value counts. No form field here is meant to repeat.
     const params = {};
@@ -113,19 +115,20 @@ const acctLib = require('../connectors/plaid/accounts');
       const seo = require('./seo');
       return { status: 200, body: { robots: seo.ROBOTS, sitemap: seo.SITEMAP, llms: seo.LLMS }[params.p] };
     }
-    if (String(params.p || '') === 'guide' && !a) return guidePage();
+    if (String(params.p || '') === 'guide' && !a) return guidePage(undefined, DEMO_ON);
     // "Try a call" on the public guide: a sealed-off Dialdesk with made-up
     // data (src/demo.js). No PIN or sign-in; nothing private is reachable.
     if (a === 'try') {
+      if (!DEMO_ON) return { status: 404, type: 'application/json', body: '{}' };
       if (posted === false) return { status: 405, type: 'application/json', body: '{}' };
       demo = demo || require('../demo').createDemo({ now });
-      const r = await demo.step({ id: params.id, next: params.next, digits: params.digits, speech: params.speech });
+      const r = await demo.step({ id: params.id, next: params.next, digits: params.digits, speech: params.speech, visitor });
       return { status: r.status, type: 'application/json', body: JSON.stringify(r.body) };
     }
     if (!a && ['gmail', 'landline', 'how'].includes(String(params.p || ''))) return { status: 200, body: require('./pages').render(String(params.p)) };
     // The bare web address always shows the public guide, even to a signed-in
     // owner; the owner's own page is behind the link at its top.
-    if (!a && !params.p) return guidePage(base);
+    if (!a && !params.p) return guidePage(base, DEMO_ON);
     // The PIN comes only from the sign-in form's body, never from the web
     // address (where the browser would keep it in its history).
     if (a === 'login' && posted === false) return page(loginForm('Please sign in with this form. Your PIN never goes in the web address.'));
@@ -1413,8 +1416,9 @@ function loginForm(msg = '') {
 }
 
 // The how-to guide, public on the owner's own web address.
-function guidePage(signIn) {
-  const html = require('./guide');
+function guidePage(signIn, demo = false) {
+  // The try-it phone is only on the public site (DIALDESK_DEMO=on).
+  const html = demo ? require('./guide') : require('./guide').replace(/<!--TCALL-->[\s\S]*?<!--\/TCALL-->/, '');
   if (signIn === undefined) return { status: 200, body: html };
   // "Owner sign in" sits in the top bar (and its phone menu).
   const own = `<a class="own" href="${signIn}/shop?p=signin">Owner sign in</a>`;

@@ -583,5 +583,5 @@ test('website: sign-in only from the form body; the lock message says the phone 
   r = await web.handle({ params: { a: 'login', pin: '1' }, cookie: '', posted: true });
   assert.match(r.body, /Too many tries\. Wait 15 minutes\. Your phone line still works\./);
   const fn = require('fs').readFileSync(require('path').join(__dirname, '..', 'functions', 'shop.js'), 'utf8');
-  assert.match(fn, /web\.handle\(\{ params, cookie, posted \}\)/);
+  assert.match(fn, /web\.handle\(\{ params, cookie, posted(, visitor)? \}\)/);
 });

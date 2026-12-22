@@ -17,6 +17,11 @@ const MAX_SESSIONS = 60; // copies kept at once (oldest dropped first)
 const MAX_STEPS = 300; // keypresses and spoken requests in one demo call
 const MAX_NEW_PER_10_MIN = 120; // new demo calls started, all visitors together
 const MAX_STEPS_PER_DAY = 20000; // all visitors together, per server instance
+// One visitor (a hashed address, from the website): so one script cannot
+// make the demo busy for everyone. The limits above stay as a backstop.
+const VISITOR_NEW_PER_10_MIN = 8;
+const VISITOR_STEPS_PER_10_MIN = 200;
+const MAX_VISITORS = 5000;
 
 // ---- made-up data ----
 const b64u = (s) => Buffer.from(s).toString('base64url');
@@ -132,8 +137,36 @@ async function newCopy(now) {
   // Made-up shuls and minyan times near the demo's home (key 6, and "Mincha
   // near home"), kept where a finished search would keep them, so nothing is
   // searched. The names say they are made up.
+  // A made-up address book, for speed dial and "call Mom".
+  try { await store.set('book', [{ name: 'Mom', phone: '7325550188' }, { name: 'Rivka Cohen', phone: '7325550142' }]); } catch { /* none */ }
   try { await store.set(`mnarea:${Number(env.DIALDESK_WEATHER_LAT).toFixed(3)},${Number(env.DIALDESK_WEATHER_LON).toFixed(3)}`, demoShuls(), 3 * 24 * 3600); } catch { /* key 6 then searches and finds none */ }
   return app;
+}
+
+// What the real line says about setting something up, or a service it could
+// not reach, means nothing to a visitor: in the demo only, one plain line
+// says what the real Dialdesk does there (tester list 6).
+const NOT_IN_DEMO = (does) => `In the real Dialdesk, ${does}. The demo does not include it.`;
+const DEMO_SAY = [
+  [/Sending email needs the email script[^.]*\./, NOT_IN_DEMO('you say an email, hear it back, and it is sent from your own Gmail')],
+  [/Sending letters by mail or fax needs .*?press 4, then 3\./, NOT_IN_DEMO('you say a letter and it is mailed or faxed for you')],
+  [/Account alerts are not turned on yet\.[^.]*\./, NOT_IN_DEMO('your phone rings for the alerts you choose, like a big charge or a package')],
+  [/Directions need Google Maps[^.]*\./, NOT_IN_DEMO('this gives you directions with live traffic')],
+  [/Flights need a free Serp A P I key\.[^.]*\./, NOT_IN_DEMO('this finds flights and prices, and connects you to the airline')],
+  [/Trips and outings need Google Maps[^.]*\./, NOT_IN_DEMO('this suggests trips and outings near you')],
+  [/The shopping assistant is not set up yet\./, NOT_IN_DEMO('a shopping assistant helps you choose by talking')],
+  [/Finding a phone number by name needs Google Maps[^.]*\./, NOT_IN_DEMO('you say a business name and it finds the number and connects you')],
+  [/One moment, getting the markets\. I could not get the markets right now\. Try again in a few minutes\./, NOT_IN_DEMO('this reads the stock markets and dollar rates')],
+  [/I could not get the markets right now\. Try again in a few minutes\./, NOT_IN_DEMO('this reads the stock markets and dollar rates')],
+  [/Concierge and errand agents, like Shopasgo, are turned off in Dialdesk\./, NOT_IN_DEMO('this can connect you to an errand agent, if the owner turns it on')],
+  [/The login helper is not set up\.[^.]*\.[^.]*\./, NOT_IN_DEMO('this reads the amount due on your utility and phone accounts')],
+  [/Ask anything needs the A I key\.[^.]*\./, NOT_IN_DEMO('the assistant answers any question, like a recipe or a news question')],
+  [/Connecting calls is turned off on your website, in Settings\./, NOT_IN_DEMO('your call would connect now')],
+];
+function demoSay(t) {
+  for (const [re, line] of DEMO_SAY) t = t.replace(re, line);
+  // Anything else that sends the visitor to a website they do not have.
+  return t.replace(/[^.]*\b(?:on your website|on the Connections page|your Dialdesk website)\b[^.]*\./g, ' ' + NOT_IN_DEMO('this works once it is set up')).replace(/\s+/g, ' ').trim();
 }
 
 // Times every day, so the demo always has a next minyan: fixed clock times,
@@ -179,6 +212,7 @@ function readTwiml(xml) {
 function createDemo({ now = () => Date.now() } = {}) {
   const sessions = new Map(); // id -> { app, at, steps, sid }
   let started = []; // times demo calls started (last 10 minutes)
+  const visitors = new Map(); // hashed visitor -> { since, steps, calls }, for 10 minutes
   let day = '', dayCount = 0;
 
   function prune() {
@@ -186,6 +220,8 @@ function createDemo({ now = () => Date.now() } = {}) {
     for (const [id, s] of sessions) if (t - s.at > IDLE_MS) sessions.delete(id);
     while (sessions.size > MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
     started = started.filter((x) => t - x < 10 * 60 * 1000);
+    for (const [k, v] of visitors) if (t - v.since > 10 * 60 * 1000) visitors.delete(k);
+    while (visitors.size > MAX_VISITORS) visitors.delete(visitors.keys().next().value);
     const d = new Date(t).toISOString().slice(0, 10);
     if (d !== day) { day = d; dayCount = 0; }
   }
@@ -194,11 +230,21 @@ function createDemo({ now = () => Date.now() } = {}) {
   // One step of a demo call. params: { id, next, digits, speech }
   async function step(params = {}) {
     prune();
+    const vk = String(params.visitor || '').slice(0, 64);
+    let v = null;
+    if (vk) {
+      v = visitors.get(vk) || { since: now(), steps: 0, calls: 0 };
+      visitors.set(vk, v);
+      if (v.steps >= VISITOR_STEPS_PER_10_MIN) return busy('You have used the demo a lot just now. Please try again in a few minutes.');
+      v.steps++;
+    }
     if (dayCount >= MAX_STEPS_PER_DAY) return busy('The demo is very busy today. Please try again tomorrow.');
     dayCount++;
     let s = sessions.get(String(params.id || ''));
     let url = '';
     if (!s) {
+      if (v && v.calls >= VISITOR_NEW_PER_10_MIN) return busy('You have started many demo calls just now. Please try again in a few minutes.');
+      if (v) v.calls++;
       if (started.length >= MAX_NEW_PER_10_MIN) return busy('The demo is busy right now. Please try again in a few minutes.');
       started.push(now());
       const id = crypto.randomBytes(12).toString('hex');
@@ -220,7 +266,9 @@ function createDemo({ now = () => Date.now() } = {}) {
     else if (digits) input = { Digits: digits };
     let r;
     let before = '';
-    for (let hop = 0; hop < 12; hop++) {
+    // Up to 15 pauses and redirects, then a Gather or the end of the call.
+    let hop = 0;
+    for (; hop < 15; hop++) {
       const u = new URL(url);
       const xml = await s.app.handle({ ...call, ...input, t: u.searchParams.get('t') || undefined, p: u.searchParams.get('p') || undefined });
       r = readTwiml(String(xml));
@@ -233,7 +281,11 @@ function createDemo({ now = () => Date.now() } = {}) {
       if (more) before += more;
       break;
     }
-    const say = before.replace(/\s+/g, ' ').trim();
+    // Still working after 15: say so, and let the next key carry on.
+    if (hop >= 15 && r.redirect) {
+      return { status: 200, body: { id: s.id, say: (before + 'Still working. Press pound to hear the answer.').replace(/\s+/g, ' ').trim(), next: r.redirect, numDigits: 1, finishOnKey: '', timeout: 30, speech: false, hangup: false } };
+    }
+    const say = demoSay(before.replace(/\s+/g, ' ').trim());
     if (r.dial) {
       sessions.delete(s.id);
       return { status: 200, body: { id: s.id, say: (say ? say + ' ' : '') + 'In the real Dialdesk, your call would connect now. This demo does not place calls.', hangup: true } };

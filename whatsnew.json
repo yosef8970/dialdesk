@@ -1,6 +1,7 @@
 [
-  { "id": "2026-12-22-2", "date": "December 22, 2026", "text": "Connecting calls (taxis, speed dial, airlines, the shul) is on after setup, with an On/Off switch in Settings.", "mailScript": false },
-  { "id": "2026-12-22-1", "date": "December 22, 2026", "text": "Your Dialdesk website shows its version and tells you when a newer Dialdesk is available.", "mailScript": false },
-  { "id": "2026-12-22", "date": "December 22, 2026", "text": "Try a call on mydialdesk.com: press the keys or talk, with a made-up mailbox and bank.", "mailScript": false },
-  { "id": "2026-12-21", "date": "December 21, 2026", "text": "Alert calls follow your home's time zone, never 10 PM to 8 AM.", "mailScript": false }
+  {"id": "2026-12-22-3", "date": "December 22, 2026", "text": "Saying \"read my email\" or \"send an email to\" someone goes straight there, with or without the AI key.", "mailScript": false},
+  {"id": "2026-12-22-2", "date": "December 22, 2026", "text": "Connecting calls (taxis, speed dial, airlines, the shul) is on after setup, with an On/Off switch in Settings.", "mailScript": false},
+  {"id": "2026-12-22-1", "date": "December 22, 2026", "text": "Your Dialdesk website shows its version and tells you when a newer Dialdesk is available.", "mailScript": false},
+  {"id": "2026-12-22", "date": "December 22, 2026", "text": "Try a call on mydialdesk.com: press the keys or talk, with a made-up mailbox and bank.", "mailScript": false},
+  {"id": "2026-12-21", "date": "December 21, 2026", "text": "Alert calls follow your home's time zone, never 10 PM to 8 AM.", "mailScript": false}
 ]

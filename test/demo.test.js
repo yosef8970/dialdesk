@@ -50,7 +50,7 @@ test('a call that would dial says so and ends; busy limits hold', async () => {
 test('the website: Try a call works with no sign-in and returns JSON', async () => {
   const { createWebApp } = require('../src/app');
   const { hashPin } = require('../src/session');
-  const web = createWebApp({ DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: crypto.randomBytes(32).toString('hex'), DIALDESK_PIN_HASH: hashPin('48291573') }, { store: require('../src/shop/store').createMemoryStore(), fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }), client: null, log: () => {} });
+  const web = createWebApp({ DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: crypto.randomBytes(32).toString('hex'), DIALDESK_PIN_HASH: hashPin('48291573'), DIALDESK_DEMO: 'on' }, { store: require('../src/shop/store').createMemoryStore(), fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }), client: null, log: () => {} });
   let o = await web.handle({ params: { a: 'try' }, cookie: '', posted: true });
   assert.equal(o.type, 'application/json');
   let r = JSON.parse(o.body);
@@ -82,4 +82,61 @@ test('demo: "Mincha near home" and key 6, then 1, answer with the made-up shuls'
   o = (await d.step({ id: o.id, next: o.next, digits: '1' })).body;
   assert.match(o.say, /1 of 3\. Demo/);
   assert.doesNotMatch(o.say, /did not find a shul/);
+});
+
+// Tester list 6: only the public site has the demo (DIALDESK_DEMO=on). An
+// owner's own site answers 404 and shows no Try a call card.
+test('an owner site without DIALDESK_DEMO: a=try is 404, and no Try a call card', async () => {
+  const { createWebApp } = require('../src/app');
+  const { hashPin } = require('../src/session');
+  const web = createWebApp({ DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: crypto.randomBytes(32).toString('hex'), DIALDESK_PIN_HASH: hashPin('48291573') }, { store: require('../src/shop/store').createMemoryStore(), fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }), client: null, log: () => {} });
+  const o = await web.handle({ params: { a: 'try' }, cookie: '', posted: true });
+  assert.equal(o.status, 404);
+  for (const params of [{ p: 'guide' }, {}]) {
+    const g = (await web.handle({ params, cookie: '' })).body;
+    assert.doesNotMatch(g, /id="tstart"|<h3>Try a call/);
+    assert.match(g, /id="pad"/, 'the keypad is still there');
+  }
+});
+
+// Tester list 6: full sentences never leave the visitor in silence.
+test('demo: spoken sentences always answer and keep the call going', async () => {
+  const { createDemo } = require('../src/demo');
+  const d = createDemo({});
+  for (const w of ['read my email', 'read me my emails', 'do I have any new mail', 'directions to ShopRite', 'send an email to Rivka', 'what is the Trump account', 'how is the stock market']) {
+    let b = (await d.step({})).body;
+    b = (await d.step({ id: b.id, next: b.next, digits: '123456' })).body;
+    const o = (await d.step({ id: b.id, next: b.next, speech: w })).body;
+    assert.ok(o.say && o.say.length > 20, w);
+    assert.ok(o.next || o.hangup, w + ': a working next');
+    assert.doesNotMatch(o.say, /Enter your PIN/, w);
+  }
+});
+
+// Tester list 6: in the demo, no line sends a visitor to a website they do
+// not have, and nothing sounds broken.
+test('demo: no "needs ... on your website", "turned off" or "could not get" on any two-key path', async () => {
+  const { createDemo } = require('../src/demo');
+  const d = createDemo({});
+  const BAD = /on your website|Connections page|turned off|could not get|needs the A I key|try again in a/i;
+  for (const a of '12345678') {
+    for (const b of '1234567890') {
+      let s = (await d.step({})).body;
+      s = (await d.step({ id: s.id, next: s.next, digits: '123456' })).body;
+      s = (await d.step({ id: s.id, next: s.next, digits: a })).body;
+      if (s.hangup) continue;
+      s = (await d.step({ id: s.id, next: s.next, digits: b })).body;
+      assert.doesNotMatch(s.say || '', BAD, `${a}, ${b}: ${String(s.say).slice(0, 120)}`);
+    }
+  }
+});
+
+test('demo: one visitor cannot make it busy for everyone', async () => {
+  const { createDemo } = require('../src/demo');
+  const d = createDemo({});
+  let last;
+  for (let i = 0; i < 12; i++) last = (await d.step({ visitor: 'v1' })).body;
+  assert.equal(last.busy, true, 'one visitor is limited');
+  const other = (await d.step({ visitor: 'v2' })).body;
+  assert.match(other.say, /Enter your PIN/, 'another visitor still gets a call');
 });
