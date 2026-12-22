@@ -301,7 +301,7 @@ test('linking many banks: each added on its own, older Plaid windows kept, reaso
   // Two Plaid windows opened, one after the other, before "I finished".
   for (let i = 0; i < 2; i++) {
     const lt = await plaid.linkToken('owner');
-    const b = await plaidLib.savedBanks(store);
+    const b = await plaidLib.savedBanks(store, now()); // the test's clock, not today's
     b.pend.push({ lt: lt.linkToken, url: lt.url, t: now(), mode: 'production' });
     await store.set(plaidLib.BANKS_KEY, b);
   }
@@ -318,7 +318,7 @@ test('linking many banks: each added on its own, older Plaid windows kept, reaso
   // Running again adds nothing twice.
   const again = await plaidLib.finishLinks({ plaid, store, now });
   assert.equal(again.added.length, 0);
-  assert.equal((await plaidLib.savedBanks(store)).items.length, 3);
+  assert.equal((await plaidLib.savedBanks(store, now())).items.length, 3);
   // Nothing secret in the saved reasons.
   assert.doesNotMatch(JSON.stringify(b.tries), /access-|pt-/);
   // After 6 hours an old Plaid window is dropped.

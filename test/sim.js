@@ -22,7 +22,12 @@ function b64u(s) {
 
 // ---- synthetic mailbox ----
 // Test emails arrive yesterday at 10:05 AM Eastern, whatever day the tests run.
-const YESTERDAY = (() => { const [y, m, d] = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).split('-').map(Number); return Date.UTC(y, m - 1, d, 15, 5); })();
+const YESTERDAY = (() => {
+  const [y, m, d] = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).split('-').map(Number);
+  const t = Date.UTC(y, m - 1, d, 15, 5); // 10:05 in winter; 11:05 in summer, so an hour earlier then
+  const h = Number(new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }));
+  return h === 11 ? t - 3600e3 : t;
+})();
 function msg(id, { from, subject, body, html, date, labels = ['INBOX', 'UNREAD'], attachments = [] }) {
   const parts = [];
   if (body) parts.push({ mimeType: 'text/plain', body: { data: b64u(body) } });
