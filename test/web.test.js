@@ -162,7 +162,15 @@ test('website: Zelle list shows steps and a bank link; "I sent it" removes one',
   await store.set('zelle-todo', [{ id: 'abc123', name: 'Mom', to: '2125550199', amount: 40, at: Date.now() }]);
   r = await post({ k: r.k, p: 'money' });
   assert.match(r.body, /\$40 to Mom<\/b> — Zelle \(212\) 555-0199/);
+  // No bank chosen: no guessed bank, no link (December 22).
+  assert.doesNotMatch(r.body, /capitalone|Capital One's own website/);
+  assert.match(r.body, /send it at your bank's own website/);
+  assert.match(r.body, /Choose your bank first, under My bank above/);
+  assert.match(r.body, /Open your bank's own website yourself, in a new tab\./);
+  r = await post({ a: 'settings', part: 'bank', k: r.k, p: 'money', bank: 'Capital One' });
+  r = await post({ k: r.k, p: 'money' });
   assert.match(r.body, /href="https:\/\/www\.capitalone\.com\/"/);
+  assert.match(r.body, /send it at Capital One's own website/);
   assert.match(r.body, /Sign in yourself/);
   r = await post({ a: 'zdone', k: r.k, p: 'money', zid: 'abc123' });
   assert.match(r.body, /Taken off your Zelle list/);

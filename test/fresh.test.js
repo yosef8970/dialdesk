@@ -225,23 +225,27 @@ test('Worker: public pages are cached at the edge (5 minutes fresh, then stale w
 
 // ---------- speed and words on the phone ----------
 
-test('after the PIN, storage calls run together: with 100 ms each, the main menu comes in under 3 rounds', async () => {
+test('after the PIN, storage calls run together: the main menu comes in under 3 rounds of storage', async () => {
+  // Counts rounds, not milliseconds, so a busy machine cannot fail it: a
+  // new round starts when a storage call begins while none is waiting.
   const { createMemoryStore } = require('../src/shop/store');
   const base = createMemoryStore();
-  let on = false; let n = 0;
-  const slow = (k) => async (...a) => { if (on) n++; await new Promise((r) => setTimeout(r, 100)); return base[k](...a); };
+  let on = false; let n = 0; let busy = 0; let rounds = 0;
+  const slow = (k) => async (...a) => {
+    if (on) { n++; if (busy === 0) rounds++; }
+    busy++;
+    try { await new Promise((r) => setTimeout(r, 20)); return await base[k](...a); } finally { busy--; }
+  };
   const store = new Proxy(base, { get: (t, k) => (['get', 'set'].includes(k) ? slow(k) : t[k]) });
   const srv = await startServer({ DIALDESK_CONNECT: 'on' }, { store });
   try {
     const c = new Call(srv); c.classic = false;
     await c.dial();
     on = true;
-    const t = Date.now();
     const r = await c.press(PIN);
-    const ms = Date.now() - t;
     assert.match(r.text, /How may I help you\?/);
     assert.ok(n >= 6, 'the same work is still done');
-    assert.ok(ms < 330, `after the PIN took ${ms} ms (one after another was about 750)`);
+    assert.ok(rounds < 3, `after the PIN took ${rounds} rounds of storage for ${n} calls (one after another would be ${n})`);
   } finally { await srv.close(); }
 });
 

@@ -141,3 +141,17 @@ test('website: Alerts page turns alert calls on for a number and chosen kinds', 
   r = await post({ a: 'callsset', k: r.k, p: 'alerts', cto: '(732) 555-0100', ck_zelle: 'on' });
   assert.match(r.body, /Saved\. Alert calls are turned off\./);
 });
+
+test('night is the home\'s own night: a Los Angeles home gets no call at 5 AM there (8 AM in New York)', async () => {
+  const LA = { lat: 34.0522, lng: -118.2437 };
+  const t5am = Date.parse('2026-12-22T13:00:00Z'); // 5 AM in Los Angeles, 8 AM in New York
+  assert.equal(calls.quiet(t5am, LA), true);
+  assert.equal(calls.quiet(t5am), false, 'the default home (New Jersey) is already 8 AM');
+  assert.equal(calls.quiet(Date.parse('2026-12-22T16:00:00Z'), LA), false, '8 AM in Los Angeles');
+  assert.equal(calls.quiet(Date.parse('2026-12-23T06:30:00Z'), LA), true, '10:30 PM in Los Angeles');
+  const log = [];
+  const store = await setup([{ ...zelle, d: t5am - 60000 }]);
+  assert.equal(await calls.check({ env, store, fetchImpl: fakeTwilio(log), now: () => t5am, home: LA }), 'quiet-hours');
+  assert.equal(await calls.check({ env, store, fetchImpl: fakeTwilio(log), now: () => Date.parse('2026-12-22T16:05:00Z'), home: LA }), 'called');
+  assert.equal(log.length, 1);
+});

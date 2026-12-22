@@ -85,3 +85,23 @@ test('Plaid: every saved-bank lookup uses the caller\'s clock, not today\'s', ()
     assert.doesNotMatch(src, /savedBanks\((?:deps\.)?store\)/, f);
   }
 });
+
+test('Today is "Weather and markets" (there is no news on the phone)', () => {
+  const { SECTIONS } = require('../src/shop/sections');
+  const t = SECTIONS.find((x) => x.id === 'today');
+  assert.deepEqual(t.tabs, [['today', 'Weather and markets']]);
+  assert.doesNotMatch(JSON.stringify(SECTIONS), /news/i);
+});
+
+test('Connections page: the AI card has one "Show me" button with both pictures', async () => {
+  const crypto = require('crypto');
+  const { createWebApp } = require('../src/app');
+  const { hashPin } = require('../src/session');
+  const web = createWebApp({ DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: crypto.randomBytes(32).toString('hex'), DIALDESK_PIN_HASH: hashPin('48291573') }, { store: require('../src/shop/store').createMemoryStore(), fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }), client: null, log: () => {} });
+  let o = await web.handle({ params: { a: 'login', pin: '48291573' }, cookie: '' });
+  const cookie = o.setCookie; const k = (o.body.match(/name="k" value="([^"]+)"/) || [])[1];
+  o = await web.handle({ params: { p: 'connect', k }, cookie });
+  const ai = o.body.split('<section').find((c) => /<h2>1\. AI /.test(c));
+  assert.equal((ai.match(/<summary>Show me<\/summary>/g) || []).length, 1);
+  assert.match(ai, /Create Key/); assert.match(ai, /Your new key: sk-ant-/);
+});

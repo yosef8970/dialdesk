@@ -60,8 +60,13 @@ function usNumber(v) {
 const said4 = (n) => String(n || '').slice(-4).split('').join(' ');
 
 // ---------- when a call may ring ----------
-function localHour(ms) { return Number(new Date(ms).toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: TZ })) % 24; }
-function quiet(ms) { const h = localHour(ms); return h >= 22 || h < 8; }
+// The home's own time zone (offline lookup from its place, as zmanim does),
+// so "never 10 PM to 8 AM" means the caller's night, wherever home is.
+function tzOfHome(home = HOME) {
+  try { return require('./zmanim').tzOf(home.lat, home.lng) || TZ; } catch { return TZ; }
+}
+function localHour(ms, tz = TZ) { return Number(new Date(ms).toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: tz })) % 24; }
+function quiet(ms, home = HOME) { const h = localHour(ms, tzOfHome(home)); return h >= 22 || h < 8; }
 // Shabbos or Yom Tov now, or starting within the hour (candle lighting is
 // before sunset), until after nightfall.
 function restDay(ms, home = HOME) {
@@ -72,7 +77,7 @@ function restDay(ms, home = HOME) {
     if ((today.shabbos || today.yomTov) && !(Number.isFinite(today.t.tzeis) && ms > today.t.tzeis + 15 * 60000)) return true;
     if ((tomorrow.shabbos || tomorrow.yomTov) && Number.isFinite(today.t.shkia) && ms > today.t.shkia - 80 * 60000) return true;
     return false;
-  } catch { return new Date(ms).toLocaleString('en-US', { weekday: 'short', timeZone: TZ }) === 'Sat'; }
+  } catch { return new Date(ms).toLocaleString('en-US', { weekday: 'short', timeZone: tzOfHome(home) }) === 'Sat'; }
 }
 
 // ---------- what to say ----------
@@ -149,9 +154,9 @@ async function check({ env, store, gmail, fetchImpl = fetch, now = () => Date.no
   todo = todo.filter((a) => !ids.includes(a.id)).sort((a, b) => a.d - b.d);
   const done = async (r) => { await store.set(SENT_KEY, { ...sent, ids: ids.slice(-200) }, 40 * 24 * 3600).catch(() => {}); return r; };
   if (!todo.length) return done('none');
-  if (quiet(t)) return done('quiet-hours');
+  if (quiet(t, home)) return done('quiet-hours');
   if (restDay(t, home)) return done('shabbos');
-  const day = new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
+  const day = new Date(t).toLocaleDateString('en-CA', { timeZone: tzOfHome(home) });
   const today = sent.day === day ? Number(sent.n || 0) : 0;
   if (today >= MAX_DAY) return done('day-limit');
   const month = monthKey(t);

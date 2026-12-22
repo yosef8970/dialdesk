@@ -26,8 +26,10 @@ function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
   return `<details class="show"><summary>Show me</summary><div class="shot"><div class="sbar"><i></i><i></i><i></i><span>${url}</span></div><div class="sbody">${r}<span class="ta"><b class="tgt">${target}</b><span class="arw">◀ click here</span></span></div></div><p class="muted">A simple picture. The real page may look a little different.</p></details>`;
 }
+// Several pictures under one "Show me" button.
+const showOne = (...parts) => parts.join('').split('</details><details class="show"><summary>Show me</summary>').join('');
 const SHOW = {
-  1: showMe('console.anthropic.com › Settings › API keys', ['API keys', 'Name: Dialdesk'], 'Create Key') + showMe('console.anthropic.com › Settings › API keys', ['Your new key: sk-ant-••••••'], 'Copy'),
+  1: showOne(showMe('console.anthropic.com › Settings › API keys', ['API keys', 'Name: Dialdesk'], 'Create Key') + showMe('console.anthropic.com › Settings › API keys', ['Your new key: sk-ant-••••••'], 'Copy')),
   3: showMe('script.google.com › Untitled project', ['Code.gs  (paste the code here, then 💾 save)'], 'Deploy  →  New deployment') + showMe('script.google.com › New deployment', ['⚙ Select type: Web app', 'Who has access: Anyone'], 'Deploy') + showMe('script.google.com › Deployment', ['Web app URL: https://script.google.com/macros/s/•••/exec'], 'Copy'),
   4: showMe('dashboard.postgrid.com › Settings › API Keys', ['Test key: test_sk_••••', 'Live key: live_sk_••••'], 'Copy (live key)'),
   5: showMe('portal.telnyx.com › Fax › Fax API applications', ['App name: Dialdesk', 'Webhook URL: https://your-website/shop'], 'Add new app') + showMe('portal.telnyx.com › API Keys', ['Your API keys'], 'Create API Key'),
@@ -1061,14 +1063,16 @@ ${own.map((c, i) => `<div class="grid"><label>Folder name<input name="cn${i}" ma
     const rows = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => st.payees[i] || { name: '', to: '', via: 'zelle' });
     const notes = ((await store.get('pay-notes')) || []).slice(-8).reverse();
     const todo = ((await store.get('zelle-todo')) || []).slice().reverse();
-    const bank = st.bank || 'Capital One';
-    const site = BANK_SITES[bank] || BANK_SITES['Capital One'];
+    // No bank chosen: say "your bank" and link nothing (never guess a bank).
+    const bank = st.bank || '';
+    const site = bank ? BANK_SITES[bank] || '' : '';
+    const bankName = bank || 'your bank';
     const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     const showTo = (to) => /@/.test(to) ? to : to.replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
     return `<section class="card"><h2>Zelle to send on your computer</h2>
-<p>On the phone press <b>7</b>, then <b>2</b>, then <b>1</b>, pick the person, type the amount, then press 1. It shows up here. Dialdesk does not send it. Nothing is sent until <b>you</b> send it at ${esc(bank)}'s own website.</p>
-${todo.length ? `<ol class="steps"><li>Click <b>Open ${esc(bank)}</b>. It opens in a new tab. Sign in yourself, the same way as always.</li><li>Click <b>Send money with Zelle</b> (in the menu, or under "Pay &amp; Move").</li><li>Pick the person, or type their phone or email shown below. Type the amount. Check it and click <b>Send</b>.</li><li>Come back to this tab and click <b>I sent it</b>.</li></ol>
-<p><a class="btn big" href="${site}" target="_blank" rel="noopener noreferrer">Open ${esc(bank)}</a></p>
+<p>On the phone press <b>7</b>, then <b>2</b>, then <b>1</b>, pick the person, type the amount, then press 1. It shows up here. Dialdesk does not send it. Nothing is sent until <b>you</b> send it at ${bank ? `${esc(bank)}'s` : 'your bank\'s'} own website.</p>${bank ? '' : '<p class="warn">Choose your bank first, under My bank above, so Dialdesk can show the button to open it.</p>'}
+${todo.length ? `<ol class="steps"><li>${site ? `Click <b>Open ${esc(bank)}</b>. It opens in a new tab.` : `Open ${esc(bankName)}'s own website yourself, in a new tab.`} Sign in yourself, the same way as always.</li><li>Click <b>Send money with Zelle</b> (in the menu, or under "Pay &amp; Move").</li><li>Pick the person, or type their phone or email shown below. Type the amount. Check it and click <b>Send</b>.</li><li>Come back to this tab and click <b>I sent it</b>.</li></ol>
+${site ? `<p><a class="btn big" href="${site}" target="_blank" rel="noopener noreferrer">Open ${esc(bank)}</a></p>` : ''}
 <ul class="zelle">${todo.map((x) => `<li><b>$${esc(x.amount)} to ${esc(x.name)}</b> — Zelle ${esc(showTo(String(x.to || '')))}<span class="muted"> (saved ${when(x.at)})</span>${f('zdone', `<input type="hidden" name="zid" value="${esc(x.id)}"><button>I sent it</button>`, 'inline')}</li>`).join('')}</ul>`
 : '<p class="muted">Your Zelle list is empty.</p>'}
 <p class="muted">Dialdesk never signs in to your bank, never sends money, and never asks for or keeps a bank password, PIN or code. Your bank may send you a code by text or call; type it only on your bank's website.</p></section>
