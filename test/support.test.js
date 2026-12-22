@@ -168,3 +168,21 @@ test('email from the caller\'s own Gmail: read back, sent only after 1, never wi
   } finally { COMPANIES.pop(); }
 });
 
+
+test('by phone: "yes", "um" or "thank you" is not a company name; it asks again (Calls, 4, then 2)', async () => {
+  const srv = await startServer(ENV);
+  try {
+    const c = new Call(srv);
+    c.classic = false;
+    await c.dial(); await c.press(PIN); await c.press('4');
+    let r = await c.press('2');
+    assert.match(r.text, /Say the company/);
+    for (const said of ['yes', 'um', 'thank you', 'Um.', 'okay thanks']) {
+      r = await c.sayWords(said);
+      assert.match(r.text, /^I did not catch the name\. Contact a company, without logging in\. Say the company/, said);
+      assert.doesNotMatch(r.text, /checked routes/, said);
+    }
+    r = await c.sayWords('FedEx');
+    assert.match(r.text, /FedEx/);
+  } finally { await srv.close(); }
+});

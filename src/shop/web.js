@@ -865,7 +865,7 @@ ${f('callsset', `<label class="sw"><input type="checkbox" name="con"${c.on ? ' c
       : plaidMode.mode === 'production' ? '<span class="pill on">Real banks (approved)</span>' : '<span class="pill off">OFF</span>';
     const head = `<section class="card"><h2>Bank balances by phone ${stage}</h2>`;
     if (!plaid) {
-      const why = plaidMode.why === 'live-not-approved' ? 'Real-bank Plaid keys are in Twilio, but real banks are not approved yet, so this stays off.' : 'Not set up yet. Claude will send you the short steps when you are ready.';
+      const why = plaidMode.why === 'live-not-approved' ? 'Real-bank Plaid keys are in Twilio, but real banks are not approved yet, so this stays off.' : 'Not set up yet. Claude will send you the short steps when you are ready. For real banks, Claude makes a new Plaid team (so it gets Plaid\'s free Trial plan, up to 10 bank connections), does not apply for Production, and does not remove and re-link banks while fixing problems, because each re-link uses up one of the 10.';
       return `${head}<p class="muted">${why} Read-only: Dialdesk can only hear balances and recent activity. It can never move money.</p></section>`;
     }
     if (!env.DIALDESK_MASTER_KEY) return `${head}<p class="warn">Encryption is off, so no bank can be linked.</p></section>`;

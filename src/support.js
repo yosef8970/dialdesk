@@ -107,6 +107,8 @@ function createSupport({ log = () => {} } = {}) {
   async function heard(s, ctx, speech, k) {
     if (k === '*') return ctx.back(s);
     if (!speech) return ask(s, ctx, 'I did not hear a name. ');
+    // "yes", "um", "thank you": not a company name, so ask again (same check as Shopping).
+    if (require('./shop/phone').isFiller(speech)) return ask(s, ctx, 'I did not catch the name. ');
     const c = findCompany(speech);
     log('support', { step: 'heard', known: !!c });
     if (!c) {

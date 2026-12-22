@@ -46,7 +46,7 @@ A simple website that only opens with your PIN lets you change your lists, addre
 
 ## Cost
 
-About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost 0.85 cents a minute, and a call Dialdesk connects onward costs about 2.25 cents a minute in all (Twilio's prices, checked December 2026). Weather, email and maps are free for normal personal use. Orders, letters and faxes have monthly limits. Dialdesk itself is free: we make no money from it, and you pay each company directly. Bank balances (Plaid): test banks are free; for real banks, Plaid's Limited Production allows up to 200 API calls per product with live data, then a paid plan (Pay as You Go, Growth or Custom), checked December 21, 2026. Dialdesk uses about 2 calls per linked bank for each balance check, so with 1 bank that is about 100 checks.
+About $2 a month for most people. The phone number (about $1.15 a month) is the only fixed cost; calls cost 0.85 cents a minute, and a call Dialdesk connects onward costs about 2.25 cents a minute in all (Twilio's prices, checked December 2026). Weather, email and maps are free for normal personal use. Orders, letters and faxes have monthly limits. Dialdesk itself is free: we make no money from it, and you pay each company directly. Bank balances (Plaid): test banks are free. Real banks: Plaid's free Trial plan (for new Plaid accounts in the US and Canada) covers up to 10 bank connections with no limit on checks. Removing and re-linking a bank uses up one of the 10. Older Plaid accounts may be on Limited Production (200 live calls per product) instead. See Plaid's pricing (checked December 22, 2026).
 
 ## What you need
 

@@ -10,7 +10,9 @@ try { ({ chromium } = require('playwright')); } catch { chromium = null; }
 
 // Phones, tablets and computers: a page must never scroll sideways at any
 // of them (December 22: the homepage was 1450 px wide on a 1280 px screen).
-const WIDTHS = [320, 360, 390, 414, 768, 1024, 1280, 1440];
+// Every 20 px from 300 to 1,440 (December 22: cards 466 px wide at 300-460,
+// and the keypad too wide at 900-920).
+const WIDTHS = Array.from({ length: 58 }, (_, i) => 300 + i * 20);
 
 test('public pages fit every screen width, from a small phone to a wide computer', { skip: !chromium && 'no browser here' }, async () => {
   const { createWebApp } = require('../src/app');

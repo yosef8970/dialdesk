@@ -10,17 +10,16 @@ const { startServer, Call, PIN } = require('./sim');
 
 const HOME = fs.readFileSync(path.join(__dirname, '..', 'guide', 'index.html'), 'utf8');
 
-test('Plaid: the price matches Plaid\'s page (Limited Production, 200 calls, then a paid plan), and nothing says "10 banks" or "Trial"', () => {
+test('Plaid (corrected Dec 22): free Trial plan up to 10 bank connections, Limited Production only for older accounts; one date for all prices', () => {
   const { LLMS } = require('../src/shop/seo');
+  const say = "Real banks: Plaid's free Trial plan (for new Plaid accounts in the US and Canada) covers up to 10 bank connections with no limit on checks. Removing and re-linking a bank uses up one of the 10. Older Plaid accounts may be on Limited Production (200 live calls per product) instead.";
   for (const [name, text] of [['homepage', HOME], ['llms.txt', LLMS]]) {
-    assert.match(text, /Limited Production/, name);
-    assert.match(text, /200 API calls per product/, name);
-    assert.match(text, /Pay as You Go, Growth or Custom/, name);
-    assert.match(text, /checked December 21, 2026/, name);
-    assert.doesNotMatch(text, /up to 10 bank|Plaid's free Trial|free Trial covers/i, name);
+    assert.ok(text.includes(say), name);
+    assert.match(text, /checked December 22, 2026/, name);
+    assert.doesNotMatch(text, /about 100 checks|December 1[0-9], 2026|December 21, 2026/, name);
   }
-  assert.match(HOME, /about 2 calls per linked bank/);
-  assert.match(HOME, /'test banks free; real banks: 200 free calls, then a paid plan'/);
+  assert.match(HOME, /'test banks free; real banks: free Trial plan, up to 10 bank connections'/);
+  assert.match(HOME, /create a NEW Plaid team so it gets the free Trial plan .*do not apply for Production, and never remove and re-link a bank while troubleshooting/);
 });
 
 test('llms.txt: the private website\'s pages come from the website menu, with no old names', () => {
