@@ -16,12 +16,17 @@ test('public pages fit a 320 and a 390 px wide phone screen', { skip: !chromium 
   try {
     for (const [name, params] of Object.entries(pages)) {
       const html = (await web.handle({ params, cookie: '' })).body;
-      for (const width of [320, 390]) {
-        const page = await browser.newPage({ viewport: { width, height: 800 } });
-        await page.setContent(html, { waitUntil: 'load' });
-        const w = await page.evaluate(() => document.documentElement.scrollWidth);
-        await page.close();
-        assert.ok(w <= width, `${name} is ${w} px wide on a ${width} px screen`);
+      // Also with a wide font (DejaVu Sans, the Linux default): phones
+      // differ in fonts, and a word that fits in one can overflow in another.
+      for (const font of ['', 'DejaVu Sans']) {
+        for (const width of [320, 390]) {
+          const page = await browser.newPage({ viewport: { width, height: 800 } });
+          await page.setContent(html, { waitUntil: 'load' });
+          if (font) await page.addStyleTag({ content: `*{font-family:"${font}" !important}` });
+          const w = await page.evaluate(() => document.documentElement.scrollWidth);
+          await page.close();
+          assert.ok(w <= width, `${name} is ${w} px wide on a ${width} px screen${font ? ` in ${font}` : ''}`);
+        }
       }
     }
   } finally { await browser.close(); }
