@@ -174,7 +174,7 @@ test('by phone: warnings first, then spending, cards, savings, budget set by key
   assert.match(r.text, /^You owe 2,400 dollars on your 2 credit cards together\./);
   r = await c.press('*');
   r = await c.press('6');
-  assert.match(r.text, /^Your 2 savings accounts together have 1,250 dollars and 25 cents\./);
+  assert.match(r.text, /^Checking: 75 dollars in 1 checking account, .*Savings: 1,250 dollars and 25 cents in 2 savings accounts, /);
   r = await c.press('*');
   r = await c.press('7');
   assert.match(r.text, /^You do not have a plan for each kind of spending yet\./);
@@ -245,7 +245,7 @@ test('by phone: more money choices, and the new spoken requests', () => withServ
   r = await c.press('3');
   assert.match(r.text, /^You are spending about .* a day this month\. At this pace/);
   r = await c.press('2');
-  assert.match(r.text, /: (Bank account|Checking|Savings|Credit card)/);
+  assert.match(r.text, /you have 5 accounts\. Checking account ending in 0 0 0 0/);
   r = await c.press('*');
   r = await c.press('3');
   r = await c.press('7');

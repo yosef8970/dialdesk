@@ -68,12 +68,16 @@ test('shopping: real items that start like a question word are still items', asy
 });
 
 test('dark mode: the "Show me" buttons use a lighter red (4.5 or more on the dark panel)', () => {
-  const m = HOME.match(/prefers-color-scheme:dark\)\{[^@]*details\.show>summary\{color:(#[0-9a-f]{6});border-color:\1\}/);
-  assert.ok(m, 'dark rule for Show me');
+  // The new look (Part 7): "Show me" uses the theme's primary text color,
+  // which the dark theme sets light.
+  const BUILT = require('../src/shop/guide'); // the page as served, theme added
+  assert.match(BUILT, /details\.show>summary\{[^}]*color:var\(--pt\)/, 'Show me uses the theme color');
+  const dark = BUILT.match(/prefers-color-scheme: ?dark\)\s*\{\s*:root\{([^}]*)\}/)[1];
+  const tok = (n) => dark.match(new RegExp(`--${n}:(#[0-9a-f]{6})`))[1];
+  const m = [null, tok('pt')];
   const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  const panel = HOME.match(/--panel:light-dark\(#[0-9a-f]{6},(#[0-9a-f]{6})\)/)[1];
-  assert.ok(ratio(m[1], panel) >= 4.5, `${m[1]} on ${panel}`);
+  for (const panel of [tok('bg'), tok('s1')]) assert.ok(ratio(m[1], panel) >= 4.5, `${m[1]} on ${panel}`);
 });
 
 test('Plaid: every saved-bank lookup uses the caller\'s clock, not today\'s', () => {

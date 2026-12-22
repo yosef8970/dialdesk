@@ -260,7 +260,7 @@ test('website: the guide is a public page on the owner\'s own site', async () =>
   r = await post({ p: 'list' });
   assert.match(r.body, /Your Dialdesk PIN/, 'the private site still needs the PIN');
   r = await post({ a: 'login', pin: PIN });
-  assert.match(r.body, /\?p=guide"[^>]*>[^<]*Guide</);
+  assert.match(r.body, /\?p=guide"[^>]*>(?:<svg[^>]*><use[^>]*\/><\/svg><span class="rl">)?[^<]*Guide</);
 });
 
 test('website: the plain address shows the guide even when the owner is signed in', async () => {
@@ -333,7 +333,7 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(hw.body, /<title>How Dialdesk works: a landline assistant built on Twilio and Claude<\/title>/);
   assert.match(hw.body, /<meta name="description" content="How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private\.">/);
   assert.match(hw.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/how-it-works">/);
-  assert.match(hw.body, /<a href="\/">Dialdesk home<\/a> · <a href="\/gmail-on-a-kosher-phone">/);
+  assert.match(hw.body, /<a href="\/">Dialdesk home<\/a><a href="\/gmail-on-a-kosher-phone">/);
   assert.match(MAIN_PROMPT, /call someone, press 4\..*To ask the assistant anything, or say what you want, press 8\. To end the call, press 9\. For help, press 0\./);
   const ivrSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
   assert.match(ivrSrc, /const MAX_PIN_TRIES = 3;/);
@@ -384,7 +384,7 @@ test('guide page: every inline script parses (a stray apostrophe once broke the 
   const scripts = [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter((m) => !/type=/.test(m[1] || ''));
   assert.ok(scripts.length >= 1);
   for (const m of scripts) assert.doesNotThrow(() => new vm.Script(m[2]), 'a script in guide/index.html does not parse');
-  assert.equal(require('../src/shop/guide'), html, 'run node scripts/sync-guide.js');
+  assert.equal(require('../src/shop/guide'), require('../src/shop/theme').buildGuide(html), 'run node scripts/sync-guide.js');
 });
 
 test('website: tips from Contact a company calls are listed under Services, and can be cleared', async () => {
@@ -430,7 +430,6 @@ test('worker: unknown paths get a friendly 404 page, noindex', async () => {
 
 test('homepage: cost section links are readable (contrast 4.5 or more); copy boxes have labels; ask wording', () => {
   const g = require('fs').readFileSync(require('path').join(__dirname, '..', 'guide', 'index.html'), 'utf8');
-  assert.match(g, /\.cost a\{color:light-dark\(#7db3ff,#174a94\)\}/);
   assert.match(g, /Talk back and forth like a chat, with no key to press/);
   assert.doesNotMatch(g, /up to 4 follow-up/);
   assert.doesNotMatch(require('../src/shop/seo.js').toString ? require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'shop', 'seo.js'), 'utf8') : '', /up to 4 follow-up/);
@@ -482,15 +481,30 @@ test('public text: no claim of a monthly question limit; landline sign-up tip; r
   assert.match(g, /Orders, letters and faxes have monthly limits\. Asking questions has no limit\./);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src', 'shop', 'pages.js'), 'utf8'), /and AI spending stops/);
   assert.match(g, /No phone that gets texts\? Use a family member's cell, just for this code\./);
-  assert.match(g, /<span class="vh">Key \$\{k\[0\]\}: <\/span>\$\{k\[1\]\}<\/h3>/);
-  assert.match(g, /\.vh\{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset\(50%\)/);
-  assert.match(g, /\.qs>li\{color:light-dark\(#5f5f63,#a3a3aa\)\}/);
+  assert.match(g, /<span class="vh">Key \$\{k\[0\]\}: <\/span>\$\{k\[1\]\}<\/span><\/h3>/);
+  assert.match(require('../src/shop/theme').CSS, /\.vh\{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset\(50%\)/);
   assert.doesNotMatch(g, /\.qs>li\{opacity/);
-  // #5f5f63 on the light panel #f3f4f6, and #a3a3aa on the dark panel #1f1f23: 4.5 or more.
+});
+
+test('theme: every text color on every surface it is used on reads at 4.5 or more, light and dark', () => {
+  const fs = require('fs'); const path = require('path');
+  const css = ['theme.css', 'app.css'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'guide', f), 'utf8')).join('\n');
   const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  assert.ok(ratio('#5f5f63', '#f3f4f6') >= 4.5);
-  assert.ok(ratio('#a3a3aa', '#1f1f23') >= 4.5);
+  const expand = (h) => (h.length === 4 ? '#' + [...h.slice(1)].map((c) => c + c).join('') : h);
+  const read = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):(#[0-9a-f]{3,6})/g)].map((m) => [m[1], expand(m[2])]));
+  const light = { ...read(css.split('@media (prefers-color-scheme:dark)')[0]) };
+  const dark = { ...light };
+  for (const m of css.matchAll(/@media \(prefers-color-scheme:dark\)\{:root\{([^}]*)\}/g)) Object.assign(dark, read(m[1]));
+  for (const m of css.split('@media (prefers-color-scheme:dark)').slice(1).map((x) => x.match(/^\{:root\{([^}]*)\}/))) if (m) Object.assign(dark, read(m[1]));
+  const lightOnly = read(css.replace(/@media \(prefers-color-scheme:dark\)\{:root\{[^}]*\}\}/g, ''));
+  const pairs = [['on', 'bg'], ['on', 's0'], ['on', 's1'], ['on', 's2'], ['on', 's3'], ['on', 's4'], ['on2', 'bg'], ['on2', 's1'], ['on2', 's2'], ['on2', 's3'], ['pt', 'bg'], ['pt', 's0'], ['pt', 's1'], ['pt', 's2'], ['on-p', 'p'], ['on-pc', 'pc'], ['on-sc', 'sc'], ['on-tc', 'tc'], ['on-inv', 'inv'], ['on-ok', 'ok'], ['okt', 'bg'], ['wt', 'bg'], ['okt', 's1'], ['wt', 's1'], ['on-key', 'key'], ['err', 'bg']];
+  for (const [name, t] of [['light', lightOnly], ['dark', dark]]) {
+    for (const [fg, bg] of pairs) {
+      assert.ok(t[fg] && t[bg], `${name}: --${fg} and --${bg} exist`);
+      assert.ok(ratio(t[fg], t[bg]) >= 4.5, `${name}: --${fg} ${t[fg]} on --${bg} ${t[bg]} is ${ratio(t[fg], t[bg]).toFixed(2)}`);
+    }
+  }
 });
 
 test('site icon is allowed by the security rule (img-src self), on every page the /shop function serves', () => {

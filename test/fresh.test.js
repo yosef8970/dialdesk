@@ -97,7 +97,7 @@ test('the homepage keypad, its picture text, /landline and llms.txt match the ph
   for (const [k, label] of menu) assert.equal(padMap.get(k), SHORT[label] || label, `keypad key ${k}`);
   assert.equal(padMap.get('0'), 'Help');
   assert.equal(padMap.get('*'), 'Back');
-  const aria = g.match(/<svg viewBox="0 0 400 430" role="img" aria-label="([^"]+)"/)[1];
+  const aria = g.match(/<p class="vh" id="padsum">([^<]+)<\/p>/)[1];
   for (const [k, label] of menu) assert.match(aria, new RegExp(`\\b${k} ${(SHORT[label] || label).toLowerCase().replace('travel', '(travel|getting around)').replace('shop', 'shop(ping)?').replace('assistant', '(the )?assistant')}`), `picture text key ${k}`);
   const land = require('../src/shop/pages').PAGES.landline.body;
   for (const [k, label] of menu) {
@@ -150,10 +150,11 @@ test('public text no longer says email is read-only; the bank stays read-only; t
   assert.equal(JSON.parse(how.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@type'], 'Article');
 });
 
-test('small phones: the top bar wraps; failed copy opens the prompt box and selects it', () => {
+test('small phones: the top bar becomes a menu button; failed copy opens the prompt box and selects it', () => {
   const g = fs.readFileSync(path.join(__dirname, '..', 'guide', 'index.html'), 'utf8');
-  assert.match(g, /@media \(max-width:400px\)\{nav \.wrap\{flex-wrap:wrap;/);
-  assert.match(g, /<details id="pdet"><summary>See the prompt Claude gets<\/summary>/);
+  assert.match(require('../src/shop/theme').CSS, /@media \(max-width:899px\)\{\.links,\.bar \.btn\{display:none\}\.drawer\{display:block\}\}/);
+  assert.match(g, /<details class="drawer" id="drawer"><summary aria-label="Menu">/);
+  assert.match(g, /<details id="pdet" class="x"><summary>See the prompt Claude gets<\/summary>/);
   assert.match(g, /if\(!ok\)\{const d=document\.getElementById\('pdet'\),pt=document\.getElementById\('ptext'\);d\.open=true;/);
 });
 

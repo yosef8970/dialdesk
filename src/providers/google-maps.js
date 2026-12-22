@@ -50,8 +50,10 @@ function createGoogleMaps({ apiKey, fetchImpl = fetch, region = 'us' }) {
   // Text search with names, addresses and places, a few pages of 20, with
   // no details call for each one (for long lists, like every shul in a
   // town). [{ id, name, address, short, lat, lng, kind }]
-  async function searchLite(text, { lat, lng, radius = 15000, pages = 3 } = {}) {
-    const out = [];
+  // into: an array to fill as pages come, so a caller that stops waiting
+  // still has the pages already read.
+  async function searchLite(text, { lat, lng, radius = 15000, pages = 3, into = null } = {}) {
+    const out = into || [];
     let token = '';
     for (let i = 0; i < pages; i++) {
       const body = { textQuery: String(text).slice(0, 120), pageSize: 20, regionCode: region.toUpperCase(), languageCode: 'en' };

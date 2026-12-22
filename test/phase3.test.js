@@ -123,9 +123,10 @@ test('by phone: 7, then 1 asks the confirmation PIN, then reads balances and cha
   r = await c.press(PIN);
   if (/One moment/.test(r.text)) r = await c.post(c.next, {});
   assert.match(r.text, /^Total cash in /);
-  assert.match(r.text, /For each account, press 1\. For recent activity and deposits, press 2\. For spending, press 3\. For credit cards, press 4\. For savings and checking, press 6\. For your budget and warnings, press 7\. For bills and subscriptions, press 8\. For more choices, like money in and out, press 9\. To hear it again, press 5\. To go back, press star\.$/);
+  assert.match(r.text, /For each account, press 1\. For recent activity and deposits, press 2\. For spending, press 3\. For credit cards, press 4\. For your accounts by type, like savings, certificates of deposit and investments, press 6\. For your budget and warnings, press 7\. For bills and subscriptions, press 8\. For more choices, like money in and out, press 9\. To hear it again, press 5\. To go back, press star\.$/);
   r = await c.press('1');
   assert.match(r.text, /ending in 0 0 0 0/);
+  r = await c.press('*');
   r = await c.press('2');
   assert.match(r.text, /Recent activity: United Airlines, 500 dollars[.,]/);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|100 dollars|United/);
@@ -208,7 +209,7 @@ test('website Accounts page: test bank, Plaid link, unlink; sandbox label', asyn
   assert.match(r.body, /No new bank came back from Plaid yet/);
   r = await post({ a: 'bankcheck', k: r.k, p: 'accounts' });
   assert.match(r.body, /Checked 1 bank: 2 accounts\./);
-  assert.match(r.body, /Plaid Checking ending in 0 0 0 0/);
+  assert.match(r.body, /checking account ending in 0 0 0 0/i);
   const id = (await plaidLib.savedBanks(store)).items[0].id;
   r = await post({ a: 'bankdel', k: r.k, p: 'accounts', id });
   assert.match(r.body, /Unlinked\./);
@@ -346,7 +347,7 @@ test('phone bank check: every bank asked at once; a slow bank keeps its last num
   assert.equal(r.failed, 4);
   assert.equal(r.nums.length, 5);
   assert.match(plaidLib.slowSay(r), /^Bank B did not answer right now, so its numbers are from /);
-  assert.match(plaidLib.byBankSay(r.nums), /^Bank A: Checking ending in .*Bank B: Checking ending in/);
+  assert.match(plaidLib.byBankSay(r.nums), /^At Bank A you have 1 account\. Checking account ending in .*At Bank B you have 1 account\. Checking account ending in/);
 });
 
 test('bank record always fits one store key: 10 banks with many accounts and charges (December 21: 5 banks failed to save)', () => {

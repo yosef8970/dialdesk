@@ -15,13 +15,14 @@
 
 const { redact } = require('../redact');
 const money = require('./money');
+const accounts = require('./accounts');
 
 const HOSTS = { sandbox: 'https://sandbox.plaid.com', production: 'https://production.plaid.com' };
 const BANKS_KEY = 'banks';
 const FRESH_MS = 15 * 60 * 1000;
 const MAX_ITEMS = 10;
 // Read-only endpoints only. The client refuses anything else.
-const ALLOWED = new Set(['/link/token/create', '/link/token/get', '/item/public_token/exchange', '/accounts/get', '/transactions/sync', '/item/remove', '/sandbox/public_token/create']);
+const ALLOWED = new Set(['/link/token/create', '/link/token/get', '/item/public_token/exchange', '/accounts/get', '/transactions/sync', '/investments/holdings/get', '/item/remove', '/sandbox/public_token/create']);
 
 function plaidMode(env = {}) {
   if (!env.PLAID_CLIENT_ID || !env.PLAID_SECRET) return { mode: 'off', why: 'no-keys' };
@@ -55,9 +56,13 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
     mode,
     // With a bank's link: Plaid's "update mode", where the owner signs in to
     // that bank again. It fixes the same link, so it uses no new link.
-    async linkToken(userId, accessToken) {
+    // New links also ask once for consent to read investments (Plaid bills
+    // a product only when it is used: only when the owner asks for
+    // investments). invest: an existing link (update mode) that should now
+    // allow investments, like Robinhood linked before.
+    async linkToken(userId, accessToken, { invest = false } = {}) {
       const body = { client_name: 'Dialdesk', language: 'en', country_codes: ['US'], user: { client_user_id: userId }, hosted_link: {} };
-      if (accessToken) body.access_token = accessToken; else body.products = ['transactions'];
+      if (accessToken) { body.access_token = accessToken; if (invest) body.additional_consented_products = ['investments']; } else { body.products = ['transactions']; body.additional_consented_products = ['investments']; }
       const j = await call('/link/token/create', body);
       return { linkToken: j.link_token, url: j.hosted_link_url || '' };
     },
@@ -103,6 +108,8 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
       return { added, modified, removed, cursor: next };
     },
     async remove(accessToken) { await call('/item/remove', { access_token: accessToken }); },
+    // What an investment account holds (read-only).
+    async holdings(accessToken) { return call('/investments/holdings/get', { access_token: accessToken }); },
   };
 }
 
@@ -271,6 +278,8 @@ async function removeBank({ plaid, store, id, now = () => Date.now() }) {
   b.cache = null;
   await putBanks(store, b);
   await money.dropBank(store, bankTag(id)).catch(() => {});
+  // Its investments go too (kept 15 minutes at most anyway).
+  if (store.del) await store.del('bankinv').catch(() => {}); else await store.set('bankinv', { t: 0, accts: [], need: [] }).catch(() => {});
   return true;
 }
 
@@ -346,10 +355,22 @@ const cents = (v) => Math.round(v * 100);
 //  net: cash (available) minus credit cards. Loans and investments are
 //       left out, and said so; so is any account with no balance.
 function rollup(nums) {
-  const r = { cash: { avail: 0, cur: 0, n: 0, both: false }, credit: { owed: 0, n: 0 }, net: 0, skipped: 0, other: 0, kinds: {} };
+  const r = { cash: { avail: 0, cur: 0, n: 0, both: false }, credit: { owed: 0, n: 0 }, cd: { c: 0, n: 0, banks: [] }, inv: { c: 0, n: 0, banks: [] }, net: 0, skipped: 0, other: 0, loans: 0, kinds: {} };
   let ca = 0; let cc = 0; let cr = 0;
   for (const a of Array.isArray(nums) ? nums : []) {
     if (!a || !a.usd) { r.skipped += 1; continue; }
+    // Certificates of deposit and investments have their own totals: they
+    // are not cash you can spend today.
+    const k = accounts.kindOf(a);
+    if (k === 'cd' || k === 'inv') {
+      const v = accounts.amountOf(a);
+      if (v == null) { r.skipped += 1; continue; }
+      r[k].c += cents(v); r[k].n += 1;
+      const bk = String(a.bk || '').trim();
+      if (bk && !r[k].banks.includes(bk)) r[k].banks.push(bk);
+      continue;
+    }
+    if (a.type === 'loan') { r.loans += 1; continue; }
     if (a.type === 'depository') {
       if (a.av == null && a.cur == null) { r.skipped += 1; continue; }
       ca += cents(a.av != null ? a.av : a.cur);
@@ -365,6 +386,7 @@ function rollup(nums) {
     } else r.other += 1;
   }
   r.cash.avail = ca / 100; r.cash.cur = cc / 100; r.credit.owed = cr / 100; r.net = (ca - cr) / 100;
+  r.worth = (ca + r.cd.c + r.inv.c - cr) / 100;
   return r;
 }
 const signed = (v) => `${Number(v) < 0 ? 'minus ' : ''}${dollars(v)}`;
@@ -379,22 +401,18 @@ function rollupSay(r) {
     const o = r.credit.owed;
     parts.push(o < 0 ? `On your ${r.credit.n === 1 ? 'credit card' : `${r.credit.n} credit cards combined`}, you have a credit of ${dollars(o)}.` : `You owe ${dollars(o)} on your ${r.credit.n === 1 ? 'credit card' : `${r.credit.n} credit cards combined`}.`);
   } else parts.push('No credit card is linked.');
+  const at = (o) => (o.banks.length === 1 ? `, ${o.n === 1 ? '' : o.n === 2 ? 'both ' : 'all '}at ${o.banks[0]}` : o.banks.length ? `, at ${o.banks.slice(0, -1).join(', ')} and ${o.banks[o.banks.length - 1]}` : '');
+  if (r.cd.n) parts.push(`Certificates of deposit: ${signed(r.cd.c / 100)} in ${r.cd.n === 1 ? '1 certificate of deposit' : `${r.cd.n} certificates of deposit`}${at(r.cd)}.`);
+  if (r.inv.n) parts.push(`Investments: worth ${signed(r.inv.c / 100)} in ${r.inv.n === 1 ? '1 investment account' : `${r.inv.n} investment accounts`}${at(r.inv)}. For what they hold and how much they went up or down today, press 1, then 7.`);
   if (r.cash.n && r.credit.n) parts.push(`Net, cash minus credit cards: ${signed(r.net)}.`);
+  if (r.cd.n || r.inv.n) parts.push(`Everything together${r.credit.n ? ', minus credit cards' : ''}: ${signed(r.worth)}.`);
   if (r.skipped) parts.push(`${r.skipped === 1 ? '1 account' : `${r.skipped} accounts`} had no balance from the bank, so ${r.skipped === 1 ? 'it is' : 'they are'} not in these totals.`);
-  if (r.other) parts.push(`Loans and investment accounts are not counted.`);
+  if (r.loans || r.other) parts.push(`Loans are not counted.`);
   return parts.join(' ');
 }
-// One line per account: its type and last 4 digits only.
-function breakdownSay(nums) {
-  const label = (a) => (a.type === 'credit' ? 'Credit card' : a.type === 'depository' ? (/savings/.test(a.sub) ? 'Savings' : /checking/.test(a.sub) ? 'Checking' : 'Bank account') : a.type === 'loan' ? 'Loan' : 'Account');
-  return (Array.isArray(nums) ? nums : []).map((a) => {
-    const end = a.m4 ? ` ending in ${a.m4.split('').join(' ')}` : '';
-    if (a.type === 'credit' || a.type === 'loan') return a.cur == null ? `${label(a)}${end}: no balance right now.` : `${label(a)}${end}: you owe ${dollars(a.cur)}.`;
-    const v = a.av != null ? a.av : a.cur;
-    if (v == null) return `${label(a)}${end}: no balance right now.`;
-    return `${label(a)}${end}: ${signed(v)}${a.av != null ? ' available' : ''}.`;
-  }).join(' ');
-}
+// Every account, grouped by kind (checking, savings, certificates of
+// deposit, investments, credit cards), each named with its bank.
+function breakdownSay(nums) { return accounts.eachSay(nums); }
 
 // Balances and the last charges, from the 15-minute cache or from Plaid.
 // Every bank is asked at the same time, with one time limit for all
@@ -503,12 +521,11 @@ function needsSay(b) {
   for (const n of twice) out.push(`${n} is linked twice. Dialdesk counts it once; you can Unlink the extra one.`);
   return out;
 }
-// One bank at a time: "Chase: checking ending in 1 2 3 4, ...".
+// One bank at a time: each bank's accounts and its total.
 function byBankSay(nums) {
-  const by = new Map();
-  for (const a of Array.isArray(nums) ? nums : []) { const k = a.bk || 'Your bank'; if (!by.has(k)) by.set(k, []); by.get(k).push(a); }
-  if (!by.size) return 'No account is linked.';
-  return [...by.entries()].map(([k, l]) => `${k}: ${breakdownSay(l)}`).join(' ');
+  const banks = [...new Set((Array.isArray(nums) ? nums : []).filter(Boolean).map((a) => String(a.bk || '').trim() || 'Your bank'))];
+  if (!banks.length) return 'No account is linked.';
+  return banks.map((b) => accounts.bankSay(nums, b)).join(' ');
 }
 
 module.exports = { NEEDS_OWNER, needsSay, fitBanks, BANKS_BYTES, bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, finishLinks, sessionTries, trySay, TRY_SAY, slowSay, byBankSay, BANK_WAIT_MS, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };

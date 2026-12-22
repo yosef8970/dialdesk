@@ -365,15 +365,17 @@ function createMinyanPhone(deps = {}) {
     let got = store ? await store.get(CAND(c)).catch(() => null) : null;
     if (!got || !Array.isArray(got.s)) {
       const [osm, lite] = await Promise.all([
-        deps.osmShuls ? cap(deps.osmShuls(c.lat, c.lng, 15000, { timeoutMs: 5000 }), 5500, []) : [],
-        maps && maps.shulsArea ? cap(maps.shulsArea(c.lat, c.lng, 15000), 6000, []) : [],
+        deps.osmShuls ? cap(deps.osmShuls(c.lat, c.lng, 15000, { timeoutMs: 5600 }), 6000, []) : [],
+        maps && maps.shulsArea ? cap(maps.shulsArea(c.lat, c.lng, 15000, { ms: 5600 }), 6200, []) : [],
       ]);
+      if (ctx && ctx.log) ctx.log('minyan', { step: 'all-shuls', osm: (osm || []).length, google: (lite || []).length, ...(osm && osm.why ? { osmWhy: osm.why } : {}) });
       const all = [...(lite || []).filter(shulLike), ...(osm || [])];
       const seen = new Set();
       got = { s: all.filter((x) => { const k = keyOf(x.name); return k.length > 1 && !seen.has(k) && seen.add(k); }).map((x) => [String(x.name).slice(0, 50), String(x.short || x.address || '').replace(/,?\s*(USA|United States)$/i, '').slice(0, 40), Math.round(x.lat * 1e4) / 1e4, Math.round(x.lng * 1e4) / 1e4, x.id || ''].slice(0, x.id && String(x.id).length < 40 ? 5 : 4)) };
       // A store key holds about 16 KB.
       while (got.s.length && JSON.stringify(got).length > 14000) got.s.pop();
-      if (store && got.s.length && !net.wasSlow()) await store.set(CAND(c), got, 7 * 24 * 3600).catch(() => {});
+      // Kept a week; a day when OpenStreetMap did not answer, to ask again soon.
+      if (store && got.s.length && !net.wasSlow()) await store.set(CAND(c), got, ((osm || []).length ? 7 : 1) * 24 * 3600).catch(() => {});
     }
     const mine = await DB.learned(store, c.lat, c.lng);
     const list = [...mine, ...got.s.map(([name, address, lat, lng, id]) => ({ name, address, lat, lng, id: id || '', kind: 'Synagogue' }))];

@@ -130,7 +130,7 @@ test('website: make the key, test it, add a site (locked), check now starts GitH
   assert.match(r.body, /https:\/\/github\.com\/someone\/dialdesk-chat\/settings\/secrets\/actions\/new/);
   const keys = await makeKeys();
   r = await post({ a: 'sitekeys', k: r.k, p: 'sites', enc: keys.enc, sig: keys.sig });
-  assert.match((r.body.match(/class="msg">[^<]*/) || [""])[0], /Saved\. Now click &quot;Test the key&quot;/);
+  assert.match((r.body.match(/class="msg[^"]*"[^>]*>[^<]*/) || [""])[0], /Saved\. Now click &quot;Test the key&quot;/);
   r = await post({ a: 'sitetest', k: r.k, p: 'sites' });
   assert.match(r.body, /Testing\./);
   assert.match(gh[0].url, /someone\/dialdesk-chat\/actions\/workflows\/login\.yml\/dispatches$/);

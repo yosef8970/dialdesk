@@ -23,6 +23,11 @@
 const C = (o) => ({ aliases: [], guest_chat_url: '', direct_phone: '', phone_menu_steps: '', support_email: '', callback: '', notes: '', last_verified: '2026-12-17', ...o });
 
 const COMPANIES = [
+  // Read December 22, 2026 by the chat browser itself (from GitHub, which
+  // can open the site): the chat on the help site starts with topic
+  // buttons; "Problem With My Order" offers "Yes! Connect to live agent"
+  // with no sign-in ("Where is my Order" asks for one).
+  C({ id: 'snapfish', name: 'Snapfish', aliases: ['snap fish', 'snapfish photos', 'snapfish prints'], category: 'photo prints and gifts', guest_chat_url: 'https://support.snapfish.com/', notes: 'In the chat, choose Problem With My Order, then Connect to live agent. Where is my Order needs a sign-in.', last_verified: '2026-12-22', src: 'https://support.snapfish.com/' }),
   C({ id: 'medicare', name: 'Medicare', aliases: ['medicare gov', '1 800 medicare'], category: 'health insurance', guest_chat_url: 'https://www.medicare.gov/talk-to-someone', direct_phone: '8006334227', notes: 'They answer 24 hours a day, 7 days a week, except some federal holidays', src: 'https://www.medicare.gov/talk-to-someone' }),
   C({ id: 'irs', name: 'the I R S', aliases: ['irs', 'i r s', 'internal revenue service', 'internal revenue'], category: 'taxes', direct_phone: '8008291040', notes: 'This is the line for individuals, 7 in the morning to 7 at night, local time', src: 'https://www.irs.gov/help/telephone-assistance' }),
   C({ id: 'njng', name: 'New Jersey Natural Gas', aliases: ['nj natural gas', 'njng', 'n j n g', 'new jersey natural gas', 'natural gas'], category: 'gas utility', direct_phone: '8002210051', notes: 'For a gas leak, leave the building first and call 8 0 0, 4 2 7, 5 3 2 5', src: 'https://www.njng.com/' }),

@@ -6,7 +6,7 @@ function workerCode(twilioBase) {
   return `// My Dialdesk on my own web address. Paste this in a Cloudflare Worker.
 const SITE = '${twilioBase}';
 // A friendly page for an address that does not exist.
-const NOT_FOUND = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Page not found | Dialdesk</title><style>:root{color-scheme:light dark}body{margin:0;font:18px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;background:light-dark(#fff,#141416);color:light-dark(#18181b,#f1f1f3)}main{max-width:640px;margin:0 auto;padding:clamp(32px,8vw,96px) max(5vw,16px)}h1{font-size:clamp(30px,6vw,44px);line-height:1.1;margin:0 0 12px}p{color:light-dark(#55555c,#b4b4bc)}ul{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:10px}a{display:inline-block;color:light-dark(#1f6fd1,#7db3ff);font-weight:600;padding:6px 0}.b{background:#b3121c;color:#fff;text-decoration:none;border-radius:10px;padding:12px 20px}</style></head><body><main><h1>This page doesn&#39;t exist</h1><p>The address may be mistyped, or the page has moved.</p><ul><li><a class="b" href="/">Go to the homepage</a></li><li><a href="/how-it-works">How Dialdesk works</a></li><li><a href="/#steps">Set up your own Dialdesk</a></li></ul></main></body></html>';
+const NOT_FOUND = ${JSON.stringify(require('./shop/pages').notFound())};
 // Safe headers on every page and file.
 const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'strict-transport-security': 'max-age=31536000' };
 // Public pages kept at Cloudflare's edge: fresh for 5 minutes, then served at

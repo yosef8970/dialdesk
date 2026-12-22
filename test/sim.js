@@ -481,7 +481,7 @@ function unesc(s) {
 }
 
 function parse(xml) {
-  const says = [...xml.matchAll(/<Say[^>]*>([\s\S]*?)<\/Say>/g)].map((m) => unesc(m[1].replace(/<\/?prosody[^>]*>/g, '')));
+  const says = [...xml.matchAll(/<Say[^>]*>([\s\S]*?)<\/Say>/g)].map((m) => unesc(m[1].replace(/<\/?(?:prosody|phoneme)[^>]*>/g, '')));
   const g = xml.match(/<Gather([^>]*)>/);
   const attr = (name) => (g ? (g[1].match(new RegExp(`${name}="([^"]*)"`)) || [])[1] : undefined);
   return {

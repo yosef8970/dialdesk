@@ -282,8 +282,9 @@ function storeSay(txs, said, nowMs) {
 }
 
 // ---------- accounts ----------
-const isSavings = (a) => a.type === 'depository' && /savings|money market|\bcd\b|cash management/.test(a.sub);
-const isChecking = (a) => a.type === 'depository' && !isSavings(a);
+// Certificates of deposit are their own kind (accounts.js), not savings.
+const isSavings = (a) => a.type === 'depository' && !/^cd$|certificate/.test(a.sub) && /savings|money market|cash management/.test(a.sub);
+const isChecking = (a) => a.type === 'depository' && !/^cd$|certificate/.test(a.sub) && !isSavings(a);
 const bal = (a) => (a.av != null ? a.av : a.cur);
 const cents = (v) => Math.round(Number(v) * 100);
 const CARD_TAIL = ' The minimum payment and due date are on each card\'s statement; bills found in your email are under bills due.';

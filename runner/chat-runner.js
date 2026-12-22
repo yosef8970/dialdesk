@@ -13,9 +13,16 @@
 const { chromium } = require('playwright-core');
 
 const [SITE, ID, K] = process.argv.slice(2);
+// Test mode: PROBE_URL=https://... node chat-runner.js. Opens the page,
+// looks for the chat box, says what it found (button names, never chat
+// text), types nothing and stops.
+const PROBE = process.env.PROBE_URL || '';
+let agentAsked = false; // the caller picked "connect to an agent"
 const MAX_MS = 45 * 60000;
 const NO_CALLER_MS = 3 * 60000;
-const LAUNCH = /\b(live chat|chat with (us|an? (agent|expert|specialist|person|representative))|chat now|start (a )?chat|chat online|message us|chat)\b/i;
+const LAUNCH = /\b(live chat|chat with (us|an? (agent|expert|specialist|person|representative))|chat now|start (a )?chat|chat online|message us|chat|messaging|let'?s chat|need help\??|ask (a question|us)|virtual assistant|help bot)\b/i;
+// Pages with the chat on them, for a site whose first page has none.
+const HELP_LINK = /\b(contact us|contact|customer (service|care|support)|help center|help|support|get help)\b/i;
 const NOT_LAUNCH = /\b(chatgpt|chat history|whatsapp|facebook|messenger|privacy|cookie|terms|log ?in|sign ?in)\b/i;
 const INPUT_HINT = /message|type|question|ask|chat|reply|write|help|enter/i;
 const SKIP_LINE = /^(\d{1,2}:\d{2}\s*(am|pm)?|today|yesterday|just now|now|sent|delivered|read|seen|send|minimize|close|attach|.{0,3}|.* is typing.*|typing\.*|powered by .*|type (a|your) message.*|write a message.*)$/i;
@@ -24,6 +31,7 @@ const log = (step, extra = {}) => console.log(JSON.stringify({ step, ...extra })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function talk(params) {
+  if (PROBE) return params.p === 'chatjob' ? { url: PROBE } : {};
   const body = new URLSearchParams({ id: ID, k: K, ...params });
   const res = await fetch(`${SITE.replace(/\/$/, '')}/shop`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() });
   const text = await res.text();
@@ -62,7 +70,10 @@ async function findInput(page) {
         const lab = (e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`)) || e.closest('label');
         return [e.getAttribute('placeholder'), e.getAttribute('aria-label'), e.getAttribute('name'), e.id, typeof e.className === 'string' ? e.className : '', lab ? lab.innerText : '', e.tagName].join(' ');
       }).catch(() => '');
-      if (/search|zip|email|e-mail|phone|name|password|login|user|first|last/i.test(hint) && !/message/i.test(hint)) continue;
+      // After "Connect to live agent", some chats (Snapfish) use their one
+      // box, called a search box, for the conversation.
+      const chatBox = agentAsked && f !== page.mainFrame() && /chat/i.test(f.url()) && /search/i.test(hint) && !/zip|email|phone|password/i.test(hint);
+      if (!chatBox && /search|zip|email|e-mail|phone|name|password|login|user|first|last/i.test(hint) && !/message/i.test(hint)) continue;
       const score = (INPUT_HINT.test(hint) ? 2 : 0) + (f !== page.mainFrame() ? 2 : 0) + (/textarea|contenteditable|textbox/i.test(hint) ? 1 : 0);
       if (!best || score > best.score) best = { el, frame: f, score };
     }
@@ -89,10 +100,68 @@ async function launchers(page) {
   return out.sort((a, b) => b.score - a.score).slice(0, 5);
 }
 
+// Topic buttons a chat shows before its message box (Snapfish: Where is my
+// Order, Change My Order... Something Else). The chat window's frame with
+// 2 to 12 such buttons, or null. Labels are the site's own button names.
+const NOT_CHOICE = /^(privacy|terms|cookie|close|minimi[sz]e|maximi[sz]e|send|submit|search|menu|back|x|chat|help|start chat|end chat|download|print|attach|emoji|accept|reject|ok|yes, accept)/i;
+async function findChoices(page) {
+  let best = null;
+  for (const f of frames(page)) {
+    // Only a chat window: its own frame, or a window opened for the chat.
+    if (f === page.mainFrame() && !/chat|messag|support|help/i.test(page.url())) continue;
+    if (f !== page.mainFrame() && !/chat|messag|bot|assist|support|help/i.test(f.url())) continue;
+    const els = f.locator('button:visible, [role="button"]:visible, [role="option"]:visible');
+    const n = Math.min(await els.count().catch(() => 0), 30);
+    const labels = [];
+    for (let i = 0; i < n; i++) {
+      const t = (await els.nth(i).innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+      if (t.length < 2 || t.length > 50 || NOT_CHOICE.test(t) || labels.includes(t)) continue;
+      labels.push(t);
+    }
+    if (labels.length >= 2 && labels.length <= 12 && (!best || labels.length > best.labels.length)) best = { frame: f, labels };
+  }
+  return best;
+}
+
+// Test mode only: the boxes and buttons on screen, by their labels.
+async function dump(page) {
+  // The boxes on screen, by their labels only (never what is typed).
+  for (const f of frames(page)) {
+    const boxes = await f.locator('input:not([type="hidden"]), textarea, select, [contenteditable="true"], [role="textbox"]').evaluateAll((els) => els.filter((e) => e.offsetParent !== null).map((e) => [e.tagName, e.type || '', e.getAttribute('placeholder') || '', e.getAttribute('aria-label') || '', e.name || '', e.id || ''].join('|').slice(0, 120)).slice(0, 25)).catch(() => []);
+    if (boxes.length) log('boxes', { frame: (() => { try { return new URL(f.url()).pathname.slice(0, 60); } catch { return ''; } })(), boxes });
+  }
+  for (const f of frames(page)) {
+    const btns = await f.locator('button, a, [role="button"], [role="option"], li').evaluateAll((els) => els.filter((e) => e.offsetParent !== null).map((e) => `${e.tagName}:${(e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 40)}`).filter((x) => x.length > 3).slice(0, 40)).catch(() => []);
+    if (btns.length) log('buttons', { frame: (() => { try { return new URL(f.url()).pathname.slice(0, 60); } catch { return ''; } })(), btns });
+  }
+}
+
+// The site's own Contact us or Help page (same site), or null.
+async function helpPage(page) {
+  const here = new URL(page.url());
+  const base = here.hostname.split('.').slice(-2).join('.');
+  const links = await page.locator('a[href]').evaluateAll((els) => els.map((e) => ({ href: e.href, text: (e.innerText || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60) }))).catch(() => []);
+  const ok = links.filter((l) => { try { const u = new URL(l.href); return /^https?:$/.test(u.protocol) && u.hostname.endsWith(base) && u.href !== here.href && (HELP_LINK.test(l.text) || /contact|help|support|customer-?service/i.test(u.pathname + u.hostname.split('.')[0])); } catch { return false; } });
+  const rank = (l) => (/contact/i.test(l.text + l.href) ? 0 : /chat/i.test(l.href) ? 0 : /help|support/i.test(l.text + l.href) ? 1 : 2);
+  ok.sort((a, b) => rank(a) - rank(b));
+  return ok.length ? ok[0].href : null;
+}
+
 // A start form inside a chat window (not the page's own search boxes).
+// A sign-in page or box: never filled in (Dialdesk does not log in).
+async function isLogin(f) {
+  if (/oauth|\/login|\/signin|sign-in|\/auth\b|\/account\/login/i.test(f.url())) return true;
+  return (await f.locator('input[type="password"]').count().catch(() => 0)) > 0;
+}
+async function loginShown(page) {
+  for (const f of frames(page)) if (await isLogin(f) && (f === page.mainFrame() || await f.frameElement().then((e) => e.isVisible()).catch(() => false))) return true;
+  return false;
+}
+
 async function findForm(page) {
   for (const f of frames(page)) {
     if (f === page.mainFrame()) continue;
+    if (await isLogin(f)) continue;
     const fields = await startForm(f);
     if (fields.length && fields.length <= 6) return { frame: f, fields };
   }
@@ -374,11 +443,11 @@ async function book(page, browser, job) {
 }
 
 async function main() {
-  if (!SITE || !/^[0-9a-f]{12}$/.test(ID || '') || !K) { log('bad-args'); process.exit(1); }
+  if (!PROBE && (!SITE || !/^[0-9a-f]{12}$/.test(ID || '') || !K)) { log('bad-args'); process.exit(1); }
   const job = await talk({ p: 'chatjob' });
   if (!job.url) { log('no-job'); return; }
   const browser = await chromium.launch({ channel: process.env.CHROME_PATH ? undefined : 'chrome', executablePath: process.env.CHROME_PATH || undefined, headless: true });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', locale: 'en-US' });
+  let page = await browser.newPage({ viewport: { width: 1280, height: 900 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', locale: 'en-US' });
   const fail = async (why) => { log('failed', { why }); await talk({ p: 'chatsync', st: 'failed', why }); await browser.close(); };
   try {
     await page.goto(job.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -392,23 +461,124 @@ async function main() {
   }
   if (job.mode === 'book') return book(page, browser, job);
 
-  // Find the chat box, clicking up to 4 likely chat buttons.
+  // Find the chat box, clicking up to 6 likely chat buttons. Chat buttons
+  // often load late; with none after 2 tries, the site's Contact us or
+  // Help page is opened (one of them), where most chats are.
   let input = await findInput(page);
   let formAt = input ? null : await findForm(page);
-  for (let round = 0; !input && !formAt && round < 4; round++) {
+  let moved = false;
+  let tried = 0;
+  for (let round = 0; !input && !formAt && round < 6; round++) {
     const ls = await launchers(page);
+    if (!ls.length && round >= 2 && !moved) {
+      moved = true;
+      const to = await helpPage(page);
+      if (to) {
+        log('help-page');
+        await page.goto(to, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+        await sleep(6000);
+        if (await robotWall(page)) return fail('robot');
+        input = await findInput(page);
+        if (!input) formAt = await findForm(page);
+        continue;
+      }
+    }
     if (!ls.length) { await sleep(4000); continue; }
-    await ls[0].el.click({ timeout: 4000 }).catch(() => {});
-    await sleep(6000);
+    // A different button each time (the first one may do nothing).
+    const pick = ls[tried++ % ls.length];
+    if (PROBE) log('click', { label: (await pick.el.evaluate((e) => (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') || e.id || '').replace(/\s+/g, ' ').trim().slice(0, 50)).catch(() => '')), of: ls.length, tag: await pick.el.evaluate((e) => `${e.tagName} ${(e.getAttribute('href') || '').slice(0, 80)} ${e.getAttribute('target') || ''} ${(e.getAttribute('onclick') || '').slice(0, 60)}`).catch(() => '') });
+    // Many chats open in a new window: follow it.
+    const popup = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null);
+    await pick.el.click({ timeout: 4000 }).catch(() => {});
+    const win = await popup;
+    if (win) {
+      await win.waitForLoadState('domcontentloaded', { timeout: 20000 }).catch(() => {});
+      log('new-window', { host: (() => { try { return new URL(win.url()).hostname; } catch { return ''; } })() });
+      page = win;
+    }
+    // A "Start chat" button often loads the chat window slowly.
+    await sleep(/start/i.test(await pick.el.innerText().catch(() => '')) ? 12000 : 6000);
     if (await robotWall(page)) return fail('robot');
     input = await findInput(page);
     if (!input) formAt = await findForm(page);
+    if (!input && !formAt && await findChoices(page)) break;
+  }
+  // Topic buttons first: the caller picks each by key, until the message
+  // box shows (up to 5 levels).
+  let asked = 0;
+  const needsLogin = [];
+  const deadEnds = [];
+  let prevLabels = [];
+  let lastWhy = '';
+  for (let level = 1; !input && !formAt && level <= 5; level++) {
+    asked = level;
+    const ch = await findChoices(page);
+    if (!ch) break;
+    // After a pick, the buttons that are new (Snapfish: "Yes! Connect to
+    // live agent", "No thanks"); else the same list, less the dead ends.
+    const fresh = prevLabels.length ? ch.labels.filter((x) => !prevLabels.includes(x)) : [];
+    const opts = (fresh.length ? fresh : ch.labels).filter((x) => !needsLogin.includes(x) && !deadEnds.includes(x)).slice(0, 8);
+    if (!opts.length) return fail('login');
+    log('choices', { n: opts.length, level });
+    const q = lastWhy === 'login' ? 'another topic, because that one needs a sign-in, which I do not do' : lastWhy === 'dead' ? 'another topic, because that one did not open anything' : level === 1 ? 'a topic' : 'the next step';
+    lastWhy = '';
+    let pickTxt = '';
+    if (PROBE) {
+      // Test mode clicks the topic named in PROBE_PICK (one per level, by |),
+      // or stops here.
+      const want = (process.env.PROBE_PICK || '').split('|')[level - 1] || '';
+      pickTxt = opts.find((o) => o.toLowerCase() === want.toLowerCase()) || '';
+      log('probe-choices', { opts, pick: pickTxt });
+      if (!pickTxt) { await browser.close(); return; }
+    } else await talk({ p: 'chatsync', st: 'form', form: JSON.stringify([{ l: q, t: 'select', o: opts }]), fs: String(level) });
+    for (const t0 = Date.now(); !pickTxt && Date.now() - t0 < 5 * 60000;) {
+      const r = await talk({ p: 'chatsync' });
+      if (r.end) { await browser.close(); return; }
+      if (r.form && Number(r.form._done) >= level && r.form[q]) { pickTxt = String(r.form[q]); break; }
+      await sleep(2500);
+    }
+    if (!pickTxt) return fail('time');
+    const btn = ch.frame.locator('button:visible, [role="button"]:visible, [role="option"]:visible').filter({ hasText: pickTxt }).first();
+    const loginBefore = await loginShown(page);
+    const popup = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null);
+    await btn.click({ timeout: 4000 }).catch(() => {});
+    const win = await popup;
+    if (win) {
+      await win.waitForLoadState('domcontentloaded', { timeout: 20000 }).catch(() => {});
+      log('new-window', { host: (() => { try { return new URL(win.url()).hostname; } catch { return ''; } })() });
+      if (await isLogin(win.mainFrame())) { await win.close().catch(() => {}); } else page = win;
+    }
+    await sleep(6000);
+    if (PROBE) await dump(page);
+    if (/agent|live|representative|human|person|specialist|chat with/i.test(pickTxt)) agentAsked = true;
+    // A topic that needs a sign-in: say so, and offer the other topics.
+    if ((win && page !== win) || (!loginBefore && await loginShown(page))) {
+      log('topic-login');
+      needsLogin.push(pickTxt);
+      lastWhy = 'login';
+      if (PROBE) { log('probe-done', { login: pickTxt }); await browser.close(); return; }
+      await page.keyboard.press('Escape').catch(() => {});
+      continue;
+    }
+    let changed = false;
+    for (let i = 0; i < 3 && !(input = await findInput(page)); i++) {
+      if (await findChoices(page).then((c) => c && c.labels.join('|') !== ch.labels.join('|'))) { changed = true; break; }
+      await sleep(3000);
+    }
+    if (!input) formAt = await findForm(page);
+    if (!input && !formAt && !changed && !win) { log('topic-dead'); deadEnds.push(pickTxt); lastWhy = 'dead'; continue; }
+    prevLabels = ch.labels;
   }
   if (!input && !formAt) {
+    // For the log: what the page had, never any text from it.
+    if (PROBE) await dump(page);
+    log('no-chat-seen', { frames: frames(page).length, hosts: [...new Set(frames(page).map((f) => { try { return new URL(f.url()).hostname; } catch { return ''; } }).filter(Boolean))].slice(0, 12), moved });
     const body = (await page.locator('body').innerText().catch(() => '')).slice(0, 4000);
     return fail(/sign in to chat|log ?in to (start|chat|continue)|please sign in/i.test(body) ? 'login' : 'nochat');
   }
   log(input ? 'found-box' : 'found-form');
+  if (PROBE && formAt) log('form-fields', { labels: formAt.fields.map((x) => x.label) });
+  if (PROBE) { log('probe-done', { url: page.url().slice(0, 120), frame: input ? (() => { try { return new URL(input.frame.url()).hostname; } catch { return ''; } })() : '' }); await browser.close(); return; }
 
   // A start form (name, email, question) in the chat window.
   if (!formAt && input) { const f2 = await startForm(input.frame); if (f2.length && f2.length <= 6 && input.frame !== page.mainFrame()) formAt = { frame: input.frame, fields: f2 }; }
@@ -416,13 +586,14 @@ async function main() {
   const formFrame = formAt ? formAt.frame : null;
   if (form.length) {
     log('form', { n: form.length });
-    await talk({ p: 'chatsync', st: 'form', form: JSON.stringify(form.map((x) => x.label)) });
+    const fsn = asked + 1;
+    await talk({ p: 'chatsync', st: 'form', form: JSON.stringify(form.map((x) => x.label)), fs: String(fsn) });
     const t0 = Date.now();
     let answers = null;
     while (Date.now() - t0 < 5 * 60000) {
       const r = await talk({ p: 'chatsync' });
       if (r.end) { await browser.close(); return; }
-      if (r.form && Number(r.form._done) >= 1) { answers = r.form; break; }
+      if (r.form && Number(r.form._done) >= fsn) { answers = r.form; break; }
       await sleep(2500);
     }
     if (!answers) return fail('time');

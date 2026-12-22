@@ -28,10 +28,37 @@ const RATES = { 0: '75%', 1: '90%', 2: '100%', 3: '115%' };
 // read by Twilio's Hebrew voice (Google, he-IL, from Twilio's voice list),
 // or, with hebrewVoice 'off', replaced by "This part is in Hebrew."
 const HEB_RUN = /[\u0590-\u05FF][\u0590-\u05FF\s\d.,:;!?'"()\-\u05F3\u05F4]*/g;
+// How the English voice should say Hebrew and Yiddish words, in shul
+// names, prayers and zmanim, the way a frum caller says them (Ashkenazi):
+// "Bais Medrash", "Yisroel", "Mincha". Only English sound symbols from
+// Amazon Polly's en-US table are used: one it does not know would make
+// Twilio skip the whole sentence (test/pronounce.test.js checks each one).
+// The "ch" of Chaim and Mincha is said as an h, the closest English sound.
+const SOUNDS = {
+  bais: 'beɪs', beis: 'beɪs', medrash: 'ˈmɛd.rəʃ', hamedrash: 'hɑˈmɛd.rəʃ', yisroel: 'ˈjɪs.rɔɪ.əl',
+  kehillas: 'kəˈhɪ.ləs', kehilas: 'kəˈhɪ.ləs', tiferes: 'ˈtɪ.fə.rəs', ahavas: 'ɑˈhɑ.vəs', agudas: 'ɑˈgʊ.dəs', anshei: 'ˈɑn.ʃeɪ',
+  toras: 'ˈtɔɪ.rəs', emes: 'ˈɛ.məs', shaarei: 'ˈʃɑ.ə.reɪ', kneses: 'ˈknɛ.səs', adas: 'ˈɑ.dəs', bnei: 'bəˈneɪ',
+  ohr: 'ɔr', chabad: 'hʌˈbɑd', chaim: 'ˈhaɪ.ɪm', chayim: 'ˈhaɪ.ɪm', shul: 'ʃʊl', shuls: 'ʃʊlz',
+  shacharis: 'ˈʃɑ.hə.rɪs', mincha: 'ˈmɪn.hə', maariv: 'ˈmɑ.ə.rɪv', kollel: 'koʊˈleɪl',
+  minyan: 'ˈmɪn.jən', minyanim: 'ˌmɪn.jɑˈnim', shtiebel: 'ˈʃti.bəl', shtiebels: 'ˈʃti.bəlz', yeshiva: 'jəˈʃi.və',
+  sefard: 'səˈfɑrd', ashkenaz: 'ˈɑʃ.kə.nɑz', zmanim: 'zmɑˈnim', satmar: 'ˈsɑt.mɑr', bobov: 'ˈbɔ.bɔv',
+  belz: 'bɛlts', vizhnitz: 'ˈvɪʒ.nɪts', skver: 'skvɪr', spinka: 'ˈspɪŋ.kə', karlin: 'ˈkɑr.lɪn',
+  munkatch: 'ˈmʊn.kɑtʃ', klausenburg: 'ˈklaʊ.zən.bʊrg', pupa: 'ˈpʊ.pɑ', sheiris: 'ˈʃeɪ.rɪs', shearis: 'ˈʃeɪ.rɪs',
+  chesed: 'ˈhɛ.səd', yosef: 'ˈjoʊ.səf', ohel: 'ˈoʊ.həl', tefilla: 'tə.fɪˈlɑ', tefillah: 'tə.fɪˈlɑ',
+  netz: 'nɛts', shkia: 'ʃkiˈjɑ', shkiah: 'ʃkiˈjɑ', mussaf: 'ˈmʊ.səf', daven: 'ˈdɑ.vən', davening: 'ˈdɑ.və.nɪŋ',
+};
+// Amazon writes the English r as ɹ.
+for (const k of Object.keys(SOUNDS)) SOUNDS[k] = SOUNDS[k].replace(/r/g, 'ɹ');
+const SOUND_RE = new RegExp(`\\b(${Object.keys(SOUNDS).join('|')})\\b`, 'gi');
+// Escaped text in, the same text with each known word marked for the voice.
+const sounds = (t) => t.replace(SOUND_RE, (w) => `<phoneme alphabet="ipa" ph="${SOUNDS[w.toLowerCase()]}">${w}</phoneme>`);
 function say(text, opts = {}) {
   const voice = opts.voice || 'Polly.Joanna-Neural';
   const rate = RATES[opts.rate ?? 2] || '100%';
-  const one = (t) => (rate === '100%' ? esc(t) : `<prosody rate="${rate}">${esc(t)}</prosody>`);
+  // Only Amazon Polly voices get the sound marks (the basic voices take no
+  // SSML at all).
+  const mark = /^Polly\./.test(voice) && opts.sounds !== false ? sounds : (x) => x;
+  const one = (t) => (rate === '100%' ? mark(esc(t)) : `<prosody rate="${rate}">${mark(esc(t))}</prosody>`);
   const t = String(text ?? '');
   if (!/[\u0590-\u05FF]/.test(t)) return `<Say${attrs({ voice })}>${one(t)}</Say>`;
   const heb = opts.hebrewVoice === undefined ? 'Google.he-IL-Wavenet-A' : opts.hebrewVoice;
@@ -90,4 +117,4 @@ function response(...parts) {
   return `<?xml version="1.0" encoding="UTF-8"?><Response>${parts.join('')}</Response>`;
 }
 
-module.exports = { esc, say, pause, gather, redirect, hangup, dial, response };
+module.exports = { SOUNDS, esc, say, pause, gather, redirect, hangup, dial, response };

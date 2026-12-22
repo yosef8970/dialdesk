@@ -43,15 +43,38 @@ const HINT_WORDS = "Scheiner's, Lutzk, Ohr Chayim, Bobov, Satmar, Belz, Vizhnitz
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
 const NOT_JEWISH_SHUL = /reform|reconstruction|humanistic|messianic|cemetery|museum|school(?! of)|church/i;
 // [{ name, address, phone, website, lat, lng, src }]
-async function osmShuls(lat, lng, radiusM = 15000, { fetchImpl = fetch, timeoutMs = 6000 } = {}) {
+// A second public Overpass server, asked when the main one is slow or says
+// no (it turns busy callers away).
+const OVERPASS_2 = 'https://overpass.kumi.systems/api/interpreter';
+// Shuls from OpenStreetMap. The list carries .why when nothing came back
+// (for the log: 'http 429', 'timeout', 'error').
+async function osmShuls(lat, lng, radiusM = 15000, { fetchImpl = fetch, timeoutMs = 6000, hedgeMs = 1800 } = {}) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
   const r = Math.max(500, Math.min(30000, Math.round(radiusM)));
   const q = `[out:json][timeout:8];nwr["amenity"="place_of_worship"]["religion"="jewish"](around:${r},${lat.toFixed(5)},${lng.toFixed(5)});out center tags 500;`;
+  const why = [];
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), timeoutMs);
+  const one = (url) => osmAsk(url, q, fetchImpl, ac.signal).catch((e) => { why.push(e.message === 'This operation was aborted' || e.name === 'AbortError' ? 'timeout' : String(e.message || 'error').slice(0, 30)); return null; });
   try {
-    const res = await fetchImpl(OVERPASS, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Dialdesk minyan finder' }, body: 'data=' + encodeURIComponent(q), signal: ac.signal });
-    if (!res.ok) return [];
+    // The main server first; the second one too if the first has not
+    // answered in hedgeMs, or failed. The first good answer wins.
+    const got = await new Promise((resolve) => {
+      let left = 2;
+      let second = false;
+      const done = (x) => { if (x) { resolve(x); return; } if (--left === 0) resolve(null); else if (!second) ask2(); };
+      const ask2 = () => { if (second) return; second = true; one(OVERPASS_2).then(done); };
+      one(OVERPASS).then(done);
+      setTimeout(ask2, hedgeMs);
+    });
+    if (!got) { const out = []; out.why = why.join(', ') || 'none'; return out; }
+    return got;
+  } finally { clearTimeout(timer); ac.abort(); }
+}
+async function osmAsk(url, q, fetchImpl, signal) {
+  {
+    const res = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Dialdesk minyan finder' }, body: 'data=' + encodeURIComponent(q), signal });
+    if (!res.ok) throw new Error(`http ${res.status}`);
     const j = await res.json();
     return (j.elements || []).map((e) => {
       const t = e.tags || {};
@@ -64,7 +87,7 @@ async function osmShuls(lat, lng, radiusM = 15000, { fetchImpl = fetch, timeoutM
       const website = String(t.website || t['contact:website'] || '');
       return { name, address, phone, website: /^https?:\/\//i.test(website) ? website.slice(0, 200) : '', lat: la, lng: lo, kind: 'Synagogue', src: 'OpenStreetMap' };
     }).filter((x) => x.name && Number.isFinite(x.lat) && !NOT_JEWISH_SHUL.test(`${x.name} ${(x.denomination || '')}`));
-  } catch { return []; } finally { clearTimeout(timer); }
+  }
 }
 
 // ---------- learned shuls ----------

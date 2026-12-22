@@ -337,7 +337,9 @@ test('OpenStreetMap shuls are read from the free map service, Reform and churche
   assert.match(sent, /"religion"="jewish"/);
   assert.deepEqual(r.map((x) => x.name), ['Khal Test']);
   assert.equal(r[0].address, '5 Oak St, Lakewood');
-  assert.deepEqual(await DB.osmShuls(40, -74, 1000, { fetchImpl: async () => { throw new Error('down'); } }), []);
+  const down = await DB.osmShuls(40, -74, 1000, { fetchImpl: async () => { throw new Error('down'); } });
+  assert.equal(down.length, 0);
+  assert.equal(down.why, 'down, down', 'both servers tried, the reason kept for the log');
 });
 
 test('a shul a caller finds is remembered for that area, in a small list', async () => {

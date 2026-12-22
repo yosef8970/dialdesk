@@ -61,7 +61,7 @@ test('a credit card paid past zero reads as a credit; overdrawn cash reads as mi
   assert.match(say, /Net, cash minus credit cards: minus 5 dollars\./);
 });
 
-test('loans, investments and non-dollar accounts stay out of the totals', () => {
+test('loans and non-dollar accounts stay out of the totals; investments have their own line', () => {
   const r = rollup([
     acct('depository', 'checking', '1', 100, 100),
     acct('loan', 'mortgage', '2', null, 250000),
@@ -69,9 +69,13 @@ test('loans, investments and non-dollar accounts stay out of the totals', () => 
     acct('depository', 'savings', '4', 500, 500, 'CAD'),
   ]);
   assert.equal(r.cash.avail, 100);
-  assert.equal(r.other, 2);
+  // Investments have their own line now (December 22, the owner asked);
+  // loans are still left out.
+  assert.equal(r.loans, 1);
+  assert.equal(r.inv.n, 1);
   const say = rollupSay(r);
-  assert.match(say, /Loans and investment accounts are not counted\./);
+  assert.match(say, /Investments: worth 9,000 dollars in 1 investment account\./);
+  assert.match(say, /Loans are not counted\./);
   assert.match(say, /1 account had no balance from the bank/);
   assert.doesNotMatch(say, /250/);
 });
@@ -89,7 +93,7 @@ test('breakdown says only the type and the last 4 digits', () => {
     acct('loan', 'student', '9', null, null),
   ];
   const say = breakdownSay(nums);
-  assert.equal(say, 'Checking ending in 6 7 8 9: 5 dollars available. Credit card ending in 3 3 3 3: you owe 40 dollars and 50 cents. Loan ending in 9: no balance right now.');
+  assert.equal(say, 'Checking: Checking account ending in 6 7 8 9: 5 dollars available. Credit cards: Credit card ending in 3 3 3 3: you owe 40 dollars and 50 cents. Loans: Loan ending in 9: no balance from the bank right now.');
   assert.doesNotMatch(say, /12345|Joint/);
 });
 

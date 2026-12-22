@@ -411,10 +411,19 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
   // Every shul Google lists near a point, by name and address only (a few
   // cheap list searches, no details call for each one).
-  async function shulsArea(lat, lng, radius = 15000) {
+  // Every shul Google lists near a point. Stops waiting after ms and keeps
+  // every page read by then (before, a slow page lost the whole list, and
+  // a town like Lakewood came out as 19 shuls; December 22).
+  async function shulsArea(lat, lng, radius = 15000, { ms = 5600 } = {}) {
     if (!rawProvider.searchLite) return [];
-    const qs = ['synagogue', 'orthodox synagogue', 'shul', 'beis medrash', 'kollel', 'chabad house'];
-    const found = await Promise.all(qs.map((q) => rawProvider.searchLite(q, { lat, lng, radius, pages: q === 'synagogue' || q === 'shul' ? 3 : 1 }).catch(() => [])));
+    const qs = ['synagogue', 'orthodox synagogue', 'shul', 'beis medrash', 'kollel', 'chabad house', 'jewish congregation', 'shtiebel'];
+    const found = qs.map(() => []);
+    let timer;
+    await Promise.race([
+      Promise.all(qs.map((q, i) => rawProvider.searchLite(q, { lat, lng, radius, pages: q === 'synagogue' || q === 'shul' || q === 'orthodox synagogue' ? 3 : 1, into: found[i] }).catch(() => []))),
+      new Promise((r) => { timer = setTimeout(r, ms); }),
+    ]);
+    clearTimeout(timer);
     const seen = new Set();
     return found.flat().filter((d) => d.name && Number.isFinite(d.lat) && !seen.has(d.id) && seen.add(d.id) && !badName(d.name))
       .filter((d) => miles(lat, lng, d.lat, d.lng) <= radius / 1609 * 1.6)

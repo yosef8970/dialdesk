@@ -308,6 +308,13 @@ function moneyAsk(t) {
   if (/\bbills? (?:are |is )?(?:due|coming up|coming)\b|\bwhat bills\b|\bupcoming bills\b|\bwhen is my .{2,30} bill due\b|\bdo i have (?:any )?bills\b|\bbills? to pay\b/.test(t)) return { do: 'balance', part: 'bills' };
   if (/\bbudget\b|\bhow much (?:do i have|is) left (?:to spend|this month)\b|\bmoney warnings?\b|\bbank warnings?\b/.test(t)) return { do: 'balance', part: 'budget' };
   if (/\bhow much (?:money )?(?:did|have) i (?:spend|spent)\b|\bmy spending\b|\bspending (?:this|last) month\b|\bwhat did i spend\b|\bwhere (?:did|does) (?:all )?my money go\b|\bwhat (?:did|have) i spent? (?:money )?on\b/.test(t)) return { do: 'balance', part: 'spend' };
+  // Certificates of deposit, investments, checking, and one bank by name.
+  if (/\bcertificates? of deposits?\b|\b(?:my|the|all my|both my) c ?ds\b|\bc ?d accounts?\b|\bcds\b/.test(t)) return { do: 'balance', part: 'cds' };
+  if (/\b(?:my |all my )?(?:investments?|investment accounts?|portfolio|brokerage|stocks? (?:account|portfolio)|my shares|my stocks|robinhood|fidelity|schwab|vanguard|e ?trade|webull)\b/.test(t) && /\b(?:how much|how are|how is|what|worth|value|balance|up|down|today|hold|holding|invested|my|check)\b/.test(t)) return { do: 'balance', part: 'investments' };
+  if (/\bhow much (?:money )?(?:do i have |is there |is )?in (?:my |all my )?checking\b|\bmy checking (?:accounts?|balance)\b/.test(t)) return { do: 'balance', part: 'checking' };
+  if (/\b(?:accounts? by type|all my accounts|each kind of account|types? of accounts?)\b/.test(t)) return { do: 'balance', part: 'types' };
+  const bk = /\b(?:how much (?:money )?(?:do i have |is there |is |have i got )?(?:in|at) (?:all )?(?:my |the )?|what(?:'s| is| do i have) (?:in|at) (?:all )?(?:my |the )?|(?:balance|balances) (?:in|at|for|of) (?:all )?(?:my |the )?)([a-z0-9&' .-]{2,30}?) (?:bank )?(?:accounts?|bank)\b/.exec(t);
+  if (bk && !/^(savings?|checking|credit cards?|cards?|bank|all|both|investment|brokerage|c ?d|certificate.*|the)$/.test(bk[1].trim())) return { do: 'balance', part: 'bank', bank: bk[1].trim() };
   if (/\bsavings?\b.{0,30}\b(?:balance|combined|together|total|have|account)|\b(?:in|on) (?:my |all my |both )?savings\b|\bhow much (?:money )?(?:do i have |is )?in (?:my )?(?:savings|checking)\b/.test(t)) return { do: 'balance', part: 'savings' };
   if (/\bcredit cards?\b.{0,25}\b(?:owe|balances?|total|debt|due|bill)\b|\b(?:owe|balance) on (?:my |the |these |both |all my )?(?:\w+ )?(?:credit )?cards?\b|\bhow much do i owe\b|\bwhat do i owe\b|\bcard balances?\b/.test(t)) return { do: 'balance', part: 'cards' };
   return null;

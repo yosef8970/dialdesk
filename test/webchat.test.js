@@ -230,3 +230,39 @@ test('agents: add one by phone, then be connected (no recording, nothing kept)',
     assert.doesNotMatch(r.xml.replace(/<Say[\s\S]*?<\/Say>/g, ""), /record/i, "the call is never recorded");
   } finally { await srv.close(); }
 });
+
+// Snapfish (December 22): the chat starts with topic buttons, then "Yes!
+// Connect to live agent" or "No thanks". The caller picks each by key.
+test('by phone: a chat with topic buttons, picked by key, step by step', async () => {
+  const srv = await startServer(ENV);
+  try {
+    const c = new Call(srv);
+    await c.dial(); await c.press(PIN);
+    await c.press('8'); await c.press('3');
+    await c.sayWords('Acme');
+    await c.press('1');
+    const { id, k } = srv.calls.github[0].body.inputs;
+    const topics = ['Where is my Order', 'Change My Order', 'Problem With My Order', 'Something Else'];
+    await runnerRequest({ p: 'chatsync', id, k, st: 'form', fs: '1', form: JSON.stringify([{ l: 'a topic', t: 'select', o: topics }]) }, { store: srv.store });
+    let r = await c.silence();
+    assert.match(r.text, /The chat asks you to choose a topic\. For Where is my Order, press 1\. For Change My Order, press 2\. For Problem With My Order, press 3\. For Something Else, press 4\. To hear it again, press 0\. To end the chat, press 9\./);
+    r = await c.press('7');
+    assert.match(r.text, /^That key is not an option\. The chat asks you to choose a topic\./);
+    r = await c.press('0');
+    assert.match(r.text, /The chat asks you to choose a topic\. For Where is my Order, press 1\./);
+    r = await c.press('3');
+    assert.match(r.text, /Thank you\. Starting the chat\./);
+    assert.deepStrictEqual(await srv.store.get('chatform:' + id), { 'a topic': 'Problem With My Order', _done: 1 });
+    // The next step, and a topic that needed a sign-in.
+    await runnerRequest({ p: 'chatsync', id, k, st: 'form', fs: '2', form: JSON.stringify([{ l: 'the next step', t: 'select', o: ['Yes! Connect to live agent', 'No thanks'] }]) }, { store: srv.store });
+    r = await c.silence();
+    assert.match(r.text, /The chat asks you to choose the next step\. For Yes! Connect to live agent, press 1\. For No thanks, press 2\./);
+    r = await c.press('1');
+    const fv = await srv.store.get('chatform:' + id);
+    assert.equal(fv['the next step'], 'Yes! Connect to live agent');
+    assert.equal(fv._done, 2);
+    await runnerRequest({ p: 'chatsync', id, k, st: 'ready', out: '["Agent Lee: Hi, how can I help?"]' }, { store: srv.store });
+    r = await c.silence();
+    assert.match(r.text, /The chat says: Agent Lee: Hi, how can I help\?/);
+  } finally { await srv.close(); }
+});

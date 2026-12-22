@@ -1,6 +1,6 @@
 'use strict';
 // Short public pages that answer common searches, in the guide's look
-// (same style block). The Cloudflare Worker serves them at
+// (the shared theme, top bar and footer). The Cloudflare Worker serves them at
 // /gmail-on-a-kosher-phone, /landline and /how-it-works from /shop?p=gmail,
 // p=landline and p=how.
 // Facts only from the guide and the phone menus.
@@ -104,15 +104,40 @@ const PAGES = {
   },
 };
 
-function render(key) {
-  const p = PAGES[key];
-  const guide = require('./guide');
-  const style = (guide.match(/<style>[\s\S]*?<\/style>/) || [''])[0];
-  const url = 'https://mydialdesk.com' + p.path;
+const ART_CSS = '.art{padding:0 0 48px}.art .lead{font-size:22px;line-height:32px}.sum{margin:24px 0 8px}.sum p{margin:0}.art .cta{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;background:var(--p);color:var(--on-p);font-weight:600;font-size:16px;text-decoration:none}.related{padding:48px 0;background:var(--s1)}.related h3{margin-bottom:4px}.related p{margin:0;font-size:16px;line-height:24px;color:var(--on2)}.nf{display:grid;gap:24px;justify-items:start;padding:48px 0 64px}.nf svg.ill{width:200px;height:auto}';
+// Each h2 gets an id and a small # link, so a section can be linked to.
+const slug = (t) => t.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const anchors = (html) => html.replace(/<h2>([\s\S]*?)<\/h2>/g, (m, t) => `<h2 id="${slug(t)}">${t}<a class="anc" href="#${slug(t)}" aria-label="Link to this section">#</a></h2>`);
+
+function shell({ head, main, others }) {
+  const { CSS, sprite } = require('./theme');
+  const { topBar, footer } = require('./chrome');
+  const body = `${topBar()}
+<main id="main">
+${main}
+</main>
+${footer(others)}`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
+${head}<style>${CSS}${ART_CSS}</style>
+</head>
+<body>
+${sprite(body)}
+${body}
+</body>
+</html>
+`;
+}
+
+function render(key) {
+  const p = PAGES[key];
+  const url = 'https://mydialdesk.com' + p.path;
+  const others = Object.entries(PAGES).filter(([k]) => k !== key).map(([, o]) => o);
+  const [h1, rest] = [p.body.slice(0, p.body.indexOf('</h1>') + 5), p.body.slice(p.body.indexOf('</h1>') + 5)];
+  const lead = rest.slice(0, rest.indexOf('</p>') + 4);
+  const after = rest.slice(rest.indexOf('</p>') + 4);
+  const head = `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.desc)}">
@@ -130,25 +155,37 @@ function render(key) {
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Dialdesk: your landline, made smart">
 <meta name="twitter:card" content="summary_large_image">
-${p.ld ? `<script type="application/ld+json">${JSON.stringify(p.ld).replace(/</g, '\\u003c')}</script>\n` : ''}${style}
-<style>footer a{color:inherit}.cta{display:inline-block;background:var(--red);color:#fff;font-weight:800;padding:14px 22px;border-radius:10px;text-decoration:none}</style>
-</head>
-<body>
-<header class="hero band"><div class="wrap"><div>
-${p.body.split('</p>')[0]}</p>
-<a class="btn" href="/">${esc(p.button)}</a>
-</div></div></header>
-<main>
-<section class="band"><div class="wrap">
-${p.body.split('</p>').slice(1).join('</p>')}
-</div></section>
-</main>
-<footer class="band"><div class="wrap">
-<p><a href="/">Dialdesk home</a>${Object.entries(PAGES).filter(([k]) => k !== key).map(([, o]) => ` · <a href="${o.path}">${o.link}</a>`).join('')}</p>
-</div></footer>
-</body>
-</html>
-`;
+${p.ld ? `<script type="application/ld+json">${JSON.stringify(p.ld).replace(/</g, '\\u003c')}</script>\n` : ''}`;
+  const main = `<div class="wrap"><div class="read art">
+<nav class="crumb" aria-label="Breadcrumb"><a href="/">Dialdesk</a> › <span aria-current="page">${p.link}</span></nav>
+${h1}
+<div class="card hi sum">${lead}</div>
+<p><a class="btn" href="/">${esc(p.button)}</a></p>
+${anchors(after)}
+</div></div>
+<section class="related" aria-labelledby="rel-h"><div class="wrap">
+<h2 id="rel-h">Related pages</h2>
+<div class="grid">${others.map((o) => `<a class="card out" href="${o.path}"><h3>${o.link}</h3><p>${esc(o.desc)}</p></a>`).join('')}</div>
+</div></section>`;
+  return shell({ head, main, others });
 }
 
-module.exports = { PAGES, render };
+// The friendly page for an address that does not exist (the Worker sends it).
+function notFound() {
+  const head = `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Page not found | Dialdesk</title>
+<meta name="theme-color" content="#b3121c">
+`;
+  const ill = `<svg class="ill" viewBox="0 0 200 140" aria-hidden="true"><rect x="40" y="10" width="120" height="120" rx="24" fill="var(--s3)"/><rect x="56" y="24" width="88" height="26" rx="6" fill="#cfe6c6"/><text x="100" y="43" text-anchor="middle" font-family="ui-monospace,monospace" font-size="16" font-weight="700" fill="#1c2b18">404</text>${[0, 1, 2].map((r) => [0, 1, 2].map((c) => `<rect x="${58 + c * 30}" y="${60 + r * 22}" width="24" height="16" rx="5" fill="var(--bg)"/>`).join('')).join('')}</svg>`;
+  const main = `<div class="wrap"><div class="read nf">
+${ill}
+<h1>This page doesn&#39;t exist</h1>
+<p>The address may be mistyped, or the page has moved.</p>
+<div class="row"><a class="btn" href="/">Go to the homepage</a><a class="btn out" href="/how-it-works">How Dialdesk works</a><a class="btn ton" href="/#steps">Set up your own Dialdesk</a></div>
+</div></div>`;
+  return shell({ head, main, others: Object.values(PAGES) });
+}
+
+module.exports = { PAGES, render, notFound };

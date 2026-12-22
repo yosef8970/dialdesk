@@ -23,168 +23,83 @@
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Dialdesk: your landline, made smart">
 <meta name="twitter:card" content="summary_large_image">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141416);--ink:light-dark(#18181b,#f1f1f3);--soft:light-dark(#55555c,#b4b4bc);--red:#b3121c;--redink:#ffffff;--panel:light-dark(#f3f4f6,#1f1f23);--line:light-dark(#dcdde1,#34343a);--blue:light-dark(#1f6fd1,#7db3ff)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1240px;margin:0 auto}
-h1,h2,h3{line-height:1.05;margin:0 0 .5em}
-h1{font-size:clamp(36px,5.4vw,52px);font-weight:800}
-h2{font-size:clamp(28px,3.6vw,40px);font-weight:800}
-h3{font-size:20px;font-weight:600;line-height:1.2}
-p{margin:0 0 1em;max-width:66ch}
-a{color:var(--blue);overflow-wrap:anywhere}
-nav a{overflow-wrap:normal}
-nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;gap:18px;overflow-x:auto;padding:12px max(5vw,16px);white-space:nowrap;font-weight:600}
-nav a{color:var(--ink);text-decoration:none;flex:none;padding:6px 0}
-nav a:focus-visible,button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.hero{background:var(--red);color:var(--redink)}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
-.hero p{font-size:19px}
-.hero .lead{font-size:21px;font-weight:600}
-.hero .btn{display:inline-block;background:#fff;color:var(--red);font-weight:800;padding:14px 22px;border-radius:10px;text-decoration:none;margin-right:10px;margin-bottom:10px}
-.hero .ghost{background:transparent;color:#fff;border:2px solid #fff}
-.hero svg{width:100%;height:auto;display:block}
-@media(max-width:820px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.hero svg{max-width:420px;margin:0 auto}}
-.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-top:20px}
-.key{display:flex;gap:14px;align-items:flex-start;background:var(--panel);border-radius:12px;padding:16px}
-.key>b{flex:none;width:48px;height:48px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:22px;font-weight:800}
-.key h3{margin:2px 0 4px}
-#lineList .key{flex-direction:column;gap:10px}
-.key p{margin:0;color:var(--soft);font-size:16px}
-.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--red);color:#fff;margin-left:6px;vertical-align:2px}
-.tag.off{background:var(--soft)}
-.cost{background:var(--ink);color:var(--bg)}
-.cost a{color:light-dark(#7db3ff,#174a94)}
-.cost .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:clamp(24px,4vw,56px);align-items:start}
-@media(max-width:820px){.cost .grid{grid-template-columns:minmax(0,1fr)}}
-.big{font-size:clamp(56px,9vw,96px);font-weight:800;line-height:1;margin:0 0 8px}
-.rows{display:grid;gap:12px}
-.row{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) auto;gap:12px;align-items:center}
-.bar{height:14px;border-radius:7px;background:color-mix(in srgb,var(--bg) 22%,transparent);overflow:hidden}
-.bar i{display:block;height:100%;background:#ff4a54}
-.row span:last-child{font-weight:600;white-space:normal;overflow-wrap:anywhere;text-align:right;max-width:16em}
-@media(max-width:520px){.row{grid-template-columns:minmax(0,1fr) auto}.row .bar{grid-column:1/-1;order:3}}
-.small{font-size:14px;opacity:.85}
-.need{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
-.need div{border-top:4px solid var(--red);padding-top:12px}
-.need p{color:var(--soft);font-size:16px}
-ol.steps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:18px;counter-reset:s}
-ol.steps>li{counter-increment:s;display:grid;grid-template-columns:56px minmax(0,1fr);gap:16px;background:var(--panel);border-radius:14px;padding:18px}
-ol.steps>li::before{content:counter(s);width:56px;height:56px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-size:26px;font-weight:800}
-ol.steps ul{margin:.3em 0 0;padding-left:1.2em}
-ol.steps li li{margin-bottom:.35em}
-ol.steps p{margin-bottom:.5em}
-.click{font-weight:800;background:light-dark(#fff,#2b2b31);border:1px solid var(--line);border-radius:6px;padding:0 6px;white-space:nowrap}@media (max-width:420px){.click{white-space:normal;-webkit-box-decoration-break:clone;box-decoration-break:clone}}
-.promptbox{position:relative;margin-top:14px}
-.promptbox pre{background:light-dark(#18181b,#0b0b0d);color:#f1f1f3;border-radius:12px;padding:18px;padding-top:56px;white-space:pre-wrap;font:15px/1.55 ui-monospace,Menlo,Consolas,monospace;margin:0}
-.promptbox button{position:absolute;top:10px;right:10px;min-height:44px;padding:0 18px;border:0;border-radius:8px;background:var(--red);color:#fff;font:600 16px Archivo,sans-serif;cursor:pointer}
-.safe{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:14px}
-.safe div{background:var(--panel);border-radius:12px;padding:16px}
-.safe h3{color:var(--red)}
-:root[data-theme=dark] .safe h3{color:#ff6b73}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .safe h3{color:#ff6b73}:root:not([data-theme=light]) details.show>summary{color:#ff6b73;border-color:#ff6b73}}
-.safe p{margin:0;font-size:16px;color:var(--soft)}
-details{border-bottom:1px solid var(--line);padding:14px 0}
-summary{font-weight:600;font-size:18px;cursor:pointer;min-height:32px}
-details p{margin:.6em 0 0;color:var(--soft)}
-footer{background:var(--red);color:#fff}
-.prog{display:flex;align-items:center;gap:14px;margin:18px 0 4px;font-weight:600}
-.pbar{flex:1;max-width:420px;height:12px;border-radius:6px;background:var(--line);overflow:hidden}
-.pbar i{display:block;height:100%;width:0;background:var(--red);transition:width .3s}
-.mins{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--line);margin-left:6px;vertical-align:2px}
-.qs>li{color:light-dark(#5f5f63,#a3a3aa)}.qs>li.now{opacity:1;outline:3px solid var(--red)}.qs>li.ok{opacity:.8}.qs>li.ok::before{content:'✓'}
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.qs>li:not(.now) ul,.qs>li:not(.now) p,.qs>li:not(.now) .done{display:none}
-a.go,button.go{display:inline-block;background:var(--red);color:#fff;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none;border:0;font:700 17px Archivo,system-ui,sans-serif;cursor:pointer;margin:2px 0}
-.big2{font-size:19px;padding:14px 20px}
-ol.sub{list-style:decimal;padding-left:1.3em;margin:.4em 0 0}
-ol.sub>li{margin-bottom:.9em}
-.qs>li:not(.now) ol.sub{display:none}
-details.show{margin:.4em 0}
-details.show>summary{display:inline-block;cursor:pointer;font-weight:700;color:var(--red);border:2px solid var(--red);border-radius:8px;padding:4px 12px;list-style:none}
-details.show>summary::-webkit-details-marker{display:none}
-details.show>summary::before{content:"▶ "}
-details.show[open]>summary::before{content:"▼ "}
-.shot{margin-top:8px;max-width:560px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:light-dark(#fff,#1d1d22);box-shadow:0 2px 10px #0002}
-.sbar{display:flex;gap:6px;align-items:center;background:light-dark(#e9e9ee,#2b2b31);padding:8px 10px;font-size:14px}
-.sbar i{width:10px;height:10px;border-radius:50%;background:#bbb}
-.sbar span{margin-left:8px;background:light-dark(#fff,#1d1d22);border-radius:6px;padding:2px 10px;flex:1}
-.sbar .hl{outline:3px solid #d00;border-radius:4px;padding:0 4px}
-.sbody{padding:14px;display:grid;gap:8px;justify-items:start}
-.sf{border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-width:220px;color:var(--muted,#777);font-size:15px}
-.sf.wide{min-width:90%}
-.stop,.srow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.ta{display:inline-flex;gap:10px;align-items:center}
-.tgt{display:inline-block;background:var(--red);color:#fff;border-radius:6px;padding:6px 14px;outline:4px solid #f5c400;outline-offset:3px}
-.arw{color:#d00;font-weight:800;font-size:18px;animation:nud 1s ease-in-out infinite}
-@keyframes nud{50%{transform:translateX(-6px)}}
-@media (prefers-reduced-motion:reduce){.arw{animation:none}}
-details.accts{background:light-dark(#fff,#1d1d22);border:2px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px 0}
-details.accts>summary{cursor:pointer;font-weight:800;font-size:19px}
-table.acct{border-collapse:collapse;width:100%;margin:6px 0 12px;font-size:16px}
-table.acct th,table.acct td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-.nomoney{background:#1e5631;color:#fff;border-radius:10px;padding:10px 14px}
-.done{margin-top:12px;min-height:48px;padding:0 20px;border-radius:8px;border:2px solid var(--ink);background:transparent;color:var(--ink);font:700 17px Archivo,system-ui,sans-serif;cursor:pointer}
-.finish{background:light-dark(#e7f5ea,#16301d);border-radius:14px;padding:18px;margin-top:18px}
-.linkbtn{background:none;border:0;color:var(--blue);text-decoration:underline;font:inherit;cursor:pointer;padding:0}
-.small2{font-size:14px;color:var(--soft);margin-top:12px}
-footer p{margin:0}
-nav .wrap{scrollbar-width:none}
-nav .wrap::-webkit-scrollbar{display:none}
-@media(max-width:400px){nav .wrap{gap:12px;font-size:15px;padding-left:12px;padding-right:12px}.sf{min-width:0;max-width:100%}.promptbox pre{overflow-wrap:anywhere}}
-@media (max-width:400px){nav .wrap{flex-wrap:wrap;justify-content:center;white-space:normal;overflow-x:visible;gap:2px 12px;padding-top:6px;padding-bottom:6px}}
-</style>
+<!--THEME-->
+<style>.hero{background:var(--s1);padding:48px 0 56px}.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:48px;align-items:center}.lead{font-size:22px;line-height:32px}.hero .row{margin-top:24px}.trust{margin-top:24px}@media (max-width:899px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.hero{padding-top:32px}}.dev{background:var(--dev);border-radius:36px;padding:20px 20px 24px;max-width:360px;width:100%;margin:0 auto;box-shadow:0 12px 32px rgba(0,0,0,.25)}.scr{background:#cfe6c6;color:#1c2b18;border-radius:12px;border:3px solid #0a0a0a;padding:10px 12px;min-height:58px;display:grid;place-items:center;text-align:center;font:600 18px/24px ui-monospace,Menlo,Consolas,monospace}.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}.pad button{min-height:60px;border:0;border-radius:14px;background:var(--key);color:var(--on-key);font:inherit;display:grid;place-items:center;align-content:center;gap:0;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.35);transition:background var(--d) var(--e)}.pad button b{font-size:24px;line-height:28px}.pad button span{font-size:13px;line-height:16px;font-weight:600;color:var(--pt)}.pad button:hover{background:var(--s3)}.pad button[aria-pressed=true]{background:var(--p);color:var(--on-p)}.pad button[aria-pressed=true] span{color:inherit}.kinfo{margin:16px auto 0;max-width:360px;min-height:112px}.kinfo h3{font-size:18px;line-height:24px;margin-bottom:4px}.kinfo p{margin:0 0 8px;font-size:16px;line-height:24px}.how .card{display:grid;gap:8px;align-content:start}.num{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--p);color:var(--on-p);font-weight:700;font-size:18px}.how .top{display:flex;align-items:center;gap:12px;color:var(--pt)}.kcard{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;width:100%;text-align:left;font:inherit;color:var(--on);background:var(--s1);border:1px solid transparent;border-radius:var(--r2);padding:20px;cursor:pointer;transition:background var(--d) var(--e)}.kcard:hover{background:var(--s3)}.kb{display:grid;gap:4px}.kcard h3{display:flex;align-items:center;gap:8px;margin:0;font-size:20px;line-height:28px}.kcard h3 .ic{color:var(--pt)}.kcard p{margin:0;font-size:16px;line-height:24px;color:var(--on2)}.kcard .more{font-size:14px;font-weight:600;color:var(--pt);margin-top:4px}dialog.sheet{border:0;border-radius:var(--r3);padding:24px;width:calc(100% - 32px);max-width:640px;max-height:85vh;background:var(--s2);color:var(--on)}dialog.sheet::backdrop{background:rgba(0,0,0,.45)}dialog.sheet .hd{display:flex;align-items:start;gap:16px;justify-content:space-between}dialog.sheet p{font-size:17px;line-height:27px}.icbtn{display:grid;place-items:center;width:48px;height:48px;flex:none;border:0;border-radius:999px;background:transparent;color:var(--on);cursor:pointer}.icbtn:hover{background:var(--s4)}@media (max-width:599px){dialog.sheet{margin:auto 0 0;width:100%;max-width:none;border-radius:var(--r3) var(--r3) 0 0}}.chat{display:grid;gap:12px;max-width:var(--rw);margin:24px 0}.msg{max-width:88%;padding:12px 16px;border-radius:20px;font-size:17px;line-height:26px}.msg .who{display:block;font-size:14px;line-height:20px;font-weight:600;color:var(--on2)}.msg.dd{background:var(--s3);border-bottom-left-radius:6px}.msg.you{justify-self:end;background:var(--pc);color:var(--on-pc);border-bottom-right-radius:6px}.msg.you .who{color:inherit}.big{font-size:57px;line-height:64px;font-weight:400;color:var(--pt);margin:8px 0}.costtop{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-bottom:16px}.ccard{display:grid;gap:8px;align-content:start}.ccard .t{font-weight:600;margin:0}.ccard .price{justify-self:start}.ccard a{font-size:15px}ul.acct{list-style:none;padding:0;margin:16px 0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}ul.acct li{display:grid;gap:4px;align-content:start;padding:16px 20px}ul.acct .t{margin:0;font-weight:600}ul.acct p{margin:0}.accts,.codes{background:var(--bg);border:1px solid var(--ol2);border-radius:var(--r2);padding:4px 16px;margin:16px 0}.prog{display:flex;align-items:center;gap:16px;margin:24px 0 8px;font-weight:600}.pbar{flex:1;height:8px;border-radius:999px;background:var(--s4);overflow:hidden}.pbar i{display:block;height:100%;width:0;background:var(--p);border-radius:999px;transition:width var(--d) var(--e)}ol.qs{list-style:none;padding:0;margin:24px 0;counter-reset:s}ol.qs>li{position:relative;padding:0 0 24px 60px;counter-increment:s}ol.qs>li::before{content:counter(s);position:absolute;left:0;top:12px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--s4);color:var(--on);font-weight:700;font-size:18px}ol.qs>li::after{content:"";position:absolute;left:21px;top:64px;bottom:12px;width:2px;background:var(--ol2)}ol.qs>li:last-child::after{display:none}ol.qs>li.now::before{background:var(--p);color:var(--on-p)}ol.qs>li.ok::before{content:"\2713";background:var(--sc);color:var(--on-sc)}ol.qs>li>div{background:var(--bg);border:1px solid var(--ol2);border-radius:var(--r2);padding:16px 20px}ol.qs>li.now>div{border:2px solid var(--p)}ol.qs.js>li:not(.now) .sub,ol.qs.js>li:not(.now) .done{display:none}ol.qs.js>li:not(.now)>div{cursor:pointer}ol.qs h3{margin:4px 0}.mins{display:inline-block;margin-left:8px;padding:2px 10px;border-radius:8px;background:var(--s2);color:var(--on2);font-size:14px;line-height:20px;font-weight:500;vertical-align:middle}ol.sub{padding-left:24px;margin:12px 0}ol.sub>li{margin-bottom:16px}a.go,button.go{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 20px;margin:8px 0;border-radius:999px;background:var(--sc);color:var(--on-sc);font:inherit;font-size:16px;font-weight:600;text-decoration:none;border:0;cursor:pointer}button.go.big2,.done{background:var(--p);color:var(--on-p)}.done{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border:0;border-radius:999px;font:inherit;font-size:16px;font-weight:600;cursor:pointer;margin-top:4px}.click{font-weight:700;background:var(--s2);border:1px solid var(--ol2);border-radius:6px;padding:0 6px;white-space:nowrap}@media (max-width:420px){.click{white-space:normal;-webkit-box-decoration-break:clone;box-decoration-break:clone}}details.show{margin:8px 0}details.show>summary{display:inline-flex;align-items:center;min-height:48px;padding:0 16px;border-radius:999px;border:1px solid var(--ol);color:var(--pt);font-size:16px;font-weight:600;cursor:pointer;list-style:none}details.show>summary::-webkit-details-marker{display:none}.shot{border:1px solid var(--ol2);border-radius:var(--r1);overflow:hidden;background:var(--bg);margin-top:12px;max-width:520px}.sbar{display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--s3);font-size:14px;line-height:20px;color:var(--on2)}.sbar i{width:10px;height:10px;border-radius:50%;background:var(--ol2);flex:none}.sbar span{margin-left:8px;overflow-wrap:anywhere}.sbody{padding:16px;display:grid;gap:8px}.sf{border:1px solid var(--ol2);border-radius:8px;padding:6px 10px;font-size:15px;color:var(--on2)}.srow,.stop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.ta{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px}.tgt{border:3px solid var(--p);border-radius:8px;padding:4px 10px}.arw{color:var(--pt);font-weight:700}.hl{color:var(--pt)}.promptbox{position:relative;margin:12px 0}.promptbox pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:380px;overflow:auto;margin:0;padding:56px 16px 16px;background:var(--s2);border-radius:var(--r1);font:14px/22px ui-monospace,Menlo,Consolas,monospace}.promptbox>button{position:absolute;top:8px;right:8px;min-height:40px;padding:0 16px;border:0;border-radius:999px;background:var(--p);color:var(--on-p);font:inherit;font-size:15px;font-weight:600;cursor:pointer}.finish{margin:16px 0}.linkbtn{background:none;border:0;color:var(--pt);font:inherit;text-decoration:underline;cursor:pointer;min-height:48px;padding:0}.safe{display:grid;gap:24px 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-top:24px}.safe>div{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}.safe .badge{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--sc);color:var(--on-sc)}.safe h3{margin:8px 0 4px;font-size:20px}.safe p{margin:0;color:var(--on2)}table.acct{width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:16px;line-height:24px}table.acct th,table.acct td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid var(--ol2)}table.acct th{font-size:14px;line-height:20px;color:var(--on2);font-weight:600}@media (max-width:599px){table.acct,table.acct tbody,table.acct tr,table.acct td{display:block}table.acct tr:first-child{display:none}table.acct tr{padding:8px 0;border-bottom:1px solid var(--ol2)}table.acct td{border:0;padding:2px 0}table.acct td:first-child{font-weight:700}}.small2{font-size:16px;line-height:24px;color:var(--on2)}details.x>:not(summary){padding:0 8px}.foot .mark{font-size:20px}.own{display:inline-flex;align-items:center;min-height:48px;padding:0 12px;color:var(--pt);font-size:16px;font-weight:600}@media (max-width:899px){.bar>.wrap>.own{display:none}}</style>
 </head>
 <body>
-
-<header class="hero band">
-<div class="wrap">
+<a class="skip" href="#main">Skip to main content</a>
+<!--ICONS-->
+<header class="bar"><div class="wrap">
+<a class="mark" href="/"><svg class="ic" aria-hidden="true"><use href="#i-dialpad"/></svg>Dialdesk</a>
+<nav class="links" aria-label="Sections"><a href="#menu">What it does</a><a href="#cost">Cost</a><a href="#steps">Setup</a><a href="#safety">Safety</a><a href="#faq">Questions</a></nav>
+<!--OWNER--><a class="btn" href="#steps">Start setup</a>
+<details class="drawer" id="drawer"><summary aria-label="Menu"><svg class="ic i-open" aria-hidden="true"><use href="#i-menu"/></svg><svg class="ic i-close" aria-hidden="true"><use href="#i-close"/></svg></summary>
+<nav aria-label="Sections, menu"><a href="#menu">What it does</a><a href="#cost">Cost</a><a href="#steps">Setup</a><a href="#safety">Safety</a><a href="#faq">Questions</a><a href="#steps">Start setup</a><!--OWNER--></nav></details>
+</div></header>
+<main id="main">
+<section class="hero"><div class="wrap">
 <div>
 <h1>Your landline, made smart</h1>
 <p class="lead">Call one number from any phone, type your PIN, and press keys to hear your email, get directions, check the weather and more.</p>
 <p>No smartphone, no app, no browser. Set it up once in about 15 minutes. Claude does the technical part for you.</p>
-<a class="btn" href="#steps">Start the setup</a><a class="btn ghost" href="#cost">See the cost</a>
+<div class="row"><a class="btn" href="#steps">Start setup<svg class="ic" aria-hidden="true"><use href="#i-arrow_forward"/></svg></a><a class="btn out" href="#cost">See the cost</a></div>
+<ul class="chips trust" aria-label="In short">
+<li class="chip"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Free and open code</li>
+<li class="chip"><svg class="ic" aria-hidden="true"><use href="#i-volunteer_activism"/></svg>No ads, no fees</li>
+<li class="chip"><svg class="ic" aria-hidden="true"><use href="#i-call"/></svg>Works on any phone</li>
+<li class="chip"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Your keys stay yours</li>
+</ul>
 </div>
-<svg viewBox="0 0 400 430" role="img" aria-label="A desk phone keypad: 1 email, 2 travel, 3 shopping, 4 calls and contacts, 5 today, 6 minyan and zmanim, 7 money, 8 the assistant, 9 hang up, 0 help, star back">
-<defs>
-<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a2f"/><stop offset="1" stop-color="#121215"/></linearGradient>
-<linearGradient id="btn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e4e8"/></linearGradient>
-</defs>
-<ellipse cx="205" cy="414" rx="170" ry="12" fill="#000" opacity=".25"/>
-<rect x="30" y="20" width="340" height="390" rx="34" fill="url(#body)"/>
-<rect x="30" y="20" width="340" height="8" rx="4" fill="#4a4a52" opacity=".6"/>
-<rect x="62" y="48" width="276" height="56" rx="10" fill="#cfe6c6"/>
-<rect x="62" y="48" width="276" height="56" rx="10" fill="none" stroke="#0a0a0a" stroke-width="3"/>
-<text x="200" y="83" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="18" fill="#1c2b18">Main menu</text>
-<g id="pad" font-family="Archivo,sans-serif" text-anchor="middle"></g>
-</svg>
+<div>
+<div class="dev" role="group" aria-label="Try the keypad: tap a key, or press a number on your keyboard" aria-describedby="padsum">
+<p class="vh" id="padsum">A desk phone keypad: 1 email, 2 travel, 3 shopping, 4 calls and contacts, 5 today, 6 minyan and zmanim, 7 money, 8 the assistant, 9 hang up, 0 help, star back</p>
+<div class="scr" id="scr" aria-hidden="true">Main menu</div>
+<div class="pad" id="pad"></div>
 </div>
-</header>
-
-<nav aria-label="Sections"><div class="wrap">
-<a href="#menu">What it does</a><a href="#cost">Cost</a><a href="#steps">Setup</a><a href="#safety">Safety</a><a href="#faq">Questions</a>
-</div></nav>
-<main>
-
-<section id="menu" class="band"><div class="wrap">
-<h2>One keypad, short menus</h2>
-<p>After your PIN, just say what you want, like "Mincha near home", "when is shkia", "the weather tomorrow", "what is on my list" or "call Mom", and you get the answer right away. Or press a key: the main menu has eight parts, from 1 to 8, and 0 reads them to you. Each one opens a short menu of its own. Press 8 for the assistant: ask anything or say what you want, 9 to hang up. Don't need a part? Turn it off on your website, and it is left out of the menus; the other keys keep their numbers. Star goes back one step, to the screen you were on before, and 0 is help. Most things work with the keypad; a few use your voice, like asking a question.</p>
-<div class="keys" id="keys"></div>
-<p style="margin-top:16px">You also get a <b>private website</b> that opens only with your PIN. It is laid out like the phone: one section for each key, 1 to 8, each with a few tabs (like Shopping: your list, the best price, orders and limits), then your account: turn features on or off, security, and connections.</p>
+<div class="card out kinfo" id="kinfo" aria-live="polite"><h3>Try the keypad</h3><p>Tap a key to see what it does.</p></div>
+</div>
 </div></section>
 
-<section id="cost" class="cost band"><div class="wrap grid">
-<div>
+<section class="band how" aria-labelledby="how-h"><div class="wrap">
+<h2 id="how-h">How it works</h2>
+<div class="grid">
+<div class="card"><div class="top"><span class="num">1</span><svg class="ic lg" aria-hidden="true"><use href="#i-call"/></svg></div><h3>Get a Twilio number</h3><p class="small">Your own phone number, about $1.15 a month. About 5 minutes.</p></div>
+<div class="card"><div class="top"><span class="num">2</span><svg class="ic lg" aria-hidden="true"><use href="#i-content_copy"/></svg></div><h3>Paste one prompt into Claude</h3><p class="small">Claude Code does all the technical work and asks for your Twilio key in a secure pop-up.</p></div>
+<div class="card"><div class="top"><span class="num">3</span><svg class="ic lg" aria-hidden="true"><use href="#i-dialpad"/></svg></div><h3>Call and press keys</h3><p class="small">Type your PIN, then say what you want or press a key, from any phone.</p></div>
+</div>
+</div></section>
+
+<section id="menu" class="band tint"><div class="wrap">
+<h2>One keypad, short menus</h2>
+<div class="read"><p>After your PIN, just say what you want, like "Mincha near home", "when is shkia", "the weather tomorrow", "what is on my list" or "call Mom", and you get the answer right away. Or press a key: the main menu has eight parts, from 1 to 8, and 0 reads them to you. Each one opens a short menu of its own. Press 8 for the assistant: ask anything or say what you want, 9 to hang up. Don't need a part? Turn it off on your website, and it is left out of the menus; the other keys keep their numbers. Star goes back one step, to the screen you were on before, and 0 is help. Most things work with the keypad; a few use your voice, like asking a question.</p></div>
+<h3 class="vh">What you can do</h3>
+<div class="grid" id="keys"></div>
+<div class="read" style="margin-top:24px"><p>You also get a <b>private website</b> that opens only with your PIN. It is laid out like the phone: one section for each key, 1 to 8, each with a few tabs (like Shopping: your list, the best price, orders and limits), then your account: turn features on or off, security, and connections.</p></div>
+<dialog class="sheet" id="sheet" aria-labelledby="sheet-h"><div class="hd"><h3 id="sheet-h"></h3><button type="button" class="icbtn" id="sheet-x" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div><p id="sheet-p"></p><p class="small" id="sheet-u"></p></dialog>
+</div></section>
+
+<section class="band" aria-labelledby="hear-h"><div class="wrap">
+<h2 id="hear-h">Hear it</h2>
+<p class="read">A short sample call. The date and the answers change each day.</p>
+<div class="chat">
+<p class="msg dd"><span class="who">Dialdesk</span>Welcome to Dialdesk. Enter your PIN, then press pound.</p>
+<p class="msg you"><span class="who">You</span>(type your PIN, then press pound)</p>
+<p class="msg dd"><span class="who">Dialdesk</span>Good evening, and welcome to Dialdesk. How may I help you? Please tell me what you need, for example, Mincha near home, or call Mom. For the full list of options, press 0.</p>
+<p class="msg you"><span class="who">You</span>(press 5)</p>
+<p class="msg dd"><span class="who">Dialdesk</span>Today is Monday, December 21, the 11th of Teves. Tonight is the 12th of Teves. For the weather, press 1. For the markets and dollar rates, press 2. To go back, press star.</p>
+<p class="msg you"><span class="who">You</span>(press 1)</p>
+<p class="msg dd"><span class="who">Dialdesk</span>Weather. Enter a 5 digit ZIP code. To go back, press star.</p>
+</div>
+</div></section>
+
+<section id="cost" class="band tint"><div class="wrap">
 <h2>About $2 a month for the phone line</h2>
-<p class="big">≈ $2</p>
-<p>The phone number ($1.15 a month) is the only fixed cost. Calls cost less than 1 cent a minute. When Dialdesk connects you onward to a business or a person, that call costs about 2 cents a minute. Weather, zmanim, minyan times, email and markets are free. Everything else is optional and you only pay when you use it. Orders, letters and faxes always ask you first.</p>
-<p class="nomoney"><b>We don't make any money from Dialdesk.</b> It is free, with no fees, no ads and no commissions. The code is public. Every dollar you pay goes straight from you to the company you use (Twilio, Google, and so on), on your own account, and you can stop any time.</p>
-<p class="small">Prices from each company's own price page, checked December 17, 2026. They can change:
+<div class="costtop">
+<div class="card out"><p class="big">≈ $2</p><p>The phone number ($1.15 a month) is the only fixed cost. Calls cost less than 1 cent a minute. When Dialdesk connects you onward to a business or a person, that call costs about 2 cents a minute. Weather, zmanim, minyan times, email and markets are free. Everything else is optional and you only pay when you use it. Orders, letters and faxes always ask you first.</p></div>
+<div class="card hi"><p><b>We don't make any money from Dialdesk.</b> It is free, with no fees, no ads and no commissions. The code is public. Every dollar you pay goes straight from you to the company you use (Twilio, Google, and so on), on your own account, and you can stop any time.</p></div>
+</div>
+<div class="grid" id="rows"></div>
+<div class="read" style="margin-top:24px"><p class="small">Prices from each company's own price page, checked December 17, 2026. They can change:
 <a href="https://www.twilio.com/en-us/voice/pricing/us" target="_blank" rel="noopener">Twilio</a> ·
 <a href="https://claude.com/pricing" target="_blank" rel="noopener">Claude</a> ·
 <a href="https://developers.google.com/maps/billing-and-pricing/pricing" target="_blank" rel="noopener">Google Maps</a> ·
@@ -194,17 +109,15 @@ nav .wrap::-webkit-scrollbar{display:none}
 <a href="https://www.zinc.com/pricing" target="_blank" rel="noopener">Zinc</a> ·
 <a href="https://www.postgrid.com/pricing/" target="_blank" rel="noopener">PostGrid</a> ·
 <a href="https://telnyx.com/pricing/fax" target="_blank" rel="noopener">Telnyx</a> ·
-<a href="https://plaid.com/pricing/" target="_blank" rel="noopener">Plaid</a> (checked December 21, 2026)</p>
-</div>
-<div class="rows" id="rows"></div>
+<a href="https://plaid.com/pricing/" target="_blank" rel="noopener">Plaid</a> (checked December 21, 2026)</p></div>
 </div></section>
 
-<section id="steps" class="band" style="background:var(--panel)"><div class="wrap">
+<section id="steps" class="band"><div class="wrap"><div class="read">
 <h2>Setup: 3 steps, about 15 minutes</h2>
 <p>You need: a computer (only for the setup), any phone, a payment card for Twilio, and a <b>paid Claude plan (Pro or higher)</b>. Claude does all the technical work.</p>
 <p class="small"><b>Important:</b> these 3 steps set up the basic phone line. Extras (maps, email, AI, packages, flights and more) each need one more account; see the list below. Paste the prompt in <b>Claude Code</b> (claude.ai/code), not in a normal Claude chat. A free plan or a normal chat cannot reach Twilio. Each step below has a <b>Show me</b> button with a picture and a red arrow.</p>
 <div class="prog" aria-live="polite"><div class="pbar"><i id="pfill"></i></div><span id="ptxt">Step 1 of 3</span></div>
-<details class="accts" open><summary>How many accounts will I need?</summary>
+<details class="accts x" open><summary>How many accounts will I need?</summary>
 <p><b>The basic phone line needs only 3 accounts:</b></p>
 <table class="acct"><tr><th>Account</th><th>What for</th><th>Cost</th></tr>
 <tr><td><a href="https://www.twilio.com/try-twilio" target="_blank" rel="noopener">Twilio</a></td><td>Your phone number and calls</td><td>about $2 a month ($1.15 number + calls); start with $20 credit</td></tr>
@@ -225,7 +138,7 @@ nav .wrap::-webkit-scrollbar{display:none}
 <tr><td>Your own web address (optional)</td><td>Cloudflare + a domain</td><td>about $10 a year</td></tr></table>
 <p class="small">Tip: for each new account, use the same email and write the password on paper. You never paste passwords or keys into the Claude chat; keys go only on your Dialdesk <b>Connect</b> page or in Claude's secure pop-up.</p>
 </details>
-<ol class="steps qs" id="qs">
+<ol class="qs" id="qs">
 <li data-step="1"><div><h3>Get a phone number from Twilio <span class="mins">about 5 minutes</span></h3>
 <ol class="sub">
 <li><b>Make a Twilio account.</b> <a class="go" href="https://www.twilio.com/try-twilio" target="_blank" rel="noopener">Open Twilio sign-up</a><br>Type your name, email and a password, then click <span class="click">Start your free trial</span>. Open the email from Twilio and click <span class="click">Verify</span>. Type your cell number; Twilio texts you a code; type it in. No phone that gets texts? Use a family member's cell, just for this code.
@@ -256,7 +169,7 @@ nav .wrap::-webkit-scrollbar{display:none}
 </ol>
 <div class="finish" id="finish" hidden><h3>You're set up! 🎉</h3><p>Add extras whenever you like: open your Dialdesk website, sign in with your PIN, and go to <b>Connect</b>. Each extra has short numbered steps there (email, the AI, shopping, letters, fax, flights, website chat). Claude sets up Google Maps for you.</p>
 <p class="small2"><button type="button" class="linkbtn" id="restart">Start over</button> · Your progress is saved in this browser.</p></div>
-<details id="pdet"><summary>See the prompt Claude gets</summary>
+<details id="pdet" class="x"><summary>See the prompt Claude gets</summary>
 <p>It tells Claude what to build and which safety rules to keep. The button in step 2 copies it for you.</p>
 <div class="promptbox"><button type="button" id="copy">Copy</button><pre id="ptext">Please set up Dialdesk for me: a private phone assistant I call from my landline.
 
@@ -309,12 +222,12 @@ Lessons from earlier builds, so nothing breaks:
 - If a key, PIN or code ever shows in the chat or a log, replace it: make the new one, check it works, then turn off the old one. Scan changes for keys and personal data before anything is made public.
 
 Safety rules: Dialdesk never moves money. For banks, use Plaid (read-only). To pay someone, it connects your call to Gelt or your bank's own phone line, where you finish it yourself. To hear balances, you link your bank yourself on Plaid's own page (read-only). The optional login helper is meant for utilities, phone and store accounts, and is off until you set it up yourself; it only reads amounts due and balances on websites you add, with each password locked on your own computer, and it never pays or moves money. Dialdesk never takes card numbers, and never asks for bank passwords, PINs or one-time codes by phone. To book a flight it connects me to the airline or emails me the details. No purchase, letter or fax without hearing it back and pressing 1.</pre></div>
-<p class="small" style="margin-top:10px">The code is free: <a href="https://github.com/yosef8970/dialdesk">github.com/yosef8970/dialdesk</a></p>
+<p class="small">The code is free: <a href="https://github.com/yosef8970/dialdesk">github.com/yosef8970/dialdesk</a></p>
 </details>
-</div></section>
+</div></div></section>
 
-<section id="codes" class="band"><div class="wrap">
-<details><summary>Extra: your phone rings when a sign-in code arrives</summary>
+<section id="codes" class="band" style="padding-top:0"><div class="wrap"><div class="read">
+<details class="codes x"><summary>Extra: your phone rings when a sign-in code arrives</summary>
 <p>A small separate helper. When a sign-in code lands in your Gmail, your phone rings within seconds. Type your 6-digit PIN and it reads the code twice, slowly. About 2 cents a call, at most 20 calls a month. You need Gmail, a Twilio number and a free Render account.</p>
 <div class="promptbox"><button type="button" id="vcopy">Copy</button><pre id="vtext">Please set up Verification Email Calls for me: when a sign-in code or verification email arrives in my Gmail, call my phone. Keep it separate from Dialdesk.
 
@@ -331,16 +244,16 @@ I'm not technical. Do every step you can yourself, and when you need me, give me
 
 Safety rules: it only reads codes to me on my own phone. It never types codes or passwords into any website and never signs in anywhere for me.</pre></div>
 </details>
-</div></section>
+</div></div></section>
 
-<section id="safety" class="band" style="background:var(--panel);border-top:1px solid var(--line)"><div class="wrap">
+<section id="safety" class="band tint"><div class="wrap">
 <h2>Built to stay private</h2>
 <div class="safe" id="safe"></div>
 </div></section>
 
-<section id="faq" class="band"><div class="wrap">
+<section id="faq" class="band"><div class="wrap"><div class="read">
 <h2>Questions</h2>
-<div id="faqs"><details><summary>Do you make money from Dialdesk?</summary><p>No. Dialdesk is free, with no fees, no ads and no commissions, and the code is public. You pay each company (Twilio, Google and the others) directly on your own account.</p></details>
+<div class="acc"><div id="faqs"><details><summary>Do you make money from Dialdesk?</summary><p>No. Dialdesk is free, with no fees, no ads and no commissions, and the code is public. You pay each company (Twilio, Google and the others) directly on your own account.</p></details>
 <details><summary>Do I need a smartphone?</summary><p>No. You call from any phone, including a landline or a kosher phone. The setup is done once on a computer.</p></details>
 <details><summary>Do I have to speak to it?</summary><p>Mostly no. Most things work with the keypad. A few need your voice: asking a question, finding a phone number, saying a letter, and website chat. Flights and the minyan finder also take airport codes and ZIP codes on the keypad.</p></details>
 <details><summary>How do I book a flight?</summary><p>Press 2, then 3. Say where you fly from and to (or press 2 and type the airport code, like 5 3 3 for JFK), type the date, choose nonstop only, one stop at most, or all flights, and hear the cheapest first from Google Flights, which compares the airlines and booking sites, with a note when the price is a good deal. On a one-way flight, press 4 to hear its price on booking sites like Expedia and Priceline. Press 1 to be connected to the airline to book and pay them yourself, or 2 to email the details to yourself.</p></details>
@@ -348,15 +261,16 @@ Safety rules: it only reads codes to me on my own phone. It never types codes or
 <details><summary>What if I forget my PIN?</summary><p>Ask Claude Code to make a new PIN. The old one stops working.</p></details>
 <details><summary>I typed the wrong PIN too many times</summary><p>3 wrong tries end the call. Each such call locks that phone number for 1 minute, then 5, 15 and 60 minutes; the right PIN resets it. If 10 wrong PINs come in within an hour from any numbers, the PIN is locked for everyone for 15 minutes, except your trusted numbers. Trusted numbers still need the PIN, and their own wrong tries still lock their own number. To add yours: open your Dialdesk website, sign in, go to Settings, type your home and cell numbers under Your trusted numbers in the Security box, and click Save security.</p></details>
 <details><summary>How do I pause it?</summary><p>Open your Dialdesk website, sign in, go to Settings, tick Pause the phone line in the Security box, and click Save security. Callers hear that Dialdesk is paused, and nothing else works by phone. The website keeps working, so you can turn it back on there.</p></details>
-<details><summary>How do I turn it off?</summary><p>Ask Claude Code to put your Twilio number back to its saved settings.</p></details></div>
-</div></section>
+<details><summary>How do I turn it off?</summary><p>Ask Claude Code to put your Twilio number back to its saved settings.</p></details></div></div>
+</div></div></section>
 
 </main>
-<footer class="band"><div class="wrap">
+<footer class="foot"><div class="wrap">
+<a class="mark" href="/"><svg class="ic" aria-hidden="true"><use href="#i-dialpad"/></svg>Dialdesk</a>
 <p>Made by a landline user who wanted everything in one phone call, and shared free so you don't have to start from scratch.</p>
-<p class="more" style="font-size:16px"><a style="color:inherit" href="/gmail-on-a-kosher-phone">Gmail on a kosher phone</a> · <a style="color:inherit" href="/landline">Email on a landline</a> · <a style="color:inherit" href="/how-it-works">How it works</a></p>
+<nav aria-label="More pages"><a href="/gmail-on-a-kosher-phone">Gmail on a kosher phone</a><a href="/landline">Email on a landline</a><a href="/how-it-works">How it works</a><a href="https://github.com/yosef8970/dialdesk">Code on GitHub</a></nav>
+<p>Prices checked on December 17, 2026 (Plaid on December 21, 2026). Dialdesk is free and independent, and is not affiliated with Twilio, Anthropic, Google or the other companies named here.</p>
 </div></footer>
-
 <script>
 {
 const keys=[
@@ -366,26 +280,45 @@ const keys=[
  ['4','Calls and contacts','Find any phone number and be connected, reach a company without logging in, your address book and speed dial.','Find any business phone number and be connected (press 1 and say its name). Reach a company without logging in (press 2 and say its name): its no-login chat, its own human support line (any menu steps are read first), or a support email sent from your Gmail after you hear it back. Numbers are checked on each company\'s own website; after a call, press 1 or 2 to say if you reached a person, or type a better number. Dialdesk never types passwords, PINs, codes or card numbers. Press 3 for your address book, and 4 for speed dial: one key calls anyone saved. Calls to Alaska cost about 10 cents a minute, and Dialdesk tells you before it connects. Numbers in the Caribbean, Guam, the Northern Mariana Islands and American Samoa cost international rates, so Dialdesk never calls them.','Google'],
  ['5','Today','The date and Hebrew date, the weather, the news, the markets and dollar rates.','Today\'s date and Hebrew date (after sunset, also tonight\'s Hebrew date), then 1 the weather (at home right away; 7 for any other ZIP code), 2 the stock market and dollar rates (shekels, euros, pounds). In the markets, press 1 and say any company, like Meta or Amazon, to hear its stock price, or press 2 to be connected to an invest-by-phone line you choose (Dialdesk only connects the call; it never moves money). Free, no keys.','Weather.gov, Yahoo Finance, ECB'],
  ['6','Minyan and zmanim','The next minyan near home or anywhere, Shacharis, Mincha, Maariv, and zmanim.','The same keys near home and in any city: 1 the next minyan, 2 Shacharis, 3 Mincha, 4 Maariv, 5 today\'s zmanim (the time now and the next zmanim first, then 1 for all of them); 0 says the rest: 6 a list of every shul, 7 another city or ZIP code, 9 type a shul\'s name on the keypad. Or just say a shul\'s name, like Young Israel of Lawrence. With one match you hear its address, phone number, nusach (when its website says it) and the minyan times on its website right away. If shuls in several cities have that name, it asks which city, or press 1 for the list of cities. Say a city or neighborhood (or press 7 and type its ZIP code) and you get the same keys there; the list of every shul is read a few at a time. On every shul: 1 today\'s zmanim there, 2 the address and phone number slowly, 3 directions, 4 call the shul. Names are matched by how they sound, so Lutzk, Lutsk or Lutz find the same shul, and in this menu "school" is heard as "shul". Shuls known by a nickname, like Scheiner\'s in Monsey, are found by it. If nothing matches, it asks if you said a shul or a city; for a shul it asks the city, looks deeper there, and then lets you type the name on the keypad, one press per letter (5 8 8 9 5 for Lutzk). It searches Google Maps, OpenStreetMap and the web, anywhere in the world, and remembers each shul a caller finds, so the list keeps growing. Public minyan pages and WhatsApp minyan groups that are listed on the web are included; private chats cannot be read. If none is found, you hear tips for finding one, one short tip at a time. Nothing is made up; call to confirm.','Google Maps, SerpApi, Hebcal'],
- ['7','Money','Bank balances, spending by category (like groceries or hardware), a budget for each category, bills due, and paying someone through your bank\'s own line.','1: your bank, once you link it on your website (read-only, through Plaid; your confirmation PIN is asked first). Totals from all your banks and warnings first, then: 1 each account (then 1 bank by bank), 2 recent activity (more activity, money that came in, pending charges, the biggest charges, find a charge by its amount, one store), 3 spending (1 by category, like groceries, hardware, clothing, pharmacy, tuition or charity; last month, one store, the last 3 months, this week and last week, by card, on track this month; 9 one category, by saying it), 4 credit cards, 6 savings and checking added up, 7 your budget by category (1 each category and what is left, 2 move money that is left in one category to another, 3 make a plan from what you really spend, 4 change one category, 6 your monthly total, 7 warnings, 8 let money left over go on to next month, 9 the 50, 30, 20 check), 8 bills due (then 1 every charge that comes back each month, like subscriptions), 9 more (money in and money out, each bank, on track, check your banks again). Or say "how much did I spend at ShopRite", "how much did I spend on groceries", "how much is left for groceries", "move 50 dollars from restaurants to groceries", "make a budget plan", "did my paycheck come in", "what subscriptions do I have" or "find a charge of 45 dollars". 4: your accounts on websites, like the electric or phone bill: a login helper you set up once on your website signs in and reads the amount due, the due date or the balance. Your password is locked on your own computer, so Dialdesk cannot read it. It only reads, never pays, and stops if a website asks for a code; after a wrong password, a code or a robot check it is paused until you save that website again. Use it for utilities, the phone company and store accounts. For bank balances use Plaid (key 1): some banks flag or lock sign-ins from cloud computers, and many banks\' terms do not allow automated sign-ins. 2: pay someone: Dialdesk connects your call to Gelt or your bank\'s own phone line, where you finish it yourself. Dialdesk never moves money and never takes card numbers, bank passwords or codes. Errand services like Shopasgo are turned off.','Plaid'],
+ ['7','Money','Bank balances, spending by category (like groceries or hardware), a budget for each category, bills due, and paying someone through your bank\'s own line.','1: your bank, once you link it on your website (read-only, through Plaid; your confirmation PIN is asked first). Totals from all your banks and warnings first, then: 1 each account (then 1 bank by bank), 2 recent activity (more activity, money that came in, pending charges, the biggest charges, find a charge by its amount, one store), 3 spending (1 by category, like groceries, hardware, clothing, pharmacy, tuition or charity; last month, one store, the last 3 months, this week and last week, by card, on track this month; 9 one category, by saying it), 4 credit cards, 6 accounts by type: checking, savings, certificates of deposit and investments (what they hold and how much they went up or down today), or one bank by name, 7 your budget by category (1 each category and what is left, 2 move money that is left in one category to another, 3 make a plan from what you really spend, 4 change one category, 6 your monthly total, 7 warnings, 8 let money left over go on to next month, 9 the 50, 30, 20 check), 8 bills due (then 1 every charge that comes back each month, like subscriptions), 9 more (money in and money out, each bank, on track, check your banks again). Or say "how much did I spend at ShopRite", "how much did I spend on groceries", "how much is left for groceries", "move 50 dollars from restaurants to groceries", "make a budget plan", "did my paycheck come in", "what subscriptions do I have" or "find a charge of 45 dollars". 4: your accounts on websites, like the electric or phone bill: a login helper you set up once on your website signs in and reads the amount due, the due date or the balance. Your password is locked on your own computer, so Dialdesk cannot read it. It only reads, never pays, and stops if a website asks for a code; after a wrong password, a code or a robot check it is paused until you save that website again. Use it for utilities, the phone company and store accounts. For bank balances use Plaid (key 1): some banks flag or lock sign-ins from cloud computers, and many banks\' terms do not allow automated sign-ins. 2: pay someone: Dialdesk connects your call to Gelt or your bank\'s own phone line, where you finish it yourself. Dialdesk never moves money and never takes card numbers, bank passwords or codes. Errand services like Shopasgo are turned off.','Plaid'],
  ['8','Ask the assistant','Ask anything by voice and hear a clear answer.','A full AI assistant by voice. Ask any question, like "what is the Trump Account" or "a kosher recipe for chicken soup", and hear a clear answer; it searches the web for anything current. Talk back and forth like a chat, with no key to press; the conversation is erased when you go back, or within 10 minutes after you hang up. Or say what you want done, like "Mincha near home", "call Mom", "send an email", "flights from Newark to Tel Aviv" or "add milk to my list", and it goes straight there. It gives information, not personal advice: it will not choose a shul or supper for you, but it gladly gives a recipe or a list of ideas. It does not discuss intimacy, private women\'s matters, psychology or feelings. You can also just talk right after your PIN.','Claude AI'],
  ['9','Hang up',''],
  ['0','Help','Hear the keys in brief, in detail, or where to find each thing.','At the main menu, 0 says the keys in brief, 0 again says them in detail, and 0 a third time says where to find each thing (a taxi: 2, then 2; Mincha: 6, then 3), and the first key takes you there. On other menus it explains the keys. At the main menu, pound and then a number calls someone on your speed dial. Star goes back one step, to the screen you were on before.','']
 ];
-const tag=t=>t==='soon'?'<span class="tag off">coming</span>':t==='off'?'<span class="tag off">off</span>':'';
-document.getElementById('keys').innerHTML=keys.map(k=>`<div class="key"><b aria-hidden="true">${k[0]}</b><div><h3><span class="vh">Key ${k[0]}: </span>${k[1]}</h3>${k[3]?`<p>${k[2]}</p><details class="more"><summary>All the choices</summary><p>${k[3]}</p></details>`:`<p>${k[2]||''}</p>`}</div></div>`).join('');
+const kic={'1':'#i-mail','2':'#i-directions_car','3':'#i-shopping_cart','4':'#i-call','5':'#i-partly_cloudy_day','6':'#i-synagogue','7':'#i-account_balance','8':'#i-forum','0':'#i-help'};
+const icon=h=>`<svg class="ic" aria-hidden="true"><use href="${h}"/></svg>`;
+const shown=keys.filter(k=>k[3]);
+document.getElementById('keys').innerHTML=shown.map(k=>`<button type="button" class="kcard" data-k="${k[0]}"><span class="num" aria-hidden="true">${k[0]}</span><span class="kb"><h3>${icon(kic[k[0]])}<span><span class="vh">Key ${k[0]}: </span>${k[1]}</span></h3><p>${k[2]}</p><span class="more">All the choices</span></span></button>`).join('');
+const sheet=document.getElementById('sheet');
+const openSheet=key=>{const k=keys.find(x=>x[0]===key);if(!k||!k[3])return;document.getElementById('sheet-h').textContent='Key '+k[0]+': '+k[1];document.getElementById('sheet-p').textContent=k[3];document.getElementById('sheet-u').textContent=k[4]?'Uses: '+k[4]:'';if(sheet.showModal)sheet.showModal();else sheet.setAttribute('open','')};
+document.getElementById('keys').addEventListener('click',e=>{const b=e.target.closest('.kcard');if(b)openSheet(b.dataset.k)});
+document.getElementById('sheet-x').addEventListener('click',()=>sheet.close());
+sheet.addEventListener('click',e=>{if(e.target===sheet)sheet.close()});
 
-const pad=[['1','Email'],['2','Travel'],['3','Shop'],['4','Calls'],['5','Today'],['6','Minyan'],['7','Money'],['8','Assistant'],['9','Hang up'],['*','Back'],['0','Help'],['#','']];
-document.getElementById('pad').innerHTML=pad.map((p,i)=>{const x=62+(i%3)*96,y=124+Math.floor(i/3)*68;return `<g><rect x="${x}" y="${y+4}" width="84" height="56" rx="12" fill="#000" opacity=".35"/><rect x="${x}" y="${y}" width="84" height="56" rx="12" fill="url(#btn)"/><rect x="${x+4}" y="${y+3}" width="76" height="3" rx="1.5" fill="#fff"/><text x="${x+42}" y="${y+27}" font-size="24" font-weight="800" fill="#18181b">${p[0]}</text><text x="${x+42}" y="${y+47}" font-size="13" font-weight="600" fill="#b3121c">${p[1]}</text></g>`}).join('');
+const pad=[['1','Email'],['2','Travel'],['3','Shop'],['4','Calls'],['5','Today'],['6','Minyan'],['7','Money'],['8','Assistant'],['9','Hang up'],['*','Back'],['0','Help'],['#','Speed dial']];
+const padEl=document.getElementById('pad'),scr=document.getElementById('scr'),kinfo=document.getElementById('kinfo');
+padEl.innerHTML=pad.map(p=>`<button type="button" aria-pressed="false" data-k="${p[0]}"><b>${p[0]}</b><span>${p[1]}</span></button>`).join('');
+const extra={'9':['Hang up','Press 9 at the main menu to end the call.'],'*':['Back','Star goes back one step, to the screen you were on before.'],'#':['Speed dial','At the main menu, pound and then a number calls someone on your speed dial.']};
+const press=key=>{const b=padEl.querySelector(`[data-k="${CSS.escape(key)}"]`);if(!b)return;padEl.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));const p=pad.find(x=>x[0]===key),k=keys.find(x=>x[0]===key);scr.textContent=key+'  '+p[1];
+ const t=k&&k[3]?[k[1],k[2]]:extra[key];kinfo.innerHTML='';const h=document.createElement('h3');h.textContent='Key '+key+': '+t[0];const pp=document.createElement('p');pp.textContent=t[1];kinfo.append(h,pp);
+ if(k&&k[3]){const m=document.createElement('button');m.type='button';m.className='btn txt';m.textContent='All the choices';m.addEventListener('click',()=>openSheet(key));kinfo.append(m)}};
+padEl.addEventListener('click',e=>{const b=e.target.closest('button');if(b)press(b.dataset.k)});
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const a=document.activeElement;if(a&&a!==document.body&&!padEl.contains(a))return;if(/^[0-9*#]$/.test(e.key))press(e.key)});
+const drawer=document.getElementById('drawer');drawer.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{drawer.open=false}));
 
 
 const rows=[['Phone number (Twilio)',1.15,'$1.15 a month'],['Calls you make to Dialdesk',0.51,'0.85¢ a minute (1 hour ≈ $0.51)'],['Calls Dialdesk connects for you',0.28,'+1.4¢ a minute'],['Weather, zmanim, minyan, email, markets',0,'free'],['Maps, taxis, phone finder (Google)',0,'free for normal use'],['Package tracking (Ship24)',0,'free, 10 packages a month'],['Flight search (SerpApi)',0,'free, 250 searches a month'],['Bank balances (Plaid)',0,'test banks free; real banks: 200 free calls, then a paid plan'],['Ask anything (AI)',0.3,'about 1–3¢ a question'],['Orders (Zinc)',0.2,'$1 an order, plus the item'],['Letters and fax',0.2,'per letter or page, only when you press 1'],['Claude Pro (for the setup)',0,'$20 a month; needed only while setting up']]
-document.getElementById('rows').innerHTML=rows.map(r=>`<div class="row"><span>${r[0]}</span><div class="bar"><i style="width:${Math.max(r[1]/1.2*100,r[1]?6:0)}%"></i></div><span>${r[2]}</span></div>`).join('');
+const plink=[['twilio.com/en-us/voice','Twilio'],['twilio.com/en-us/voice','Twilio'],['twilio.com/en-us/voice','Twilio'],null,['developers.google.com','Google Maps'],['ship24.com','Ship24'],['serpapi.com','SerpApi'],['plaid.com','Plaid'],['platform.claude.com','Anthropic AI'],['zinc.com','Zinc'],['postgrid.com','PostGrid'],['claude.com/pricing','Claude']];
+const hrefOf=s=>{const a=[...document.querySelectorAll('#cost .small a')].find(x=>x.href.includes(s));return a?a.href:''};
+document.getElementById('rows').innerHTML=rows.map((r,i)=>{const l=plink[i],h=l&&hrefOf(l[0]);return `<div class="card out ccard"><p class="t">${r[0]}</p><span class="price">${r[2]}</span>${h?`<a href="${h}" target="_blank" rel="noopener">${l[1]} prices${icon('#i-open_in_new')}</a>`:''}</div>`}).join('');
 
 
 const safe=[['8-digit PIN','Only someone with your PIN gets in. 3 wrong guesses end the call and lock the line for a while, longer each time.'],['Confirm with your PIN','Before anything is sent or ordered, you enter your PIN again.'],['You press 1 for everything','Nothing is bought, mailed or faxed until you hear it and press 1. Orders, letters and faxes have monthly limits. Asking questions has no limit.'],['No bank passwords or cards','Dialdesk never moves money and never asks for bank passwords, PINs, codes or card numbers. Flights are booked with the airline.'],['Secrets stay secret','Keys are typed in secure boxes, never in a chat, and never written to logs.']];
-document.getElementById('safe').innerHTML=safe.map(s=>`<div><h3>${s[0]}</h3><p>${s[1]}</p></div>`).join('');
+const sic=['#i-dialpad','#i-lock','#i-check','#i-account_balance','#i-key'];
+document.getElementById('safe').innerHTML=safe.map((s,i)=>`<div><span class="badge">${icon(sic[i])}</span><div><h3>${s[0]}</h3><p>${s[1]}</p></div></div>`).join('');
 
 
+document.getElementById('qs').classList.add('js');
 const qs=[...document.querySelectorAll('#qs>li')];
 const getStep=()=>{try{return Math.min(4,Math.max(1,+localStorage.getItem('ddStep')||1))}catch(e){return 1}};
 const setStep=n=>{try{localStorage.setItem('ddStep',n)}catch(e){}show(n)};
