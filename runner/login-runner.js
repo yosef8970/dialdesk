@@ -94,6 +94,9 @@ const sameSite = (url, h) => {
 // ---------- the page ----------
 const CODE_WORDS = /\b(verification code|security code|one[- ]time (?:pass)?code|enter (?:the|your|a) (?:\d-digit )?code|we (?:sent|texted|emailed) (?:you )?a code|text(?:ed)? you a code|2-step|two-step|two-factor|2fa|authenticator app|confirm it'?s you|verify (?:it'?s|your identity))\b/i;
 const ROBOT_TITLE = /just a moment|attention required|are you a robot|access denied|verify you are human|captcha/i;
+// Robot checks that keep an ordinary title (Amazon's "type the characters",
+// the "Press & Hold" button): read on the page itself.
+const ROBOT_WORDS = /make sure you(?:'|\u2019)?re not a robot|robot or human|press (?:&|and) hold|type the characters you see|enter the characters you see/i;
 const WRONG_WORDS = /\b(incorrect|invalid|wrong|doesn'?t match|does not match|not recognized|try again|locked)\b/i;
 const SUBMIT = /^\s*(sign ?in|log ?in|login|continue|next|submit|sign on|log on)\s*$/i;
 const NEVER = /\b(pay|transfer|send|withdraw|zelle|wire|buy|order|purchase|checkout|delete|close account|cancel)\b/i;
@@ -122,8 +125,9 @@ async function firstWithFrame(page, sel) {
 const mayType = (page, box, h) => Boolean(box) && sameSite(page.url(), h) && sameSite(box.at, h);
 async function robotWall(page) {
   if (ROBOT_TITLE.test(await page.title().catch(() => ''))) return true;
+  for (const f of page.frames()) if (ROBOT_WORDS.test(await f.locator('body').innerText({ timeout: 3000 }).catch(() => ''))) return true;
   for (const f of page.frames()) {
-    if (/recaptcha\/api2\/bframe|hcaptcha\.com\/.*challenge|challenges\.cloudflare\.com|arkoselabs|funcaptcha/.test(f.url())) {
+    if (/recaptcha\/api2\/bframe|hcaptcha\.com\/.*challenge|challenges\.cloudflare\.com|arkoselabs|funcaptcha|px-captcha|perimeterx|captcha-delivery/.test(f.url())) {
       const el = await f.frameElement().catch(() => null);
       if (el && await el.isVisible().catch(() => false)) return true;
     }
