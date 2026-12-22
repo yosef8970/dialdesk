@@ -62,7 +62,7 @@ const CLEAN_URL_JS = "if(location.pathname==='/shop'&&!location.search){history.
 const PAGE_JS_HASH = jsHash(PAGE_JS) + (GUIDE_JS ? ' ' + jsHash(GUIDE_JS) : '') + ' ' + jsHash(CLEAN_URL_JS);
 // The pages' security rule. img-src 'self' lets the site icon and share
 // picture load; without it browsers block the tab icon.
-const CSP = `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${PAGE_JS_HASH}; form-action 'self'; base-uri 'none'`;
+const CSP = `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${PAGE_JS_HASH}; connect-src 'self'; form-action 'self'; base-uri 'none'`;
 const SESSION_MS = 60 * 60 * 1000;
 
 function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = () => Date.now(), log = () => {}, fetchImpl = fetch }) {
@@ -85,6 +85,7 @@ const acctLib = require('../connectors/plaid/accounts');
     ? require('../gmail').makeGmail({ clientId: env.GMAIL_CLIENT_ID, clientSecret: env.GMAIL_CLIENT_SECRET, refreshToken: env.GMAIL_REFRESH_TOKEN, fetchImpl })
     : env.DIALDESK_MAIL_URL && env.DIALDESK_MAIL_SECRET ? require('../mailscript').makeScriptMail({ url: env.DIALDESK_MAIL_URL, secret: env.DIALDESK_MAIL_SECRET, fetchImpl }) : null);
   let pricing = null; // the price search in progress (see pricePage)
+  let demo = null; // the website's try-a-call phone (see src/demo.js)
   const getSecrets = async () => (await store.get('secrets')) || {};
   const putSecret = async (k, v) => { const s0 = await getSecrets(); s0[k] = v; await store.set('secrets', s0); };
   const timed = async (url, init = {}, ms = 6000) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { return await fetchImpl(url, { ...init, signal: c.signal }); } finally { clearTimeout(t); } };
@@ -113,6 +114,14 @@ const acctLib = require('../connectors/plaid/accounts');
       return { status: 200, body: { robots: seo.ROBOTS, sitemap: seo.SITEMAP, llms: seo.LLMS }[params.p] };
     }
     if (String(params.p || '') === 'guide' && !a) return guidePage();
+    // "Try a call" on the public guide: a sealed-off Dialdesk with made-up
+    // data (src/demo.js). No PIN or sign-in; nothing private is reachable.
+    if (a === 'try') {
+      if (posted === false) return { status: 405, type: 'application/json', body: '{}' };
+      demo = demo || require('../demo').createDemo({ now });
+      const r = await demo.step({ id: params.id, next: params.next, digits: params.digits, speech: params.speech });
+      return { status: r.status, type: 'application/json', body: JSON.stringify(r.body) };
+    }
     if (!a && ['gmail', 'landline', 'how'].includes(String(params.p || ''))) return { status: 200, body: require('./pages').render(String(params.p)) };
     // The bare web address always shows the public guide, even to a signed-in
     // owner; the owner's own page is behind the link at its top.

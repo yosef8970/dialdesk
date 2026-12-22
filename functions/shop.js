@@ -12,7 +12,6 @@ function where(e) {
 
 exports.handler = async function (context, event, callback) {
   const res = new Twilio.Response();
-  res.appendHeader('Content-Type', 'text/html; charset=utf-8');
   res.appendHeader('Cache-Control', 'no-store');
   res.appendHeader('X-Frame-Options', 'DENY');
   res.appendHeader('X-Content-Type-Options', 'nosniff');
@@ -39,12 +38,14 @@ exports.handler = async function (context, event, callback) {
     }
     if (out.setCookie) res.setCookie(web.COOKIE, out.setCookie, ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/shop', `Max-Age=${web.SESSION_MS / 1000}`]);
     if (out.clearCookie) res.removeCookie(web.COOKIE);
+    res.appendHeader('Content-Type', out.type ? out.type + '; charset=utf-8' : 'text/html; charset=utf-8');
     res.setStatusCode(out.status || 200);
     res.setBody(out.body);
   } catch (e) {
     // Names and places only, never values.
     console.log(JSON.stringify({ dialdesk: 'shop-fatal', kind: e.kind || e.name || 'config', at: where(e) }));
     web = null; // start fresh on the next visit
+    res.appendHeader('Content-Type', 'text/html; charset=utf-8');
     res.setStatusCode(500);
     res.setBody('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Dialdesk</title><body style="font:20px/1.5 system-ui,sans-serif;max-width:600px;margin:40px auto;padding:0 14px"><h1>One moment</h1><p>Your Dialdesk website did not load this time. Please wait a few seconds and try again.</p><p><a href="/shop">Try again</a></p></body>');
   }
