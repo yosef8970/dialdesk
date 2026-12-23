@@ -523,9 +523,28 @@ async function main() {
   const deadEnds = [];
   let prevLabels = [];
   let lastWhy = '';
-  for (let level = 1; !input && !formAt && level <= 5; level++) {
+  // After a topic that asks for a sign-in, the topic buttons are often gone:
+  // the chat is opened again from the same page (owner, Dec 23: Snapfish).
+  const chatPage = page.url();
+  let reopened = 0;
+  async function reopen() {
+    reopened++;
+    log('reopen', { n: reopened });
+    await page.goto(chatPage, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+    await sleep(6000);
+    for (let t = 0; t < 4; t++) {
+      const c0 = await findChoices(page);
+      if (c0) return c0;
+      const ls = await launchers(page);
+      if (ls.length) await ls[t % ls.length].el.click({ timeout: 4000 }).catch(() => {});
+      await sleep(6000);
+    }
+    return findChoices(page);
+  }
+  for (let level = 1; !input && !formAt && level <= 6; level++) {
     asked = level;
-    const ch = await findChoices(page);
+    let ch = await findChoices(page);
+    if (!ch && (lastWhy === 'login' || lastWhy === 'dead') && reopened < 2) { ch = await reopen(); prevLabels = []; }
     if (!ch) break;
     // After a pick, the buttons that are new (Snapfish: "Yes! Connect to
     // live agent", "No thanks"); else the same list, less the dead ends.

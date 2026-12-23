@@ -149,12 +149,32 @@ function createIvr(deps) {
     }
     // A connected call that did not go through: say why first (tester list 8).
     if (dialNote) { text = `${dialNote} ${text}`; dialNote = ''; }
+    if (shortRetry && preNote) {
+      text = preNote.trim() + (/^(main|say)$/.test(state.s || '') || /press (star|0)/.test(preNote) ? '' : ' Or press star to go back.');
+      preNote = '';
+    }
+    shortRetry = false;
+    const keysOnly = !extra.input || extra.input === 'dtmf';
+    if (listenNext && keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su|hc)$/.test(state.s || '')) {
+      extra = { ...extra, input: 'dtmf speech', timeout: 10, speechTimeout: 2 };
+      state = { ...state, ls: 1 };
+      text = `I did not hear a key. You can press a key, or say what you want. ${text}`;
+    } else if (state.ls) state = { ...state, ls: undefined };
+    listenNext = false;
+    // Time to speak (owner, Dec 23): a pause of 2 seconds ends an answer,
+    // not the first short pause; after a miss 3, and spelling 5.
+    if (extra.input && extra.input.includes('speech')) {
+      const hm = state.hm || 0;
+      const want = hm >= 2 ? 5 : hm === 1 ? 3 : 2;
+      if (extra.speechTimeout === 'auto' || extra.speechTimeout === undefined || Number(extra.speechTimeout) < want) extra = { ...extra, speechTimeout: want };
+      if ((extra.timeout ?? 6) < 8) extra = { ...extra, timeout: 8 };
+    }
     text = withHeard(text);
     if (state.s === 'main' && extra.finishOnKey === undefined) extra = { ...extra, finishOnKey: '' };
     // No screen is speech only (owner, Dec 23): keys always work too, so
     // star always goes back.
     if (extra.input === 'speech') extra = { ...extra, input: 'dtmf speech' };
-    return T.response(T.gather(speak(state, text), { action: url(state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints }));
+    return T.response(T.gather(speak(state, text), { action: url(keysOnly && (extra.input || 'dtmf') === 'dtmf' && (extra.numDigits ?? 1) === 1 && /press \d/i.test(text) && !NO_BACK.test(state.s || '') ? { ...state, gk: 1 } : state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints }));
   }
 
   function goodbye(state, text = 'Goodbye.') {
@@ -172,6 +192,11 @@ function createIvr(deps) {
   let heardNote = '';
   let preNote = '';
   let helpCapture = null;
+  // A missed answer: the short line only, not the whole screen again
+  // (owner, Dec 23: "it restarts the list"). Silence on a keys-only menu:
+  // the next try listens for words too.
+  let shortRetry = false;
+  let listenNext = false;
   // Spoken, not pressed: a wrong answer never says "key" (owner, A5).
   let spokeNow = false;
   const DIAL_NOTE = { busy: 'The line was busy.', 'no-answer': 'No one answered.', failed: 'The call did not go through.', canceled: 'The call did not go through.' };
@@ -226,12 +251,14 @@ function createIvr(deps) {
   async function handleIn(req) {
     started = Date.now();
     saidHead = '';
-    heardNote = ''; preNote = '';
+    heardNote = ''; preNote = ''; shortRetry = false; listenNext = false;
     spokeNow = !String(req.Digits ?? '').trim() && !!String(req.SpeechResult || '').trim();
     dialNote = req.t ? DIAL_NOTE[String(req.DialCallStatus || '')] || '' : '';
     const callSid = String(req.CallSid || '');
     let digits = String(req.Digits ?? '').trim();
     let speech = String(req.SpeechResult ?? '').trim();
+    // A name spelled letter by letter: one word (owner, Dec 23).
+    if (speech) speech = require('./heard').joinSpelled(speech);
     if (!/^CA[0-9a-f]{32}$/i.test(callSid)) {
       log('reject', { reason: 'no-callsid' });
       return goodbye({});
@@ -266,6 +293,9 @@ function createIvr(deps) {
       return goodbye({}, d.reason.includes('expired') ? 'Your session has expired. Please call again. Goodbye.' : 'Goodbye.');
     }
     let st = d.state;
+    // A keys-only menu's own timeout (not a redirect after "One moment").
+    const gk = !!st.gk;
+    if (st.gk) st = { ...st, gk: undefined };
     saidHead = st.sd || '';
     const bctx = backCtx.getStore();
     if (bctx) bctx.inBs = Array.isArray(st.bs) ? st.bs : undefined;
@@ -334,6 +364,7 @@ function createIvr(deps) {
         log('hangup', { reason: 'silence' });
         return goodbye(st, 'I did not hear anything. Goodbye.');
       }
+      if (n === 1 && gk) listenNext = true;
       return render({ ...st, n }, { reprompt: true });
     }
     // Star twice, quickly: the main menu, from anywhere.
@@ -437,15 +468,32 @@ function createIvr(deps) {
       else if (!/^(reply|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(help|i need help|help me|what are (my|the) choices|what can i (say|do)|options)( please)?$/.test(w)) { digits = '0'; speech = ''; }
       else if (!/^(reply|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(whats |what is )?(the )?(weather|whether)( (today|tomorrow|this week|now))?( like)?$/.test(w)) return sayHeard(mainOf(s), speech, '');
     }
+    // Words said after silence on a keys-only menu: the key they name
+    // ("packages" is 3), else the request as if said at the welcome.
+    if (speech && !digits && st.ls && !confirmLib.kindOf(s)) {
+      const cap = {};
+      helpCapture = cap;
+      try { await render({ ...s, ls: undefined }); } catch { cap.text = ''; } finally { helpCapture = null; }
+      const k = require('./menumap').keyFromWords(cap.text || '', speech);
+      log('said-key', { found: !!k });
+      if (k) { digits = k; speech = ''; s = { ...s, ls: undefined }; }
+      else return sayHeard(mainOf(s), speech, '');
+    }
     // "Did you say X?" (src/confirm.js): 1 goes on with X, 2 asks again and
     // X is never offered again on this call. Anything said is a new answer.
     if (s.s === 'hc') {
       const back = { ...s, s: s.ho, d: s.hd, hv: undefined, ho: undefined, hd: undefined };
       const kind = confirmLib.kindOf(back) || 'it';
+      // "Yes" or "no" said aloud works like 1 or 2.
+      if (speech && !digits) {
+        const yn = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
+        if (/^(yes|yeah|yep|yup|correct|right|thats right|that is right|yes please|sure|exactly)$/.test(yn)) { digits = '1'; speech = ''; }
+        else if (/^(no|nope|wrong|not right|thats wrong|no thats wrong|incorrect)$/.test(yn)) { digits = '2'; speech = ''; }
+      }
       if (digits === '1' && s.hv) { heardNote = s.hv; return route({ ...back, hm: undefined }, '', s.hv, String(req.From || ''), String(req.To || '')); }
-      if (digits === '2') { preNote = confirmLib.afterNo(s.hv || '', kind); return render({ ...back, hn: confirmLib.remember(s.hv, s.hn), hm: (s.hm || 0) + 1 }); }
+      if (digits === '2') { preNote = confirmLib.afterNo(s.hv || '', kind); shortRetry = true; return render({ ...back, hn: confirmLib.remember(s.hv, s.hn), hm: (s.hm || 0) + 1 }); }
       if (speech) s = back;
-      else return menu(s, `That key is not an option. ${confirmLib.askYesNo(s.hv || '')}`);
+      else return menu(s, `That key is not an option. ${confirmLib.askYesNo(s.hv || '')}`, { input: 'dtmf speech', hints: 'yes,no,yeah,correct,right,wrong', speechTimeout: 2 });
     }
     // What the caller said on a screen that listens for a name, a place, an
     // item or a bank: sure, ask, or ask again (owner, Dec 23, Part B).
@@ -457,11 +505,12 @@ function createIvr(deps) {
         const miss = (s.hm || 0) + 1;
         log('heard', { tier: no ? 'again' : t, miss });
         preNote = no ? confirmLib.sameAgain(speech) : confirmLib.again(miss, kind, CAN_TYPE.test(s.s || ''));
+        shortRetry = true;
         return render({ ...s, hm: miss });
       }
       if (t === 'maybe' || t === 'long') {
         log('heard', { tier: t });
-        return menu({ ...s, s: 'hc', ho: s.s, hd: s.d, hv: speech.slice(0, 120) }, confirmLib.askYesNo(speech, t));
+        return menu({ ...s, s: 'hc', ho: s.s, hd: s.d, hv: speech.slice(0, 120) }, confirmLib.askYesNo(speech, t), { input: 'dtmf speech', hints: 'yes,no,yeah,correct,right,wrong', speechTimeout: 2 });
       }
       // At the welcome the answer itself shows what was heard.
       if (kind !== 'request') heardNote = speech;
@@ -3415,7 +3464,7 @@ function createIvr(deps) {
       return menu({ ...s, s: 'sru', sq }, `I could not find a chat page for ${sq} that works without logging in. To find their phone number on the web, press 2. To say another name, press 3. To go back, press star.`);
     }
     await deps.store.set(WCQ(s), { ...d, url: u }, 900);
-    return menu({ ...s, s: 'wcok' }, `I found a chat page on ${WC.site(u).replace(/\./g, ' dot ')}. To start the chat, press 1. It takes about a minute to open, and agents often take a few minutes to answer. To try another name, press 2. To go back, press star.`);
+    return menu({ ...s, s: 'wcok' }, `I found a chat page on ${WC.site(u).replace(/\./g, ' dot ')}. To start the chat, press 1. It takes 1 to 2 minutes to open, and agents often take a few minutes to answer. To try another name, press 2. To go back, press star.`);
   }
   async function chatOkKey(s, k) {
     if (k === '*') return askMenu(s);
@@ -3530,6 +3579,19 @@ function createIvr(deps) {
   // The chat's start form: name, email, phone or question.
   const fLabel = (f) => (typeof f === 'string' ? f : (f && f.l) || '');
   const isPickup = (f) => /pick ?-?up|^from\b|origin|start(ing)? (address|location)|your address/i.test(fLabel(f));
+  // Chat topics in the order that reaches a person soonest: the topic a
+  // checked company note says to choose first, any topic it says needs a
+  // sign-in left out (owner, Dec 23: Snapfish failed on "Where is my Order").
+  function topicList(opts) {
+    const notes = (require('./support-data').COMPANIES || []).map((c) => String(c.notes || '')).join(' ');
+    const login = [...notes.matchAll(/([A-Z][\w '&]{2,40}?) needs a sign-in/g)].map((m) => m[1].toLowerCase().trim());
+    const prefer = [...notes.matchAll(/choose ([A-Z][\w '&]{2,40}?)(?:,| then|\.)/g)].map((m) => m[1].toLowerCase().trim());
+    const low = (x) => String(x).toLowerCase().trim();
+    const kept = opts.filter((x) => !login.includes(low(x)));
+    const list = kept.length ? kept : opts;
+    const rank = (x) => (prefer.includes(low(x)) ? 0 : /live agent|agent|representative|human|person|problem|something else|other/i.test(x) ? 1 : 2);
+    return list.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x) || a.i - b.i).map((o) => o.x);
+  }
   async function chatFormAsk(s, pre = '') {
     const o = await chatOut(s);
     const f = (o.form || [])[s.fi || 0];
@@ -3538,7 +3600,7 @@ function createIvr(deps) {
     }
     const l = fLabel(f);
     const t = (f && f.t) || 'text';
-    const opts = Array.isArray(f && f.o) ? f.o.slice(0, 9) : [];
+    const opts = Array.isArray(f && f.o) ? (s.wb ? f.o.slice(0, 9) : topicList(f.o).slice(0, 9)) : [];
     // A chat that starts with topic buttons (Snapfish: Where is my Order,
     // Change My Order... Something Else): the caller picks one by key.
     if (!s.wb && t === 'select' && opts.length) return menu({ ...s, s: 'wcf' }, `${pre}The chat asks you to choose ${l}. ` + opts.slice(0, 8).map((x, i) => `For ${x}, press ${i + 1}.`).join(' ') + ' To hear it again, press 0. To end the chat, press 9.', { numDigits: 1, timeout: 10 });
@@ -3561,7 +3623,7 @@ function createIvr(deps) {
     let v;
     if (t === 'select' && (s.wb || (Array.isArray(raw.o) && raw.o.length))) {
       if (k === '0') return chatFormAsk(s);
-      const opt = (Array.isArray(raw.o) ? raw.o : []).slice(0, s.wb ? 9 : 8)[Number(k) - 1];
+      const opt = (Array.isArray(raw.o) ? (s.wb ? raw.o : topicList(raw.o)) : []).slice(0, s.wb ? 9 : 8)[Number(k) - 1];
       if (!opt) return chatFormAsk(s, 'That key is not an option. ');
       v = opt;
     } else if (s.wb && k === '1' && isPickup(raw)) {
@@ -4496,7 +4558,7 @@ function createIvr(deps) {
         return phoneSay(s);
       case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': case 'srdm': return support.render(s, sctx, opt);
       case 'hdm': return heardAsk(s);
-      case 'hc': return menu(s, confirmLib.askYesNo(s.hv || ''));
+      case 'hc': return menu(s, confirmLib.askYesNo(s.hv || ''), { input: 'dtmf speech', hints: 'yes,no,yeah,correct,right,wrong', speechTimeout: 2 });
       case 'cbn': return callAsk(s);
       case 'wcfail': return menu(s, (opt.help ? 'Help. ' : '') + 'To call their customer service instead, press 1. To try another company, press 2. To go back, press star.');
       case 'pfweb':

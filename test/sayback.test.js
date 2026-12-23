@@ -35,7 +35,7 @@ test('heard: not sure asks "Did you say X?"; 2 is remembered; the same word is n
   try {
     const { c } = await at(srv, ['4', '2']);
     let r = await c.sayWords('Verizon', 0.55);
-    assert.equal(r.text, 'Did you say Verizon? Press 1 for yes, 2 for no.');
+    assert.equal(r.text, 'Did you say Verizon? Say yes or no, or press 1 for yes, 2 for no.');
     assert.equal(finds(srv), 0, 'nothing is looked up before yes');
     r = await c.press('2');
     assert.match(r.text, /^Sorry about that\. I will not use Verizon\. Please say the name again a different way, or spell it\./);
@@ -44,7 +44,7 @@ test('heard: not sure asks "Did you say X?"; 2 is remembered; the same word is n
     assert.match(r.text, /^I heard Verizon again, and you said that is not right\. Please spell it, letter by letter\./);
     assert.equal(finds(srv), 0);
     r = await c.sayWords('Horizon', 0.6);
-    assert.equal(r.text, 'Did you say Horizon? Press 1 for yes, 2 for no.');
+    assert.equal(r.text, 'Did you say Horizon? Say yes or no, or press 1 for yes, 2 for no.');
     r = await c.press('1');
     assert.equal(finds(srv), 1, 'looked up only after 1 for yes');
     assert.match(r.text, /Horizon/i);
@@ -72,7 +72,7 @@ test('heard: a long sentence it is not sure of gets a short summary and the ques
   try {
     const { c } = await at(srv, ['4', '2']);
     const r = await c.sayWords('the pharmacy on Main Street near the bagel store across from the big shul in Monsey', 0.5);
-    assert.equal(r.text, 'I heard: the pharmacy on Main Street near the bagel and so on. Is that right? Press 1 for yes, 2 for no.');
+    assert.equal(r.text, 'I heard: the pharmacy on Main Street near the bagel and so on. Is that right? Say yes or no, or press 1 for yes, 2 for no.');
     assert.equal(finds(srv), 0);
   } finally { await srv.close(); }
 });
@@ -82,10 +82,12 @@ test('heard: shopping, an item it is not sure of is not priced before yes', { ti
   try {
     const { c } = await at(srv, ['3']);
     let r = await c.sayWords('paper towels', 0.5);
-    assert.equal(r.text, 'Did you say paper towels? Press 1 for yes, 2 for no.');
+    assert.equal(r.text, 'Did you say paper towels? Say yes or no, or press 1 for yes, 2 for no.');
     r = await c.press('2');
     assert.match(r.text, /^Sorry about that\. I will not use paper towels\. Please say the item again/);
-    assert.match(r.text, /Shopping\./);
+    // Only the short line, not the whole menu again (owner, Dec 23).
+    assert.doesNotMatch(r.text, /Shopping\./);
+    assert.match(r.text, /Or press star to go back\.$/);
   } finally { await srv.close(); }
 });
 
@@ -95,7 +97,7 @@ test('heard: minyan, a shul or city not caught is asked again, and star goes bac
     const { c } = await at(srv, ['6']);
     let r = await c.sayWords('la la', 0.2);
     assert.match(r.text, /^Sorry, I didn't catch that\./);
-    assert.match(r.text, /Minyan and zmanim/);
+    assert.doesNotMatch(r.text, /Minyan and zmanim/);
     r = await c.press('*');
     assert.match(r.text, /^Main menu\.|How may I help/);
   } finally { await srv.close(); }

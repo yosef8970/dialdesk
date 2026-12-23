@@ -121,7 +121,7 @@ test('by phone: 7, then 1 asks the confirmation PIN, then reads balances; 7, 2, 
   assert.match(r.text, /^Bank balances are private\. To confirm, enter your confirmation PIN/);
   assert.equal(srv.plaidSeen.length, 0, 'nothing is read before the PIN');
   r = await c.press(PIN);
-  if (/One moment/.test(r.text)) r = await c.post(c.next, {});
+  if (/One moment/.test(r.text)) r = { ...r, text: r.text.replace(/^One moment[^.]*\. /, '') };
   assert.match(r.text, /^Cash: /);
   assert.match(r.text, /Balances\. For every account, press 1\. For one bank, press 2\. By type, like checking or credit cards, press 3\./);
   r = await c.press('1');
@@ -134,7 +134,7 @@ test('by phone: 7, then 1 asks the confirmation PIN, then reads balances; 7, 2, 
   r = await c.press('2');
   // (Star went back to the Money screen from before the PIN, so it may ask again.)
   if (/are private/.test(r.text)) r = await c.press(PIN);
-  if (/One moment/.test(r.text)) r = await c.post(c.next, {});
+  if (/One moment/.test(r.text)) r = { ...r, text: r.text.replace(/^One moment[^.]*\. /, '') };
   assert.match(r.text, /^Spending and recent activity\./);
   r = await c.press('2');
   assert.match(r.text, /Recent activity: United Airlines, 500 dollars[.,]/);

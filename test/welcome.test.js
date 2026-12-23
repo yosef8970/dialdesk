@@ -142,7 +142,7 @@ test('welcome: Part B rules apply ("Did you say X?", asked again a different way
   try {
     let c = await welcome(srv);
     let r = await c.sayWords('the weather tomorrow', 0.55);
-    assert.equal(r.text, 'Did you say the weather tomorrow? Press 1 for yes, 2 for no.');
+    assert.equal(r.text, 'Did you say the weather tomorrow? Say yes or no, or press 1 for yes, 2 for no.');
     r = await c.press('2');
     assert.match(r.text, /^Sorry about that\. Please say what you need again, a different way, in a few words\./);
     r = await c.sayWords('weather tomorrow', 0.95);

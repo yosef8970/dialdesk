@@ -79,7 +79,7 @@ test('R5: after a "no", the item is not offered again; a guess at 0.2 is not use
     r = await c.sayWords('boro park', 0.2);
     assert.match(r.text, /^Sorry, I didn't catch that\./);
     r = await c.sayWords('boro park', 0.5);
-    assert.match(r.text, /^Did you say boro park\? Press 1 for yes, 2 for no\./);
+    assert.match(r.text, /^Did you say boro park\? Say yes or no, or press 1 for yes, 2 for no\./);
   } finally { await srv.close(); }
 });
 

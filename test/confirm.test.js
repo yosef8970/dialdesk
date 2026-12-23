@@ -15,8 +15,8 @@ test('confirm: sure, not sure, no idea, a long sentence', () => {
 
 test('confirm: the exact words said back', () => {
   assert.equal(cf.sayBack('ShopRite.'), 'I heard ShopRite. ');
-  assert.equal(cf.askYesNo('Verizon'), 'Did you say Verizon? Press 1 for yes, 2 for no.');
-  assert.match(cf.askYesNo('I want to find the place on Main Street that sells the big boxes', 'long'), /^I heard: I want to find the place on Main and so on\. Is that right\? Press 1 for yes, 2 for no\.$/);
+  assert.equal(cf.askYesNo('Verizon'), 'Did you say Verizon? Say yes or no, or press 1 for yes, 2 for no.');
+  assert.match(cf.askYesNo('I want to find the place on Main Street that sells the big boxes', 'long'), /^I heard: I want to find the place on Main and so on\. Is that right\? Say yes or no, or press 1 for yes, 2 for no\.$/);
   assert.equal(cf.again(1), "Sorry, I didn't catch that. Please say it again a different way, or spell it.");
   assert.match(cf.again(2, 'company', true), /Spell it slowly, letter by letter, or type it on the keypad\./);
   assert.match(cf.again(3), /To go back, press star\. Or say main menu\./);

@@ -108,4 +108,31 @@ function sameSaid(a, b) {
   return x.length > 0 && x.length === y.length && x.every((w, i) => soundsLike(w, y[i]) || w === y[i]);
 }
 
-module.exports = { fixHeard, sound, soundsLike, sectionOf, sectionFix, sameSaid, SECTION_WORDS };
+// A spelled word ("S N A P F I S H", "ess en a pee fish") said letter by
+// letter: the letters are joined into one word (owner, Dec 23: spelling
+// was not understood). Runs of 4 or more letters only, so "U P S" and
+// "P S E and G" stay as they are said.
+const LETTER_NAMES = { ay: 'a', aye: 'a', bee: 'b', be: 'b', see: 'c', sea: 'c', cee: 'c', dee: 'd', ee: 'e', eff: 'f', ef: 'f', gee: 'g', aitch: 'h', eye: 'i', jay: 'j', kay: 'k', el: 'l', ell: 'l', em: 'm', en: 'n', oh: 'o', pee: 'p', pea: 'p', cue: 'q', queue: 'q', are: 'r', ar: 'r', ess: 's', es: 's', tee: 't', tea: 't', you: 'u', vee: 'v', ex: 'x', why: 'y', zee: 'z', zed: 'z' };
+function joinSpelled(text) {
+  const raw = String(text || '').replace(/double (u|you)\b/gi, 'w').split(/[\s.,;:!?-]+/).filter(Boolean);
+  const letterOf = (w) => (/^[a-z]$/i.test(w) ? w.toLowerCase() : null);
+  // Letter names count only when most of the words are letters already.
+  const plain = raw.filter((w) => letterOf(w)).length;
+  const useNames = plain >= 2 && (plain + raw.filter((w) => LETTER_NAMES[w.toLowerCase()]).length) >= raw.length * 0.6;
+  const toks = raw.map((w) => letterOf(w) || (useNames && LETTER_NAMES[w.toLowerCase()]) || null);
+  const out = [];
+  let joined = false;
+  for (let i = 0; i < raw.length;) {
+    if (toks[i]) {
+      let j = i; while (j < raw.length && toks[j]) j++;
+      if (j - i >= 4) { joined = true; out.push(toks.slice(i, j).join('')); i = j; continue; }
+      // A short run of letters joined to the word after it ("a p fish").
+      if (j - i >= 2 && j < raw.length && /^[a-z]{2,}$/i.test(raw[j]) && (j - i) + raw[j].length >= 5 && !/^(and|or|the|in|on|at|of)$/i.test(raw[j])) { joined = true; out.push(toks.slice(i, j).join('') + raw[j].toLowerCase()); i = j + 1; continue; }
+      for (let k = i; k < j; k++) out.push(raw[k]); i = j; continue;
+    }
+    out.push(raw[i]); i++;
+  }
+  return joined ? out.join(' ') : String(text || '');
+}
+
+module.exports = { joinSpelled, fixHeard, sound, soundsLike, sectionOf, sectionFix, sameSaid, SECTION_WORDS };

@@ -10,7 +10,7 @@
 // Nothing is done before an answer it is sure of, or a 1 for yes.
 
 const SURE = 0.7;
-const MAYBE = 0.4;
+const MAYBE = 0.25; // below this: asked again (owner, Dec 23: too many "didn't catch that")
 const LONG = 12; // words
 
 // What the caller was saying, by screen: the word used when saying it back.
@@ -57,7 +57,7 @@ function sayBack(text) { return `I heard ${String(text).trim().replace(/[.?!]+$/
 
 function askYesNo(text, t = 'maybe') {
   const what = t === 'long' ? `I heard: ${summary(text)}. Is that right?` : `Did you say ${String(text).trim().replace(/[.?!]+$/, '')}?`;
-  return `${what} Press 1 for yes, 2 for no.`;
+  return `${what} Say yes or no, or press 1 for yes, 2 for no.`;
 }
 
 // Asking again: shorter or different each time.

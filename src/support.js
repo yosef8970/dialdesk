@@ -46,7 +46,8 @@ function findCompany(said) {
 // closest company name, only when it is close. Asked about before use.
 function closeCompany(said) {
   const { distance } = require('./shop/spell');
-  const t = norm(said).replace(/ /g, '');
+  // A spelled name keeps its letter I ("A P F I S H").
+  const t = norm(require('./heard').joinSpelled(said)).replace(/ /g, '');
   if (t.length < 4) return null;
   let best = null; let bd = Infinity;
   for (const list of [COMPANIES, EXTRA]) {

@@ -248,12 +248,12 @@ test('by phone: a chat with topic buttons, picked by key, step by step', async (
     const topics = ['Where is my Order', 'Change My Order', 'Problem With My Order', 'Something Else'];
     await runnerRequest({ p: 'chatsync', id, k, st: 'form', fs: '1', form: JSON.stringify([{ l: 'a topic', t: 'select', o: topics }]) }, { store: srv.store });
     let r = await c.silence();
-    assert.match(r.text, /The chat asks you to choose a topic\. For Where is my Order, press 1\. For Change My Order, press 2\. For Problem With My Order, press 3\. For Something Else, press 4\. To hear it again, press 0\. To end the chat, press 9\./);
+    assert.match(r.text, /The chat asks you to choose a topic\. For Problem With My Order, press 1\. For Something Else, press 2\. For Change My Order, press 3\. To hear it again, press 0\. To end the chat, press 9\./);
     r = await c.press('7');
     assert.match(r.text, /^That key is not an option\. The chat asks you to choose a topic\./);
     r = await c.press('0');
-    assert.match(r.text, /The chat asks you to choose a topic\. For Where is my Order, press 1\./);
-    r = await c.press('3');
+    assert.match(r.text, /The chat asks you to choose a topic\. For Problem With My Order, press 1\./);
+    r = await c.press('1');
     assert.match(r.text, /Thank you\. Starting the chat\./);
     assert.deepStrictEqual(await srv.store.get('chatform:' + id), { 'a topic': 'Problem With My Order', _done: 1 });
     // The next step, and a topic that needed a sign-in.

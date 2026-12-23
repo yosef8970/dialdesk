@@ -77,4 +77,30 @@ function helpFor(said) {
   return `Help. ${m.help ? m.help + ' ' : ''}${m.name}. ${list} To go back, press star.`.replace(/\s+/g, ' ');
 }
 
-module.exports = { PATHS, keysOf, pressFrom, shortKeys, menuOf, helpFor, MENUS };
+// Words said on a keys-only menu ("packages", "track my packages", "three"):
+// the key whose choice they name, from the menu's own words, or ''.
+const NUM_WORDS = { zero: '0', one: '1', won: '1', two: '2', to: '2', too: '2', three: '3', four: '4', for: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', star: '*', pound: '#' };
+const STOP = new Set(['to', 'for', 'the', 'a', 'an', 'my', 'your', 'and', 'or', 'of', 'in', 'on', 'i', 'want', 'please', 'press', 'go', 'hear', 'them', 'it', 'me', 'would', 'like', 'can', 'you', 'what', 'is', 'are', 'from', 'by', 'with']);
+function keyFromWords(prompt, said) {
+  const w = String(said || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+  if (!w.length) return '';
+  const only = w.filter((x) => x !== 'press' && x !== 'key' && x !== 'number');
+  if (only.length === 1 && (NUM_WORDS[only[0]] || /^[0-9]$/.test(only[0]))) return NUM_WORDS[only[0]] || only[0];
+  const opts = [];
+  const t = String(prompt || '');
+  for (const m of t.matchAll(/(?:^|[.?!]\s*)(?:To |For )?([^.?!]*?),?\s+press (\d|star|pound)\b/gi)) opts.push({ label: m[1], key: m[2] });
+  for (const m of t.matchAll(/(?:^|[.?!]\s+)([A-Z][^.?!,]{2,40}), (\d)\./g)) opts.push({ label: m[1], key: m[2] });
+  const said2 = w.filter((x) => !STOP.has(x));
+  if (!said2.length) return '';
+  const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b.slice(0, 4)) || b.startsWith(a.slice(0, 4))));
+  let best = ''; let bestScore = 0; let tie = false;
+  for (const o of opts) {
+    const lw = o.label.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((x) => x && !STOP.has(x));
+    const score = said2.filter((x) => lw.some((y) => same(x, y))).length;
+    const key = o.key === 'star' ? '*' : o.key === 'pound' ? '#' : o.key;
+    if (score > bestScore) { best = key; bestScore = score; tie = false; } else if (score && score === bestScore && key !== best) tie = true;
+  }
+  return bestScore && !tie ? best : '';
+}
+
+module.exports = { keyFromWords, PATHS, keysOf, pressFrom, shortKeys, menuOf, helpFor, MENUS };
