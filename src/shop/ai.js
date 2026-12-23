@@ -81,12 +81,9 @@ function createMatcher({ client, model = 'claude-haiku-5-5', onCost = () => {}, 
     return items.map((it, k) => {
       const m = (use.input.items || []).find((x) => x.n === k);
       if (!m || !found[k]) return null;
-      const best = {};
-      for (const j of m.results) {
-        const r = found[k][j];
-        if (r && (!best[r.r] || r.p < best[r.r].p)) best[r.r] = r;
-      }
-      return Object.values(best).map(({ r, p, t, u }) => ({ r, p, t, u }));
+      // Every matching result: src/shop/units.js then keeps the same
+      // product at each store and compares per box or piece.
+      return [...new Set(m.results)].map((j) => found[k][j]).filter(Boolean).map(({ r, p, t, u, b }) => ({ r, p, t, u, b }));
     });
   };
 }

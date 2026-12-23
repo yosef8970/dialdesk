@@ -157,15 +157,15 @@ test('phone finder: yes, no and thank you are not businesses', () => withServer(
 test('shopping: say any item to hear its best price, separate from the list', () => withServer({ ...HOME, DIALDESK_SPEECH: 'on' }, async (srv) => {
   const c = await signIn(srv);
   const r = await c.press('3');
-  assert.match(r.text, /^Shopping\. Say the item you are looking for, and I will find its best price\. Or press 0 for your list and all the choices\. To go back, press star\.$/, 'short, and it listens right away');
+  assert.match(r.text, /^Shopping\. Say what you need, and I will find the best price\. You can order it right away\. Or press 0 for your list and all the choices\. To go back, press star\.$/, 'short, and it listens right away');
   assert.match(r.xml, /input="dtmf speech"/);
   // 0: the list and every key, still listening for an item.
   const h = await c.press('0');
-  assert.match(h.text, /Say any item to hear its best price\. .*Press 1 for the best price on your list, 2 to hear your list/);
+  assert.match(h.text, /Say any item to hear its best price\. .*Press 1 to hear your list, 2 for the best price and to order/);
   assert.match(h.xml, /input="dtmf speech"/, 'help listens too');
   // A pause: the list and the keys.
   const p = await c.silence();
-  assert.match(p.text, /^Shopping\. .*Press 1 for the best price on your list/);
+  assert.match(p.text, /^Shopping\. .*Press 1 to hear your list, 2 for the best price and to order/);
   let a = await c.sayWords('paper towels');
   if (!a.gather) a = await c.post(c.next, {});
   assert.match(a.text, /paper towels/);

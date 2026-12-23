@@ -45,7 +45,7 @@ test('best price: a slow search says "One moment" and comes back with the total;
   const shop = { plan: () => { calls++; return new Promise((ok) => setTimeout(() => ok({ count: 1, total: 1234, missing: [], groups: [{}], list: { items: [{}] } }), 120)); } };
   const phone = createShopPhone({ shop, assistant: null, waitMs: 40 });
   const ctx = { menu: (s, t) => ({ s, t }), speak: (s, t) => `<Say>${t}</Say>`, url: (s) => `next?${s.s}${s.bt}`, back: () => null };
-  let out = await phone.key({ s: 'sh', c: 'CA1' }, '1', '', ctx);
+  let out = await phone.key({ s: 'sh', c: 'CA1' }, '2', '', ctx);
   assert.match(String(out), /One moment, I am checking prices at your stores\./);
   assert.match(String(out), /shbw1/);
   await new Promise((ok) => setTimeout(ok, 150));

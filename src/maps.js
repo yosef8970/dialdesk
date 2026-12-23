@@ -228,6 +228,15 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     if (k === '*') return pickPrompt(s, ctx);
     if (!speech) return pickPrompt(s, ctx, 'I did not catch that. ');
     const c = s.ctr ? await center(s.ctr) : null;
+    // A street address: the careful address search, then the caller
+    // confirms (never picked without asking).
+    if (/^\d/.test(spokenNumbers(speech.trim()))) {
+      const cf = ctx.cfg || {};
+      const home = Number.isFinite(cf.homeLat) ? { lat: cf.homeLat, lng: cf.homeLng } : {};
+      const a = await addressMatches(speech, c && Number.isFinite(c.lat) ? c : home, cf.homeName || '').catch(() => []);
+      log('maps-address', { found: a.length });
+      if (a.length) return vpickSay({ ...s, d: 'vpick', ids: a.map((x) => x.id) }, ctx);
+    }
     let ids = await provider.search(speech.slice(0, 120), { lat: c?.lat, lng: c?.lng, max: 3 });
     // A place over 100 miles from the start is often a mishearing ("63
     // Horton Drive" in another state): look for a close match too, and let
@@ -252,17 +261,23 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     }
     log('maps-voice', { found: ids.length });
     if (!ids.length) return pickPrompt(s, ctx, 'I could not find that place. ');
+    // A place by its name ("Kings Plaza"), found once and close by, is used
+    // and said back; a street address is always confirmed first (above).
     if (ids.length === 1 && !far) return gotPlace(s, 'p' + ids[0], ctx);
     return vpickSay({ ...s, d: 'vpick', ids }, ctx);
   }
 
+  // What was found is always said back, and the caller chooses it: one
+  // place is "Is it ...? press 1", several are read with their towns.
   async function vpickSay(s, ctx) {
-    const list = [];
+    const names = [];
     for (let i = 0; i < s.ids.length; i++) {
       const d = await provider.details(s.ids[i]);
-      list.push(`${clean(d.name)}, ${clean(d.short)}: press ${i + 1}.`);
+      const addr = String(d.address || '').replace(/,?\s*(USA|United States)$/i, '').replace(/\s+\d{5}(-\d{4})?$/, '');
+      names.push(/^\d/.test(String(d.name || '')) && addr ? sayAddress(addr) : `${clean(d.name)}, ${sayAddress(clean(d.short || addr))}`);
     }
-    return ctx.menu(s, `I found ${s.ids.length} matches. ${list.join(' ')} To try again, press 9.`);
+    if (names.length === 1) return ctx.menu(s, `Is it ${names[0]}? To use it, press 1. To say it again, press 9. To go back, press star.`);
+    return ctx.menu(s, `I found ${names.length} matches. ${names.map((n, i) => `${n}: press ${i + 1}.`).join(' ')} If none is right, press 9 to say it again.`);
   }
 
   async function vpickKey(s, k, ctx) {
@@ -330,7 +345,9 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const t = require('./heard').fixHeard(speech.slice(0, 80));
     log('speech-used', {});
     if (/\b(shul|shuls|synagogue|minyan|minyanim|daven|davening|mincha|maariv|shacharis)\b/i.test(t)) return category(s, CATS[3], ctx);
-    if (/\b(things to do|outings?|trips?|day trip|activit|attraction|family fun|chol hamoed|bein hazmanim|for the kids|kids|children|museum|amusement|trampoline|bowling|aquarium)\b/i.test(t)) return category(s, CATS[4], ctx);
+    // Only a general ask opens the outings guide; a kind of place ("bowling
+    // alley", "zoo", "museum") is searched for right away (tester, Dec 23).
+    if (/^\s*(?:(?:some|good|fun|family|nice)\s+)*(things to do|outings?|trips?|day trips?|activities|attractions|family fun|chol hamoed( trips?)?|bein hazmanim( trips?)?|something (fun )?(to do|for the kids)|for the kids|places? to (go|take the kids))(\s+(for the (kids|family)|with the (kids|family)|near(by| me)?|around here))*\s*$/i.test(t)) return category(s, CATS[4], ctx);
     if (/^\s*(kosher )?(food|restaurants?|something to eat|eat)\s*$/i.test(t)) return category(s, CATS[1], ctx);
     if (/\b(hotel|motel|place to stay|lodging|somewhere to sleep)\b/i.test(t)) return category(s, CATS[8], ctx);
     return findNearby(s, t, ctx);
@@ -446,11 +463,16 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const prefSet = new Set(first);
     const cand = [...new Set([...first, ...rest])];
     const dets = await Promise.all(cand.map((id) => provider.details(id).catch(() => null)));
-    const ids = cand.filter((id, i) => communityOk(dets[i], prefSet.has(id))).slice(0, MAX_NEAR);
+    // Asked for clothing: only real clothing or shoe stores, not a Judaica,
+    // seforim or gift shop that Google returns for "Jewish clothing store".
+    const wear = CLOTHES.test(term) || /^clothing store$/i.test(term);
+    const fits = (d) => !wear || (d && (isClothingStore(d) || /\bdepartment store\b/i.test(d.kind || '')) && !/\b(judaica|sefarim|seforim|books?|gifts?|silver|furniture|toys?|party)\b/i.test(`${d.name || ''} ${d.kind || ''}`));
+    const ids = cand.filter((id, i) => communityOk(dets[i], prefSet.has(id)) && fits(dets[i])).slice(0, MAX_NEAR);
     if (ids.length < cand.length) log('maps-nearby', { left_out: cand.length - ids.length });
     log('maps-nearby', { found: ids.length, pref: first.length });
     if (!ids.length) return whatPrompt(s, ctx, `I did not find ${clean(term)} near ${c.label}. `);
-    const how = first.length ? `${pref.startsWith('kosher') ? 'Kosher' : 'Jewish'} stores first, then the best known ones. ` : (pref || s.cs ? 'Best known first. ' : 'Closest first. ');
+    // The order is kept (community places first) without announcing it.
+    const how = pref || s.cs ? '' : 'Closest first. ';
     return bizSay({ ...s, d: 'biz', ids, i: 0 }, ctx, `I found ${ids.length} near ${c.label}. ${how}`);
   }
 
@@ -838,6 +860,13 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   };
   async function parseAddress(text, near = {}) {
     const said = spokenNumbers(String(text).slice(0, 200));
+    // The careful address search first (it forgives a misheard street).
+    const best = (await addressMatches(text, near, near.town || '').catch(() => []))[0];
+    if (best) {
+      const d = await provider.details(best.id).catch(() => null);
+      const a = d && splitAddr(d.address);
+      if (a) return a;
+    }
     const g = (await provider.geocode(said))[0];
     const exact = g && splitAddr(g.label);
     if (exact) return exact;
@@ -850,6 +879,57 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       if (a) return a;
     }
     return null;
+  }
+
+  // A street address said on the phone (tester, Dec 23: "31 Rena Lane
+  // Lakewood New Jersey 08701" found three wrong places; "31 Reno Lane"
+  // picked one without asking). Speech is cleaned (numbers, a ZIP said in
+  // parts), the ZIP is kept aside (it confuses Google's search), and the
+  // home town is added when no town was said. Google's address suggestions
+  // forgive a misheard street ("Reena", "Reno" for Rena). Only addresses
+  // with the same house number are kept, the said ZIP and town first, then
+  // the closest to home. [{ id, label, lat, lng, zip }] best first; the
+  // caller always confirms one.
+  async function addressMatches(text, near = {}, homeTown = '') {
+    let t = spokenNumbers(String(text || '').slice(0, 200)).replace(/[,.]/g, ' ').replace(/\s+/g, ' ').trim();
+    const num = (/^(\d{1,6}[a-z]?)\b/i.exec(t) || [])[1];
+    if (!num || !provider.autocomplete) return [];
+    // A ZIP code said in pieces at the end ("087 01", "0 8701").
+    const tail = /((?:\s\d{1,5}){1,5})$/.exec(' ' + t.slice(num.length));
+    let zip = '';
+    if (tail) { const d = tail[1].replace(/\s/g, ''); if (/^\d{5}$/.test(d)) { zip = d; t = t.slice(0, t.length - tail[1].trim().length).trim(); } }
+    const SUFFIX = /\b(lane|ln|drive|dr|street|st|avenue|ave|road|rd|court|ct|place|pl|boulevard|blvd|way|circle|cir|terrace|ter|parkway|pkwy|highway|hwy|route|rt|square|sq|trail|trl|loop|path|row|crescent|plaza)\b/i;
+    const m = SUFFIX.exec(t);
+    const after = m ? t.slice(m.index + m[0].length).trim() : '';
+    const street = (m ? t.slice(num.length, m.index + m[0].length) : t.slice(num.length)).trim().toLowerCase();
+    const zipTown = zip ? lookupZip(zip) : null;
+    const variants = [t];
+    if (zipTown) variants.push(`${m ? t.slice(0, m.index + m[0].length) : t}, ${zipTown.city}, ${zipTown.state}`);
+    else if (!after && homeTown) variants.push(`${t}, ${homeTown}`);
+    const bias = zipTown ? { lat: zipTown.lat, lng: zipTown.lon } : Number.isFinite(near.lat) ? { lat: near.lat, lng: near.lng } : {};
+    const tips = (await Promise.all(variants.map((v) => provider.autocomplete(v, bias).catch(() => [])))).flat();
+    const seen = new Set();
+    const found = [];
+    for (const tip of tips) {
+      if (!tip.id || seen.has(tip.id)) continue;
+      seen.add(tip.id);
+      if (!new RegExp(`^${num}\\b`, 'i').test(tip.text)) continue;
+      const d = await provider.details(tip.id).catch(() => null);
+      if (!d || !Number.isFinite(d.lat)) continue;
+      const addr = String(d.address || '').replace(/,?\s*(USA|United States)$/i, '');
+      // Only a real house: Google's own address for it starts with the number.
+      if (!new RegExp(`^${num}\\b`, 'i').test(addr)) continue;
+      const z = (/\b(\d{5})(?:-\d{4})?$/.exec(addr) || [])[1] || '';
+      const parts = addr.replace(/\s+\d{5}(-\d{4})?$/, '').split(',').map((x) => x.trim());
+      const town = (parts[parts.length - 2] || '').toLowerCase();
+      // How close the street name is to what was heard (letters in common).
+      const st = (parts[0] || '').toLowerCase().replace(/^\S+\s/, '');
+      const same = (a, b) => { const A = a.replace(/[^a-z]/g, ''); const B = b.replace(/[^a-z]/g, ''); let k = 0; while (k < A.length && A[k] === B[k]) k++; return k / Math.max(1, Math.min(A.length, B.length)); };
+      const score = (zip && z === zip ? 5 : 0) + (town && (after.toLowerCase().includes(town) || (zipTown && zipTown.city.toLowerCase() === town)) ? 3 : 0)
+        + 2 * same(st, street) - (bias.lat !== undefined ? Math.min(3, miles(bias.lat, bias.lng, d.lat, d.lng) / 30) : 0);
+      found.push({ id: tip.id, label: clean(parts.join(', ')), lat: d.lat, lng: d.lng, zip: z, score });
+    }
+    return found.sort((a, b) => b.score - a.score).slice(0, 3);
   }
 
   // Any place on Earth said on the phone: a city, airport, hospital,
@@ -887,7 +967,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
   // Family outings near a point, straight from "say what you want".
   function outingsAt(s, ctx, c) { return outings.start(fresh(s, {}), ctx, c); }
-  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, findPlace, nearby, drive, shulsNamed, shulsArea, directionsTo, directionsSaid, nearbySaid, outingsAt };
+  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, addressMatches, findPlace, nearby, drive, shulsNamed, shulsArea, directionsTo, directionsSaid, nearbySaid, outingsAt };
 }
 
 // A real taxi or car service, not a car repair shop, dealer or car wash.
@@ -927,6 +1007,12 @@ function spokenNumbers(text) {
 const STATES = { AL: 'alabama', AK: 'alaska', AZ: 'arizona', AR: 'arkansas', CA: 'california', CO: 'colorado', CT: 'connecticut', DE: 'delaware', FL: 'florida', GA: 'georgia', HI: 'hawaii', ID: 'idaho', IL: 'illinois', IN: 'indiana', IA: 'iowa', KS: 'kansas', KY: 'kentucky', LA: 'louisiana', ME: 'maine', MD: 'maryland', MA: 'massachusetts', MI: 'michigan', MN: 'minnesota', MS: 'mississippi', MO: 'missouri', MT: 'montana', NE: 'nebraska', NV: 'nevada', NH: 'new hampshire', NJ: 'new jersey', NM: 'new mexico', NY: 'new york', NC: 'north carolina', ND: 'north dakota', OH: 'ohio', OK: 'oklahoma', OR: 'oregon', PA: 'pennsylvania', RI: 'rhode island', SC: 'south carolina', SD: 'south dakota', TN: 'tennessee', TX: 'texas', UT: 'utah', VT: 'vermont', VA: 'virginia', WA: 'washington', WV: 'west virginia', WI: 'wisconsin', WY: 'wyoming', DC: 'washington d c' };
 
 // ---------- speaking helpers ----------
+// "31 Rena Ln, Lakewood, NJ" is read as "31 Rena Lane, Lakewood, New Jersey".
+const ABBR = { ln: 'Lane', dr: 'Drive', st: 'Street', ave: 'Avenue', av: 'Avenue', rd: 'Road', ct: 'Court', pl: 'Place', blvd: 'Boulevard', cir: 'Circle', ter: 'Terrace', pkwy: 'Parkway', hwy: 'Highway', sq: 'Square', trl: 'Trail', apt: 'apartment' };
+function sayAddress(a) {
+  return clean(a).replace(/\b(Ln|Dr|St|Ave|Av|Rd|Ct|Pl|Blvd|Cir|Ter|Pkwy|Hwy|Sq|Trl|Apt)\b\.?/g, (w) => ABBR[w.replace('.', '').toLowerCase()] || w)
+    .replace(/,\s*([A-Z]{2})$/, (m, st) => (STATES[st] ? ', ' + STATES[st].replace(/\b\w/g, (c) => c.toUpperCase()) : m));
+}
 function clean(s) {
   return String(s || '').replace(/[   ]/g, ' ').replace(/\s*[–—]\s*/g, ' to ').replace(/[^\p{L}\p{N} .,:;'/&()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
 }

@@ -159,7 +159,7 @@ test('voice only when 8 is pressed: speak a place, pick between matches, speak a
   assert.match(r.text, /Starting from Kings Plaza\. Where are you going\?/);
   r = await c.press('8');
   r = await c.sayWords('shoe store');
-  assert.match(r.text, /I found 2 matches\. Shoe Town, 2 Ave M, Brooklyn: press 1\. Kings Plaza, 5100 Kings Plaza, Brooklyn: press 2\. To try again, press 9\./);
+  assert.match(r.text, /I found 2 matches\. Shoe Town, 2 Avenue M, Brooklyn: press 1\. Kings Plaza, 5100 Kings Plaza, Brooklyn: press 2\. If none is right, press 9 to say it again\./);
   r = await c.press('1');
   assert.match(r.text, /Going to Shoe Town\. For driving/);
 
@@ -168,8 +168,16 @@ test('voice only when 8 is pressed: speak a place, pick between matches, speak a
   r = await c.press('11230');
   assert.match(r.text, /What are you looking for near/);
   r = await c.sayWords('shoe store');
-  assert.match(r.text, /I found 2 near ZIP code 1 1 2 3 0, Brooklyn\. Jewish stores first, then the best known ones\. 1 of 2\. Shoe Town/);
+  assert.match(r.text, /I found 1 near ZIP code 1 1 2 3 0, Brooklyn\. Shoe Town, Shoe store/);
   assert.equal(srv.logs.filter((l) => l.includes('speech-used')).length, 3, 'each voice use is counted');
+
+  // A kind of place ("bowling alley") is searched right away, never the outings guide.
+  await c.press('*');
+  r = await c.press('*');
+  assert.match(r.text, /What are you looking for near/);
+  r = await c.sayWords('bowling alley');
+  assert.doesNotMatch(r.text, /outing|family activities|rainy day/i);
+  assert.match(r.text, /bowling alley|I found/i);
 }));
 
 test('keypad-only callers can do it all by keys: press 1 for the list; only "what are you looking for" listens', () => withServer(async (srv) => {
@@ -238,11 +246,11 @@ test('speaking helpers', () => {
 test('stores near you: kosher stores first for food, the best known next, 5 at a time with more', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  let r = await c.press('5');
+  let r = await c.press('6');
   assert.match(r.text, /Stores near you/);
   r = await c.press('10952');
   r = await c.press('1');
-  assert.match(r.text, /I found 11 near .*Kosher stores first, then the best known ones\. 1 of 5\. Evergreen Kosher/);
+  assert.match(r.text, /I found 11 near ZIP code 1 0 9 5 2, Monsey\. 1 of 5\. Evergreen Kosher/);
   const q = bodies(srv, 'places:searchText').map((b) => b.textQuery);
   assert.ok(q.includes('kosher grocery store') && q.includes('grocery store'));
   assert.ok(bodies(srv, 'places:searchText').every((b) => b.rankPreference !== 'DISTANCE'), 'shopping is not just closest first');

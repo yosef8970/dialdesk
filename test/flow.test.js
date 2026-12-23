@@ -31,7 +31,7 @@ test('main menu: 2 has trips, 3 is shopping itself, 7 is money', () => withServe
   r = await c.press('*');
   assert.match(r.text, /^Main menu\./);
   r = await c.press('3');
-  assert.match(r.text, /^Shopping\. Say the item you are looking for/);
+  assert.match(r.text, /^Shopping\. Say what you need/);
   r = await c.press('*');
   r = await c.press('7');
   assert.match(r.text, /^Money\. For your bank balances and recent activity, press 1\. To pay someone through Gelt or your bank, press 2\. For help from an agent, like Shopasgo, press 3\./);
@@ -120,7 +120,7 @@ test('shopping by voice: add, remove with undo, read the list, "that\'s all"', (
   let c = await login(srv);
   let r = await c.press('3');
   r = await c.silence();                      // a pause: the list and the keys
-  assert.match(r.text, /3 items on your list: 2 gallons of milk, paper towels and eggs\./);
+  assert.match(r.text, /You have 3 items on your list\./);
   assert.match(r.text, /, 3 to add an item, /);
   r = await c.press('3');
   assert.match(r.text, /To take one off, say remove, and the item\./);
@@ -129,13 +129,13 @@ test('shopping by voice: add, remove with undo, read the list, "that\'s all"', (
   r = await c.press('1');
   assert.match(r.text, /^Put back\./);
   assert.equal((await srv.store.get('list')).items.length, 3);
-  r = await c.press('8');
+  r = await c.press('*'); r = await c.press('3');
   r = await c.sayWords('read my list');
-  assert.match(r.text, /^Your list, 3 items\. Press a number anytime to change an item\. 1, 2 gallons of milk\./);
-  r = await c.press('8');
+  assert.match(r.text, /^Your list, 3 items\. 1, 2 gallons of milk\./);
+  r = await c.press('*'); r = await c.press('3');
   r = await c.sayWords('remove bananas');
   assert.match(r.text, /^I did not find bananas on your list\./);
-  r = await c.press('8');
+  r = await c.press('*'); r = await c.press('3');
   r = await c.sayWords('that is all');
   assert.match(r.text, /^Done\. Shopping\./);
   // From anywhere: "take the eggs off my list".
@@ -182,7 +182,7 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     assert.doesNotMatch(r.text, /^Shopping\./, 'it answers for that item, not the whole shopping menu');
     c = await login(srv);
     r = await c.press('3');
-    r = await c.press('5');
+    r = await c.press('6');
     assert.match(r.text, /^Stores near home\. Which store\?/, 'with a home, the store key lists kinds of stores, not a map question');
   });
   const NOHOME = { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' };
@@ -199,7 +199,7 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     assert.match(r.text, /^Shkia, sunset, today in /);
     c = await login(srv);
     r = await c.press('3');
-    r = await c.press('5');
+    r = await c.press('6');
     assert.match(r.text, /^Stores near you\. Type your 5 digit ZIP code, then pound\./);
     r = await c.press('08701');
     assert.match(r.text, /^Which store\?/);

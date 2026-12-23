@@ -132,9 +132,10 @@ function alternatives(itemId, offers, opts = {}) {
   const best = {};
   for (const o of offers[itemId] || []) {
     if (!approved.includes(o.r) || !(o.p > 0) || blocked(o.t)) continue;
-    if (!best[o.r] || o.p < best[o.r].p) best[o.r] = o;
+    if (!best[o.r] || o.p / (o.q || 1) < best[o.r].p / (best[o.r].q || 1)) best[o.r] = o;
   }
-  return Object.values(best).sort((a, b) => a.p - b.p);
+  // Best price per box or piece first (src/shop/units.js).
+  return Object.values(best).sort((a, b) => a.p / (a.q || 1) - b.p / (b.q || 1));
 }
 
 function money(cents) {

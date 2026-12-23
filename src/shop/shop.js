@@ -12,6 +12,7 @@ const { makePlan, alternatives, blocked, DEFAULT_STORES, STORES, isStore, matchS
 const { normalizeUpc } = require('./upc');
 const { kosherRows, isFood, KV } = require('./kosher');
 const { hasCard } = require('../cardcheck');
+const { compareOffers, productChoices } = require('./units');
 
 const FRESH_MS = 12 * 60 * 60 * 1000;
 const MAX_ITEMS = 30;
@@ -71,6 +72,10 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     const item = { id: newId(), name: n, qty: q, skip: false, store: null, brand, details, upc };
     l.items.push(item);
     await saveList(l);
+    // The prices just heard for it ("say an item") are kept, so ordering
+    // it right away needs no second search.
+    const look = await store.get('price:look').catch(() => null);
+    if (look && look.name === sig(item)) await store.set('price:' + item.id, look, 3 * 24 * 3600).catch(() => {});
     return { ok: true, item };
   }
 
@@ -135,9 +140,14 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
       const picked = matcher ? await matcher(need, found).catch(() => null) : null;
       await Promise.all(need.map(async (it, k) => {
         if (!found[k]) return;
-        const list = (picked && picked[k]) || heuristic(it, found[k]);
+        // The matching results (AI or keywords), then like for like: the
+        // best value product, each store's price for that same product,
+        // compared per box or piece (src/shop/units.js).
+        const rows = (picked && picked[k]) || heuristic(it, found[k]);
+        const list = compareOffers(rows);
         offers[it.id] = list;
-        await store.set('price:' + it.id, { name: sig(it), ks, at: now(), offers: list, brands: topBrands(found[k]) }, 3 * 24 * 3600);
+        const all = rows.slice(0, 15).map(({ r, p, t, u, b }) => ({ r, p, t, u, b }));
+        await store.set('price:' + it.id, { name: sig(it), ks, at: now(), offers: list, all, brands: topBrands(found[k]) }, 3 * 24 * 3600);
       }));
       log('price-search', { items: need.length });
     }
@@ -157,10 +167,12 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     return !it.brand && k.some((r) => r.kb && r.kb < 4) ? k.filter((r) => !r.kb || r.kb < 4) : k;
   }
 
-  async function plan({ refresh = true, force = false } = {}) {
+  // only: one item's id, to order just that item ("order it now").
+  async function plan({ refresh = true, force = false, only = '' } = {}) {
     const l = await getList();
-    const offers = await loadOffers(l.items, { refresh, force });
-    const p = makePlan(l.items, offers, { stores: l.stores, avoid: l.avoid, taxRate: l.taxRate });
+    const items = only ? l.items.filter((i) => i.id === only).map((i) => ({ ...i, skip: false })) : l.items;
+    const offers = await loadOffers(items, { refresh, force });
+    const p = makePlan(items, offers, { stores: l.stores, avoid: l.avoid, taxRate: l.taxRate });
     return { ...p, list: l, offers };
   }
 
@@ -218,7 +230,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     const l = await getList();
     const item = { id: 'look', name: n, qty: 1, skip: false, store: null, brand, details, upc: '' };
     const offers = await loadOffers([item]);
-    return { name: label(item), alts: alternatives('look', offers, { stores: l.stores }) };
+    return { name: label(item), alts: alternatives('look', offers, { stores: l.stores }), products: await productsFor(item, l) };
   }
 
   // The best price for a barcode at the connected stores (tester list 8):
@@ -236,7 +248,23 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     const l = await getList();
     const item = { id: 'look', name, qty: 1, skip: false, store: null, brand: title ? brand : '', details: '', upc: u.code };
     const offers = await loadOffers([item]);
-    return { ok: true, code: u.code, found: !!found, name: title ? label(item) : '', alts: alternatives('look', offers, { stores: l.stores }) };
+    return { ok: true, code: u.code, found: !!found, name: title ? label(item) : '', alts: alternatives('look', offers, { stores: l.stores }), products: await productsFor(item, l) };
+  }
+
+  // The different products found for an item (best value first), each
+  // with the stores that sell that same product.
+  async function productsFor(item, l) {
+    const c = await store.get('price:' + item.id);
+    if (!c || c.name !== sig(item) || !Array.isArray(c.all)) return [];
+    const ok = l.stores && l.stores.length ? l.stores : DEFAULT_STORES;
+    return productChoices(c.all.filter((x) => ok.includes(x.r) && !blocked(x.t)), 3);
+  }
+  async function itemProducts(itemId) {
+    const l = await getList();
+    const it = l.items.find((i) => i.id === itemId);
+    if (!it) return [];
+    await loadOffers([it]);
+    return productsFor(it, l);
   }
 
   // ---- spending ----
@@ -265,8 +293,8 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
 
   // Places one Zinc order per store. expectTotal must match the total the
   // caller just heard, or nothing is ordered.
-  async function placeOrder(expectTotal, key) {
-    const p = await plan({ refresh: false });
+  async function placeOrder(expectTotal, key, only = '') {
+    const p = await plan({ refresh: false, only });
     if (p.total !== expectTotal) return { ok: false, why: 'changed', plan: p };
     const check = await canOrder(p);
     if (!check.ok) return { ...check, plan: p };
@@ -321,7 +349,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     }));
   }
 
-  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, priceOne, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
+  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, itemProducts, priceOne, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
 }
 
 // What to search for: brand, item and details (size, flavor, count).
@@ -395,13 +423,10 @@ function sizesFor(choices, brand) {
 // the words of the item (and the brand, when one is chosen).
 function heuristic(item, rows) {
   if (item.brand) { const b = item.brand.toLowerCase(); const withBrand = rows.filter((r) => r.t.toLowerCase().includes(b) || (r.b || '').toLowerCase() === b); if (withBrand.length) rows = withBrand; }
-  if (item.upc && /^barcode /.test(item.name)) { const best = {}; for (const r of rows) if (!best[r.r] || r.p < best[r.r].p) best[r.r] = r; return Object.values(best).map(({ r, p, t, u }) => ({ r, p, t, u })); }
+  if (item.upc && /^barcode /.test(item.name)) return rows.map(({ r, p, t, u, b }) => ({ r, p, t, u, b }));
   const words = String(item.name).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^\d+$/.test(w));
   const score = (t) => { const tl = t.toLowerCase(); return words.length ? words.filter((w) => tl.includes(w.replace(/s$/, ''))).length / words.length : 1; };
-  const good = rows.filter((r) => score(r.t) >= 0.5);
-  const best = {};
-  for (const r of good) if (!best[r.r] || r.p < best[r.r].p) best[r.r] = r;
-  return Object.values(best).map(({ r, p, t, u }) => ({ r, p, t, u }));
+  return rows.filter((r) => score(r.t) >= 0.5).map(({ r, p, t, u, b }) => ({ r, p, t, u, b }));
 }
 
 function validAddress(a) {

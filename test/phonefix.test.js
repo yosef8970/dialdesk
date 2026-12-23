@@ -18,7 +18,7 @@ test('filler words are no answer', () => {
 test('shopping: "yes", "okay", "no", "um" or "thank you" is asked again, never priced or added', () => withServer({ DIALDESK_SPEECH: 'on', DIALDESK_CONNECT: 'on' }, async (srv) => {
   const c = await signIn(srv);
   let r = await c.press('3');
-  assert.match(r.text, /Say the item you are looking for/);
+  assert.match(r.text, /Say what you need/);
   for (const w of ['yes', 'okay', 'no', 'um', 'thank you']) {
     r = await c.sayWords(w);
     assert.doesNotMatch(r.text, /checking prices for/i, w);

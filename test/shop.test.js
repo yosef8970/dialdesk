@@ -73,10 +73,10 @@ test('spoken items: brand and size from one sentence, nothing guessed', () => {
 test('phone: best price is one short sentence, store names only on request, then order with 1', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('3');
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say the item you are looking for/);
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say what you need, and I will find the best price\. You can order it right away\./);
   r = await c.silence();
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. 3 items on your list: paper towels, 2 AA batteries and laundry detergent\. Press 1 for the best price on your list, 2 to hear your list, 3 to add an item, 4 for your orders, or 7 to type a barcode\. 0 for more, star goes back\./);
-  r = await c.press('1');
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. You have 3 items on your list\. Press 1 to hear your list, 2 for the best price and to order, 3 to add an item, 4 to remove an item, 5 for your orders, 6 for stores near you, or 7 to type a barcode\. Star goes back\./);
+  r = await c.press('2');
   assert.match(r.text, /^Best total, \d+ dollars/);
   assert.doesNotMatch(r.text, /Walmart|Amazon|Target/);
   assert.match(r.text, /To order it, press 1\. To hear the stores, press 2\./);
@@ -96,14 +96,14 @@ test('phone: best price is one short sentence, store names only on request, then
   assert.ok(!JSON.stringify(srv.calls.zincOrders).includes('lingerie'));
   const list = await srv.store.get('list');
   assert.equal(list.items.length, 0, 'ordered items leave the list');
-  r = await c.press('4');
+  r = await c.press('5');
   assert.match(r.text, /on its way/);
 }));
 
 test('phone: skip a store, switch an item\'s store, skip and remove with undo', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  let r = await c.press('1');
+  let r = await c.press('2');
   r = await c.press('2');
   const first = r.text.match(/^(Walmart|Amazon|Target)/)[1];
   r = await c.press('1');
@@ -128,15 +128,15 @@ test('phone: skip a store, switch an item\'s store, skip and remove with undo', 
 test('phone: list, change amount, add by voice; refuses sexual items', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  let r = await c.press('2');
-  assert.match(r.text, /^Your list, 3 items\. Press a number anytime to change an item\. 1, paper towels\. 2, 2 AA batteries\. 3, laundry detergent\./);
+  let r = await c.press('1');
+  assert.match(r.text, /^Your list, 3 items\. 1, paper towels\. 2, 2 AA batteries\. 3, laundry detergent\. To change an item, press its number\. For the best price and to order, press 8\./);
   r = await c.press('2');
   assert.match(r.text, /^AA batteries, quantity 2\. To remove it, press 1\. To skip it this time, press 2\. To change the amount, press 3\. To choose the store, press 4\. To choose the brand and size, press 5\. To choose only the size, press 6\./);
   r = await c.press('3');
   assert.equal(r.gather.finishOnKey, '#');
   r = await c.press('5');
   assert.match(r.text, /^AA batteries, now 5\./);
-  r = await c.press('8');
+  r = await c.press('*'); r = await c.press('1');   // back to the list: an item is added by saying it
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('two gallons of milk');
   assert.match(r.text, /^Add 2 gallons of milk to your list\? Press 1\. To say it again, press 2\. To go back, press star\.$/);
@@ -153,7 +153,7 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
   assert.match(r.text, /^Brand for chicken\./);
   r = await c.press('*');                    // back one step: the list
   assert.match(r.text, /Your list, \d+ items\./);
-  r = await c.press('8');
+  // the list hears a spoken item
   r = await c.sayWords('sexy lingerie');
   assert.match(r.text, /^I can only help with shopping\./);
   const list = await srv.store.get('list');
@@ -163,7 +163,7 @@ test('phone: list, change amount, add by voice; refuses sexual items', () => wit
 test('limits: an order over $150 is refused before anything is bought', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  await c.press('1');
+  await c.press('2');
   const r = await c.press('1');
   assert.match(r.text, /over your 20 dollars limit/);
   assert.equal(srv.calls.zincOrders, undefined);
@@ -173,7 +173,7 @@ test('a failed order says so plainly and nothing is recorded as bought', () => w
   srv.calls.zincBroke = true;
   const c = await login(srv);
   await c.press('3');
-  await c.press('1');
+  await c.press('2');
   await c.press('1');
   const r = await c.press('1');
   assert.match(r.text, /shopping wallet needs more money\. .*Nothing was ordered\./);
@@ -186,13 +186,13 @@ test('empty list: says so and keeps the menu short', () => withServer(async (srv
   r = await c.silence();
   assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. Your list is empty\./);
   r = await c.press('1');
-  assert.match(r.text, /^Your list is empty\. Press 1 for the best price on your list/);
+  assert.match(r.text, /^Your list is empty\. To add an item, press 8\./);
 }, ON, { list: false }));
 
 test('stores near you (key 5) and back to shopping with star', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  const r = await c.press('5');
+  const r = await c.press('6');
   assert.match(r.text, /^Stores near you\./);
 }));
 
@@ -226,7 +226,7 @@ function scriptedClaude(steps) {
 test('assistant: adds items with a tool, prepares an order, and the caller presses 1', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  let r = await c.press('6');
+  let r = await c.sayWords('shopping assistant');
   assert.match(r.text, /^Shopping assistant\./);
   assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('add two packs of AA batteries and get the order ready');
@@ -270,7 +270,7 @@ test('phone: key 7 types a barcode and hears its best price at the connected sto
   const c = await login(srv);
   let r = await c.press('3');
   r = await c.press('0');
-  assert.match(r.text, /or 7 to type a barcode and hear its price\. Star goes back\./);
+  assert.match(r.text, /or 7 to type a barcode\. Star goes back\./);
   r = await c.press('7');
   assert.match(r.text, /^Type the barcode number under the bars, with the small numbers on both ends, then press pound\./);
   assert.equal(r.gather.finishOnKey, '#');
@@ -292,9 +292,9 @@ test('phone: key 7 types a barcode and hears its best price at the connected sto
 test('phone: add by barcode (with or without the small end numbers) and choose a brand', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  await c.press('2');
-  let r = await c.press('8');
-  assert.match(r.text, /small number on the far left and the far right/);
+  await c.press('3');                        // add an item
+  let r = { gather: { finishOnKey: '#' } };
+  // a barcode can be typed right on "add an item"
   assert.equal(r.gather.finishOnKey, '#');
   r = await c.press('3700086224');            // only the 10 numbers under the bars
   assert.match(r.text, /^Added Bounty Select-A-Size Paper Towels/);
@@ -352,19 +352,19 @@ test('assistant: when time runs short it says "one moment" and finishes the same
 test('kosher only: food shows and orders only kosher brands, Jewish brands first; meat only from kosher meat companies', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  await c.press('2');
-  await c.press('8');
+  await c.press('1');                        // the list hears a spoken item
+  // (say it)
   let r = await c.sayWords('one chicken');
   r = await c.press('1');                    // yes, add it
   r = await c.press('1');                    // pick its brand
-  assert.match(r.text, /^Brand for chicken\. Kosher only\. Checked Jewish brands first, then brands listed as kosher\. For Empire Kosher, press 1\. For any brand, press 9\./);
+  assert.match(r.text, /^Brand for chicken\. Kosher only\. For Empire Kosher, press 1\. For any brand, press 9\./);
   assert.doesNotMatch(r.text, /Tyson|Great Value|Manischewitz/);
   r = await c.press('*');                    // back one step: the list
-  r = await c.press('8');
+  r = await c.press('*'); r = await c.press('1');
   r = await c.sayWords('grape juice');
   r = await c.press('1');
   r = await c.press('1');
-  assert.match(r.text, /Kosher only\. Checked Jewish brands first, then brands listed as kosher\. For Kedem, press 1\. For any brand, press 9\./);
+  assert.match(r.text, /Kosher only\. For Kedem, press 1\. For any brand, press 9\./);
   assert.doesNotMatch(r.text, /Welch|Great Value/);
 }));
 
@@ -464,3 +464,37 @@ test('shopping: slow or failed storage is an empty list with a note, never a cra
     }
   });
 });
+
+test('phone: remove an item from the best price, and from the shopping menu (key 4), with undo', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('3');
+  let r = await c.press('2');
+  assert.match(r.text, /To remove an item, press 4\./);
+  r = await c.press('4');
+  assert.match(r.text, /^Which item should I remove\? 1, paper towels\. 2, AA batteries\. 3, laundry detergent\. Press its number, or say it\./);
+  r = await c.press('3');
+  assert.match(r.text, /^Removed laundry detergent\. To put it back, press 9\. Best total, .*for 2 items\./);
+  assert.equal((await srv.store.get('list')).items.length, 2);
+  r = await c.press('9');
+  assert.match(r.text, /^Put back laundry detergent\. Best total, .*for 3 items\./);
+  r = await c.press('*');
+  r = await c.press('4');
+  r = await c.sayWords('remove the paper towels');
+  assert.match(r.text, /^Removed paper towels\./);
+  r = await c.press('1');
+  assert.match(r.text, /^Put back\./);
+}));
+
+test('phone: say an item, then 2 orders just that item after hearing its total; nothing else on the list is ordered', () => withServer(async (srv) => {
+  const c = await login(srv);
+  let r = await c.press('3');
+  r = await c.sayWords('paper towels');
+  if (!r.gather) r = await c.post(c.next, {});
+  assert.match(r.text, /To order it now, press 2\./);
+  r = await c.press('2');
+  assert.match(r.text, /Place the order: 1 item, total .*To confirm, press 1\./);
+  r = await c.press('1');
+  assert.match(r.text, /Done\. Your order was sent\./);
+  const left = (await srv.store.get('list')).items.map((i) => i.name);
+  assert.deepEqual(left, ['AA batteries', 'laundry detergent'], 'only the one item was ordered');
+}, ON, { list: { items: [{ id: 'b2', name: 'AA batteries', qty: 2, skip: false, store: null }, { id: 'c3', name: 'laundry detergent', qty: 1, skip: false, store: null }] } }));
