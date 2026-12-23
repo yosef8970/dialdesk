@@ -37,8 +37,7 @@ test('maps menu, then directions between two ZIP codes with a short summary', ()
   let r = await c.press('2');
   assert.match(r.text, /^Getting around\. For directions, press 1\. For places nearby, and trips and outings, press 2\./);
   r = await c.press('1');
-  assert.match(r.text, /Directions\. Where are you starting from\? Enter a 5 digit ZIP code, or a business's 10 digit phone number, then pound\./);
-  assert.match(r.text, /press 8 then pound, about 2 cents/);
+  assert.match(r.text, /Directions\. Where are you starting from\? Say a town, an address or a place, or type a 5 digit ZIP code, then pound\./);
   assert.match(r.xml, /numDigits="11"/);
   assert.match(r.xml, /finishOnKey="#"/);
   r = await c.press('11230');
@@ -137,7 +136,7 @@ test('business lookup by phone number', () => withServer(async (srv) => {
   // Calls and contacts, find a number, then 1: who a number belongs to.
   await c.press('4'); await c.press('2');
   let r = await c.press('1');
-  assert.match(r.text, /Who a number belongs to\. Enter the business's 10 digit phone number, then pound\./);
+  assert.match(r.text, /Who a number belongs to\. Say the business's name, or type its 10 digit phone number, then pound\./);
   r = await c.press('123');
   assert.match(r.text, /A phone number has 10 digits/);
   r = await c.press('2125550000');
@@ -150,16 +149,13 @@ test('business lookup by phone number', () => withServer(async (srv) => {
   assert.match(r.text, /^Find a phone number\./);
 }));
 
-test('voice only when 8 is pressed: speak a place, pick between matches, speak a search', () => withServer(async (srv) => {
+test('a place can be said right away (no 8 first): speak a place, pick between matches, speak a search', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('2');
-  await c.press('1');
-  let r = await c.press('8');
-  assert.match(r.text, /Say the address or the place name now/);
+  let r = await c.press('1');
   assert.match(r.xml, /input="dtmf speech"/);
   r = await c.sayWords('Kings Plaza');
   assert.match(r.text, /Starting from Kings Plaza\. Where are you going\?/);
-  r = await c.press('8');
   r = await c.sayWords('shoe store');
   assert.match(r.text, /I found 2 matches\. Shoe Town, 2 Avenue M, Brooklyn: press 1\. Kings Plaza, 5100 Kings Plaza, Brooklyn: press 2\. If none is right, press 9 to say it again\./);
   r = await c.press('1');
@@ -191,7 +187,8 @@ test('keypad-only callers can do it all by keys: press 1 for the list; only "wha
   await c.press('1');
   const r = await c.press('6');
   assert.match(r.text, /urgent care, pharmacies and essentials near ZIP code 1 1 2 3 0/);
-  for (const h of c.history) if (!/What are you looking for|welcome to Dialjet/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
+  // The place questions listen too, but nothing typed is ever sent as speech.
+  for (const h of c.history) if (!/What are you looking for|welcome to Dialjet|Say a town|Main menu/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
   assert.ok(!srv.logs.some((l) => l.includes('speech-used')));
 }));
 
@@ -342,6 +339,8 @@ test('saved trip: next direction on every call, press 1 saves your place, choose
   // No home address here: the saved trip is 9 on "Where are you starting from?".
   await c.press('2'); await c.press('1');
   r = await c.press('9');
+  assert.match(r.text, /You have no saved trip/);
+  r = await c.sayWords('my saved trip');
   assert.match(r.text, /You have no saved trip/);
 }));
 

@@ -23,7 +23,13 @@ How to read the blocks below: `Path` is the keys pressed after the PIN.
 `Says` is the line the phone says; a part in {braces} changes (a date, a
 count). `Needs` means the menu needs a connection (a linked bank, email)
 and is checked in that section's own tests. Each key line is
-`- key: choice`, written the way the website writes it.
+`- key: choice`, written the way the website writes it. A key marked
+`(optional)` is said only when it is set up; a key marked `(in help)` is
+said in that menu's help, not in its first line. `Help` is a short note
+said first in that menu's help. Every help (0) is built from this file:
+the note, then each key, so a help can never be out of date. No other key
+works: `test/crawl.test.js` presses every key and fails on one not listed.
+Star twice, quickly, goes to the main menu (said in the main menu's help).
 
 ## main: Main menu
 
@@ -46,6 +52,7 @@ Spoken at the welcome (Part C): a question is answered (emails from someone, the
 Path: 1
 Needs: email
 Says: You have {count} new emails. To hear them, press 1. To write an email, press 2. To track your packages, press 3. To find emails from someone, press 4. For folders, press 5. To send a letter by mail or fax, press 6.{more} To go back, press star.
+Help: On an email, 1 is a summary and 2 reads it all.
 
 The Email menu stays as it is (the owner's model for the other menus).
 
@@ -55,6 +62,8 @@ The Email menu stays as it is (the owner's model for the other menus).
 - 4: find emails from someone
 - 5: your folders
 - 6: send a letter by mail or fax
+- 7: continue where you left off (optional)
+- 8: account alerts (optional)
 
 ## around: Getting around
 
@@ -71,9 +80,9 @@ Says: Getting around. For directions, press 1. For places nearby, and trips and 
 Path: 2 1
 Says: Directions. Where do you want to go? Say the place or the address, like ShopRite in Lakewood. For your saved trip, press 1. To start from somewhere other than home, press 2. To go back, press star.
 
-With no home address set, it asks where you start from first; there, 9 is
-the saved trip. Places nearby with no home asks near which place; there, 9
-is trips and outings.
+With no home address set, it asks where you start from first; there, say
+"my saved trip", or press 9 then pound. Places nearby with no home asks
+near which place first: say a town or type a ZIP code.
 
 - 1: your saved trip
 - 2: start from somewhere else
@@ -100,6 +109,7 @@ Says: Call a car or taxi. For taxis and car services near you, press 1. For your
 
 Path: 3
 Says: Shopping. Say what you need, and I will find the best price. Or press 1 for a new order, 2 for your list, 3 for orders and packages, or 4 for stores and settings. To go back, press star.
+Help: Nothing is ordered until you hear the total and confirm it.
 
 - 1: place a new order
 - 2: my list
@@ -129,6 +139,7 @@ Says: My list, {count}. To hear it, press 1. To add an item, press 2. To remove 
 
 Path: 3 3
 Says: My orders and packages. {orders}To hear where an order is, press 1. To cancel an order, press 2. {packages}To go back, press star.
+Help: Nothing is ordered or canceled until you confirm it.
 
 Packages and orders have one home: this screen. Key 3 reads the packages
 found in your email (it is there when email is connected). Email, 3 opens
@@ -136,6 +147,7 @@ the same packages list, so the Email menu keeps its layout.
 
 - 1: where is my order
 - 2: cancel an order
+- 3: packages found in your email (optional)
 
 ### shop-set: Stores and settings
 
@@ -165,6 +177,7 @@ Says: Call someone. Say the name, like Main Street Pharmacy in Monsey, or type t
 
 Path: 4 2
 Says: Find a phone number. Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name. To find who a phone number belongs to, press 1. To go back, press star.
+Help: Or just say the business name.
 
 It reads the numbers it finds, and each one can be called with one key.
 
@@ -190,18 +203,23 @@ Says: Today is {date}. For the weather, press 1. For the markets and dollar rate
 
 Path: 6
 Says: Minyan and zmanim, near home. For the next minyan, press 1. For Shacharis, Mincha or Maariv, press 2, 3 or 4. For today's zmanim, press 5. To find a shul or another city, just say its name. For help and more choices, press 0. To go back, press star.
+Help: Please call the shul to confirm times.
 
 - 1: the next minyan
 - 2: Shacharis
 - 3: Mincha
 - 4: Maariv
 - 5: zmanim
+- 6: a list of every shul (in help)
+- 7: another city or ZIP code (in help)
+- 9: type a shul's name (in help)
 
 ## money: Money
 
 Path: 7
 Needs: a linked bank (without one, 1 and 2 are left out, 3 is read only for bills on websites, and the menu ends with "More features can be turned on from your website.")
 Says: Money. For your balances, press 1. For spending and recent activity, press 2. For bills and budget, press 3. To pay someone through your bank's own phone line, press 4. {agent}To go back, press star.
+Help: Balances are read only. Dialjet never sends money.
 
 A choice that is not set up is not read (flights without its key, the bank
 choices without a linked bank); pressing it says what is off and "More
@@ -215,6 +233,7 @@ agent like Shopasgo, is read only when agents are turned on.
 - 2: spending and recent activity
 - 3: bills and budget
 - 4: pay someone
+- 5: help from an agent (optional)
 
 ### money-bal: Balances
 

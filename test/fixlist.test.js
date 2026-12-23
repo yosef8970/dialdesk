@@ -248,7 +248,7 @@ test('no key said twice: saved car services, shopping help, detailed help', () =
   let { r } = await walk(srv, ['2', '3', '2']);
   assert.equal(count(r.text, 4), 1, r.text);
   ({ r } = await walk(srv, ['3', '0']));
-  assert.equal((r.text.match(/\bpress 1\b/gi) || []).length, 1, r.text);
+  assert.ok((r.text.match(/\b1,/g) || []).length <= 1, r.text);
   // The main help is one level now (Dialjet D): it says no key twice.
   ({ r } = await walk(srv, ['0']));
   for (const k of ['1', '2', '3', '4', '5', '6', '7']) assert.ok((r.text.match(new RegExp(`\\b${k}\\b`, 'g')) || []).length <= 1, r.text);
@@ -269,7 +269,7 @@ test('"For more choices, press 0." on weather, zmanim, open email and call a car
   ({ c, r } = await walk(srv, ['2', '3']));
   assert.match(r.text, /^Call a car or taxi\..*To add a car service, press 4\./);
   r = await c.press('0');
-  assert.match(r.text, /^Help\. You pay the driver\..*To add a car service, press 4\./);
+  assert.match(r.text, /^Help\. Call a car or taxi\..* 4, add a car service\./);
   assert.doesNotMatch(r.text, /For more choices, press 0/);
 }, HOME, NOW17));
 

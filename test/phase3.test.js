@@ -161,7 +161,7 @@ test('no Plaid keys: key 1 stays in its place and says balances are not set up',
   const c = await login(srv);
   await c.press('7');
   const r = await c.press('1');
-  assert.match(r.text, /^Bank balances are not turned on\. More features can be turned on from your website\. Money\./);
+  assert.match(r.text, /^No bank is linked yet\. To link one, open your Dialjet website, Money, Banks and budget, and click Link a bank\. Money\./);
   assert.equal((srv.plaidSeen || []).length, 0);
 }, { PLAID_CLIENT_ID: '', PLAID_SECRET: '' }));
 
@@ -169,7 +169,7 @@ test('real-bank keys without approval stay off', () => withServer(async (srv) =>
   const c = await login(srv);
   await c.press('7');
   const r = await c.press('1');
-  assert.match(r.text, /^Bank balances are not turned on\./);
+  assert.match(r.text, /^No bank is linked yet\./);
   assert.equal((srv.plaidSeen || []).length, 0);
 }, { PLAID_ENV: 'production' }));
 

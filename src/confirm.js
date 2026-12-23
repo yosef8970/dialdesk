@@ -25,7 +25,8 @@ const KIND = {
   sh: 'item', shns: 'item', shno: 'item', shv: 'item',
   // Getting around: screen and step (maps.js keeps its step in d).
   'dir:dirto': 'place', 'dir:what': 'place', 'dir:pick': 'place',
-  mncity: 'shul or city', mnsay: 'shul or city',
+  mncity: 'shul or city', mnsay: 'shul or city', mn: 'shul or city', mnp: 'shul or city', mnwc: 'city',
+  search: 'name', // Email: emails from someone
 };
 
 const words = (t) => String(t || '').trim().split(/\s+/).filter(Boolean);

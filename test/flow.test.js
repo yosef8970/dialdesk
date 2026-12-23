@@ -105,7 +105,7 @@ test('spoken requests answer right away: new mail, the shopping list, trips, a c
   assert.match(r.text, /^Family activities and outings near Lakewood\./);
   c = await login(srv);
   r = await c.sayWords('call a company');
-  assert.match(r.text, /^I'm transferring you to Calls\. Call someone\. Say the name/);
+  assert.match(r.text, /^Call someone\. Say the name/);
 }));
 
 test('word rules: the day, the zman, the list and new mail are kept', () => {
@@ -149,7 +149,7 @@ test('shopping by voice: add, remove with undo, read the list, "that\'s all"', (
   c = await login(srv);
   r = await c.sayWords('take the eggs off my list');
   // From the welcome it is asked first (owner, Part C).
-  assert.match(r.text, /^I'm transferring you to Shopping\. Remove eggs from your list\? Press 1\./);
+  assert.match(r.text, /^Remove eggs from your list\? Press 1\./);
   assert.equal((await srv.store.get('list')).items.length, 3, 'nothing removed before 1');
   r = await c.press('1');
   assert.match(r.text, /^Removed eggs\./);
@@ -184,7 +184,7 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     assert.match(r.text, /^Shkia, sunset, today in Lakewood/);
     c = await login(srv);
     r = await c.sayWords('i am shopping for paper towels');
-    assert.match(r.text, /^I'm transferring you to Shopping\. One moment, I am checking prices for paper towels\..*To add it to your list, press 1\./);
+    assert.match(r.text, /^One moment, I am checking prices for paper towels\..*To add it to your list, press 1\./);
     r = await c.press('1');
     assert.match(r.text, /^Added paper towels( to your list)?\./);
     c = await login(srv);

@@ -162,7 +162,7 @@ test('shopping: say any item to hear its best price, separate from the list', ()
   assert.match(r.xml, /input="dtmf speech"/);
   // 0: the list and every key, still listening for an item.
   const h = await c.press('0');
-  assert.match(h.text, /Say any item to hear its best price\. .*Press 1 for a new order, 2 for your list/);
+  assert.match(h.text, /^Help\. .*Shopping\. 1, place a new order\. 2, my list\./);
   assert.match(h.xml, /input="dtmf speech"/, 'help listens too');
   // A pause: the list and the keys.
   const p = await c.silence();

@@ -644,10 +644,9 @@ test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local
 test('ask anything: a spoken question gets a short spoken answer, kept out of the logs', () => withServer(async (srv) => {
   const c = await login(srv);
   c.classic = false;
-  let r = await c.press('8');
-  assert.match(r.text, /^Assistant\. Ask me anything, or tell me what to do/);
-  assert.match(r.xml, /input="dtmf speech"/);
-  r = await c.sayWords('how many people live in monsey');
+  // Main menu 8 is gone (owner, R1): the main menu itself listens.
+  assert.match(c.last.xml, /input="dtmf speech"/);
+  let r = await c.sayWords('how many people live in monsey');
   assert.match(r.text, /One moment, I am looking that up\. Tomorrow in Monsey it will be sunny, with a high of 41 degrees/);
   assert.doesNotMatch(r.text, /\*/, 'no markdown read aloud');
   assert.match(r.text, /To continue, just talk\. To go back, press star\.$/);
@@ -788,11 +787,11 @@ test('card numbers: never stored, sent anywhere or repeated (shopping, ask, phon
   const asks = (srv.calls.asks || []).length;
   r = await c2.sayWords('my card number is 4111 1111 1111 1111');
   assert.match(r.text, /never takes card numbers/);
-  assert.match(r.text, /Ask me anything/);
+  assert.match(r.text, /Main menu\./);
   assert.equal((srv.calls.asks || []).length, asks);
   // Phone finder: nothing goes to Google.
   const c3 = await login(srv);
-  await c3.press('8');
+  await c3.press('4');
   await c3.press('2');
   const places = JSON.stringify(srv.calls).length;
   r = await c3.sayWords('4111 1111 1111 1111');

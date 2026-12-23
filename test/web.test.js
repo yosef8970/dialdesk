@@ -365,11 +365,11 @@ test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word fo
   const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: require('../src/shop/store').createMemoryStore() });
   const home = (await web.handle({ params: {}, cookie: '' })).body;
   const qs = [...home.matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/g)].map((m) => [m[1], m[2]]);
-  assert.equal(qs.length, 9);
+  assert.equal(qs.length, 10);
   assert.ok(!/const faqs=/.test(home));
-  // The main menu has keys 1 to 6, plus 8 and 9: never "five".
+  // The main menu has 7 sections and 0 for help (MENUS.md): never "five".
   assert.ok(!/Five keys|only five choices|press 1-5/.test(home));
-  assert.match(home, /the main menu has eight parts, from 1 to 8, and 0 reads them to you\./);
+  assert.match(home, /the main menu has 7 sections, from 1 to 7, and 0 is help\./);
   const lds = [...home.matchAll(/<script type="application\/ld\+json">\s*([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
   assert.ok(lds.some((j) => j['@type'] === 'SoftwareApplication'));
   const faq = lds.find((j) => j['@type'] === 'FAQPage');
@@ -555,7 +555,7 @@ test('worker: tracking links use the fast saved copy; clean-address redirects; H
     r = await go('/landline?p=gmail');
     assert.equal(r.headers.get('x-edge-cache'), null, 'other names are not served from the saved copy');
     assert.equal(r.headers.get('strict-transport-security'), 'max-age=31536000');
-    for (const [from, to] of [['/landline/', '/landline'], ['/how-it-works/', '/how-it-works'], ['/guide/', '/guide'], ['/How-It-Works', '/how-it-works'], ['/LANDLINE?ref=x', '/landline?ref=x'], ['/index.html', '/']]) {
+    for (const [from, to] of [['/landline/', '/landline'], ['/how-it-works/', '/how-it-works'], ['/guide/', '/'], ['/How-It-Works', '/how-it-works'], ['/LANDLINE?ref=x', '/landline?ref=x'], ['/index.html', '/']]) {
       r = await go(from);
       assert.equal(r.status, 301, from);
       assert.equal(r.headers.get('location'), 'https://godialjet.com' + to, from);

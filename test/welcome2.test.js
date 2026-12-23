@@ -18,18 +18,18 @@ test('A1/A2: chat and contact use the checked company list; money and orders rou
   const srv = await startServer(HOME, NOW);
   try {
     let { r } = await welcome(srv, 'chat with Snapfish');
-    assert.match(r.text, /Company chat\. Snapfish, photo prints/);
+    assert.match(r.text, /^Snapfish, photo prints/);
     assert.doesNotMatch(r.text, /acme/i);
     ({ r } = await welcome(srv, 'contact Verizon'));
     assert.match(r.text, /Verizon, phone and internet/);
     assert.doesNotMatch(r.text, /address book/i);
     ({ r } = await welcome(srv, 'bank balance'));
-    assert.match(r.text, /^Bank balances are not turned on\. Money\./);
+    assert.match(r.text, /^No bank is linked yet\. To link one, open your Dialjet website, Money, Banks and budget, and click Link a bank\. Money\./);
     ({ r } = await welcome(srv, 'how much did I spend on groceries'));
     assert.match(r.text, /Money\./);
     assert.doesNotMatch(r.text, /alerts/i);
     ({ r } = await welcome(srv, 'order paper towels'));
-    assert.match(r.text, /transferring you to Shopping\. One moment, I am checking prices for paper towels/);
+    assert.match(r.text, /^One moment, I am checking prices for paper towels/);
     assert.doesNotMatch(r.text, /Add paper towels to your list\?/);
     ({ r } = await welcome(srv, 'add paper towels to my list'));
     assert.match(r.text, /Add paper towels to your list\?/);

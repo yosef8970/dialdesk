@@ -47,7 +47,8 @@ async function edge(request, url, ctx) {
   const load = async () => {
     // A plain request: no cookies or sign-in go to the private site.
     const res = await handle(new Request(key.url, { headers: { 'user-agent': request.headers.get('user-agent') || '' } }));
-    if (res.status === 200 && !res.headers.has('set-cookie')) {
+    // A 301 (only /guide, which moved to /) is kept too.
+    if ((res.status === 200 || res.status === 301) && !res.headers.has('set-cookie')) {
       const keep = new Response(res.clone().body, res);
       keep.headers.set('cache-control', 'public, max-age=' + KEEP_S);
       keep.headers.set('x-edge-saved', String(Date.now()));
@@ -101,7 +102,8 @@ export default {
     const moved = movedTo(url, m);
     if (moved) return new Response(null, { status: 301, headers: { location: moved, 'cache-control': 'public, max-age=86400', ...SAFE } });
     const clean = cleanPath(url.pathname);
-    if (clean !== url.pathname && (PUBLIC.has(clean) || clean === '/shop')) return new Response(null, { status: 301, headers: { location: url.origin + clean + url.search, ...SAFE } });
+    // /guide moved to the homepage (one hop, even from /Guide/).
+    if (clean !== url.pathname && (PUBLIC.has(clean) || clean === '/shop')) return new Response(null, { status: 301, headers: { location: url.origin + (clean === '/guide' ? '/' : clean) + url.search, ...SAFE } });
     // The PIN is typed only in the sign-in form (sent in the form body),
     // never in the address, where the browser would keep it in its history.
     if (url.pathname === '/shop' && (url.searchParams.has('pin') || url.searchParams.has('PIN'))) return new Response('Please sign in with the form on your Dialjet website. Your PIN never goes in the address.', { status: 400, headers: TEXT });
@@ -130,8 +132,11 @@ async function handle(request) {
     }
     // Short public pages that answer common questions.
     const PAGES = { '/gmail-on-a-kosher-phone': 'gmail', '/landline': 'landline', '/how-it-works': 'how', ...${JSON.stringify(Object.fromEntries(EXTRA_PUBLIC.map((k) => [k, EXTRA[k]])))} };
-    // The home page and /guide show the public guide; /shop is my private site.
-    const guide = url.pathname === '/' || url.pathname === '/guide';
+    // /guide moved to the home page for good. (The Twilio site's own
+    // /shop?p=guide still shows the guide.)
+    if (url.pathname === '/guide') return new Response(null, { status: 301, headers: { ...SAFE, location: url.origin + '/' + url.search, 'cache-control': 'public, max-age=86400' } });
+    // The home page shows the public guide; /shop is my private site.
+    const guide = url.pathname === '/';
     const pg = PAGES[url.pathname];
     if (!guide && !pg && url.pathname !== '/shop') return new Response(NOT_FOUND, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=600', ...SAFE } });
     // A form sent to a public page goes to the private site as it is, so

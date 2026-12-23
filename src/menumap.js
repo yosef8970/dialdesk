@@ -56,4 +56,25 @@ function shortKeys(id) {
   return k.length === 1 ? k[0] : `${k.slice(0, -1).join(', ')}, then ${k[k.length - 1]}`;
 }
 
-module.exports = { PATHS, keysOf, pressFrom, shortKeys };
+// Help (0) on a menu, built from MENUS.md (owner, R2): the menu's short
+// note, then each key it offers, so a help can never be out of date.
+// `said` is what the menu just said: a key it left out (not set up) is
+// left out of the help too.
+const MENUS = require('./menus-data');
+const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SAYS = MENUS.filter((m) => m.says && m.id !== 'main' && m.id !== 'help')
+  .map((m) => ({ m, re: new RegExp(m.says.split(/\{[^}]*\}/).map((x) => esc(x.trim())).filter(Boolean).join('[\\s\\S]*?')) }));
+function menuOf(said) {
+  const hits = SAYS.filter((x) => x.re.test(String(said || '')));
+  return hits.length ? hits.sort((a, b) => b.m.says.length - a.m.says.length)[0].m : null;
+}
+const saysKey = (said, k) => new RegExp(`press (?:[0-9]+, )*(?:[0-9]+ or )?${k}\\b|, ${k}\\.|\\b${k} (?:to|for)\\b|press [0-9], ${k}\\b`).test(said);
+function helpFor(said) {
+  const m = menuOf(said);
+  if (!m) return '';
+  const keys = m.keys.filter((k) => k.inHelp || saysKey(said, k.key));
+  const list = keys.map((k) => `${k.key}, ${k.what}.`).join(' ');
+  return `Help. ${m.help ? m.help + ' ' : ''}${m.name}. ${list} To go back, press star.`.replace(/\s+/g, ' ');
+}
+
+module.exports = { PATHS, keysOf, pressFrom, shortKeys, menuOf, helpFor, MENUS };

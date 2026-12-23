@@ -101,7 +101,7 @@ function createSupport({ log = () => {} } = {}) {
     if (!c) return ask(s, ctx);
     const st = (ctx.store && await ctx.store.get(statKey(c.id)).catch(() => null)) || {};
     const warn = (st.bad || 0) >= 3 && (st.bad || 0) > (st.ok || 0) ? ' Callers say this number may be out of date. ' : ' ';
-    return ctx.menu({ ...s, s: 'sro' }, `${pre}${c.name}, ${c.category}.${c.notes ? ' ' + c.notes + '.' : ''}${c.from_search ? ' This number is from a search, not checked on their own website. Please double-check it.' : ` Checked ${sayDate(c.last_verified)} on their own website.`}${warn}${choices(c, ctx)}`, { timeout: 8 });
+    return ctx.menu({ ...s, s: 'sro' }, `${pre}${c.name}, ${c.category}.${c.notes ? ' ' + String(c.notes).replace(/[.\s]+$/, '') + '.' : ''}${c.from_search ? ' This number is from a search, not checked on their own website. Please double-check it.' : ` Checked ${sayDate(c.last_verified)} on their own website.`}${warn}${choices(c, ctx)}`, { timeout: 8 });
   }
 
   async function heard(s, ctx, speech, k) {

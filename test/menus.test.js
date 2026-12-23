@@ -115,14 +115,11 @@ test('Money: 1 balances always in the same place, 4 pay someone; never moves mon
 
 // ---------- the assistant ----------
 
-test('the assistant (8): listens right away, star goes back, an action said is done', () => withServer(HOME, async (srv) => {
+test('no assistant key: the main menu listens, 8 is not an option, an action said is done', () => withServer(HOME, async (srv) => {
   const c = await signIn(srv);
+  assert.match(c.last.xml, /input="dtmf speech"/);
   let r = await c.press('8');
-  assert.match(r.text, /^Assistant\. Ask me anything, or tell me what to do/);
-  assert.match(r.xml, /input="dtmf speech"/);
-  r = await c.press('*');
-  assert.match(r.text, /^Main menu\./);
-  await c.press('8');
+  assert.match(r.text, /^That key is not an option\./);
   const asks = (srv.calls.asks || []).length;
   r = await c.sayWords('read my shopping list');
   assert.equal((srv.calls.asks || []).length, asks, 'an action is not sent to the AI');

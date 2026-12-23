@@ -62,6 +62,13 @@ function shulNick(t) {
 }
 
 // Returns { do: <intent>, ...details }.
+const CANT = [
+  [/\b(voice ?mail|voice messages|missed calls?|who called( me)?|call log|call history)\b/, 'calls'],
+  [/\b(text messages?|my texts|read (my )?texts?|sms)\b|^(send a |a )?text (to )?[a-z]+( [a-z]+)?$|^text message\b/, 'texts'],
+  [/\b(remind me|reminders?|wake me( up)?|alarm|set a timer|timer for)\b/, 'reminders'],
+  [/\b(my calendar|on my calendar|my schedule|appointments? (today|tomorrow)|what do i have (today|tomorrow))\b/, 'calendar'],
+];
+
 function rules(speech) {
   const raw = String(speech || '').trim();
   // Misheard Jewish words first ("mint cha", "shabbis", "zemanim"), so they
@@ -70,6 +77,12 @@ function rules(speech) {
   if (!t) return { do: '' };
   // Common misspellings and slips ("wether", "tomorow", "costumer service").
   for (const [re, w] of TYPOS) t = t.replace(re, w);
+  // Things Dialjet cannot do yet (owner, R7): said plainly, with the
+  // nearest thing it can do, never sent to the assistant to guess.
+  const cant = CANT.find(([re]) => re.test(t));
+  if (cant) return { do: 'cant', what: cant[1] };
+  // "Call my bank": Money, then call your bank (owner, R6).
+  if (/^(?:please )?(?:call|phone|dial|connect me to|get me) (?:my|the) bank(?: please)?$/.test(t)) return { do: 'bankcall' };
   // Short words that mean a key (tester list 8): say it again (repeat),
   // cancel or stop (like star), operator (Help).
   if (/^(?:please )?(?:repeat(?: that| it| please)?|say (?:that|it) again|again|come again|what|what did you say|huh|pardon|pardon me|sorry what)(?: please)?$/.test(t)) return { do: 'repeat' };
@@ -247,7 +260,7 @@ function rules(speech) {
       || t.match(/\b(?:shopping|shop) for\s+(?:a |an |the |some )?(.{2,50}?)(?: please)?$/)
       || t.match(/\b(?:want|need|would like|have) to (?:buy|order|get)\s+(?:a |an |the |some )?(.{2,50}?)(?: please)?$/);
     const item = add && !/^(something|stuff|groceries|things|a gift|the list|my list|shopping)$/.test(add[1]) ? add[1] : '';
-    if (!item && /\b(?:what(?:'s| is) on|read|hear|check)\b.*\b(?:shopping |grocery )?list\b/.test(t)) return { do: 'list' };
+    if (!item && /\b(?:what(?:'?s| is) on|read|hear|check|tell me)\b.*\b(?:shopping |grocery )?list\b/.test(t)) return { do: 'list' };
     return item ? { do: 'shop', item } : { do: 'shop' };
   }
   // Places nearby: "pizza near me", "nearest gas station", "seforim store".
@@ -267,7 +280,7 @@ function rules(speech) {
 }
 
 const TYPOS = [
-  [/\b(?:wether|wheather|weater|weahter|wheater|whether(?= (?:in|for|forecast|today|tomorrow|tonight|report|like|be)\b))\b/g, 'weather'],
+  [/\b(?:wether|wheather|weater|weahter|wheater|whether(?= (?:in|for|forecast|today|tomorrow|tonight|report|like|be)\b)|(?<=^(?:the |whats the |what is the |hows the |how is the )?)whether(?=$| (?:please|now|outside)$))\b/g, 'weather'],
   [/\b(?:tomorow|tommorow|tommorrow|tomorroww|tomorrw|tmrw|tmrow|2morrow)\b/g, 'tomorrow'],
   [/\b(?:forcast|forecasst|forcaste)\b/g, 'forecast'],
   [/\b(?:costumer|custumer|customor|costomer)\b/g, 'customer'],

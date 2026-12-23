@@ -54,7 +54,9 @@ const TRIP_WATCH = 'tripw';
 const TRIP_KEY = 'trip';
 const TRIP_TTL = 3 * 24 * 3600;
 const STEP_KEYS = 'For the next step, press 6. For the previous step, press 4. To repeat, press 5. To save this trip, press 8. To go back to the summary, press star.';
-const PICK_OPTS = { numDigits: 11, finishOnKey: '#', timeout: 10 };
+// Keys or voice (MENUS.md: no screen is keys only): a ZIP code or a phone
+// number typed, or a place said.
+const PICK_OPTS = { numDigits: 11, finishOnKey: '#', timeout: 10, input: 'dtmf speech', speechTimeout: 'auto' };
 // 3 seconds of quiet before it stops listening, so a pause after the
 // street does not cut off the town and state.
 const VOICE_OPTS = { input: 'dtmf speech', numDigits: 1, timeout: 6, speechTimeout: 3 };
@@ -206,7 +208,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     // With a home address: straight to the kinds of stores near home.
     const c = ctx.cfg || {};
     if (Number.isFinite(c.homeLat) && Number.isFinite(c.homeLng)) return catPrompt(fresh(s, { cs: 1, ctr: `h${c.homeLat},${c.homeLng}` }), ctx, 'Stores near home. ');
-    return ctx.menu({ ...fresh(s, { pp: 'near', cs: 1 }), d: 'pick' }, 'Stores near you. Type your 5 digit ZIP code, then pound. To say a town instead, press 8 then pound. To go back, press star.', PICK_OPTS);
+    return ctx.menu({ ...fresh(s, { pp: 'near', cs: 1 }), d: 'pick' }, 'Stores near you. Say a town, or type your 5 digit ZIP code, then pound. To go back, press star.', PICK_OPTS);
   }
 
   function fresh(s, extra) {
@@ -220,11 +222,10 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   function pickPrompt(s, ctx, pre = '') {
     const st = { ...s, s: 'dir', d: 'pick' };
     if (s.pp === 'biz') {
-      return ctx.menu(st, `${pre}Enter the business's 10 digit phone number, then pound. To say its name instead, press 8 then pound, about 2 cents. To go back, press star.`, PICK_OPTS);
+      return ctx.menu(st, `${pre}Say the business's name, or type its 10 digit phone number, then pound. To go back, press star.`, PICK_OPTS);
     }
     const ask = { from: 'Where are you starting from?', to: 'Where are you going?', near: 'Near which place?' }[s.pp] || 'Which place?';
-    const nine = s.pp === 'from' && !homeRef(ctx) ? ' For your saved trip, press 9, then pound.' : s.pn && ctx.trips ? ' For trips, outings and things to do, press 9, then pound.' : '';
-    return ctx.menu(st, `${pre}${ask} Enter a 5 digit ZIP code, or a business's 10 digit phone number, then pound.${savedText()} To say an address or place name instead, press 8 then pound, about 2 cents.${nine} To go back, press star.`, PICK_OPTS);
+    return ctx.menu(st, `${pre}${ask} Say a town, an address or a place, or type a 5 digit ZIP code, then pound.${savedText()} To go back, press star.`, PICK_OPTS);
   }
 
   function voicePrompt(s, ctx, d = 'voice') {
@@ -233,12 +234,17 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     return ctx.menu({ ...s, d }, what, VOICE_OPTS);
   }
 
-  async function pickKey(s, k, ctx) {
+  async function pickKey(s, k, ctx, speech) {
     if (k === '*') return start(s, ctx);
-    if (k === '8') return voicePrompt(s, ctx);
-    // No home address: the saved trip and trips are a key away here (9).
-    if (k === '9' && s.pp === 'from' && !homeRef(ctx)) return (await getTrip(ctx)) ? tripSay(fresh(s, { d: 'trip' }), ctx) : pickPrompt(s, ctx, 'You have no saved trip. To save one, get directions, then press 8. ');
-    if (k === '9' && s.pn && ctx.trips) return ctx.trips(s);
+    // Said, not typed: the place search (the saved trip and trips have
+    // their own keys in MENUS.md, 2 1 1 and 2 2 2).
+    // With no home address, "my saved trip" (or 9, then pound) on "Where
+    // are you starting from?" is the saved trip (MENUS.md, 2 1).
+    if (s.pp === 'from' && (k === '9' || (!k && /\b(saved|my) trip\b/i.test(speech || '')))) {
+      if (await getTrip(ctx)) return tripSay(fresh(s, { d: 'trip' }), ctx);
+      return pickPrompt(s, ctx, 'You have no saved trip. To save one, get directions, then press 8. ');
+    }
+    if (!k && speech) { log('speech-used', {}); return voiceKey({ ...s, d: 'voice' }, speech, '', ctx); }
     if (/^[1-7]$/.test(k) && saved[Number(k) - 1] && s.pp !== 'biz') return gotPlace(s, 's' + k, ctx);
     if (/^\d{5}$/.test(k) && s.pp !== 'biz') {
       if (!lookupZip(k)) return pickPrompt(s, ctx, `I could not find ZIP code ${sayDigits(k)}. `);
@@ -765,7 +771,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
         if (k === '4') return (await getTrip(ctx)) ? tripSay(fresh(s, { d: 'trip' }), ctx) : ctx.menu(s, 'You have no saved trip. To save one, get directions, then press 8. ' + MENU_PROMPT);
         if (k === '*') return ctx.back(fresh(s, { d: undefined }));
         return ctx.menu(s, 'That key is not an option. ' + MENU_PROMPT);
-      case 'pick': return pickKey(s, k, ctx);
+      case 'pick': return pickKey(s, k, ctx, speech);
       case 'dirto': return dirToKey(s, speech, k, ctx);
       case 'voice': return voiceKey(s, speech, k, ctx);
       case 'vpick': return vpickKey(s, k, ctx);

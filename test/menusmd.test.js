@@ -38,12 +38,14 @@ test('MENUS.md: every menu has a path, a line and keys that the line says', () =
   for (const m of all) {
     assert.ok(m.path, `${m.id}: a path`);
     assert.ok(m.says, `${m.id}: a line`);
-    assert.ok(m.keys.length <= 7 || m.id === 'main', `${m.id}: at most 5 choices`);
+    const said = m.keys.filter((k) => !/\((optional|in help)\)$/.test(k.what));
+    assert.ok(said.length <= 7 || m.id === 'main', `${m.id}: at most 5 choices`);
     // Email stays as it was (the owner's word); main and minyan list more.
-    if (!['main', 'minyan', 'email'].includes(m.id)) assert.ok(m.keys.length <= 5, `${m.id}: at most 5 choices`);
+    if (!['main', 'minyan', 'email'].includes(m.id)) assert.ok(said.length <= 5, `${m.id}: at most 5 choices`);
     assert.ok(m.path.length <= 3, `${m.id}: at most 3 levels`);
     for (const k of m.keys) {
       if (k.key === '0' && m.id === 'main') continue;
+      if (/\((optional|in help)\)$/.test(k.what)) continue;
       assert.match(m.says, new RegExp(`(press ${k.key}\\b|, ${k.key}\\.|press (?:[0-9]+, )*(?:[0-9]+ or )?${k.key}\\b|\\b${k.key} (to|for))`), `${m.id}: the line says key ${k.key}`);
     }
   }
@@ -91,7 +93,7 @@ test('MENUS.md: the website and the public guide list the same keys', () => {
     }
     for (const m of all.filter((x) => x.path && x.path.length === 1 && x.path[0] !== '0')) {
       const t = (texts[m.path[0]] || '').toLowerCase();
-      for (const k of m.keys) if (!t.includes(`${k.key} ${k.what.toLowerCase()}`)) bad.push(`${where} ${m.path[0]}: missing "${k.key} ${k.what}"`);
+      for (const k of m.keys) if (!/\((optional|in help)\)$/.test(k.what) && !t.includes(`${k.key} ${k.what.toLowerCase()}`)) bad.push(`${where} ${m.path[0]}: missing "${k.key} ${k.what}"`);
     }
   }
   assert.equal(bad.join('\n'), '');
@@ -121,9 +123,9 @@ test('MENUS.md: star twice goes to the main menu', { timeout: 60000 }, async () 
   } finally { await srv.close(); }
 });
 
-// The week after the new menus, the welcome says so; later it does not.
-test('MENUS.md: the welcome tells about the new menus for one week', { timeout: 60000 }, async () => {
-  for (const [day, want] of [['2026-12-24T15:00:00Z', true], ['2026-12-30T22:00:00Z', true], ['2027-01-02T15:00:00Z', false]]) {
+// "The menus are new" is no longer said (owner, R9: fewer words).
+test('MENUS.md: the welcome no longer says the menus are new', { timeout: 60000 }, async () => {
+  for (const [day, want] of [['2026-12-24T15:00:00Z', false], ['2027-01-02T15:00:00Z', false]]) {
     const srv = await startServer(HOME, { ...NOW, now: () => Date.parse(day) });
     try {
       const c = new Call(srv); c.classic = false; c.autoStepUp = false;

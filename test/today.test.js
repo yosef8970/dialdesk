@@ -49,11 +49,12 @@ test('Today menu: the date, the weather and the markets; no news', () => withSer
   r = await c.press('*');
   assert.match(r.text, /Main menu|welcome to Dialjet|How may I help\?/);
   assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 0, 'no news is read');
-  // Tester list 6, item 13: with no invest line chosen, 2 says how to choose one.
+  // With no invest line chosen, 2 is not said and not an option (owner, R1).
   const c2 = await login(srv);
-  await c2.press('5'); await c2.press('2');
+  await c2.press('5'); r = await c2.press('2');
+  assert.doesNotMatch(r.text, /invest by phone/);
   r = await c2.press('2');
-  assert.match(r.text, /^No invest-by-phone line is chosen yet\. To choose one, open your website, Today\./);
+  assert.match(r.text, /^That key is not an option\./);
   assert.doesNotMatch(r.xml, /<Dial/);
 }, { DIALDESK_STOCKS: '["AAPL"]' }, { now: () => NOW }));
 
@@ -85,10 +86,8 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   // An old address book entry with a phone number: never called (tester list 7).
   await srv.store.set('book', [{ name: 'Mom', phone: '7325550188' }]);
   const c = await login(srv);
-  let r = await c.press('8');
-  assert.match(r.text, /^Assistant\. Ask me anything, or tell me what to do, like: call ShopRite, send an email, or Mincha near home\. To go back, press star\./);
-  assert.match(r.xml, /input="dtmf speech"/);
-  r = await c.sayWords('the news please');
+  assert.match(c.last.xml, /input="dtmf speech"/);
+  let r = await c.sayWords('the news please');
   assert.match(r.text, /^Dialjet does not read the news\. For the weather, press 1\./);
   r = await c.press('*');
   await c.press('8');

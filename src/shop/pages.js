@@ -67,18 +67,18 @@ const PAGES = {
 <ol>
 <li>You call your Dialjet number from any phone: a landline, a flip phone or a kosher phone.</li>
 <li>You type your PIN. After 3 wrong tries, the call ends.</li>
-<li>The main menu opens. Press 1 for email, packages and letters, 2 for getting around (directions, a car, flights or trips), 3 for shopping, 4 for calls and contacts (find a number, reach a company, your address book), 5 for today's weather and markets, 6 for minyan and zmanim, and 7 for money (bank balances and paying someone). Press 8 for the assistant: ask anything or say what you want. 9 hangs up, and 0 is help. Star goes back one step.</li>
+<li>The main menu opens. Press 1 for email, packages and letters, 2 for getting around (directions, a car, flights or trips), 3 for shopping, 4 for calls and contacts (find a number, reach a company, your address book), 5 for today's weather and markets, 6 for minyan and zmanim, and 7 for money (bank balances and paying someone). 0 is help. Star goes back one step, and star twice, quickly, goes to the main menu. Or skip the keys: just say what you want.</li>
 <li>Dialjet speaks the answer: your newest emails, directions with live traffic, the weather, where a package is, or a short answer to a question you asked out loud.</li>
 </ol>
 <h2>Built for how people really talk</h2>
 <ul>
 <li><b>Each menu knows its own words.</b> In the minyan menu, "school" is heard as "shul" and "minion" as "minyan". Names are matched by how they sound, so Lutzk, Lutsk or Lutz all find the same shul.</li>
 <li><b>It asks when it isn't sure.</b> Say the same thing twice and Dialjet asks which word you meant. A misspelled shopping item, or a name that only sounds like someone in your address book, gets "Did you mean ...?" before anything happens.</li>
-<li><b>A real assistant, with rules.</b> Press 8 and ask anything, like a chat: it searches the web for current facts and answers in clear, professional words. It gives information, not personal advice: it will not choose your supper or your shul, but it gives kosher recipes and lists of ideas. It does not discuss intimacy, private women's matters, psychology or feelings. Anyone in danger is given 9 1 1 and the 988 crisis line.</li>
-<li><b>Start by talking.</b> Right after your PIN, just say what you want. Press 0 to hear the choices instead. To keep costs low, the main menu listens only once a call; after that, press 8 to talk.</li>
+<li><b>A real assistant, with rules.</b> Right after your PIN, ask anything, like a chat: it searches the web for current facts and answers in clear, professional words. It gives information, not personal advice: it will not choose your supper or your shul, but it gives kosher recipes and lists of ideas. It does not discuss intimacy, private women's matters, psychology or feelings. Anyone in danger is given 9 1 1 and the 988 crisis line.</li>
+<li><b>Start by talking.</b> Just say what you want right after your PIN, or say the choice on any menu instead of pressing its key. Press 0 to hear the choices.</li>
 <li><b>Smarter shul search.</b> A shul's name near home wins over a far-away city with the same name. If a town nearby has the same name as a shul, Dialjet asks which one you meant. "Bobov in Boro Park" looks for that shul in that place.</li>
 <li><b>Never calls the wrong person.</b> If two saved names fit what you said, like Avi Cohen and Ari Cohen, Dialjet asks which one before it dials. Dashes in names don't matter.</li>
-<li><b>One sentence is enough.</b> Press 8 and say "flights from Newark to Tel Aviv", and both cities are filled in. Say "911" and Dialjet tells you right away to hang up and dial 9 1 1.</li>
+<li><b>One sentence is enough.</b> Say "flights from Newark to Tel Aviv" right after your PIN, and both cities are filled in. Say "911" and Dialjet tells you right away to hang up and dial 9 1 1.</li>
 <li><b>Hebrew is read in Hebrew.</b> Hebrew words in an email are read in a Hebrew voice, not spelled out in English.</li>
 <li><b>Kosher food only.</b> Shopping shows checked Jewish kosher brands first, then products whose store listing says kosher. Always check the hechsher on the package.</li>
 </ul>
@@ -102,7 +102,7 @@ const PAGES = {
 <p><a class="cta" href="/">Start the free setup</a></p>`,
     button: 'Start the free setup',
     link: 'How it works',
-    ld: { '@context': 'https://schema.org', '@type': 'Article', headline: 'How Dialjet works: a landline assistant built on Twilio and Claude', description: 'How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private.', url: HOST + '/how-it-works', image: HOST + '/og-image.png', inLanguage: 'en', author: { '@type': 'Organization', name: 'Dialjet', alternateName: 'Dialdesk', url: HOST + '/' }, publisher: { '@type': 'Organization', name: 'Dialjet', alternateName: 'Dialdesk', url: HOST + '/' }, dateModified: '2026-12-21' },
+    ld: { '@context': 'https://schema.org', '@type': 'Article', headline: 'How Dialjet works: a landline assistant built on Twilio and Claude', description: 'How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private.', url: HOST + '/how-it-works', image: HOST + '/og-image.png', inLanguage: 'en', author: { '@type': 'Organization', name: 'Dialjet', alternateName: 'Dialdesk', url: HOST + '/' }, publisher: { '@type': 'Organization', name: 'Dialjet', alternateName: 'Dialdesk', url: HOST + '/' }, dateModified: '2026-12-23' },
   },
   // Part G2: one plain page for each thing people search for. Each has its own
   // title, description and questions (FAQPage JSON-LD, the same words as the
@@ -165,7 +165,7 @@ const PAGES = {
 <h2>Weather</h2>
 <p>Press 5 for Today. You hear the date and the Hebrew date. Then press 1 for the weather at home, or 7 for any other ZIP code. The weather comes from the National Weather Service (Weather.gov).</p>
 <h2>What it costs</h2>
-<p>The weather is free. Directions use a Google Maps key that Claude sets up with you. Google's free monthly allowance covers normal personal use, but Google asks for a card. The phone line itself is about $2 a month, paid to Twilio.</p>
+<p>The weather is free. Directions use a Google Maps key that Claude sets up with you. Google gives about 1,000 free place and phone-number searches a month, and directions up to 10,000, but Google asks for a card. The phone line itself is about $2 a month, paid to Twilio.</p>
 <p><a class="cta" href="/">Start the free setup</a></p>`,
     faq: [
       ['Does it work on a landline?', 'Yes. It works from any touch-tone phone: a landline, a flip phone or a kosher phone.'],
@@ -211,8 +211,7 @@ const PAGES = {
 <ul>
 <li>Every menu is short and spoken slowly. Most things work with the keypad alone.</li>
 <li>Star goes back one step, and star twice, quickly, goes to the main menu. 0 explains the keys.</li>
-<li>Right after the PIN, they can just say what they want, like "Mincha near home" or "call ShopRite".</li>
-<li>Press 8 to ask the assistant anything and hear the answer by voice.</li>
+<li>Right after the PIN, they can just say what they want, like "Mincha near home" or "call ShopRite", or ask any question and hear the answer by voice.</li>
 </ul>
 <h2>Safe by default</h2>
 <ul>
@@ -232,6 +231,52 @@ const PAGES = {
     ],
     button: 'Start the free setup',
     link: 'An assistant for older parents',
+  },
+  // The privacy page (W8). Every line comes from the code: src/shop/store.js
+  // (Twilio Sync), src/connectors/vault.js (the master key), src/app.js
+  // (logs), src/shop/visitor.js and src/demo.js (the try-it phone),
+  // src/worker-code.js (the Worker) and the services src/ calls.
+  privacy: {
+    path: '/privacy',
+    updated: '2026-12-23',
+    title: 'Privacy | Dialjet',
+    desc: 'Dialjet runs in your own accounts. Your email, lists and settings stay there, and nothing goes to the people who made Dialjet. Which outside services a request goes to, and when.',
+    body: `<h1>Privacy</h1>
+<p class="lead">Dialjet runs in your own accounts. Your email, lists and settings stay there, and nothing goes to the people who made Dialjet.</p>
+<h2>Where your information is kept</h2>
+<ul>
+<li><b>Settings, lists and address book:</b> in Twilio Sync, in your own Twilio account.</li>
+<li><b>Keys you connect and your bank link:</b> in the same place, locked (encrypted) with your own master key, a secret kept in your Twilio account. Without it they can't be opened.</li>
+<li><b>Email:</b> read from your own Gmail, through your own Google sign-in or a small script in your own Google account. It is not copied to a server of ours.</li>
+<li><b>Your PIN:</b> saved only as a scrambled code (a scrypt hash), never the PIN itself.</li>
+<li><b>Logs:</b> event names and counts only. No PINs, phone numbers, email addresses or message text.</li>
+</ul>
+<h2>Nothing goes to us</h2>
+<p>Dialjet has no server of its own. The people who made it can't see your calls, email, lists or bank information, and Dialjet sends them nothing. To tell you when a newer Dialjet is out, your website reads a public list of updates on GitHub; that sends nothing about you.</p>
+<p>If you put Dialjet on your own web address, the Cloudflare Worker only passes pages along. It keeps short-lived copies of the public pages, and nothing private.</p>
+<h2>Outside services, only when you turn them on</h2>
+<p>When you use a feature, Dialjet sends what that one request needs to the company that does it, with your own account or key there:</p>
+<ul>
+<li><b>Twilio:</b> your phone number, your calls, and understanding what you say.</li>
+<li><b>Google:</b> Gmail for email; Google Maps for directions, places, taxis, phone numbers and shuls.</li>
+<li><b>Anthropic (Claude):</b> what you ask, and text to sum up, like an email, when the AI is on.</li>
+<li><b>Plaid:</b> read-only bank balances and charges, after you link your bank on Plaid's own page.</li>
+<li><b>Zinc:</b> shopping orders. <b>Ship24:</b> tracking numbers, for live package status.</li>
+<li><b>SerpApi:</b> flight searches, and web searches like a shul's minyan times or a company's phone number.</li>
+<li><b>PostGrid:</b> letters by mail. <b>Telnyx:</b> faxes.</li>
+<li><b>GitHub:</b> website chat and the login helper run in your own GitHub account.</li>
+<li><b>Free services with no account:</b> Weather.gov for the weather, Yahoo Finance and European Central Bank rates (through Frankfurter) for the markets, OpenStreetMap for shuls, and UPCitemdb for barcodes.</li>
+</ul>
+<p>Each company's own privacy policy covers what it does with a request. Zmanim are worked out on your own Dialjet with Hebcal, without asking any service.</p>
+<h2>This website</h2>
+<p>These pages have no ads and no tracking, and set no cookies of their own. Your browser remembers which setup step you are on, only in that browser. The "Try a call" demo uses made-up data, places no calls and sends nothing. Your internet address is turned into a scrambled code to limit demo calls for each visitor, and the address itself is not kept.</p>
+<h2>Questions</h2>
+<p>Email <a href="mailto:hello@godialjet.com">hello@godialjet.com</a>.</p>
+<p><a class="cta" href="/">See the free guide</a></p>`,
+    button: 'See the free guide',
+    link: 'Privacy',
+    // Not a "Related pages" card on the other pages; it is in every footer.
+    noRelated: true,
   },
 };
 
@@ -300,7 +345,7 @@ ${anchors(after.replace(/<p><a class="cta"/, () => faqHtml + '<p><a class="cta"'
 </div></div>
 <section class="related" aria-labelledby="rel-h"><div class="wrap">
 <h2 id="rel-h">Related pages</h2>
-<div class="grid">${others.map((o) => `<a class="card out" href="${o.path}"><h3>${o.link}</h3><p>${esc(o.desc)}</p></a>`).join('')}</div>
+<div class="grid">${others.filter((o) => !o.noRelated).map((o) => `<a class="card out" href="${o.path}"><h3>${o.link}</h3><p>${esc(o.desc)}</p></a>`).join('')}</div>
 </div></section>`;
   return shell({ head, main, others });
 }

@@ -47,7 +47,9 @@ const QUESTION_SAY = 'That sounds like a question. To ask it, press star, then s
 
 function createShopPhone({ shop, assistant, speech = true, directions = null, log = () => {}, waitMs = 7000 }) {
   const inflight = new Map();
-  const base = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0 });
+  // hm and hn (misses, and words the caller said no to) stay for the call.
+  const heardLib = require('../confirm');
+  const base = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0, hm: s.hm, hn: s.hn });
   const practice = () => (shop && shop.practice ? 'Practice mode, nothing is really bought. ' : '');
 
   // The way in is short and listens right away: say an item, like on a
@@ -292,6 +294,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // presses 1.
   function askAdd(s, ctx, name, qty, extra = {}, pre = '') {
     if (isQuestion(name)) return addPrompt({ ...s, s: 'shv' }, ctx, QUESTION_SAY);
+    // Said again after a "no": not offered again; spelling or the barcode instead.
+    if (heardLib.rejected(name, s.hn)) return addPrompt({ ...s, s: 'shv', hm: (s.hm || 0) + 1 }, ctx, heardLib.sameAgain(name).replace('Please spell it, letter by letter.', 'Please spell it, letter by letter, or type the barcode.') + ' ');
     // What is never sold here is refused at once, not offered.
     if (blocked([name, extra.brand, extra.size].filter(Boolean).join(' '))) return addPrompt({ ...s, s: 'shv' }, ctx, REFUSAL + ' ');
     const st = { ...base(s), s: 'sha', an: String(name).slice(0, 50), aq: qty > 1 ? Math.min(qty, 99) : undefined, ab: extra.brand ? String(extra.brand).slice(0, 30) : undefined, az: extra.size ? String(extra.size).slice(0, 30) : undefined };
@@ -435,7 +439,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       // Stores and settings.
       case 'shst': {
         if (k === '*') return start(s, ctx);
-        if (k === '1' || k === '2') {
+        if (k === '1') {
           const l = await shop.getList();
           const on = (l.stores || []).filter((r) => !(l.avoid || []).includes(r)).map(storeName);
           const names = on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}` : on[0] || 'no stores';
@@ -626,8 +630,10 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shbw': return best({ ...s, s: 'shb' }, ctx);
       case 'shpl': return lookOne(s, ctx);
       case 'sha': {
-        if (k === '1') return doAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az });
-        if (k === '2') return addPrompt({ ...s, s: 'shv' }, ctx);
+        const yesNo = !k && said ? String(said).toLowerCase().replace(/[^a-z ]/g, '').trim() : '';
+        if (k === '1' || /^(yes|yeah|yep|correct|right|thats right|add it|sure)( please)?$/.test(yesNo)) return doAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az });
+        // A "no" is remembered for the call: that item is not offered again (owner, R5).
+        if (k === '2' || /^(no|nope|wrong|not right|thats wrong|no thanks)( thank you)?$/.test(yesNo)) return addPrompt({ ...s, s: 'shv', hn: heardLib.remember(s.an, s.hn), hm: (s.hm || 0) + 1 }, ctx, heardLib.afterNo(s.an, 'item') + ' ');
         if (k === '*') return listPage({ ...s, s: 'shl' }, ctx, s.pg || 0);
         if (!k && said) return key({ ...s, s: 'shv' }, '', said, ctx);
         return askAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az }, k ? 'That key is not an option. ' : 'I did not catch that. ');

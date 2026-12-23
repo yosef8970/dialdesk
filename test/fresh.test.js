@@ -54,8 +54,8 @@ test('fresh install: every main-menu key answers, and what is not connected says
     [['5'], /^Today is /],
     [['6'], /^Minyan and zmanim\. /],
     [['7'], /^Money\. /],
-    [['7', '1'], /^Bank balances are not turned on\. More features can be turned on from your website\./],
-    [['8'], /^Assistant\. /],
+    [['7', '1'], /^No bank is linked yet\. To link one, open your Dialjet website, Money, Banks and budget, and click Link a bank\. Money\./],
+    [['8'], /^That key is not an option\./],
     [['0'], /^Help\. Email, 1\. /],
   ];
   for (const [keys, re] of want) {
@@ -67,13 +67,13 @@ test('fresh install: every main-menu key answers, and what is not connected says
   }
   // The assistant with no AI key says where to add it.
   const c = await signIn(srv);
-  await c.press('8');
+  c.classic = false;
   const r = await c.sayWords('what is the capital of France');
   assert.match(r.text, /Ask anything needs the A I key\. Add it on your website, on the Connections page/);
   assert.doesNotMatch(r.text, BAD);
-  // 9 hangs up.
+  // 9 is not an option any more (owner, R1).
   const h = await (await signIn(srv)).press('9');
-  assert.match(h.xml, /<Hangup\/>/);
+  assert.match(h.text, /^That key is not an option\./);
 }));
 
 // ---------- the public pages match the phone's main menu ----------

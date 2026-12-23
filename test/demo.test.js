@@ -20,10 +20,11 @@ test('a demo call: PIN, made-up email, made-up bank, spoken request', async () =
   assert.match(r.say, /Rivka Cohen, today\. Shabbos plans\. 2\. Lakewood Water/);
   r = await steps(d, ['123456#', '7', '1', '123456#']);
   assert.match(r.say, /Cash: [\d,]+ dollars.* in 2 accounts\./);
-  r = await steps(d, ['123456#', '8', { speech: 'when is candle lighting this Friday' }]);
+  r = await steps(d, ['123456#', { speech: 'when is candle lighting this Friday' }]);
   assert.match(r.say, /candle lighting at/);
+  // Main 9 (hang up) is gone (owner, R1): it is not an option.
   r = await steps(d, ['123456#', '9']);
-  assert.equal(r.hangup, true);
+  assert.match(r.say, /That key is not an option/);
 });
 
 test('the demo never reaches a real service', async () => {

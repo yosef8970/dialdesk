@@ -185,7 +185,7 @@ test('by voice: "add milk to my shopping list" adds milk; "directions to Kings P
   let c = await login(srv);
   await c.press('8');
   let r = await c.sayWords('add milk to my shopping list');
-  assert.match(r.text, /^I'm transferring you to Shopping\. Add milk to your list\? Press 1\. To say it again, press 2\./, 'asked first, never added on its own');
+  assert.match(r.text, /^Add milk to your list\? Press 1\. To say it again, press 2\./, 'asked first, never added on its own');
   r = await c.press('1');
   assert.match(r.text, /^Added milk\. To pick its brand and size, press 1\. Or say the next item, or press star when done\./);
   r = await c.sayWords('eggs');
@@ -248,7 +248,7 @@ test('the minyan and car-service help each take under 30 seconds to say', () => 
   await c.press('2');
   await c.press('3');
   r = await c.press('0');
-  assert.match(r.text, /^Help\. You pay the driver\./);
+  assert.match(r.text, /^Help\. Call a car or taxi\. 1, taxis and car services near you\./);
   assert.ok(words(r.text) <= 70, `car help: ${words(r.text)} words`);
 }));
 
