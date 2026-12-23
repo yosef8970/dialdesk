@@ -66,11 +66,21 @@ jobs:
       - name: Deploy the Worker
         id: wk
         if: env.HAS_TWILIO == 'true' && env.HAS_WORKER == 'true'
+        # Exit code 3: the Cloudflare keys cannot work. The Worker is left as
+        # it is (the phone line and the site still update) and the reason is
+        # shown at the top of the run.
         run: |
-          node scripts/deploy-worker.js "$TW_DOMAIN"
+          set +e
+          node scripts/deploy-worker.js "$TW_DOMAIN" 2> worker-err.txt
+          code=$?
+          set -e
+          if [ "$code" = 3 ]; then echo "::warning::The Worker was not updated: $(cat worker-err.txt)"; exit 0; fi
+          if [ "$code" != 0 ]; then cat worker-err.txt; exit "$code"; fi
           echo "saved=1" >> "$GITHUB_OUTPUT"
         env:
           TW_DOMAIN: ${{ steps.tw.outputs.domain }}
+          TWILIO_API_KEY: ${{ secrets.TWILIO_API_KEY }}
+          TWILIO_API_SECRET: ${{ secrets.TWILIO_API_SECRET }}
           WORKER_SAVE: ${{ runner.temp }}/worker-before.js
           DIALDESK_VISITOR_KEY: ${{ secrets.DIALDESK_VISITOR_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
