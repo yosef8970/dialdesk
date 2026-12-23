@@ -19,7 +19,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Good (morning|afternoon|evening)(, and welcome to Dialdesk\. (The menus are new: press 0 to hear them\. )?How may I help you\?|\. (The menus are new: press 0 to hear them\. )?How may I help\? Say what you need, or press a key\. Email, 1\..* Help, 0\.$)/);
+  assert.match(r.text, /^Good (morning|afternoon|evening)(, and welcome to Dialjet\. (Dialdesk is now called Dialjet\. Nothing else changed\. )?(The menus are new: press 0 to hear them\. )?How may I help you\?|\. (Dialdesk is now called Dialjet\. Nothing else changed\. )?(The menus are new: press 0 to hear them\. )?How may I help\? Say what you need, or press a key\. Email, 1\..* Help, 0\.$)/);
   return c;
 }
 const NOW = Date.parse('2026-12-17T15:00:00Z');
@@ -47,7 +47,7 @@ test('Today menu: the date, the weather and the markets; no news', () => withSer
   r = await c.press('*');
   assert.match(r.text, /For the weather, press 1\./);
   r = await c.press('*');
-  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
+  assert.match(r.text, /Main menu|welcome to Dialjet|How may I help\?/);
   assert.equal(srv.calls.filter((x) => x.url.includes('news.google.com')).length, 0, 'no news is read');
   // Tester list 6, item 13: with no invest line chosen, 2 says how to choose one.
   const c2 = await login(srv);
@@ -89,7 +89,7 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   assert.match(r.text, /^Assistant\. Ask me anything, or tell me what to do, like: call ShopRite, send an email, or Mincha near home\. To go back, press star\./);
   assert.match(r.xml, /input="dtmf speech"/);
   r = await c.sayWords('the news please');
-  assert.match(r.text, /^Dialdesk does not read the news\. For the weather, press 1\./);
+  assert.match(r.text, /^Dialjet does not read the news\. For the weather, press 1\./);
   r = await c.press('*');
   await c.press('8');
   r = await c.sayWords('what is the weather');
@@ -209,7 +209,7 @@ test('any stock by name, and the invest-by-phone line', () => withServer(async (
   r = await c.sayWords('Shoprite');
   assert.match(r.text, /^I could not find a stock for Shoprite\./);
   r = await c.press('2');
-  assert.match(r.text, /Dialdesk only connects the call\. It never moves money.*Connecting you to my investing line\./);
+  assert.match(r.text, /Dialjet only connects the call\. It never moves money.*Connecting you to my investing line\./);
   assert.match(r.xml, /\+18455550123/);
   // Said on the main menu (8): straight to the stock.
   await c.dial(); await c.press(PIN);
@@ -301,13 +301,11 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   c = await login(srv);
   await c.silence();
   r = await c.silence();
-  assert.match(r.text, /^Here are your choices\. Email, 1\. Getting around, 2\. Shopping, 3\..*Calls and contacts, 4\..*Money, 7\. For more detail on any key, press 0 again\./);
+  assert.match(r.text, /^Here are your choices\. Email, 1\. Getting around, 2\. Shopping, 3\..*Calls and contacts, 4\..*Money, 7\. For help, press 0\./);
   assert.doesNotMatch(r.xml, /input="dtmf speech"/, 'after two pauses, keys only');
   c = await login(srv);
   r = await c.press('0');
-  assert.match(r.text, /^Help\. Here are your choices\. Email, 1\./);
-  r = await c.press('0');
-  assert.match(r.text, /^Here are your options in detail\. For email, packages and letters, press 1\./);
+  assert.match(r.text, /^Help\. Email, 1\./);
   c = await login(srv);
   r = await c.press('5');
   assert.match(r.text, /For the weather, press 1\. For the markets and dollar rates, press 2\./);

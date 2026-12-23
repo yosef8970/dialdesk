@@ -81,7 +81,7 @@ function rules(speech) {
   if (/^(?:is|are|will) (?:my|the) flights? (?:be )?(?:on time|leaving on time|on schedule)$/.test(t)) return { do: 'flights', sure: 1 };
   // "add yahrzeit candles", "buy milk", "order paper towels": a sentence
   // that starts with add, buy or order puts the item on the shopping list,
-  // even when it names something else Dialdesk knows (candles, shul).
+  // even when it names something else Dialjet knows (candles, shul).
   // "chat with a live Amazon agent", "talk to Amazon customer service",
   // "a representative at Verizon": contact that company (Calls and
   // contacts, 2). Only Shopasgo or Proclick by name is the errand agent.
@@ -148,6 +148,21 @@ function rules(speech) {
   if (/\b(send|wire|pay|transfer|give|zelle)\b.{0,30}(\bdollars?\b|\bbucks\b|\bmoney\b|\$\s?\d)/.test(t)) return { do: 'money', said: 1 };
   // "send an email to Mom", "write an email": say a new email.
   if (/\b(send|write|compose|start)\s+(an?\s+)?(new\s+)?(e ?mail|e-mail)\b|\b(e ?mail|e-mail)\s+(mom|dad|my \w+)\b/.test(t) && !/\b(from|did|has|have)\b/.test(t)) return { do: 'writemail' };
+  // "how many emails this week": a count and the top senders.
+  const howMany = t.match(/^how many (?:new )?e ?mails? (?:did i get |do i have |have i got |came in )?(this week|today|yesterday|this month)?$/);
+  if (howMany) return { do: 'mailcount', when: howMany[1] || 'this week' };
+  // "any bank emails", "any bills in my email": a search of the email.
+  if (/^(?:are there |do i have |did i get )?(?:any )?(?:e ?mails? from (?:my |the )?banks?|bank e ?mails?|e ?mails? about (?:my )?bank(?:ing)?)(?: this week| today| lately)?$/.test(t)) return { do: 'mailfind', what: 'bank' };
+  if (/^(?:are there |do i have |did i get )?(?:any )?bills? (?:in|by) (?:my )?e ?mails?$|^(?:any )?e ?mailed bills?$|^(?:any )?bills? that came (?:in|by) e ?mail$/.test(t)) return { do: 'mailfind', what: 'bills' };
+  // "what did Jane write", "what did Mendy send me".
+  const whatWrote = raw.match(/^what did\s+(.{2,40}?)\s+(?:write|send|e-?mail|say)(?:\s+me)?[.?!]*$/i);
+  if (whatWrote && !/^(?:i|you|we|they|it)$/i.test(whatWrote[1].trim())) return { do: 'mailfrom', name: whatWrote[1].trim() };
+  // "dollar to shekel": only that rate.
+  const fxw = t.match(/\b(?:dollars?|usd)\b.{0,20}\b(shekels?|euros?|pounds?|canadian(?: dollars?)?)\b|\b(shekels?|euros?|pounds?) (?:rate|exchange rate)\b|\bhow many (shekels?|euros?|pounds?)\b/);
+  if (fxw) { const w = fxw[1] || fxw[2] || fxw[3]; return { do: 'rate', cur: /^shek/.test(w) ? 'ILS' : /^euro/.test(w) ? 'EUR' : /^pound/.test(w) ? 'GBP' : 'CAD' }; }
+  // "contact Verizon": Contact a company (never the address book).
+  const contact = t.match(/^(?:please )?(?:contact|reach|get in touch with)\s+(?!my |the address|contacts?\b)(.{2,40})$/);
+  if (contact && !/^(?:someone|somebody|a company|customer service)$/.test(contact[1])) return { do: 'support', name: (raw.match(/^(?:please\s+)?(?:contact|reach|get in touch with)\s+(.{2,40})$/i) || [])[1] || contact[1] };
   // "did Jane write me", "has Jane emailed me".
   const wrote = t.match(/^(?:did|has|have) (.{2,40}?) (?:write|written|wrote|email|emailed|e-?mailed|send|sent) me(?: (?:anything|an email|a message|back))?$/);
   if (wrote) return { do: 'mailfrom', name: (raw.match(/^(?:did|has|have)\s+(.{2,40}?)\s+(?:write|written|wrote|email|emailed|e-?mailed|send|sent)\b/i) || [])[1] || wrote[1] };

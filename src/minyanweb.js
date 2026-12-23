@@ -163,7 +163,7 @@ async function searchArea(place, { serpKey = '', apiKey = '', fetchImpl = fetch,
     for (const l of Array.isArray(local) ? local : []) {
       const ph = digitsIn(l.phone || '')[0] || '';
       const g = l.gps_coordinates || {};
-      places.push({ name: cleanName(l.title), phone: ph, lat: Number(g.latitude), lng: Number(g.longitude), address: String(l.address || '').slice(0, 120), website: okUrl(l.website || '') ? String(l.website).slice(0, 200) : '', kind: String(l.type || ''), src: 'Google' });
+      places.push({ name: cleanName(l.title), phone: ph, phoneSrc: ph ? String(l.place_id ? 'Google Maps listing ' + l.place_id : l.links && l.links.directions || l.website || 'Google Maps listing').slice(0, 200) : '', lat: Number(g.latitude), lng: Number(g.longitude), address: String(l.address || '').slice(0, 120), website: okUrl(l.website || '') ? String(l.website).slice(0, 200) : '', kind: String(l.type || ''), src: 'Google' });
       rows.push(`${l.title || ''}, ${l.type || ''}, ${l.address || ''}, phone ${l.phone || 'none'}`);
     }
     for (const o of j.organic_results || []) {
@@ -173,7 +173,14 @@ async function searchArea(place, { serpKey = '', apiKey = '', fetchImpl = fetch,
       for (const t of timesIn(text, hostOf(o.link || ''))) snippetTimes.push({ ...t, title: cleanName(o.title) });
     }
   }
-  const inResults = new Set(rows.flatMap(digitsIn));
+  // Each number in the results, with the page (or listing) it is written on:
+  // a number is kept only with the page it came from (owner, Part F4).
+  const srcOf = new Map();
+  for (const r of rows) {
+    const link = (r.match(/\((https?:[^)\s]*)\)$/) || [])[1] || 'Google Maps listing';
+    for (const d of digitsIn(r)) if (!srcOf.has(d)) srcOf.set(d, link.slice(0, 200));
+  }
+  const inResults = { has: (d) => srcOf.has(d) };
   if (apiKey && rows.length && Date.now() - t0 < timeoutMs - 2000) {
     const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), Math.max(1500, timeoutMs - (Date.now() - t0)));
     try {
@@ -191,7 +198,8 @@ async function searchArea(place, { serpKey = '', apiKey = '', fetchImpl = fetch,
           const name = cleanName(x && x.name);
           if (!name) continue;
           const ph = String((x && x.phone) || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-          places.push({ name, phone: /^[2-9]\d{9}$/.test(ph) && inResults.has(ph) ? ph : '', address: '', website: okUrl(String((x && x.website) || '')) ? String(x.website).slice(0, 200) : '', kind: String((x && x.kind) || ''), note: String((x && x.note) || '').replace(/[<>]/g, '').slice(0, 120), src: 'the web' });
+          const okPh = /^[2-9]\d{9}$/.test(ph) && inResults.has(ph);
+          places.push({ name, phone: okPh ? ph : '', phoneSrc: okPh ? srcOf.get(ph) : '', address: '', website: okUrl(String((x && x.website) || '')) ? String(x.website).slice(0, 200) : '', kind: String((x && x.kind) || ''), note: String((x && x.note) || '').replace(/[<>]/g, '').slice(0, 120), src: 'the web' });
         }
       }
     } catch { /* keep the plain list */ } finally { clearTimeout(tm); }

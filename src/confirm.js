@@ -1,6 +1,6 @@
 'use strict';
 // Saying back what was heard (MENUS.md, "Heard"). The phone's speech
-// recognizer gives a confidence from 0 to 1 with each answer. Dialdesk:
+// recognizer gives a confidence from 0 to 1 with each answer. Dialjet:
 //   sure       -> says it back and goes on ("I heard ShopRite.")
 //   not sure   -> asks: "Did you say ShopRite? Press 1 for yes, 2 for no."
 //   no idea    -> asks again, a different way each time

@@ -18,7 +18,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\? Just say what you need, like Mincha near home, or call ShopRite\. Or press a key\. Email, 1\./);
+  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialjet\. How may I help you\? Just say what you need, like Mincha near home, or call ShopRite\. Or press a key\. Email, 1\./);
   assert.match(r.xml, /input="dtmf speech"/);
   return c;
 }
@@ -46,7 +46,7 @@ test('grouped menu: each group is short and star goes back', () => withServer(as
   r = await c.press('*');
   assert.match(r.text, /Main menu\./);
   r = await c.press('7');
-  assert.match(r.text, /^Money\. For your balances, press 1\. For spending and recent activity, press 2\. For bills and budget, press 3\. To pay someone through your bank's own phone line, press 4\. For help from an agent/);
+  assert.match(r.text, /^Money\. To pay someone through your bank's own phone line, press 4\. For help from an agent, like Shopasgo, press 5\. More features can be turned on from your website\./);
   r = await c.press('0');
   assert.match(r.text, /^Help\./);
   r = await c.press('*');                       // back to the same menu after help
@@ -93,7 +93,7 @@ test('flights: say from and to, type dates and people, hear the cheapest first w
   assert.match(r.text, /To have one of your agents book it for you, press 3\./);
   r = await c.press('3');
   assert.match(r.text, /No agents are saved yet/);
-  // Book: connect to United's own line; Dialdesk never pays.
+  // Book: connect to United's own line; Dialjet never pays.
   r = await c.press('1');
   assert.match(r.text, /You pay the airline yourself\. Connecting you to United\./);
   assert.match(r.xml || JSON.stringify(r), /8008648331/);
@@ -110,7 +110,7 @@ test('flights: no key means a plain message, and a bad date is explained', () =>
   const c = await login(srv);
   await c.press('2');
   const r = await c.press('4');
-  assert.match(r.text, /Flights need a free Serp A P I key\. Add it on your website, on the Connections page, box 8\./);
+  assert.match(r.text, /^Flights are not turned on\. More features can be turned on from your website\./);
 }, { DIALDESK_CONNECT: 'on' }));
 
 test('flights: round trip asks the return day and searches a round trip', () => withServer(async (srv) => {

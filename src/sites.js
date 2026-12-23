@@ -6,10 +6,10 @@
 // (runner/login-runner.js), never in Twilio.
 //
 // Passwords: typed once on the website, then locked in the owner's own
-// browser with the helper's public key, before the form is sent. Dialdesk
+// browser with the helper's public key, before the form is sent. Dialjet
 // (Twilio) keeps only the locked copy and cannot open it. Only the helper
 // can, with its private key, which the owner saved as a GitHub secret
-// (DIALDESK_LOGIN_KEY) and which Dialdesk never had. The locked copy also
+// (DIALDESK_LOGIN_KEY) and which Dialjet never had. The locked copy also
 // names the website it is for, and the helper types it only there.
 //
 // Hard limits (runner/login-runner.js): reads only, never clicks pay,
@@ -29,7 +29,12 @@ const FRESH_MS = 20 * 3600 * 1000;
 // After one of these, the daily check leaves the site alone until the owner
 // saves it again on the website: banks lock an account after a few wrong
 // passwords, and a site that asks for a code would text one every morning.
-const PAUSE = /^(code|robot|wrong|blocked|keybad)$/;
+const PAUSE = /^(code|robot|approve|card|wrong|blocked|keybad)$/;
+// A stop the owner has to handle on the website itself: a code, a robot
+// check, an approval on the phone or a card number. Counted in a row.
+const ASKED = /^(code|robot|approve|card)$/;
+const STREAK_MAX = 3;
+const streakStopped = (r) => Boolean(r && Number(r.n || 0) >= STREAK_MAX);
 const paused = (r) => Boolean(r && PAUSE.test(String(r.st || '')));
 // A wrong password is never tried again, not even when asked for.
 const wrongPw = (r) => Boolean(r && r.st === 'wrong');
@@ -84,11 +89,36 @@ function cleanLocked(ct) {
     return String(ct);
   } catch { return ''; }
 }
-const cleanName = (s) => String(s || '').replace(/[^\p{L}\p{N} .,'&()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+const cleanName = (s) => niceName(String(s || '').replace(/[^\p{L}\p{N} .,'&()-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40));
+// "pseg" becomes "Pseg", "con edison" "Con Edison"; a name typed with
+// capitals ("PSE&G", "eBay") stays as typed.
+function niceName(s) {
+  const t = String(s || '');
+  return t === t.toLowerCase() ? t.replace(/(^|[\s(&-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : t;
+}
+// Big stores (owner, A7): they almost always block automatic sign-ins from
+// servers and have no bill; their orders come from email (Email, packages).
+// Only the store's own shop (www. or bare): a store card's bill site, like
+// rcam.target.com, is a real bill and gets no warning.
+const BIG_STORES = [['Amazon', 'amazon.com'], ['Walmart', 'walmart.com'], ['Target', 'target.com'], ['Best Buy', 'bestbuy.com'], ['eBay', 'ebay.com'], ['Costco', 'costco.com'], ['Home Depot', 'homedepot.com'], ["Lowe's", 'lowes.com'], ["Kohl's", 'kohls.com'], ["Macy's", 'macys.com'], ['Wayfair', 'wayfair.com'], ['Etsy', 'etsy.com'], ['Temu', 'temu.com'], ['Shein', 'shein.com'], ['Chewy', 'chewy.com'], ["Sam's Club", 'samsclub.com'], ['Newegg', 'newegg.com'], ['Staples', 'staples.com']];
+function bigStore(url, name) {
+  let h = '';
+  try { h = new URL(String(url || '')).hostname.toLowerCase(); } catch { h = ''; }
+  const n = String(name || '').toLowerCase().replace(/[^a-z]/g, '');
+  for (const [label, d] of BIG_STORES) {
+    if (h && (h === d || h === 'www.' + d || h === 'smile.' + d)) return label;
+    if (n && n === label.toLowerCase().replace(/[^a-z]/g, '')) return label;
+  }
+  return '';
+}
+const bigStoreSay = (label) => `${label} almost always blocks automatic sign-ins from servers like the helper's, and it has no bill to read. Your ${label} orders come from your email instead: on your website, Email, then packages. To add it anyway, check "Add it anyway" and click Lock and save again.`;
 
-async function addSite(store, { name, url, read, ct, id: again }) {
+async function addSite(store, { name, url, read, ct, id: again, anyway = false }) {
   const v = await load(store);
   if (!v.pub) return { ok: false, why: 'no-key' };
+  // A big store: warned first, added only when the owner says so.
+  const big = !again && !anyway ? bigStore(url, name) : '';
+  if (big) return { ok: false, why: 'big', store: big };
   const old = again ? v.list.findIndex((x) => x.id === String(again)) : -1;
   if (again && old < 0) return { ok: false, why: 'gone' };
   if (old < 0 && v.list.length >= MAX_SITES) return { ok: false, why: 'full' };
@@ -133,7 +163,7 @@ function verify(pub, p, jid, t, body, sigB64) {
     return crypto.verify('sha256', Buffer.from(`${p}|${jid}|${t}|${body || ''}`), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(String(sigB64 || ''), 'base64'));
   } catch { return false; }
 }
-const ST = /^(ok|code|robot|wrong|nologin|failed|blocked|keybad)$/;
+const ST = /^(ok|code|robot|approve|card|wrong|nologin|failed|blocked|keybad)$/;
 // Facts as they come back: short labels and values, no long numbers.
 function cleanFacts(raw) {
   let a = [];
@@ -200,7 +230,10 @@ async function runnerRequest(params, { store, log = () => {}, now = Date.now }) 
     const st = String(params.st);
     const old = f[id] || {};
     const acts = st === 'ok' && hasActs ? cleanActs(params.acts) : null;
-    f[id] = { t: now(), st, facts: st === 'ok' ? cleanFacts(params.facts) : old.facts || [], ft: st === 'ok' ? now() : old.ft || 0, acts: acts ? acts.list : old.acts || [] };
+    // n: robot checks or code requests in a row; after 3 the page says once
+    // that daily checks stopped (owner, A7).
+    const n = ASKED.test(st) ? Math.min(99, Number(old.n || 0) + 1) : 0;
+    f[id] = { t: now(), st, facts: st === 'ok' ? cleanFacts(params.facts) : old.facts || [], ft: st === 'ok' ? now() : old.ft || 0, acts: acts ? acts.list : old.acts || [], ...(n ? { n } : {}) };
     // The chosen click: done, or still waiting (said on the phone).
     const want = await store.get(CLICK_KEY(id)).catch(() => null);
     if (want) {
@@ -228,13 +261,17 @@ async function startCheck({ store, token, repo, base, ids, fetchImpl, jid = '' }
 }
 
 // ---------- spoken ----------
+// What stopped it, in the owner's words (A7). The helper stops at each of
+// these: it never types a code or card number and never approves anything.
 const WHY = {
-  code: 'it asked for a code, so it stopped. Codes are never typed by Dialdesk; check that one yourself',
-  robot: 'the website showed a robot check, so it stopped',
+  code: 'the website asked for a code sent to your phone. Dialjet never types codes; check that one yourself',
+  robot: 'the website showed a robot check. Dialjet never gets past one; check that one yourself',
+  approve: 'the website asked to approve on your phone. Dialjet never approves a sign-in; check that one yourself',
+  card: 'the website asked for a card number. Dialjet never types card numbers; check that one yourself',
   wrong: 'the website did not accept the user name or password. Change them on your website, under Money, Bills on websites',
   nologin: 'it could not find where to sign in',
   failed: 'the website did not load',
-  blocked: 'that page asked for something Dialdesk never does, so it stopped',
+  blocked: 'that page asked for something Dialjet never does, so it stopped',
   keybad: 'the helper\'s key does not match. Set up the login helper again under Money, Bills on websites',
 };
 const PAUSED_SAY = 'Daily checks of this one are paused until you update it on your website';
@@ -273,7 +310,8 @@ function factSay(x, nowMs) {
 }
 // Past due first: it matters most.
 const pastFirst = (facts) => (facts || []).slice().sort((a, b) => (/past due/i.test(b.l) ? 1 : 0) - (/past due/i.test(a.l) ? 1 : 0));
-function siteSay(site, f, nowMs) {
+function siteSay(site0, f, nowMs) {
+  const site = { ...site0, name: niceName(site0.name) };
   if (!f) return `${site.name}: not checked yet.`;
   if (f.st === 'saved') return `${site.name}: saved again, not checked yet.`;
   const fx = pastFirst(f.facts).map((x) => factSay(x, nowMs)).join('. ');
@@ -282,7 +320,8 @@ function siteSay(site, f, nowMs) {
   const acts = na ? ` ${na === 1 ? 'One offer or call-back button' : `${na} offers or call-back buttons`} on the page.` : '';
   if (f.st === 'ok') return `${site.name}, checked ${ago(f.t, nowMs)}.${ck} ${fx ? `${fx}.` : 'No amount or date was found on the page.'}${acts}`;
   const old = fx ? ` Last time, ${ago(f.ft, nowMs)}: ${fx}.` : '';
-  return `${site.name}: the last check, ${ago(f.t, nowMs)}, did not finish: ${WHY[f.st] || 'it stopped'}.${paused(f) ? ` ${PAUSED_SAY}.` : ''}${old}`;
+  const why = streakStopped(f) ? `${f.n} checks in a row hit a robot check or a code request, so Dialjet stopped checking it every day. The last one: ${WHY[f.st] || 'it stopped'}` : WHY[f.st] || 'it stopped';
+  return `${site.name}: the last check, ${ago(f.t, nowMs)}, did not finish: ${why}.${paused(f) ? ` ${PAUSED_SAY}.` : ''}${old}`;
 }
 // For "bills due": a due date and an amount from a website account.
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -320,4 +359,4 @@ function billsFromSites(v, f, nowMs) {
   return out;
 }
 
-module.exports = { safeAct, cleanActs, chooseClick, CLICK_KEY, PAUSE, paused, wrongPw, centsOf, factSay, SITES_KEY, FACTS_KEY, MAX_SITES, load, facts, setKeys, addSite, removeSite, setOn, checkPub, cleanUrl, cleanLocked, cleanFacts, verify, runnerRequest, startCheck, siteSay, billsFromSites, dueOf, WHY };
+module.exports = { niceName, bigStore, bigStoreSay, BIG_STORES, ASKED, STREAK_MAX, streakStopped, safeAct, cleanActs, chooseClick, CLICK_KEY, PAUSE, paused, wrongPw, centsOf, factSay, SITES_KEY, FACTS_KEY, MAX_SITES, load, facts, setKeys, addSite, removeSite, setOn, checkPub, cleanUrl, cleanLocked, cleanFacts, verify, runnerRequest, startCheck, siteSay, billsFromSites, dueOf, WHY };

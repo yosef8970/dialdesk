@@ -1,5 +1,5 @@
 'use strict';
-// Which Dialdesk this is (tester list 6, item 7). scripts/build-twilio.js
+// Which Dialjet this is (tester list 6, item 7). scripts/build-twilio.js
 // replaces this module in the deployed bundle with the build's commit and
 // date and the What's new list (whatsnew.json) as it was then. Here, from the
 // source folder (tests and the local server), it reads whatsnew.json.

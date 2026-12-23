@@ -26,11 +26,8 @@ async function signIn(srv) {
 test('main menu: each key once, no duplicates: 1 email and letters, 4 calls and contacts, 7 money; the assistant is just talking', () => withServer(HOME, async (srv) => {
   const c = await signIn(srv);
   let r = await c.press('0');
-  assert.match(r.text, /Email, 1\. Getting around, 2\. Shopping, 3\. Calls and contacts, 4\. Today, 5\. Minyan and zmanim, 6\. Money, 7\. For more detail/);
-  assert.doesNotMatch(r.text, /Ask the assistant|Hang up/, 'MENUS.md: the main menu reads 7 choices and help');
-  r = await c.press('0');
-  assert.match(r.text, /For email, packages and letters, press 1\..*To find a phone number, reach a company or call someone, press 4\..*For bank balances and paying someone, press 7\./);
-  assert.doesNotMatch(r.text, /press 8\./);
+  assert.match(r.text, /Email, 1\. Getting around, 2\. Shopping, 3\. Calls and contacts, 4\. Today, 5\. Minyan and zmanim, 6\. Money, 7\. Star goes back/);
+  assert.doesNotMatch(r.text, /Ask the assistant|Hang up|8\./, 'MENUS.md: the main menu reads 7 choices and help');
   // No key is said twice on one menu.
   for (const keys of [['1'], ['4'], ['7']]) {
     const k = await signIn(srv);
@@ -110,7 +107,7 @@ test('phone finder: a help line or government program is looked up on the offici
 test('Money: 1 balances always in the same place, 4 pay someone; never moves money itself', () => withServer(HOME, async (srv) => {
   const c = await signIn(srv);
   let r = await c.press('7');
-  assert.match(r.text, /^Money\. For your balances, press 1\. For spending and recent activity, press 2\. For bills and budget, press 3\. To pay someone through your bank's own phone line, press 4\./);
+  assert.match(r.text, /^Money\. To pay someone through your bank's own phone line, press 4\./, 'no bank linked: 1 to 3 are left out (Dialjet D)');
   assert.doesNotMatch(r.text, /letter/i, 'letters are in Email now');
   r = await c.press('1');
   assert.match(r.text, /Bank balances|No bank is linked|private/);

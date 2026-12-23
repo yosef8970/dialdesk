@@ -1,7 +1,7 @@
 'use strict';
 // Tester list 6, items 5 and 7-10: every private page shows the support
 // address and the version; the home page shows a card when GitHub has a
-// newer Dialdesk (read at most once a day, never updating by itself).
+// newer Dialjet (read at most once a day, never updating by itself).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
@@ -36,20 +36,20 @@ test('every private page: the support address and the version', async () => {
   await post({ a: 'login', pin: PIN });
   for (const p of ['home', 'features', 'connect']) {
     const r = await post({ p });
-    assert.match(r.body, /Something not working\? Email <a href="mailto:hello@mydialdesk\.com">hello@mydialdesk\.com<\/a>\. A virtual assistant reads every message, and fixes go to mydialdesk\.com and GitHub\. Your website tells you here when an update is ready\./);
+    assert.match(r.body, /Something not working\? Email <a href="mailto:hello@godialjet\.com">hello@godialjet\.com<\/a>\. A virtual assistant reads every message, and fixes go to godialjet\.com and GitHub\. Your website tells you here when an update is ready\./);
     assert.doesNotMatch(r.body, /fixes go out as soon as they pass their checks/, 'not true for an owner\'s own copy');
-    assert.match(r.body, /Your Dialdesk: version of [A-Z][a-z]+ \d{1,2}, 20\d\d/);
+    assert.match(r.body, /Your Dialjet: version of [A-Z][a-z]+ \d{1,2}, 20\d\d/);
   }
 });
 
-test('home page: a newer Dialdesk on GitHub shows the update card; checked once a day', async () => {
+test('home page: a newer Dialjet on GitHub shows the update card; checked once a day', async () => {
   const newer = [{ id: mine + '-z', date: 'later', text: 'Taxis <b>faster</b>.', mailScript: true }, ...VERSION.news];
   const { post, asked } = setup(newer);
   await post({ a: 'login', pin: PIN });
   let r = await post({ p: 'home' });
-  assert.match(r.body, /A newer Dialdesk is available/);
+  assert.match(r.body, /A newer Dialjet is available/);
   assert.match(r.body, /<li>Taxis &lt;b&gt;faster&lt;\/b&gt;\.<\/li>/, 'GitHub text is escaped');
-  assert.match(r.body, /Update my Dialdesk to the latest version from https:\/\/github\.com\/yosef8970\/dialdesk\. Read LESSONS\.md first\./);
+  assert.match(r.body, /Update my Dialjet to the latest version from https:\/\/github\.com\/yosef8970\/dialdesk\. Read LESSONS\.md first\./);
   assert.match(r.body, /The email script changed too/);
   r = await post({ p: 'home' });
   assert.equal(asked.filter((u) => u.includes('whatsnew.json')).length, 1, 'at most once a day');
@@ -59,11 +59,11 @@ test('home page: up to date, or GitHub not reachable: no card', async () => {
   let { post } = setup(VERSION.news);
   await post({ a: 'login', pin: PIN });
   let r = await post({ p: 'home' });
-  assert.doesNotMatch(r.body, /A newer Dialdesk/);
+  assert.doesNotMatch(r.body, /A newer Dialjet/);
   ({ post } = setup('not a list'));
   await post({ a: 'login', pin: PIN });
   r = await post({ p: 'home' });
-  assert.doesNotMatch(r.body, /A newer Dialdesk/);
+  assert.doesNotMatch(r.body, /A newer Dialjet/);
 });
 
 test('What\'s new: newest first, plain one-liners, shown on mydialdesk.com', () => {

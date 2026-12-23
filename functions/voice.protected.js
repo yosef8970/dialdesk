@@ -18,7 +18,7 @@ function greeting(env) {
   const base = String(env.DIALDESK_BASE_URL || '').replace(/\/$/, '');
   if (!/^https:\/\//.test(base)) return null;
   const len = /^(6|7|8|9|10|11|12)$/.test(String(env.DIALDESK_PIN_LENGTH || '')) ? Number(env.DIALDESK_PIN_LENGTH) : 0;
-  const words = len ? 'Welcome to Dialdesk. Enter your PIN.' : 'Welcome to Dialdesk. Enter your PIN, then press pound.';
+  const words = len ? 'Welcome to Dial jet. Enter your PIN.' : 'Welcome to Dial jet. Enter your PIN, then press pound.';
   const voice = env.DIALDESK_VOICE || 'Polly.Joanna-Neural';
   return `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="dtmf" action="${esc(base + '/voice?p=1')}" method="POST" numDigits="${len || 12}" finishOnKey="#" timeout="10" actionOnEmptyResult="true"><Say voice="${esc(voice)}">${esc(words)}</Say></Gather></Response>`;
 }
@@ -52,7 +52,7 @@ exports.handler = async function (context, event, callback) {
     // Names and places only, never values: like "ivr.js:1746".
     const at = (/([\w.-]+\.js):(\d+)/.exec(String((e && e.stack) || '').split('\n').slice(1).join(' ')) || []).slice(1, 3).join(':');
     console.log(JSON.stringify({ dialdesk: 'fatal', kind: e.kind || 'config', at }));
-    res.setBody('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Dialdesk is not available right now. Goodbye.</Say><Hangup/></Response>');
+    res.setBody('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Dial jet is not available right now. Goodbye.</Say><Hangup/></Response>');
   }
   return callback(null, res);
 };

@@ -40,13 +40,13 @@ test('fresh install: the first call from the website (PIN, 5, 1, ZIP) gives the 
 test('fresh install: every main-menu key answers, and what is not connected says where to connect it', () => bare(async (srv) => {
   // [keys, what the caller must hear]
   const want = [
-    [['1'], /Email is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connections page/],
+    [['1'], /Email is not connected yet\. To add it, open your Dialjet website, sign in, and go to the Connections page/],
     [['2'], /^Getting around\. /],
     [['2', '1'], /Directions need Google Maps, on your website, on the Connections page/],
     // Connecting calls is on in a fresh install (tester list 6, item 1).
     [['2', '2'], /Places nearby need Google Maps, on your website, on the Connections page/],
     [['2', '3'], /^Call a car or taxi\. For taxis and car services near you/],
-    [['2', '4'], /Flights need a free Serp A P I key\. Add it on your website, on the Connections page/],
+    [['2', '4'], /^Flights are not turned on\. More features can be turned on from your website\./],
     [['3'], /^Shopping\. /],
     [['4'], /^Calls and contacts\. /],
     [['4', '1'], /Finding a phone number by name needs Google Maps, on your website, on the Connections page/],
@@ -54,9 +54,9 @@ test('fresh install: every main-menu key answers, and what is not connected says
     [['5'], /^Today is /],
     [['6'], /^Minyan and zmanim\. /],
     [['7'], /^Money\. /],
-    [['7', '1'], /Bank balances are not set up\. To hear them by phone, link your bank on your website, under Money, Banks and budget/],
+    [['7', '1'], /^Bank balances are not turned on\. More features can be turned on from your website\./],
     [['8'], /^Assistant\. /],
-    [['0'], /^Help\. Here are your choices\. /],
+    [['0'], /^Help\. Email, 1\. /],
   ];
   for (const [keys, re] of want) {
     const c = await signIn(srv);
@@ -132,10 +132,10 @@ test('public text no longer says email is read-only; the bank stays read-only; t
   assert.match(prompt, /save it as a trusted number/);
   assert.match(prompt, /Monitor > Logs > Errors/);
   assert.match(prompt, /record its version/);
-  assert.match(prompt, /1\. Get the Dialdesk code from its GitHub repository, https:\/\/github\.com\/yosef8970\/dialdesk, and run its tests\./);
+  assert.match(prompt, /1\. Get the Dialjet code from its GitHub repository, https:\/\/github\.com\/yosef8970\/dialdesk, and run its tests\./);
   assert.match(prompt, /The optional login helper is meant for utilities, phone and store accounts/);
   assert.doesNotMatch(prompt, /never signs in to a bank/);
-  assert.match(prompt, /Dialdesk never moves money\. For banks, use Plaid \(read-only\)\. To pay someone, it connects your call to Gelt or your bank's own phone line, where you finish it yourself\. To hear balances, you link your bank yourself on Plaid's own page \(read-only\)\./);
+  assert.match(prompt, /Dialjet never moves money\. For banks, use Plaid \(read-only\)\. To pay someone, it connects your call to Gelt or your bank's own phone line, where you finish it yourself\. To hear balances, you link your bank yourself on Plaid's own page \(read-only\)\./);
   // Maps: both places say Claude sets it up.
   assert.match(g, /Google Cloud \(a Maps key; Claude sets it up with you\)/);
   assert.match(g, /Claude sets up Google Maps for you\./);
@@ -191,20 +191,20 @@ test('Worker: public pages are cached at the edge (5 minutes fresh, then stale w
   try {
     const w = await loadWorker();
     const e = fakeEdge();
-    let r = await w.fetch(new Request('https://mydialdesk.com/', { headers: { cookie: 'dd=signed-in' } }), {}, e.ctx);
+    let r = await w.fetch(new Request('https://godialjet.com/', { headers: { cookie: 'dd=signed-in' } }), {}, e.ctx);
     await e.settle();
     assert.equal(r.headers.get('x-edge-cache'), 'miss');
     assert.equal(r.headers.get('cache-control'), 'public, max-age=300, stale-while-revalidate=86400');
-    assert.equal(await r.text(), '<p>page from https://mydialdesk.com</p>');
+    assert.equal(await r.text(), '<p>page from https://godialjet.com</p>');
     assert.equal(e.hits.length, 1);
     assert.equal(e.hits[0].u, 'https://example.twil.io/shop?p=guide');
     assert.ok(!e.hits[0].cookie, 'no cookie goes to the private site from a cached page');
-    r = await w.fetch(new Request('https://mydialdesk.com/'), {}, e.ctx);
+    r = await w.fetch(new Request('https://godialjet.com/'), {}, e.ctx);
     assert.equal(r.headers.get('x-edge-cache'), 'hit');
     assert.equal(e.hits.length, 1, 'served from the edge');
     for (const p of ['/how-it-works', '/gmail-on-a-kosher-phone', '/landline', '/guide', '/llms.txt', '/sitemap.xml']) {
-      await w.fetch(new Request('https://mydialdesk.com' + p), {}, e.ctx); await e.settle();
-      r = await w.fetch(new Request('https://mydialdesk.com' + p), {}, e.ctx);
+      await w.fetch(new Request('https://godialjet.com' + p), {}, e.ctx); await e.settle();
+      r = await w.fetch(new Request('https://godialjet.com' + p), {}, e.ctx);
       assert.equal(r.headers.get('x-edge-cache'), 'hit', p);
     }
     // Old copy: served at once, and a new one loads in the background.
@@ -212,14 +212,14 @@ test('Worker: public pages are cached at the edge (5 minutes fresh, then stale w
     try {
       Date.now = () => real() + 301 * 1000;
       const before = e.hits.length;
-      r = await w.fetch(new Request('https://mydialdesk.com/'), {}, e.ctx);
+      r = await w.fetch(new Request('https://godialjet.com/'), {}, e.ctx);
       assert.equal(r.headers.get('x-edge-cache'), 'stale');
       await e.settle();
       assert.equal(e.hits.length, before + 1);
     } finally { Date.now = real; }
     // Never cached: /shop, a query, a form.
     const n = e.saved.size;
-    for (const req of [new Request('https://mydialdesk.com/shop'), new Request('https://mydialdesk.com/shop?p=home'), new Request('https://mydialdesk.com/?x=1'), new Request('https://mydialdesk.com/', { method: 'POST', body: 'a=login' })]) {
+    for (const req of [new Request('https://godialjet.com/shop'), new Request('https://godialjet.com/shop?p=home'), new Request('https://godialjet.com/?x=1'), new Request('https://godialjet.com/', { method: 'POST', body: 'a=login' })]) {
       r = await w.fetch(req, {}, e.ctx); await e.settle();
       assert.equal(r.headers.get('x-edge-cache'), null, req.method + ' ' + req.url);
     }

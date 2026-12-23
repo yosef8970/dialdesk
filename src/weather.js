@@ -6,7 +6,7 @@ const { timed } = require('./net');
 // Forecasts are cached for 15 minutes per location.
 
 const CACHE_MS = 15 * 60 * 1000;
-const UA = 'Dialdesk private landline assistant';
+const UA = 'Dialjet private landline assistant';
 
 class WeatherError extends Error {
   constructor(kind, status) {

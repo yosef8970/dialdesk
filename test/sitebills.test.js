@@ -53,7 +53,7 @@ test('10 sample bill pages: amount, due date and speech', () => {
   r = run('far');
   assert.equal(r.bill.a, 6120); assert.equal(r.bill.due, '2027-01-07');
   r = run('pastdue');
-  assert.match(r.say, /^pastdue, checked .*?\. Past due amount: 40 dollars\./, 'past due is said first');
+  assert.match(r.say, /^Pastdue, checked .*?\. Past due amount: 40 dollars\./, 'past due is said first');
   assert.equal(r.bill.a, 9500);
   r = run('acctnum');
   assert.equal(r.bill.a, 8850, 'a phone bill with only "Balance" is not 0');

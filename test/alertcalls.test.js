@@ -46,8 +46,8 @@ test('one call for a chosen, checked alert; never for a look-alike, unchecked or
   assert.equal(r, 'called');
   assert.equal(log.length, 1);
   assert.equal(log[0].To, '+17325550100');
-  assert.equal(log[0].From, '+17325550199', 'from Dialdesk\'s own line');
-  assert.match(log[0].Twiml, /This is Dialdesk with an alert\. You received 40 dollars from Sarah with Zelle\./);
+  assert.equal(log[0].From, '+17325550199', 'from Dialjet\'s own line');
+  assert.match(log[0].Twiml, /This is Dialjet with an alert\. You received 40 dollars from Sarah with Zelle\./);
   assert.doesNotMatch(log[0].Twiml, /900|bill of 50|flight/);
   assert.equal(await calls.check({ env, store, fetchImpl: fakeTwilio(log), now: () => TUE_10AM + 3600000 }), 'none');
   assert.equal(log.length, 1);

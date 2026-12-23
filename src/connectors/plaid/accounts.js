@@ -1,7 +1,7 @@
 'use strict';
 // Every linked account, sorted into kinds the owner can ask for by phone:
 // checking, savings, certificates of deposit, investments, credit cards and
-// loans. Uses only the numbers Dialdesk keeps (type, subtype, last 4
+// loans. Uses only the numbers Dialjet keeps (type, subtype, last 4
 // digits, balances and the bank's name); never account numbers.
 
 const KINDS = ['chk', 'sav', 'cd', 'inv', 'card', 'loan', 'other'];

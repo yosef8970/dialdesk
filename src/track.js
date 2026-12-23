@@ -2,7 +2,7 @@
 // Live package tracking from the carrier, through Ship24 (ship24.com), which
 // reads U P S, U S P S, FedEx, D H L, Amazon and 1,500 other carriers. The
 // owner connects a free Ship24 key on the website (Connections page); the free
-// plan covers 10 packages a month, so Dialdesk counts each new tracking
+// plan covers 10 packages a month, so Dialjet counts each new tracking
 // number and stops at the limit. A result is kept 2 hours.
 
 const MONTH_KEY = (d) => 'trk-used:' + new Date(d).toISOString().slice(0, 7);

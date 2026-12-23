@@ -88,7 +88,7 @@ test('zmanim are the same whatever time zone the server runs in', () => {
 test('after 5 calls the greeting is short; the full list is still on 0', () => withServer(async (srv) => {
   for (let i = 0; i < 5; i++) {
     const c = await login(srv);
-    assert.match(c.greeting, /, and welcome to Dialdesk\. How may I help you\? Just say what you need, like Mincha near home, or call ShopRite\. Or press a key\. Email, 1\./);
+    assert.match(c.greeting, /, and welcome to Dialjet\. How may I help you\? Just say what you need, like Mincha near home, or call ShopRite\. Or press a key\. Email, 1\./);
   }
   const c = await login(srv);
   // Short: no example, just the keys in a few words.

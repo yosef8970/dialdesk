@@ -1,5 +1,5 @@
 'use strict';
-// Settings changed on the Dialdesk website (stored in Twilio Sync under
+// Settings changed on the Dialjet website (stored in Twilio Sync under
 // "settings"). They override the Twilio environment settings for each call.
 // Safety: limits can only be LOWERED here, never raised above what the
 // Twilio settings allow; nothing here can turn on money transfers.
@@ -18,6 +18,7 @@ const VOICES = {
   'Polly.Matthew-Generative': 'Matthew (man) – most natural, about 4 times the voice cost',
 };
 const RATES = { 0: 'Slow', 1: 'A little slow', 2: 'Normal', 3: 'Fast' };
+const PRON = { ashkenazi: 'Ashkenazi (Shabbos, Beis Medrash)', sephardi: 'Sephardi (Shabbat, Beit Midrash)' }; // Part E5
 const BANKS = ['Capital One', 'Chase', 'Bank of America', 'Wells Fargo', 'Citi', 'TD Bank'];
 
 // Email folders heard on the phone (Email, then 3). Ready-made ones the
@@ -30,7 +31,7 @@ const FOLDER_PRESETS = [
   { id: 'orders', name: 'Orders and deliveries', q: 'in:inbox (category:purchases OR order OR shipped OR delivery OR tracking) newer_than:60d', on: true },
   { id: 'offers', name: 'Offers and promotions', q: 'category:promotions', on: true },
   { id: 'banking', name: 'Banking', q: 'in:inbox (bank OR zelle OR deposit OR withdrawal OR "credit card" OR "account alert" OR "transaction") newer_than:60d', on: false },
-  // No "Security codes" folder: Dialdesk never reads 2FA codes out loud.
+  // No "Security codes" folder: Dialjet never reads 2FA codes out loud.
   { id: 'health', name: 'Doctors and health', q: 'in:inbox (doctor OR appointment OR pharmacy OR prescription OR "lab results" OR clinic) newer_than:90d', on: false },
   { id: 'travel', name: 'Travel', q: 'in:inbox (flight OR "boarding pass" OR hotel OR reservation OR itinerary OR booking) newer_than:90d', on: false },
   { id: 'gov', name: 'Government and taxes', q: 'in:inbox (IRS OR tax OR DMV OR "social security" OR medicare OR medicaid OR county OR court) newer_than:90d', on: false },
@@ -71,7 +72,7 @@ const AREAS = [
   // but it is not read as a choice (owner, Dec 23).
   { key: '8', id: 'ask', name: 'Ask the assistant', say: 'To ask the assistant anything, or say what you want', hidden: true },
 ];
-const DEFAULTS = { off: [], connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], agents: [], mailTo: [], faxTo: [], folders: null, news: ['gnews', 'ywn'], stocks: [], investPhone: '', investName: '' };
+const DEFAULTS = { pron: 'ashkenazi', pronFixes: [], off: [], connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], agents: [], mailTo: [], faxTo: [], folders: null, news: ['gnews', 'ywn'], stocks: [], investPhone: '', investName: '' };
 
 const clip = (v, n = 80) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d; };
@@ -86,6 +87,7 @@ function fromForm(p) {
     speech: p.speech === 'on',
     voice: p.voice,
     rate: p.rate,
+    pron: p.pron, // Part E5: Ashkenazi or Sephardi pronunciation
     bank: p.bank,
     homeZip: p.homeZip,
     orderLimit: p.orderLimit,
@@ -106,6 +108,10 @@ function clean(s = {}) {
   for (const k of ['connect', 'shopSpeech', 'speech']) if (typeof s[k] === 'boolean') out[k] = s[k];
   if (VOICES[s.voice]) out.voice = s.voice;
   out.rate = num(s.rate, 0, 3, DEFAULTS.rate);
+  // Part E5/E6: pronunciation of Hebrew words, and the owner's own fixes
+  // (a word and how to say it), from Settings, Pronunciation.
+  out.pron = PRON[s.pron] ? s.pron : DEFAULTS.pron;
+  out.pronFixes = Array.isArray(s.pronFixes) ? s.pronFixes.map(require('./hebrew-words').cleanFix).filter(Boolean).slice(0, 40) : [];
   out.bank = BANKS.includes(s.bank) ? s.bank : '';
   out.homeZip = /^\d{5}$/.test(String(s.homeZip || '')) && lookupZip(s.homeZip) ? String(s.homeZip) : '';
   out.orderLimit = num(s.orderLimit, 1, 1000, DEFAULTS.orderLimit);
@@ -170,6 +176,8 @@ function applySettings(env, saved) {
     DIALDESK_SPEECH: s.speech ? 'on' : 'off',
     DIALDESK_VOICE: s.voice,
     DIALDESK_RATE: String(s.rate),
+    DIALDESK_PRON: s.pron, // Part E5
+    DIALDESK_PRON_FIXES: JSON.stringify(s.pronFixes), // Part E6
     DIALDESK_ORDER_LIMIT: cap('DIALDESK_ORDER_LIMIT', 150, s.orderLimit),
     DIALDESK_MONTH_LIMIT: cap('DIALDESK_MONTH_LIMIT', 300, s.monthLimit),
     DIALDESK_AI_LIMIT: cap('DIALDESK_AI_LIMIT', 20, s.aiLimit),
@@ -195,4 +203,4 @@ function applySettings(env, saved) {
   return out;
 }
 
-module.exports = { AREAS, DEFAULTS, VOICES, RATES, BANKS, FOLDER_PRESETS, MAX_FOLDERS, fromForm, clean, applySettings, cleanPayee, cleanCar, folderList, wordsQuery };
+module.exports = { AREAS, DEFAULTS, VOICES, RATES, PRON, BANKS, FOLDER_PRESETS, MAX_FOLDERS, fromForm, clean, applySettings, cleanPayee, cleanCar, folderList, wordsQuery };

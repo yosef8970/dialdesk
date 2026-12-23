@@ -3,7 +3,7 @@
 // robot check, a blocked page or a bad key pauses the daily check until the
 // owner saves that website again; a wrong password is never tried again,
 // even on request; the same-website check uses the Public Suffix List and
-// the frame that holds each box; the helper's Dialdesk address is fixed.
+// the frame that holds each box; the helper's Dialjet address is fixed.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
@@ -124,7 +124,7 @@ test('boxes inside a frame from another website are never typed into; the user n
   assert.deepEqual(typed, [], 'nothing typed anywhere');
 });
 
-test('the helper\'s Dialdesk address comes from the repository variable, never from the start request', () => {
+test('the helper\'s Dialjet address comes from the repository variable, never from the start request', () => {
   const yml = fs.readFileSync(path.join(__dirname, '..', 'runner', 'login.yml'), 'utf8');
   assert.match(yml, /SITE: \$\{\{ vars\.DIALDESK_SITE \|\| 'https:\/\/mydialdesk\.com' \}\}/);
   assert.doesNotMatch(yml, /inputs\.site/);
@@ -149,7 +149,7 @@ test('website: a paused site says so, offers "save again", has no Check now afte
   assert.match(r.body, /some banks flag or lock sign-ins that come from cloud computers/);
   assert.match(r.body, /For bank balances, use Plaid instead/);
   assert.match(r.body, /Daily checks of this one are paused until you save it again here\./);
-  assert.match(r.body, /<summary>Save Verizon again<\/summary>/);
+  assert.match(r.body, /<summary class="btn ghost small"[^>]*>Change password<\/summary>/);
   assert.match(r.body, /<input type="hidden" name="id" value="[0-9a-f]+">\s*<label class="f">Name to say on the phone <input name="name"[^>]*value="Verizon"/);
   assert.doesNotMatch(r.body, /<input type="hidden" name="id" value="[0-9a-f]+"><button class="ghost small">Check now/);
   assert.match(r.body, /class="lkp"/);

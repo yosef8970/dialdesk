@@ -1,7 +1,7 @@
 'use strict';
 // The login helper (src/sites.js, runner/login-runner.js): the key is made
 // and the password locked the way the website's page script does it (Web
-// Crypto); Dialdesk keeps only the locked copy; only the helper's private
+// Crypto); Dialjet keeps only the locked copy; only the helper's private
 // key opens it; requests are signed; only short facts come back.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -47,7 +47,7 @@ function sealed() {
   return { raw, store: sealedStore(raw, localKeyring(MK), { sealedKeys: ['secrets', 'sites', 'sitefacts'] }) };
 }
 
-test('the password is locked for the helper only; Dialdesk cannot open it, the helper can', async () => {
+test('the password is locked for the helper only; Dialjet cannot open it, the helper can', async () => {
   const { raw, store } = sealed();
   const keys = await makeKeys();
   assert.equal(await sites.setKeys(store, keys.enc, keys.sig), true);
@@ -106,7 +106,7 @@ test('helper requests must be signed; jobs give only locked copies; facts come b
   assert.match(money.billsSay([], [], Date.parse('2026-12-21T15:00:00Z'), { sites: bills }), /^From your accounts on websites: PSE&G, 112 dollars and 40 cents, due Tuesday, January 5\./);
   // A code request: said plainly, never typed.
   r = await sites.runnerRequest(signed(keys, 'siteres', 'all', { id, st: 'code', facts: '[]' }, `${id}|code|[]`), { store });
-  assert.match(sites.siteSay(v.list[0], (await sites.facts(store))[id], Date.now()), /it asked for a code, so it stopped\..* Last time, just now: Total amount due: 112 dollars and 40 cents\./);
+  assert.match(sites.siteSay(v.list[0], (await sites.facts(store))[id], Date.now()), /did not finish: the website asked for a code sent to your phone\. Dialjet never types codes.* Last time, just now: Total amount due: 112 dollars and 40 cents\./);
 });
 
 test('the helper reads only amounts and dates from the page', () => {
@@ -164,7 +164,7 @@ test('by phone: 7, 3 (bills, with no bank linked) asks the PIN, reads each websi
     await c.press(PIN);
     // Money 3 is bills and budget; with no bank linked, it opens the website accounts.
     let r = await c.press('7');
-    assert.match(r.text, /For bills and budget, press 3\./);
+    assert.match(r.text, /For bills on websites, press 3\./);
     r = await c.press('3');
     assert.match(r.text, /Your accounts are private\./);
     r = await c.press(PIN);
@@ -217,7 +217,7 @@ test('safe clicks: offers and call-back buttons only; the owner picks one by pho
     assert.match(r.text, /^Offers and call-back buttons\. 1: Chase, Activate offer: 5% back at Target, up to \$10\. 2: Chase, Request a call back: Talk to a banker\./);
     assert.match(r.text, /it never pays, buys or moves money/);
     r = await c.press('1');
-    assert.match(r.text, /^Chase: Activate offer, 5% back at Target, up to \$10\. To have Dialdesk click it now, press 1\./);
+    assert.match(r.text, /^Chase: Activate offer, 5% back at Target, up to \$10\. To have Dialjet click it now, press 1\./);
     r = await c.press('1');
     assert.match(r.text, /Signing in to Chase to click Activate offer\./);
     const jid = srv.calls.github[0].body.inputs.jid;

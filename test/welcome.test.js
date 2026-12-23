@@ -33,7 +33,7 @@ test('welcome: emails from someone, an answer and "none found"', { timeout: 1200
       ['did Mendy reply', /^Emails from Mendy\. Messages from Mendy: no messages\./],
       ['Electric Co emails this week', /^Emails from Electric Co\. Messages from Electric Co\. 1 message\./],
       ['Target emails this week', /^Emails from Target\. Messages from Target: no messages\./],
-      ['bank emails', /^Emails from bank\. Messages from bank: no messages\./],
+      ['bank emails', /^Emails from banks: no messages\./],
     ]) {
       const c = await welcome(srv);
       const r = await c.sayWords(said);
@@ -85,9 +85,9 @@ test('welcome: an action is sent to its menu, told where, with the details fille
   const srv = await startServer(HOME, NOW);
   try {
     for (const [said, want] of [
-      ['order paper towels', /^I'm transferring you to Shopping\. Add paper towels to your list\? Press 1\./],
+      ['order paper towels', /^I'm transferring you to Shopping\. One moment, I am checking prices for paper towels\..*To add it to your list, press 1\./],
       ['call a taxi', /^I'm transferring you to Car service\. One moment, I am finding taxis/],
-      ['chat with Acme', /^I'm transferring you to Company chat\. One moment, I am finding their chat page\./],
+      ['chat with Acme', /^I'm transferring you to Company chat\. (One moment, I am finding their chat page\.|I do not have checked routes for Acme yet\.)/],
       ['send an email', /^I'm transferring you to Write an email\./],
       ['call Main Street Pharmacy', /^I'm transferring you to Calls\./],
     ]) {

@@ -5,7 +5,7 @@ const { hashPin } = require('../src/session');
 const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout, terminal: true });
 rl.stdoutMuted = true;
 rl._writeToOutput = function (s) { if (!rl.stdoutMuted) rl.output.write(s); };
-process.stdout.write('New Dialdesk PIN (6-12 digits): ');
+process.stdout.write('New Dialjet PIN (6-12 digits): ');
 rl.question('', (pin) => {
   rl.close();
   process.stdout.write('\n');

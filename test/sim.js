@@ -171,7 +171,7 @@ function fakeGoogle(mailbox, calls) {
         if (calls.aiFail) return json({}, 500);
         return json({ stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(calls.moneyPlan || { cannot: null, queries: [] }) }], usage: { input_tokens: 2000, output_tokens: 300 } });
       }
-      if (String(b.system || '').includes('Dialdesk assistant')) {
+      if (String(b.system || '').includes('Dialjet assistant')) {
         (calls.asks = calls.asks || []).push(b);
         if (JSON.stringify(b.messages || '').includes('start a live chat') || String(b.system || '').includes('live chat web page')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} });
         if (JSON.stringify(b.messages || '').includes('official customer service phone number for: trump account')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'The Trump Accounts program line at the Treasury is 844-555-0142, from its official .gov website.' }], usage: {} });
@@ -401,7 +401,7 @@ class Call {
     const t0 = Date.now();
     const res = await fetch(`http://127.0.0.1:${this.srv.port}${u.pathname}${u.search}`, { method: 'POST', headers, body: new URLSearchParams(p).toString() });
     const xml = await res.text();
-    // How long each request to Dialdesk took (Twilio allows 10 seconds).
+    // How long each request to Dialjet took (Twilio allows 10 seconds).
     (this.times = this.times || []).push({ ms: Date.now() - t0, step: (p.SpeechResult || p.Digits || '(next)') });
     const r = parse(xml);
     r.status = res.status;
@@ -433,7 +433,7 @@ class Call {
   // 1 car -> 2 2, 2 letter -> 7 1, 3 address book -> 4 4. Packages
   // were 7: they are now Email (1), then 5.
   async press(digits) {
-    const atMain = this.classic !== false && this.last && /Email and packages, 1\.|Email, 1\. Directions|Email, 1\. Getting around|For email, packages and letters, press 1\.|Main menu\.|welcome to Dialdesk|How may I help\?/.test(this.last.text || '');
+    const atMain = this.classic !== false && this.last && /Email and packages, 1\.|Email, 1\. Directions|Email, 1\. Getting around|For email, packages and letters, press 1\.|Main menu\.|welcome to Dialjet|How may I help\?/.test(this.last.text || '');
     // The classic Email menu: 2 folders, 3 from someone, 4 packages,
     // 5 continue, 6 alerts. Now 2 writes an email, 3 packages, 4 from
     // someone, 5 folders, 6 letters, 7 continue, 8 alerts.
@@ -488,7 +488,9 @@ function unesc(s) {
 }
 
 function parse(xml) {
-  const says = [...xml.matchAll(/<Say[^>]*>([\s\S]*?)<\/Say>/g)].map((m) => unesc(m[1].replace(/<\/?(?:prosody|phoneme)[^>]*>/g, '')));
+  // The voice says the name as two words ("Dial jet", twiml.say); the tests
+  // read it back as the written name (test/rename.test.js checks the voice).
+  const says = [...xml.matchAll(/<Say[^>]*>([\s\S]*?)<\/Say>/g)].map((m) => unesc(m[1].replace(/<\/?(?:prosody|phoneme|break|sub)[^>]*>/g, '')).replace(/\bDial jet\b/g, 'Dialjet').replace(/\bDial desk\b/g, 'Dialdesk'));
   const g = xml.match(/<Gather([^>]*)>/);
   const attr = (name) => (g ? (g[1].match(new RegExp(`${name}="([^"]*)"`)) || [])[1] : undefined);
   return {

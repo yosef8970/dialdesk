@@ -257,7 +257,7 @@ function parseAlert(msg, { extra = {} } = {}) {
     let say;
     if (root) say = `An email that looks like ${an(known[0])} ${known[0]} alert did not pass Gmail's check that it really came from them. It may be a scam. Do not call any number in it.`;
     else if (fake) say = `An email that looks like ${an(fake)} ${fake} alert came from an address that is not ${fake}'s. It may be a scam. Do not call any number in it.`;
-    else say = `An email${claimed ? ' from ' + claimed : ''} looks like ${an(KIND_SAY[kind])} ${KIND_SAY[kind].toLowerCase()} alert, but Dialdesk does not know this sender and could not check it. Do not call any number in it.`;
+    else say = `An email${claimed ? ' from ' + claimed : ''} looks like ${an(KIND_SAY[kind])} ${KIND_SAY[kind].toLowerCase()} alert, but Dialjet does not know this sender and could not check it. Do not call any number in it.`;
     return { k: kind, s: redact(say + tail).slice(0, 300), d: Number(msg.date) || 0, ...(fake || root ? { w: 1 } : { u: 1 }) };
   }
   const [company, kinds] = known;
@@ -265,7 +265,7 @@ function parseAlert(msg, { extra = {} } = {}) {
   const s = sentence(k, k === 'zelle' || auth === null ? '' : company, t);
   if (!s) return null;
   const body = `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
-  const said = auth === null ? `An email from ${company} says: ${body} Dialdesk could not check that it is real, so do not call any number in it.` : body;
+  const said = auth === null ? `An email from ${company} says: ${body} Dialjet could not check that it is real, so do not call any number in it.` : body;
   const say = redact(`${said}${tail}`).replace(/\s+/g, ' ').trim();
   return { k, s: say.slice(0, 340), d: Number(msg.date) || 0, ...(auth === null ? { u: 1 } : {}), ...(k === 'bills' && auth === true ? { b: billFacts(company, t, Number(msg.date) || 0) } : {}) };
 }

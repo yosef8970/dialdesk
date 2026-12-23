@@ -25,10 +25,7 @@ test('by phone: a part that is off is not in the menus, its key and spoken reque
     r = await c.press('0');
     assert.match(r.text, /Calls and contacts, 4\./);
     assert.doesNotMatch(r.text, /Shopping, 3|, 7\./);
-    r = await c.press('0');
-    assert.doesNotMatch(r.text, /press 3\.|press 7\./);
-    assert.match(r.text, /For minyanim and zmanim, press 6\./);
-    r = await c.press('*');
+    assert.match(r.text, /Minyan and zmanim, 6\./);
     r = await c.press('3');
     assert.match(r.text, /^That part is turned off\. You can turn it back on on your website, on the Features page\./);
     r = await c.press('8');

@@ -2,13 +2,14 @@
 const { AsyncLocalStorage } = require('async_hooks');
 const { sectionOf, sectionFix, sameSaid, soundsLike } = require('./heard');
 const { hasCard, hasSSN, luhn, CARD_SAY, SSN_SAY } = require('./cardcheck');
-// Dialdesk call flow. One webhook, POST /voice?t=<signed session token>.
+// Dialjet call flow. One webhook, POST /voice?t=<signed session token>.
 // handle() turns one Twilio request into one TwiML document.
 //
 // Keypad conventions everywhere: 0 help, * back, # finishes an entry.
 // Nothing personal is said before the PIN is accepted.
 
 const T = require('./twiml');
+const menumap = require('./menumap');
 const session = require('./session');
 const { SECTIONS, NEW_MAIL } = require('./gmail');
 const { chunk, speakNumbers } = require('./clean');
@@ -124,11 +125,12 @@ function createIvr(deps) {
     if (b.snap && state.s !== b.snap.s && !b.pop) ent = state.d ? `${state.s}:${state.d}` : undefined;
     return { ...state, ent, bs: bs && bs.length ? bs : undefined };
   }
-  const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice });
+  const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice, dialect: cfg.pron, fixes: cfg.pronFixes });
 
   // A prompt the caller can interrupt with one key. Silence comes back to
   // us too (actionOnEmptyResult) so it can be counted.
   function menu(state, text, extra = {}) {
+    if (spokeNow) text = String(text).replace(/^That key is not an option\. /, 'I did not catch that. ').replace(/^That key is not an option\.$/, 'I did not catch that.');
     // A spoken request plays its keys one by one: each menu
     // on the way is skipped silently. A wrong key stops it, so the caller
     // hears where it stopped.
@@ -167,6 +169,8 @@ function createIvr(deps) {
   // line to say before a screen asked again (src/confirm.js).
   let heardNote = '';
   let preNote = '';
+  // Spoken, not pressed: a wrong answer never says "key" (owner, A5).
+  let spokeNow = false;
   const DIAL_NOTE = { busy: 'The line was busy.', 'no-answer': 'No one answered.', failed: 'The call did not go through.', canceled: 'The call did not go through.' };
   const late = () => Date.now() - started > 4000;
   const goOn = (state, text = 'One moment.') => T.response(speak(state, withHeard(text)), T.redirect(url(state)));
@@ -220,6 +224,7 @@ function createIvr(deps) {
     started = Date.now();
     saidHead = '';
     heardNote = ''; preNote = '';
+    spokeNow = !String(req.Digits ?? '').trim() && !!String(req.SpeechResult || '').trim();
     dialNote = req.t ? DIAL_NOTE[String(req.DialCallStatus || '')] || '' : '';
     const callSid = String(req.CallSid || '');
     let digits = String(req.Digits ?? '').trim();
@@ -234,17 +239,17 @@ function createIvr(deps) {
     // before this code loads). The checks run when the PIN arrives (p=1).
     if (!req.t && String(req.p || '') !== '1') {
       log('call-start', {});
-      if (cfg.kill) { log('killed', {}); return goodbye({}, 'Dialdesk is turned off right now. Goodbye.'); }
+      if (cfg.kill) { log('killed', {}); return goodbye({}, 'Dialjet is turned off right now. Goodbye.'); }
       // Wake the email script while the caller types the PIN (not waited for).
       if (deps.gmail && deps.gmail.ping) Promise.resolve().then(() => deps.gmail.ping()).catch(() => {});
       return firstGreeting(cfg);
     }
     if (!req.t) {
-      if (cfg.kill) { log('killed', {}); return goodbye({}, 'Dialdesk is turned off right now. Goodbye.'); }
+      if (cfg.kill) { log('killed', {}); return goodbye({}, 'Dialjet is turned off right now. Goodbye.'); }
       const from = String(req.From || '');
       // Pause switch, caller list and lockouts, all at once.
       const [sec, lk] = await Promise.all([securityBox(), guard.lockState(from).catch(() => ({ locked: false }))]);
-      if (sec && sec.paused) { log('paused', {}); return goodbye({}, 'Dialdesk is paused right now. Goodbye.'); }
+      if (sec && sec.paused) { log('paused', {}); return goodbye({}, 'Dialjet is paused right now. Goodbye.'); }
       const webAllow = sec && Array.isArray(sec.allow) ? sec.allow : [];
       const allowedNow = webAllow.length ? webAllow.includes(require('./security').norm(from)) || ((cfg.allowCallers || []).length && guard.callerAllowed(from)) : guard.callerAllowed(from);
       if (!allowedNow) { log('caller-not-allowed', {}); audit('caller-not-allowed', {}); return goodbye({}, 'This line is private. Goodbye.'); }
@@ -263,7 +268,7 @@ function createIvr(deps) {
     if (bctx) bctx.inBs = Array.isArray(st.bs) ? st.bs : undefined;
     if (bctx && st.auth) bctx.cur = st;
 
-    if (cfg.kill) return goodbye(st, 'Dialdesk is turned off right now. Goodbye.');
+    if (cfg.kill) return goodbye(st, 'Dialjet is turned off right now. Goodbye.');
     if (st.s === 'pin') return pinStep(st, digits, String(req.From || ''));
     if (!st.auth) {
       log('session-rejected', { reason: 'not-authenticated' });
@@ -388,12 +393,40 @@ function createIvr(deps) {
         } else { s = { ...s, lh: speech.slice(0, 80) }; speech = f.text; }
       }
     }
+    // Words about the voice itself, on any screen but a chat (Part E).
+    if (speech && !/^(asksay|askans|wcs|wcw|wcsay)$/.test(s.s || '')) {
+      const w = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
+      // "That word was wrong" (Part E): the line this screen says is saved
+      // in the owner's own storage, to fix on the website. Nothing leaves.
+      if (/^(that|a) word (was|is) wrong$|^(you )?said (it|that) wrong$|^wrong (word|pronunciation)$|^that was pronounced wrong$/.test(w) && deps.store) {
+        const tw = String(await render({ ...s, fs: undefined }).catch(() => '') || '');
+        const line = [...tw.matchAll(/<Say[^>]*>([\s\S]*?)<\/Say>/g)].map((x) => x[1].replace(/<[^>]+>/g, '')).join(' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").trim();
+        const ok = line ? await require('./hebrew-words').reportWord(deps.store, { line: line.slice(0, 600), at: now(), dialect: cfg.pron }).catch(() => false) : false;
+        log('pron-report', { ok: !!ok });
+        preNote = ok ? 'Thanks, I saved that line. You can fix the word on your website, under Settings, Pronunciation. ' : 'I could not save that right now. ';
+        return render({ ...s, fs: undefined });
+      }
+      // A test the owner can ask for: 20 hard shul names, the Hebrew date
+      // and today's zmanim, to check the voice by ear.
+      else if (/^(pronunciation|pronounce) test$/.test(w)) {
+        let t = '';
+        try { t = require('./hebrew-words').testScript({ lat: cfg.homeLat, lng: cfg.homeLng, nowMs: now() }); } catch { t = ''; }
+        return menu(mainOf(s), `${t || 'The test is not available right now.'} ${MAIN_KEYS}`);
+      }
+    }
     // Plain words that work on every screen that listens: "go back",
     // "main menu", "hang up". A chat or a question to the AI keeps its words.
     if (speech && !/^(asksay|askans|wcs|wcw|wcsay|say|main)$/.test(s.s || '')) {
-      const w = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
+      let w = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
+      const cancelWord = /^(cancel|stop|never ?mind|forget it|cancel that)( please)?$/.test(w);
+      // While dictating (a reply, an email, a letter), "never mind" is that
+      // screen's own star: "Not sent." Elsewhere it goes back one step.
+      if (cancelWord && /^(reply|mlsay|ltsay|lsay)$/.test(s.s || '')) { digits = '*'; speech = ''; w = ''; }
+      else if (cancelWord && s.s !== 'msg' && s.s !== 'elist') w = 'go back';
       if (/^(please )?(go )?back( please)?$|^previous( menu)?$/.test(w)) { digits = '*'; speech = ''; if (bctx && bctx.inBs && bctx.inBs.length && !bctx.q && !bctx.inBs[0].x) { bctx.pop = bctx.inBs.slice(1); return render({ ...bctx.inBs[0], c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0 }); } }
-      else if (/^(the )?main menu$|^start over$/.test(w)) return render(mainOf(s));
+      else if (/^(the )?main menu$|^start over$|^go (to the )?main menu$/.test(w)) return render(mainOf(s));
+      // "Repeat", "what", "huh": this screen again. "Cancel", "stop": back.
+      else if (/^(repeat( that)?|what|huh|pardon|say (that|it) again|again|come again|i did not hear|i didnt hear)( please)?$/.test(w)) return render({ ...s, fs: undefined });
       else if (/^(hang up|good ?bye|bye)$/.test(w)) { log('hangup', { reason: 'caller' }); return goodbye(s); }
     }
     // "Did you say X?" (src/confirm.js): 1 goes on with X, 2 asks again and
@@ -461,7 +494,7 @@ function createIvr(deps) {
   // Email is not connected yet (a fresh line): say so, not "slow".
   function notConnected(step, k = '') {
     const pk = /^pk/.test(step || '') || (step === 'emenu' && k === '4');
-    return (pk ? 'Packages are found in your shipping emails, and email' : 'Email') + ' is not connected yet. To add it, open your Dialdesk website, sign in, and go to the Connections page. Back at the main menu. ';
+    return (pk ? 'Packages are found in your shipping emails, and email' : 'Email') + ' is not connected yet. To add it, open your Dialjet website, sign in, and go to the Connections page. Back at the main menu. ';
   }
 
   // ---------- confirmation PIN (step-up) ----------
@@ -507,7 +540,7 @@ function createIvr(deps) {
     const reg = await alertRegistry();
     if (reg.off) return menu({ ...s, s: 'main' }, pre + 'Account alerts are turned off on your website. ' + MAIN_KEYS);
     const on = reg.enabled();
-    if (!on.length) return menu({ ...s, s: 'emenu' }, pre + 'Account alerts are not turned on yet. To choose them, open your Dialdesk website and go to Email and packages, Account alerts. Once they are on, press 8 here, then 8 again, to choose which alerts ring your phone. To go back, press star.');
+    if (!on.length) return menu({ ...s, s: 'emenu' }, pre + 'Account alerts are not turned on yet. To choose them, open your Dialjet website and go to Email and packages, Account alerts. Once they are on, press 8 here, then 8 again, to choose which alerts ring your phone. To go back, press star.');
     const saved = await alertsLib.savedAlerts(deps.store);
     if (!saved.t && deps.gmail) return goOn({ ...s, s: 'alload', go: 1 }, `${pre}One moment, I am checking your email for alerts.`);
     const keys = on.map((c) => `${c.title}, press ${alertsLib.KINDS.indexOf(c.kind) + 1}.`).join(' ');
@@ -623,7 +656,9 @@ function createIvr(deps) {
       // After the first 5 calls, the short greeting: the caller knows it.
       // The week after the new menus (MENUS.md, December 23), a word first.
       const day = new Date(now()).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-      const fresh = day >= NEW_MENUS[0] && day <= NEW_MENUS[1] ? 'The menus are new: press 0 to hear them. ' : '';
+      // Two weeks after the new name (owner, Part 0.6), a word about it.
+      const named = day >= RENAMED[0] && day <= RENAMED[1] ? 'Dialdesk is now called Dialjet. Nothing else changed. ' : '';
+      const fresh = named + (day >= NEW_MENUS[0] && day <= NEW_MENUS[1] ? 'The menus are new: press 0 to hear them. ' : '');
       if (calls >= 5) return menu(home, `${greeting(true)} ${fresh}${MAIN_SAY_SHORT}`, opts);
       return menu(home, `${greeting()} ${fresh}${MAIN_SAY}`, opts);
     }
@@ -796,15 +831,15 @@ function createIvr(deps) {
     }
     return fallback ? fallback(s) : render({ ...s, s: 'main' });
   }
-  const ctx = { menu, speak, goodbye, back: (s) => backOne(s), shop: (s) => shopMenu(s), connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
+  const ctx = { menu, speak, goodbye, back: (s) => backOne(s), shop: (s) => shopMenu(s), packages: deps.gmail ? (s) => goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.') : null, connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
 
   // ---------- things that can only be done online ----------
   // A service that needs a card or more money on its account: say so
-  // plainly, where to do it, and that Dialdesk never takes card numbers.
+  // plainly, where to do it, and that Dialjet never takes card numbers.
   const PAY_WORDS = /payment|billing|balance|insufficient|funds|credit|card|quota|limit|plan|upgrade|exhausted|run out|402/i;
   const needsPay = (e) => !!e && (e.status === 402 || PAY_WORDS.test(`${e.code || ''} ${e.why || ''} ${e.message || ''}`));
   function onlineOnly(what, where) {
-    return `${what} needs a payment method or more money on its account. That can only be done online, at ${where}, on a computer. Dialdesk never takes card numbers by phone.${AGENTS ? ' If you need help, one of your agents can do it with you: from the main menu press 7, then 3.' : ''} `;
+    return `${what} needs a payment method or more money on its account. That can only be done online, at ${where}, on a computer. Dialjet never takes card numbers by phone.${AGENTS ? ` If you need help, one of your agents can do it with you: ${menumap.pressFrom('agents')}.` : ''} `;
   }
   ctx.onlineOnly = onlineOnly;
   ctx.needsPay = needsPay;
@@ -832,8 +867,8 @@ function createIvr(deps) {
   // ---------- send money: Gelt and the banks' own phone lines ----------
   // Gelt (gelt.fi, 848-204-9000) sends money to anyone, including any Zelle
   // account, by phone call, for people without smartphones ($2 a payment,
-  // Gelt's fee). Dialdesk only connects the call: the caller's Gelt or bank
-  // PIN and codes go to them, never through Dialdesk's menus or logs.
+  // Gelt's fee). Dialjet only connects the call: the caller's Gelt or bank
+  // PIN and codes go to them, never through Dialjet's menus or logs.
   // Bank numbers come from each bank's own website (checked Dec 15, 2026)
   // or DIALDESK_BANKS.
   const BANKS = bankList(cfg);
@@ -844,7 +879,7 @@ function createIvr(deps) {
   function payMenu(s, pre = '') {
     if (!DESK) return errMenu(s, pre + NO_MONEY);
     if (!cfg.connect) return menu({ ...s, s: 'info' }, pre + payInfo() + ' To go back, press star.');
-    return menu({ ...s, s: 'pay', pp: undefined, amt: undefined }, pre + 'Pay someone. Dialdesk never sends money itself. ' + PAY_PROMPT);
+    return menu({ ...s, s: 'pay', pp: undefined, amt: undefined }, pre + 'Pay someone. Dialjet never sends money itself. ' + PAY_PROMPT);
   }
   function bankMenu(s, pre = '', page = 0) {
     return menu({ ...s, s: 'bank', pg: page }, paged(pre + BANKS.map((b, i) => `For ${b.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.', page));
@@ -868,7 +903,7 @@ function createIvr(deps) {
 
   // Saved people (website, "Send money" page): pick one, type the amount,
   // hear it read back, then be connected to Gelt or the bank with the
-  // details said once more. Dialdesk never sends money itself and never
+  // details said once more. Dialjet never sends money itself and never
   // hears a bank password, PIN or code.
   function payeeMenu(s, pre = '') {
     if (!PAYEES.length) return payMenu(s, 'No one is saved yet. Add people on your website, on the Send money page. ');
@@ -924,7 +959,7 @@ function createIvr(deps) {
         return payMenu(s, 'I could not save it. Nothing was sent. Please try again. ');
       }
       log('pay-zelle-list', {});
-      return payMenu({ ...s, pp: undefined, amt: undefined }, `Saved on your Zelle list. Nothing is sent yet. At your computer, open My Dialdesk, the Send money page, and follow the steps there to send it with Zelle. `);
+      return payMenu({ ...s, pp: undefined, amt: undefined }, `Saved on your Zelle list. Nothing is sent yet. At your computer, open My Dialjet, the Send money page, and follow the steps there to send it with Zelle. `);
     }
     if (deps.store) {
       try {
@@ -934,7 +969,7 @@ function createIvr(deps) {
       } catch { /* the note is only a reminder */ }
     }
     log('pay-connect', { via: via === GELT ? 'gelt' : 'bank' });
-    const tell = `When ${via.name} answers, tell them: send ${payDetails(s)}. Gelt and your bank will ask for their own PIN or code; Dialdesk never hears it. `;
+    const tell = `When ${via.name} answers, tell them: send ${payDetails(s)}. Gelt and your bank will ask for their own PIN or code; Dialjet never hears it. `;
     return connect({ ...s, s: 'pay', pp: undefined, amt: undefined }, via.number, via.name, tell) || payMenu(s, 'I cannot connect that call from here. ');
   }
 
@@ -962,12 +997,13 @@ function createIvr(deps) {
   const START_OPTS = () => ({ input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', hints: SAY_HINTS });
   // The keys in brief (0 at the main menu); 0 again gives the full sentences.
   const BRIEF_PARTS = MENU_AREAS.map((a) => [a.key, `${a.name}, ${a.key}.`]);
-  const MAIN_BRIEF = `${only(BRIEF_PARTS)} For more detail on any key, press 0 again.`;
+  const MAIN_BRIEF = `${only(BRIEF_PARTS)} For help, press 0.`;
   // The main menu (MENUS.md): say what you need, or press a key. 9 still
   // hangs up, without being read.
   const MAIN_KEYS = `${only(BRIEF_PARTS)} Help, 0.`;
   // The first week of the new menus: the welcome says so.
-  const NEW_MENUS = ['2026-12-23', '2026-12-30'];
+  const NEW_MENUS = ['2026-12-23', '2026-12-31'];
+  const RENAMED = ['2026-12-23', '2027-01-06'];
   const MAIN_SAY = `How may I help you? Just say what you need, like Mincha near home, or call ShopRite. Or press a key. ${MAIN_KEYS}`;
   const MAIN_SHORT = `Say what you need, or press a key. ${MAIN_KEYS}`;
   // Good morning, afternoon or evening, by the time at home (Eastern).
@@ -975,18 +1011,17 @@ function createIvr(deps) {
   function greeting(short = false) {
     const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(now())));
     // Before 4 AM it is still the night before: "Good evening".
-    return `Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 17 ? 'afternoon' : 'evening'}${short ? '.' : ', and welcome to Dialdesk.'}`;
+    return `Good ${h >= 4 && h < 12 ? 'morning' : h >= 12 && h < 17 ? 'afternoon' : 'evening'}${short ? '.' : ', and welcome to Dialjet.'}`;
   }
   // No speed dial: the address book keeps no phone numbers (tester list 7).
   const SPEED_HINT = '';
-  const MAIN_HELP = 'On every menu, star goes back. To hear where to find each thing, press 0 again.';
   // Where to find each thing, by what people look for (0, 0, 0 at the
   // main menu). Short pages; the first key of any line goes there.
   const INDEX_ALL = [
     'Where to find things. The next minyan near home: 6, then 1. Shacharis, Mincha or Maariv: 6, then 2, 3 or 4. Zmanim: 6, then 5. Every shul nearby: 6, then 6. The weather: 5, then 1. Stocks and dollar rates: 5, then 2.',
     'Your emails: 1, then 1. Write an email: 1, then 2. Your packages: 1, then 3. A letter by mail or fax: 1, then 6. Bank balances: 7, then 1. Spending: 7, then 2. Bills and budget: 7, then 3. Pay someone through your bank: 7, then 4.' + (AGENTS ? ' An agent like Shopasgo: 7, then 5.' : ''),
     'Directions: 2, then 1. Places nearby, like kosher food, a shul or a pharmacy: 2, then 2. Trips and Chol HaMoed outings: 2, 2, then 2. A taxi or car service: 2, then 3. Flights: 2, then 4.',
-    'A new order: 3, then 1. Your shopping list: 3, then 2. Your orders: 3, then 3. Stores near you: 3, 4, then 1.',
+    'A new order: 3, then 1. Your shopping list: 3, then 2. Your orders and packages: 3, then 3. Stores near you are in places nearby: 2, then 2.',
     'Call someone: 4, then 1. Find a business phone number: 4, then 2. Reach a company without logging in: 4, then 3. Your address book: 4, then 4. To ask the assistant anything, just say it at the main menu.',
   ];
   // Lines for parts that are turned off are left out.
@@ -1038,18 +1073,20 @@ function createIvr(deps) {
     } else return tripPlaceAsk(s, speech || k ? 'That is not a ZIP code. ' : '');
     return deps.directions.outingsAt({ ...mainOf(s), s: 'dir', ot: 1 }, ctx, c);
   }
-  const GO_PROMPT = 'Getting around. For directions, press 1. For places nearby, and trips and outings, press 2. To call a car or taxi, press 3. For flights, press 4. To go back, press star.';
+  // A choice that is not set up is left out of its menu (owner, D3).
+  const MORE_ON_WEB = 'More features can be turned on from your website. ';
+  const GO_PROMPT = `Getting around. For directions, press 1. For places nearby, and trips and outings, press 2. To call a car or taxi, press 3. ${deps.flights ? 'For flights, press 4. ' : ''}To go back, press star.`;
   // Live people (company support lines, banks, Gelt, agents, carriers, the
   // invest line) are connected only if the owner turned that on
-  // (DIALDESK_LIVE_AGENTS=on). Otherwise Dialdesk answers by itself.
-  const NO_DESK = 'Dialdesk does not connect you to banks, payment services or company support lines. ';
-  const NO_AGENTS = 'Concierge and errand agents, like Shopasgo, are turned off in Dialdesk. ';
-  const NO_MONEY = 'Dialdesk does not move money and does not connect you to Gelt or your bank. To pay someone, use Gelt or your bank on their own app, website or phone line. ';
+  // (DIALDESK_LIVE_AGENTS=on). Otherwise Dialjet answers by itself.
+  const NO_DESK = 'Dialjet does not connect you to banks, payment services or company support lines. ';
+  const NO_AGENTS = 'Concierge and errand agents, like Shopasgo, are turned off in Dialjet. ';
+  const NO_MONEY = 'Dialjet does not move money and does not connect you to Gelt or your bank. To pay someone, use Gelt or your bank on their own app, website or phone line. ';
   const BAL_ON = !!deps.plaid;
   // Letters are in the Email menu (1, then 6).
   const SITES_ON = !!deps.sitesOn && !!deps.store;
   // Money (MENUS.md): balances, spending, bills and budget, paying someone.
-  const ERR_PROMPT = `Money. For your balances, press 1. For spending and recent activity, press 2. For bills and budget, press 3. ${DESK ? "To pay someone through your bank's own phone line, press 4. " : ''}${DESK && AGENTS ? 'For help from an agent, like Shopasgo, press 5. ' : ''}To go back, press star.`;
+  const ERR_PROMPT = `Money. ${BAL_ON ? 'For your balances, press 1. For spending and recent activity, press 2. For bills and budget, press 3. ' : SITES_ON ? 'For bills on websites, press 3. ' : ''}${DESK ? "To pay someone through your bank's own phone line, press 4. " : ''}${DESK && AGENTS ? 'For help from an agent, like Shopasgo, press 5. ' : ''}${BAL_ON ? '' : MORE_ON_WEB}To go back, press star.`;
   function goMenu(s, pre = '') { return menu({ ...s, s: 'g2' }, pre + GO_PROMPT); }
   function errMenu(s, pre = '') { return menu({ ...s, s: 'g3' }, pre + ERR_PROMPT); }
   async function goKey(s, k) {
@@ -1059,7 +1096,7 @@ function createIvr(deps) {
       return k === '1' ? deps.directions.startDir(s, ctx) : deps.directions.startNear(s, ctx);
     }
     if (k === '3') return carMenu(s);
-    if (k === '4') return flightsPhone.start(s, fctx);
+    if (k === '4') return deps.flights ? flightsPhone.start(s, fctx) : goMenu(s, 'Flights are not turned on. ' + MORE_ON_WEB);
     return goMenu(s, 'That key is not an option. ');
   }
   async function errKey(s, k) {
@@ -1067,11 +1104,11 @@ function createIvr(deps) {
     const grp = { 1: 'bal', 2: 'spend', 3: 'bills' }[k];
     // Bills on websites without a linked bank: the login helper alone.
     if (k === '3' && !BAL_ON && SITES_ON) return sitesMenu(s);
-    if (grp) return BAL_ON ? balMenu({ ...s, bgp: grp }) : errMenu(s, 'Bank balances are not set up. To hear them by phone, link your bank on your website, under Money, Banks and budget. ');
+    if (grp) return BAL_ON ? balMenu({ ...s, bgp: grp }) : errMenu(s, 'Bank balances are not turned on. ' + MORE_ON_WEB);
     if (k === '4') return DESK ? payMenu(s) : errMenu(s, NO_MONEY);
     if (k === '5') return AGENTS && DESK ? agentMenu(s) : errMenu(s, NO_AGENTS);
-    // Without the login helper, how to set it up.
-    if (k === '6') return SITES_ON ? sitesMenu(s) : errMenu(s, 'The login helper is not set up. It reads the amount due on your accounts on websites, like the electric or phone bill. To set it up, open your Dialdesk website and go to Money, Bills on websites. ');
+    // Bills on websites are in 3, Bills and budget (no hidden key 6).
+    if (k === '6' && false) return SITES_ON ? sitesMenu(s) : errMenu(s, 'The login helper is not set up. It reads the amount due on your accounts on websites, like the electric or phone bill. To set it up, open your Dialjet website and go to Money, Bills on websites. ');
     return errMenu(s, 'That key is not an option. ');
   }
 
@@ -1117,7 +1154,7 @@ function createIvr(deps) {
     if (cfg.kill || a.off) return errMenu(s, pre + 'Account features are turned off on your website. ');
     if (!deps.vaultOn) return errMenu(s, pre + 'Bank balances need encryption turned on first. ');
     const b = await plaidLib.savedBanks(deps.store, now()).catch(() => ({ items: [] }));
-    if (!b.items.some((x) => x.mode === deps.plaid.mode)) return errMenu(s, pre + 'No bank is linked yet. To link one, open your Dialdesk website and go to Money, Banks and budget. ');
+    if (!b.items.some((x) => x.mode === deps.plaid.mode)) return errMenu(s, pre + 'No bank is linked yet. To link one, open your Dialjet website and go to Money, Banks and budget. ');
     if (!stepUpFresh(s, now())) {
       await deps.store.set(SU_KEY(s), { back: { ...s, s: 'g3', bs: undefined }, k: { spend: '2', bills: '3' }[s.bgp] || '1' }, 600);
       return stepUpAsk({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'su', sa: 0 }, `${pre}Bank balances are private. `);
@@ -1855,7 +1892,7 @@ function createIvr(deps) {
     const acts = await siteActs(deps.store);
     if (!acts.length) return sitesShow({ ...s, s: 'sites' }, `${pre}No offers or call-back buttons were found on your accounts. `);
     const lines = acts.map((a, i) => `${i + 1}: ${a.name}, ${a.l}${a.c ? `: ${a.c}` : ''}.`).join(' ');
-    return menu({ ...s, s: 'sitac' }, `${pre}Offers and call-back buttons. ${lines} To have Dialdesk click one, press its number. It only turns on offers and asks for call backs; it never pays, buys or moves money. To go back, press star.`);
+    return menu({ ...s, s: 'sitac' }, `${pre}Offers and call-back buttons. ${lines} To have Dialjet click one, press its number. It only turns on offers and asks for call backs; it never pays, buys or moves money. To go back, press star.`);
   }
   async function actsKey(s, k) {
     if (k === '*') return sitesShow({ ...s, s: 'sites' });
@@ -1863,7 +1900,7 @@ function createIvr(deps) {
     const acts = await siteActs(deps.store);
     const a = acts[Number(k) - 1];
     if (!a) return actsMenu(s, 'That key is not an option. ');
-    return menu({ ...s, s: 'sitacok', ak: Number(k) }, `${a.name}: ${a.l}${a.c ? `, ${a.c}` : ''}. To have Dialdesk click it now, press 1. To go back, press star.`);
+    return menu({ ...s, s: 'sitacok', ak: Number(k) }, `${a.name}: ${a.l}${a.c ? `, ${a.c}` : ''}. To have Dialjet click it now, press 1. To go back, press star.`);
   }
   async function actsOkKey(s, k) {
     if (k !== '1') return actsMenu({ ...s, ak: undefined });
@@ -1882,7 +1919,7 @@ function createIvr(deps) {
     const a = await alertsLib.accountSettings(deps.store).catch(() => ({ off: false }));
     if (cfg.kill || a.off) return errMenu(s, pre + 'Account features are turned off on your website. ');
     const v = await sitesLib.load(deps.store).catch(() => null);
-    if (!v || !v.pub || !v.list.length) return errMenu(s, pre + 'No website accounts are added yet. To add them, open your Dialdesk website and go to Money, Bills on websites. ');
+    if (!v || !v.pub || !v.list.length) return errMenu(s, pre + 'No website accounts are added yet. To add them, open your Dialjet website and go to Money, Bills on websites. ');
     if (!v.on) return errMenu(s, pre + 'The login helper is turned off on your website. ');
     if (!stepUpFresh(s, now())) {
       // After the PIN: bills and budget, 4 with a bank linked; Money, 3 without.
@@ -1990,7 +2027,7 @@ function createIvr(deps) {
 
   function payInfo() {
     const bank = cfg.bankName ? `Your bank is set to ${cfg.bankName}. ` : '';
-    return `${bank}Money transfers and Zelle are turned off. Dialdesk will never ask for a banking password, PIN or code. To pay someone, use your bank's own official phone line.`;
+    return `${bank}Money transfers and Zelle are turned off. Dialjet will never ask for a banking password, PIN or code. To pay someone, use your bank's own official phone line.`;
   }
 
   // ---------- email ----------
@@ -2031,7 +2068,7 @@ function createIvr(deps) {
 
   // ---------- more services (main menu 8) ----------
   // Uber's own call-to-ride line (uber.com/ride/call-to-ride): it knows the
-  // rider by the phone number they call from, so Dialdesk passes the
+  // rider by the phone number they call from, so Dialjet passes the
   // caller's own number through. It needs a phone that gets texts.
   const UBER = { name: 'Uber', number: '8338738237', uber: true };
   const WEB_CARS = (Array.isArray(cfg.cars) ? cfg.cars : []).filter((c) => c && c.name && /^\d{10}$/.test(String(c.number))).slice(0, 7);
@@ -2264,9 +2301,9 @@ function createIvr(deps) {
   }
 
   // ---------- agents: a person who helps by phone (key 7, then 3) ----------
-  // Like Shopasgo or ProClick, or a bank's own line. Dialdesk only connects
+  // Like Shopasgo or ProClick, or a bank's own line. Dialjet only connects
   // the call. The caller types card numbers or codes to the agent, on the
-  // agent's own line: Dialdesk does not record the call or keep anything.
+  // agent's own line: Dialjet does not record the call or keep anything.
   const WEB_AGENTS = (Array.isArray(cfg.agents) ? cfg.agents : []).filter((c) => c && c.name && /^\d{10}$/.test(String(c.number))).slice(0, 6);
   async function getAgents() {
     let mine = [];
@@ -2289,7 +2326,7 @@ function createIvr(deps) {
     const a = (await getAgents())[Number(k) - 1];
     if (!a) return agentMenu(s, 'That key is not an option. ');
     log('agent', { step: 'connect' });
-    return connect({ ...s, s: 'agt' }, a.number, a.name, 'Type your card number or codes only to them, on their line. Dialdesk does not record this call or keep anything you type. ') || agentMenu(s, 'I cannot call that number from here. ');
+    return connect({ ...s, s: 'agt' }, a.number, a.name, 'Type your card number or codes only to them, on their line. Dialjet does not record this call or keep anything you type. ') || agentMenu(s, 'I cannot call that number from here. ');
   }
   async function agentAddName(s, speech, k) {
     if (k === '*') return agentMenu(s);
@@ -2360,7 +2397,7 @@ function createIvr(deps) {
   async function mailMenu(s, pre = '') {
     if (!deps.store) return lettersHome(s, 'Letters are not set up yet. ');
     if (!canMailIt() && !canFaxIt() && (deps.postMail || deps.fax)) return addHere(s, '', 'Sending a letter needs someone to send to. ', 'mail');
-    if (!canMailIt() && !canFaxIt()) return lettersHome(s, 'Sending letters by mail or fax needs a mailing address or a fax number. Add them on your website, under Email and packages, Letters and fax, or by phone in your address book: from the main menu press 4, then 4. ');
+    if (!canMailIt() && !canFaxIt()) return lettersHome(s, `Sending letters by mail or fax needs a mailing address or a fax number. Add them on your website, under Email and packages, Letters and fax, or by phone in your address book: ${menumap.pressFrom('book')}. `);
     const pdfOk = canMailIt() && deps.gmail && deps.gmail.attachment;
     return menu({ ...s, s: 'mlm', ew: undefined, lm: undefined, mq: undefined, mp: undefined, mt: undefined }, pre + `Letters by mail or fax. To say a new letter, press 1.${pdfOk ? ' To mail a P D F from your email, press 2.' : ''} To go back, press star.`);
   }
@@ -2520,7 +2557,7 @@ function createIvr(deps) {
       if (s.lm === 'm') {
         if (!me) return letterRead(s, 'I need your own address for the return address. ');
         if ((await lettersUsed()) >= MAIL_LIMIT) return letterRead(s, `You already mailed ${MAIL_LIMIT} letters this month, your limit. `);
-        const r = await deps.postMail.send({ html: L.letterHtml({ body: d.text, toName: to.name, fromName: myName, date }), to, from: me, description: 'Dialdesk spoken letter' });
+        const r = await deps.postMail.send({ html: L.letterHtml({ body: d.text, toName: to.name, fromName: myName, date }), to, from: me, description: 'Dialjet spoken letter' });
         if (r.live) await deps.store.set(lettersKey(), (await lettersUsed()) + 1, 40 * 24 * 3600).catch(() => {});
         log('letter', { step: 'sent', how: 'mail', live: r.live });
         await putDraft(s, {});
@@ -2601,7 +2638,7 @@ function createIvr(deps) {
     try { a = await deps.gmail.attachment(pick.id, pick.n); } catch (e) { log('postmail', { step: 'att', kind: e.kind || 'internal' }); return mailMenu(back, e.kind === 'old-script' ? 'This needs the new email script. Update it on your website, on the Connections page. ' : 'I could not open that document. Nothing was mailed. '); }
     if (a.big || !a.data || !(isPdf(a.name) || /pdf/i.test(a.type))) return mailMenu(back, 'That document is too big or is not a P D F. Nothing was mailed. ');
     try {
-      const r = await deps.postMail.send({ pdf: a.data, to, from, description: 'Dialdesk letter' });
+      const r = await deps.postMail.send({ pdf: a.data, to, from, description: 'Dialjet letter' });
       if (deps.store && r.live) await deps.store.set(lettersKey(), (await lettersUsed()) + 1, 40 * 24 * 3600).catch(() => {});
       log('postmail', { step: 'sent', live: r.live });
       return mailMenu(back, r.live ? `Done. It goes to ${to.name} by U S P S first class, usually in 3 to 5 business days. ` : 'Done, in practice mode. Nothing was really mailed. ');
@@ -2712,7 +2749,7 @@ function createIvr(deps) {
     if (k === '*') return bookKind(s);
     const n = String(k).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     if (!/^\d{10}$/.test(n)) return menu(s, 'A number has 10 digits. Type it again.', { numDigits: 10, timeout: 12 });
-    if (decency.badNumber(n)) return menu(s, 'That number cannot be called from Dialdesk, so I cannot save it. Type another 10 digit number, or press star.', { numDigits: 10, timeout: 12 });
+    if (decency.badNumber(n)) return menu(s, 'That number cannot be called from Dialjet, so I cannot save it. Type another 10 digit number, or press star.', { numDigits: 10, timeout: 12 });
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
     await deps.store.set(AB_NEW(s), { ...d, pend: { [s.ak]: n } }, 900);
     return menu({ ...s, s: 'abok' }, `The ${s.ak} number is ${sayPhoneNum(n)}. To save it, press 1. To type it again, press 2. To cancel, press star.`);
@@ -2829,6 +2866,39 @@ function createIvr(deps) {
     return openList({ ...s, s: 'efold' }, sec.q, sec.name);
   }
 
+  // Searches for "any bank emails" and "any bills in my email" (last 30 days).
+  const MAIL_BANK = 'newer_than:30d (from:(bank OR chase OR citi OR santander OR "wells fargo" OR "capital one" OR "td bank" OR pnc OR amex OR americanexpress OR discover OR "bank of america") OR subject:(statement OR "your account" OR deposit OR balance)) -category:promotions';
+  const MAIL_BILLS = 'newer_than:30d (subject:(bill OR invoice OR "amount due" OR "payment due" OR "statement is ready" OR "statement available") OR "amount due") -category:promotions';
+  // "How many emails this week": the count and the top senders, from the
+  // email headers only. Nothing is opened or marked read.
+  async function mailCount(m, when) {
+    const q = { today: 'newer_than:1d', yesterday: 'older_than:1d newer_than:2d', 'this month': 'newer_than:30d' }[when] || 'newer_than:7d';
+    let got;
+    try { got = await deps.gmail.list(`in:inbox ${q}`); } catch (e) {
+      log('email-count', { fail: e.kind || 'error' });
+      return emailHome(m, 'I could not count your emails right now. Please try again in a minute. ');
+    }
+    const n = got.ids.length;
+    log('email-count', { count: n, more: got.more });
+    if (!n) return emailHome(m, `You have no emails ${when}. `);
+    const heads = await Promise.all(got.ids.slice(0, 10).map((id) => deps.gmail.get(id).catch(() => null)));
+    const tally = new Map();
+    for (const h of heads) {
+      const who = h && (h.fromName || h.from) ? String(h.fromName || h.from).replace(/<.*>/, '').replace(/"/g, '').trim().slice(0, 40) : '';
+      if (who) tally.set(who, (tally.get(who) || 0) + 1);
+    }
+    const top = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, c]) => (c > 1 ? `${w}, ${c}` : w));
+    const many = got.more ? `More than ${n}` : String(n);
+    return emailHome(m, `You have ${many} email${n === 1 ? '' : 's'} ${when}.${top.length ? ` Most are from ${top.join('; ')}.` : ''} `);
+  }
+  // "Dollar to shekel": only that rate.
+  async function rateSay(m, cur) {
+    const name = require('./today').CURRENCIES[cur] || 'Israeli shekels';
+    const mk = deps.today ? await deps.today.markets([]).catch(() => null) : null;
+    const r = mk && mk.fx && mk.fx.rates ? mk.fx.rates[cur] : NaN;
+    if (!Number.isFinite(r)) return todayMenu(m, 'I could not get the dollar rate right now. Please try again in a few minutes. ');
+    return menu({ ...m, s: 'tdm' }, `One U S dollar buys ${r.toFixed(2)} ${name}. For all the markets and rates, press 5. To go back, press star.`);
+  }
   async function openList(s, q, name, hint = '') {
     // A search Gmail cannot answer right now: say so, and stay in Email.
     let got;
@@ -3622,7 +3692,7 @@ function createIvr(deps) {
     if (deps.store && deps.store.del) { try { await deps.store.del(PKG_KEY(s)); } catch { /* read fresh anyway */ } }
     const pk = await pkgAll(s);
     log('packages', { count: pk.length });
-    if (!pk.length) return menu({ ...s, s: 'pkgl', ids: [], dl: 0, nf: 1 }, 'Track your packages. I looked in your email for shipping and delivery emails from the last 30 days, and I found none. For orders you placed with Dialdesk shopping, go to Shopping, then press 4. To check a tracking number you have, press 7. To go back, press star.');
+    if (!pk.length) return menu({ ...s, s: 'pkgl', ids: [], dl: 0, nf: 1 }, `Track your packages. I looked in your email for shipping and delivery emails from the last 30 days, and I found none. For orders you placed with Dialjet shopping, ${menumap.pressFrom('orders')}. To check a tracking number you have, press 7. To go back, press star.`);
     return pkgList({ ...s, s: 'pkgl', dl: 0 }, pk);
   }
 
@@ -3909,8 +3979,14 @@ function createIvr(deps) {
         return play(m, ['1', '4', '~'], `Emails from ${it.name}.`);
       }
       case 'today': return todayMenu(m, '', { parsha: !!it.parsha });
+      case 'mailcount': return mailCount(m, it.when || 'this week');
+      case 'mailfind': return openList({ ...m, s: 'emenu' }, it.what === 'bills' ? MAIL_BILLS : MAIL_BANK, it.what === 'bills' ? 'Bills in your email' : 'Emails from banks');
+      case 'rate': return rateSay(m, it.cur || 'ILS');
       case 'bestprice': return it.item && shopPhone && shopPhone.priceSaid ? shopPhone.priceSaid({ ...m }, ctx, it.item) : play(m, ['3', '1', '3'], 'Best price for your shopping list.');
-      case 'packages': return goOn({ ...m, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
+      // "Where is my order": Dialjet orders and email packages, one screen.
+      // "Where is my order": the orders and packages screen when there are
+      // orders placed here; otherwise the packages found in the email.
+      case 'packages': return /\border/i.test(speech) && shopPhone && shopPhone.ordersHome && shopPhone.hasOrders && await shopPhone.hasOrders() ? shopPhone.ordersHome({ ...m }, ctx) : goOn({ ...m, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.');
       case 'weather': {
         // A town said out loud ("the weather in Lakewood tomorrow"): the
         // home town gets the home forecast; another US town its own forecast,
@@ -3938,7 +4014,7 @@ function createIvr(deps) {
         }
         return startWeather({ ...m, wd: it.day || undefined }, it.day && it.day !== 'today' ? '' : 'Weather. ');
       }
-      case 'news': return todayMenu(m, 'Dialdesk does not read the news. ');
+      case 'news': return todayMenu(m, 'Dialjet does not read the news. ');
       case 'markets': return play(m, ['5', '2']);
       case 'stock': {
         if (!it.name || !deps.store) return play(m, ['5', '2'], 'Markets.');
@@ -3964,14 +4040,15 @@ function createIvr(deps) {
       case 'balance':
         if (BAL_ON && it.part === 'ask' && it.ask && deps.store) await deps.store.set(`mq:${m.c || 'x'}`, { q: String(it.ask).slice(0, 300) }, 300).catch(() => {});
         if (BAL_ON) return balMenu({ ...m, s: 'g3', bw: it.part || undefined, bm: it.part === 'store' && it.store ? String(it.store).slice(0, 40) : it.part === 'bank' && it.bank ? String(it.bank).slice(0, 40) : it.part === 'amount' && it.amt ? String(it.amt).slice(0, 7) : (it.part === 'cat' || it.part === 'catbg') && it.cat ? String(it.cat).slice(0, 3) : it.part === 'move' && it.move ? String(it.move).slice(0, 20) : undefined });
-        return alertsKey({ ...m, s: 'al', ab: 'main' }, String(alertsLib.KINDS.indexOf(it.part === 'bills' ? 'bills' : 'bank') + 1));
+        preNote = 'Bank balances are not turned on. ';
+        return play(m, ['7'], '');
       case 'alerts': {
         const kk = alertsLib.KINDS.indexOf(it.kind);
         const base = { ...m, s: 'al', ab: 'main' };
         return kk >= 0 ? alertsKey(base, String(kk + 1)) : alertsMenu(base);
       }
       case 'money': if (!DESK) return menu({ ...m, s: 'main' }, NO_MONEY + MAIN_KEYS);
-        return it.said ? menu({ ...m, s: 'pay' }, 'Dialdesk never sends money itself. To be connected to Gelt or your bank\'s phone line, press 1. To go back, press star.') : play(m, ['7', '4']);
+        return it.said ? menu({ ...m, s: 'pay' }, 'Dialjet never sends money itself. To be connected to Gelt or your bank\'s phone line, press 1. To go back, press star.') : play(m, ['7', '4']);
       case 'letter': return play(m, ['1', '6']);
       case 'writemail': return play(m, ['1', '2']);
       case 'agent': return play(m, ['7', '5']);
@@ -3982,7 +4059,14 @@ function createIvr(deps) {
         try { const r = oneFast(m, null, it.when || ''); if (r) return r; } catch { /* the zmanim menu below */ }
         return play(m, ['6', '5'], 'Zmanim.');
       }
-      case 'shop': return it.item && shopPhone && shopPhone.addSaid ? shopPhone.addSaid({ ...m }, ctx, it.item) : play(m, ['3']);
+      // "order paper towels": a new order (prices first). "Add milk to my
+      // list": the list. Neither one buys anything from the welcome.
+      case 'shop': {
+        if (!it.item || !shopPhone) return play(m, ['3']);
+        const toList = /\b(?:list)\b|^(?:please )?(?:add|put)\b/i.test(speech);
+        if (!toList && shopPhone.priceSaid) return shopPhone.priceSaid({ ...m }, { ...ctx, speak: (st, t) => ctx.speak(st, withHeard(t)) }, it.item);
+        return shopPhone.addSaid ? shopPhone.addSaid({ ...m }, ctx, it.item) : play(m, ['3']);
+      }
       case 'list': return shopPhone && shopPhone.list ? shopPhone.list({ ...m }, ctx) : play(m, ['3']);
       // Asked first: nothing is taken off the list from the welcome.
       case 'unlist': return it.item && shopPhone && shopPhone.removeSaid ? menu({ ...m, s: 'unl', hxa: String(it.item).slice(0, 60) }, `Remove ${String(it.item).slice(0, 60)} from your list? Press 1. To go back, press star.`) : play(m, ['3', '2', '3']);
@@ -4022,7 +4106,7 @@ function createIvr(deps) {
       // "Call a company": the phone finder asks which one.
       case 'call': return /^(?:a |an |the |some )?(?:company|business|store|place|number|someone|somebody)$/.test(it.name || '') ? phoneSay({ ...m, s: 'ask' }) : callByName(m, it.name || '', true);
       case 'find': return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
-      case 'chat': return it.name ? chatHeard({ ...m, s: 'wc' }, it.name, '') : play(m, ['4', '3']);
+      case 'chat': return it.name ? support.key({ ...m, s: 'sr' }, sctx, '', String(it.name).replace(/\b[a-z]/g, (c) => c.toUpperCase())) : play(m, ['4', '3']);
       case 'ask': return askHeard({ ...m, s: 'asksay' }, it.q || speech, '');
       default: return sayWhat(s, 'I did not understand that. ');
     }
@@ -4064,7 +4148,7 @@ function createIvr(deps) {
     return /^\d{10}$/.test(d) ? d : '';
   }
   // A blocked number said out loud is refused at once, never searched.
-  const BLOCKED_SAID = 'That number cannot be called from Dialdesk. ';
+  const BLOCKED_SAID = 'That number cannot be called from Dialjet. ';
   async function callByName(m, name, welcome = false) {
     if (is911(name)) { log('say', { step: 'emergency' }); return menu({ ...m, s: 'main' }, EMERGENCY + MAIN_KEYS); }
     const said = spokenNumber(name);
@@ -4098,10 +4182,26 @@ function createIvr(deps) {
       await deps.store.set('cbn:' + m.c, { list: hits.slice(0, 8).map((x) => ({ name: x.name, phone: x.phone })), said: String(name).slice(0, 60) }, 600).catch(() => {});
       return callAsk({ ...m, s: 'cbn' });
     }
+    // A person's name with no saved number (the address book keeps no
+    // phone numbers): said so, and the number is looked up only on 1.
+    if (welcome && deps.store && looksLikePerson(name)) {
+      await deps.store.set('cbn:' + m.c, { list: [], said: String(name).slice(0, 60) }, 600).catch(() => {});
+      const who = String(name).slice(0, 60).replace(/\b[a-z]/g, (c) => c.toUpperCase());
+      await deps.store.set('cbn:' + m.c, { list: [], said: who }, 600).catch(() => {});
+      return menu({ ...m, s: 'cbn' }, `I do not have a phone number for ${who}. To look it up, press 1. To go back, press star.`);
+    }
     return phoneHeard({ ...m, s: 'pfsay' }, name, '');
+  }
+  // "Jane", "Mendy Klein", not "ShopRite" or "the pharmacy in Lakewood".
+  function looksLikePerson(name) {
+    const w = String(name || '').trim().split(/\s+/);
+    if (!w.length || w.length > 2 || /\d/.test(name)) return false;
+    if (/(shop|rite|mart|market|depot|mobile|wireless|bank|pharm|airline|express|fish|flix|insurance|electric|gas|water|cable)/i.test(name)) return false;
+    return !/\b(shop|store|rite|mart|market|pharmacy|cvs|walgreens|bank|doctor|dr|clinic|hospital|pizza|restaurant|bakery|deli|taxi|cab|car|service|company|inc|llc|office|post|school|shul|airline|airlines|verizon|amazon|target|walmart|costco|home depot|insurance|the)\b/i.test(name);
   }
   async function callAsk(s, pre = '') {
     const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
+    if (d && Array.isArray(d.list) && !d.list.length && d.said) return menu({ ...s, s: 'cbn' }, `${pre}I do not have a phone number for ${d.said}. To look it up, press 1. To go back, press star.`);
     if (!d || !Array.isArray(d.list) || !d.list.length) return render({ ...s, s: 'main' });
     if (d.list.length === 1) return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list[0].name}, from your address book? To call, press 1. If not, press 2 and I will look up ${d.said}. To go back, press star.`);
     return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list.map((x, i) => (i === 0 ? `${x.name}? Press 1.` : `${x.name}, press ${i + 1}.`)).join(' ')} To go back, press star.`);
@@ -4110,6 +4210,7 @@ function createIvr(deps) {
     const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
     if (!d || !Array.isArray(d.list) || digits === '*') return render({ ...s, s: 'main' });
     if (d.list.length === 1 && digits === '2') return phoneHeard({ ...s, s: 'pfsay' }, d.said, '');
+    if (!d.list.length) return digits === '1' ? phoneHeard({ ...s, s: 'pfsay' }, d.said, '') : menu(s, `${digits ? 'That key is not an option. ' : ''}To look up ${d.said}, press 1. To go back, press star.`);
     const hit = d.list[Number(digits) - 1];
     if (!hit) return callAsk(s, 'That key is not an option. ');
     if (!cfg.connect) return menu({ ...s, s: 'main' }, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_KEYS);
@@ -4173,7 +4274,7 @@ function createIvr(deps) {
     if (!DESK) return marketsSay(s, NO_DESK);
     if (!cfg.investPhone) return marketsSay(s, 'No invest-by-phone line is chosen yet. To choose one, open your website, Today. ');
     if (!cfg.connect) return marketsSay(s, 'Connecting calls is turned off on your website, in Settings. ');
-    return connect({ ...s, s: 'tdm' }, cfg.investPhone, cfg.investName || 'your invest by phone line', 'Dialdesk only connects the call. It never moves money, and it does not hear or keep anything you type to them. ') || marketsSay(s, 'I cannot call that number from here. ');
+    return connect({ ...s, s: 'tdm' }, cfg.investPhone, cfg.investName || 'your invest by phone line', 'Dialjet only connects the call. It never moves money, and it does not hear or keep anything you type to them. ') || marketsSay(s, 'I cannot call that number from here. ');
   }
   async function marketsKey(s, k) {
     if (k === '*') return todayMenu(s);
@@ -4208,8 +4309,8 @@ function createIvr(deps) {
         if (opt.reprompt && s.fs) return menu({ ...s, fs: undefined }, 'I am listening. Tell me what you need, like the weather, or call ShopRite. Or press 0 to hear your choices.', START_OPTS());
         // 0: the keys in brief. 0 again: each key in detail. 0 a third
         // time: where to find each thing, by what people look for.
-        if (opt.help && s.hl === 2) return indexPage({ ...s, s: 'idx', hl: undefined, ip: 0 });
-        if (opt.help) return s.hl ? menu({ ...s, hl: 2 }, 'Here are your options in detail. ' + MAIN_PROMPT.replace(' For help, press 0.', '') + ' ' + SPEED_HINT + MAIN_HELP) : menu({ ...s, hl: 1 }, 'Help. Here are your choices. ' + MAIN_BRIEF + ' ' + SPEED_HINT + 'To go back, press star.');
+        // One short help (owner, D2): the keys, star, and the website line.
+        if (opt.help) return menu({ ...s, hl: undefined }, `Help. ${only(BRIEF_PARTS)} Star goes back, and star twice goes to the main menu. ${MORE_ON_WEB}To go back, press star.`);
         return menu({ ...s, fs: undefined }, opt.reprompt || opt.wrong ? pre + 'Here are your choices. ' + MAIN_BRIEF : 'Main menu. ' + MAIN_SHORT);
       case 'idx': return indexPage(s);
       case 'su': return stepUpAsk(s);
@@ -4251,10 +4352,10 @@ function createIvr(deps) {
       case 'mix': return menu(s, `${opt.help ? 'Help. ' : ''}${mixAsk(s.hxa || '', s.hxb || '')}`);
       case 'unl': return menu(s, `Remove ${s.hxa || 'it'} from your list? Press 1. To go back, press star.`);
       case 'trips': return tripsMenu(s, opt.help ? 'Help. Family trips, outings and things to do, with prices and notes from frum guides. ' : '');
-      case 'g2': return goMenu(s, opt.help ? 'Help. Directions by car, bus or walking, places nearby, a taxi or car service, the cheapest flights, and family trips and outings. ' : '');
-      case 'g3': return errMenu(s, opt.help ? 'Help. Your bank balances, read only, sending money with Gelt or your bank, and 3 connects you to an agent like Shopasgo, who can help with things that need a card or a log-in. Letters are in the Email menu: press 1, then 6. ' : '');
+      case 'g2': return goMenu(s, opt.help ? 'Help. ' : '');
+      case 'g3': return errMenu(s, opt.help ? 'Help. Balances are read only. Dialjet never sends money. ' : '');
       case 'emenu':
-        return emailHome(s, opt.help ? 'Help. Press 1 to hear new emails, 2 to say a new email, 3 to track packages, 4 to find emails from someone, 5 for folders like Bills or Sent, 6 to send a letter by mail or fax. On an email, 1 is a summary, 2 reads it all, 3 is the next one, 6 replies by voice, and 0 gives every choice. ' : pre + 'Email. ');
+        return emailHome(s, opt.help ? 'Help. On an email, 1 is a summary, 2 reads it all, and 3 is the next one. ' : pre + 'Email. ');
       case 'efold':
         return menu({ ...s, pg: 0 }, paged((opt.help ? 'Help. ' : pre) + 'Folders. ' + FOLDERS));
       case 'reply':
@@ -4286,7 +4387,7 @@ function createIvr(deps) {
       case 'pktl': return pkgTypedSay(s);
       case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayWhat(s, opt.help ? 'Help. ' : '');
-      case 'td': return todayMenu(s, opt.help ? 'Help. Today has the weather, and stock prices and dollar rates. ' : '');
+      case 'td': return todayMenu(s, opt.help ? 'Help. ' : '');
       case 'tdn': case 'tdload': return todayMenu(s);
       case 'tdm': return marketsSay(s, opt.help ? 'Help. ' : '');
       case 'tdsq': return stockAsk(s, opt.help ? 'Help. Say the name of a company or fund, and hear its stock price. ' : '');
@@ -4298,7 +4399,7 @@ function createIvr(deps) {
         if (opt.help) return menu(s, pkgPrompt(await pkgNow(s).catch(() => null), true) + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.');
         return packageSay(s);
       case 'pay':
-        return payMenu(s, opt.help ? 'Help. Press 1 to pay someone you saved on your website. Press 2 to be connected to Gelt\'s own phone line, or 3 for your bank\'s phone line. Dialdesk never sends money itself. ' : '');
+        return payMenu(s, opt.help ? 'Help. ' : '');
       case 'bank':
         return bankMenu(s, opt.help ? 'Help. Choose your bank to be connected to its own phone line. ' : '');
       case 'payto':
@@ -4310,7 +4411,7 @@ function createIvr(deps) {
       case 'svc':
         return servicesMenu(s, opt.help ? 'Help. Call a car service, a well rated local taxi, or Uber. Or mail a P D F from your email as a real letter. ' : '');
       case 'mlm':
-        return mailMenu(s, opt.help ? 'Help. Say a letter in your own words and I write it up neatly, then mail it by U S P S or fax it. To send an email, go back and press 2. Or mail a P D F you got by email. Nothing is sent until you press 1. ' : '');
+        return mailMenu(s, opt.help ? 'Help. Nothing is sent until you press 1. ' : '');
       case 'mlsay':
         return letterSay(s, opt.help ? 'Help. Just talk, the way you would tell someone what to write. ' : '');
       case 'mlmore':
@@ -4332,7 +4433,7 @@ function createIvr(deps) {
       case 'mlok':
         return mailToKey(s, String((s.mt || 0) + 1));
       case 'car':
-        return carMenu(s, opt.help ? 'Help. Dialdesk connects your call to the car service, and you pay the driver. Add your own with 4. ' : '');
+        return carMenu(s, opt.help ? 'Help. You pay the driver. ' : '');
       case 'mycar':
         return myCarsMenu(s, opt.help ? 'Help. ' : '');
       case 'caradd':
@@ -4342,19 +4443,19 @@ function createIvr(deps) {
       case 'carat':
         return s.ct ? carKey(s, '1', '', s.ct) : carKey(s, String((s.cr || 0) + 1));
       case 'taxi':
-        return taxiMenu(s, opt.help ? 'Help. These come from Google Maps: open, with a phone number, and not badly rated. A car service that is not on Google Maps can be added on the car menu with 8. ' : '');
+        return taxiMenu(s, opt.help ? 'Help. These come from Google Maps: open, with a phone number, and not badly rated. ' : '');
       case 'tzip':
         return taxiZipAsk(s);
       case 'ask':
-        return askMenu(s, opt.help ? 'Help. Find any phone number by name and be connected, reach a company without logging in, and your address book. To ask a question, use the assistant: from the main menu, press 8. ' : '');
+        return askMenu(s, opt.help ? 'Help. ' : '');
       case 'asksay':
         return askSay(s, opt.help ? 'Help. Just ask, the way you would ask a person. ' : '');
       case 'askrun':
         return askRun(s);
-      case 'wc': return chatAsk(s, opt.help ? 'Help. Dialdesk opens the company chat on its website for you, types what you say, and reads you the answers. ' : '');
+      case 'wc': return chatAsk(s, opt.help ? 'Help. Dialjet opens the company chat on its website for you, types what you say, and reads you the answers. ' : '');
       case 'wcfind': return chatFind(s);
       case 'taxiload': return taxiMenu(s);
-      case 'agt': return agentMenu(s, opt.help ? 'Help. These are services with a real person, like Shopasgo or ProClick, or your bank. When something needs a card number or a log-in, I connect you and you type it to them. I only connect the call; I do not record it or keep what you type. ' : '');
+      case 'agt': return agentMenu(s, opt.help ? 'Help. These are services with a real person, like Shopasgo. I only connect the call. ' : '');
       case 'carhow': return carMenu(s);
       case 'bkok': return chatWait({ ...s, s: 'wcw' });
       case 'wcok': return menu(s, 'To start the chat, press 1. To try another name, press 2. To go back, press star.');
@@ -4407,8 +4508,8 @@ const DEFAULT_BANKS = [
 // once. functions/voice.protected.js sends the same words before the
 // bundle loads (test/fastanswer.test.js keeps the two the same).
 function firstGreeting(cfg) {
-  const words = cfg.pinLength ? 'Welcome to Dialdesk. Enter your PIN.' : 'Welcome to Dialdesk. Enter your PIN, then press pound.';
-  return T.response(T.gather(T.say(words, { voice: cfg.voice, rate: cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice }), { action: `${cfg.baseUrl}/voice?p=1`, numDigits: cfg.pinLength || 12, timeout: 10, finishOnKey: '#', actionOnEmptyResult: true }));
+  const words = cfg.pinLength ? 'Welcome to Dialjet. Enter your PIN.' : 'Welcome to Dialjet. Enter your PIN, then press pound.';
+  return T.response(T.gather(T.say(words, { voice: cfg.voice, rate: cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice, dialect: cfg.pron, fixes: cfg.pronFixes }), { action: `${cfg.baseUrl}/voice?p=1`, numDigits: cfg.pinLength || 12, timeout: 10, finishOnKey: '#', actionOnEmptyResult: true }));
 }
 function bankList(cfg) {
   const custom = Array.isArray(cfg.banks) ? cfg.banks.filter((b) => b && b.name && /^\+?1?\d{10}$/.test(String(b.number || '').replace(/\D/g, ''))) : [];

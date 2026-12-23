@@ -14,7 +14,7 @@ const { hashPin } = require('../src/session');
 const MK = 'cd'.repeat(32);
 const KEYS = { PLAID_CLIENT_ID: 'test-client', PLAID_SECRET: 'test-secret-value', DIALDESK_MASTER_KEY: MK };
 
-// A fake Plaid: only the read-only endpoints Dialdesk may use.
+// A fake Plaid: only the read-only endpoints Dialjet may use.
 function fakePlaid(seen = []) {
   let linked = false;
   return async (url, init = {}) => {
@@ -149,7 +149,7 @@ test('by voice: "what\'s my balance"; and with no bank linked it says where to l
   let c = await login(srv);
   await c.press('8');
   let r = await c.sayWords("what's my balance");
-  assert.match(r.text, /No bank is linked yet\. To link one, open your Dialdesk website and go to Money, Banks and budget\./);
+  assert.match(r.text, /No bank is linked yet\. To link one, open your Dialjet website and go to Money, Banks and budget\./);
   await linkTestBank(srv);
   c = await login(srv);
   await c.press('8');
@@ -161,7 +161,7 @@ test('no Plaid keys: key 1 stays in its place and says balances are not set up',
   const c = await login(srv);
   await c.press('7');
   const r = await c.press('1');
-  assert.match(r.text, /^Bank balances are not set up\. To hear them by phone, link your bank on your website, under Money, Banks and budget\. Money\./);
+  assert.match(r.text, /^Bank balances are not turned on\. More features can be turned on from your website\. Money\./);
   assert.equal((srv.plaidSeen || []).length, 0);
 }, { PLAID_CLIENT_ID: '', PLAID_SECRET: '' }));
 
@@ -169,7 +169,7 @@ test('real-bank keys without approval stay off', () => withServer(async (srv) =>
   const c = await login(srv);
   await c.press('7');
   const r = await c.press('1');
-  assert.match(r.text, /^Bank balances are not set up\./);
+  assert.match(r.text, /^Bank balances are not turned on\./);
   assert.equal((srv.plaidSeen || []).length, 0);
 }, { PLAID_ENV: 'production' }));
 
@@ -178,7 +178,7 @@ test('the pause switch and the caller list from the website', async () => {
     await srv.store.set('security', { paused: true, allow: [] });
     const c = new Call(srv);
     const r = await c.enter(PIN);
-    assert.match(r.text, /^Dialdesk is paused right now\. Goodbye\./);
+    assert.match(r.text, /^Dialjet is paused right now\. Goodbye\./);
   });
   await withServer(async (srv) => {
     await srv.store.set('security', { paused: false, allow: ['7325550199'] });
@@ -241,7 +241,7 @@ test('Settings: Security box with ON/OFF, caller-list safety check, pause switch
   r = await post({ k: r.k, p: 'features' });
   assert.match(r.body, /Gelt and my bank, company support lines and package carriers/);
   assert.match(r.body, /Shop As Go stay off/);
-  assert.match(r.body, /Let Dialdesk connect my calls<\/b> <span class="pill (on|off)">/);
+  assert.match(r.body, /Let Dialjet connect my calls<\/b> <span class="pill (on|off)">/);
   r = await post({ k: r.k, p: 'settings' });
   assert.match(r.body, /Turn features on or off/);
   r = await post({ k: r.k, p: 'security' });
@@ -438,7 +438,7 @@ test('a bank linked twice is counted once; owner-fixable problems show on the Ho
   assert.deepEqual(r.twice, ['Wells Fargo']);
   assert.deepEqual(r.relog, ['Locked Bank']);
   const say = plaidLib.needsSay(await plaidLib.savedBanks(store, t));
-  assert.deepEqual(say, ['Locked Bank needs you to sign in again.', 'Wells Fargo is linked twice. Dialdesk counts it once; you can Unlink the extra one.']);
+  assert.deepEqual(say, ['Locked Bank needs you to sign in again.', 'Wells Fargo is linked twice. Dialjet counts it once; you can Unlink the extra one.']);
 });
 
 test('website budget by category: set a plan, move money, store rule, rollover', async () => {

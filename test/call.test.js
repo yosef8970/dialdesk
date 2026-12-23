@@ -13,7 +13,7 @@ async function login(srv) {
   const c = new Call(srv);
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
+  assert.match(r.text, /Main menu|welcome to Dialjet|How may I help\?/);
   return c;
 }
 // Getting around (2), then 3: call a car or taxi.
@@ -68,7 +68,7 @@ test('silence at the PIN three times says "I did not hear anything"', () => with
 test('Hebrew text is read by the Hebrew voice, never by the English one', () => {
   const T = require('../src/twiml');
   const x = T.say('Subject: שבת שלום לכולם. From Moshe.', { rate: 2 });
-  assert.match(x, /<Say voice="Polly\.Joanna-Neural">Subject: <\/Say><Say voice="Google\.he-IL-Wavenet-A" language="he-IL">שבת שלום לכולם\.<\/Say><Say voice="Polly\.Joanna-Neural">From Moshe\.<\/Say>/);
+  assert.match(x, /<Say voice="Polly\.Joanna-Neural">Subject: <\/Say><Say voice="Google\.he-IL-Wavenet-A" language="he-IL">שבת שלום לכולם\.<\/Say><Say voice="Polly\.Joanna-Neural">From (<phoneme[^>]*>)?Moshe(<\/phoneme>)?\.<\/Say>/);
   const off = T.say('Subject: שבת שלום', { hebrewVoice: 'off' });
   assert.equal(off, '<Say voice="Polly.Joanna-Neural">Subject: This part is in Hebrew.</Say>');
   assert.equal(T.say('Plain English.'), '<Say voice="Polly.Joanna-Neural">Plain English.</Say>');
@@ -277,7 +277,7 @@ test('speech search only when the paid speech option is on', () => withServer(as
 test('send money: key 4 then 1 connects to Gelt; 2 lists banks with the caller\'s own bank first', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await payMenu(c);
-  assert.match(r.text, /^Pay someone\. Dialdesk never sends money itself\. To pay someone you saved, through Gelt or your bank, press 1\. To call Gelt, press 2\. To call your bank, press 3\. To go back, press star\./);
+  assert.match(r.text, /^Pay someone\. Dialjet never sends money itself\. To pay someone you saved, through Gelt or your bank, press 1\. To call Gelt, press 2\. To call your bank, press 3\. To go back, press star\./);
   r = await c.press('2');
   assert.match(r.xml, /<Number>\+18482049000<\/Number>/);
   assert.match(r.text, /PIN and codes go only to Gelt/);
@@ -495,7 +495,7 @@ test('fresh line with email not connected: email and packages say so, never "slo
   let c = await login(srv);
   let r = await c.press('1');
   assert.doesNotMatch(r.text, /slow to answer|went wrong/);
-  assert.match(r.text, /is not connected yet\. To add it, open your Dialdesk website, sign in, and go to the Connections page\. Back at the main menu\. Email, 1\./);
+  assert.match(r.text, /is not connected yet\. To add it, open your Dialjet website, sign in, and go to the Connections page\. Back at the main menu\. Email, 1\./);
   c = await login(srv);
   c.classic = false;
   await c.press('8');
@@ -778,7 +778,7 @@ test('card numbers: never stored, sent anywhere or repeated (shopping, ask, phon
   await c.press('8');
   const before = JSON.stringify(await srv.store.get('list'));
   let r = await c.sayWords('my card number is 4111 1111 1111 1111');
-  assert.match(r.text, /For your safety, Dialdesk never takes card numbers\. Please don't say them on the phone\./);
+  assert.match(r.text, /For your safety, Dialjet never takes card numbers\. Please don't say them on the phone\./);
   assert.doesNotMatch(r.text, /4111|4 1 1 1/);
   assert.equal(JSON.stringify(await srv.store.get('list')), before, 'nothing added');
   // Ask: nothing goes to the answer service.

@@ -1,5 +1,5 @@
 // Twilio Function: path /shop, visibility "public". The shopping-list
-// website; it does its own sign-in with the Dialdesk PIN (src/shop/web.js).
+// website; it does its own sign-in with the Dialjet PIN (src/shop/web.js).
 /* global Runtime, Twilio */
 'use strict';
 
@@ -51,7 +51,7 @@ exports.handler = async function (context, event, callback) {
     web = null; // start fresh on the next visit
     res.appendHeader('Content-Type', 'text/html; charset=utf-8');
     res.setStatusCode(500);
-    res.setBody('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Dialdesk</title><body style="font:20px/1.5 system-ui,sans-serif;max-width:600px;margin:40px auto;padding:0 14px"><h1>One moment</h1><p>Your Dialdesk website did not load this time. Please wait a few seconds and try again.</p><p><a href="/shop">Try again</a></p></body>');
+    res.setBody('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Dialjet</title><body style="font:20px/1.5 system-ui,sans-serif;max-width:600px;margin:40px auto;padding:0 14px"><h1>One moment</h1><p>Your Dialjet website did not load this time. Please wait a few seconds and try again.</p><p><a href="/shop">Try again</a></p></body>');
   }
   return callback(null, res);
 };

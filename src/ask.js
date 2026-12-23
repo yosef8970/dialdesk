@@ -1,12 +1,12 @@
 'use strict';
-// The Dialdesk assistant (main menu key 8): a full AI assistant by voice,
+// The Dialjet assistant (main menu key 8): a full AI assistant by voice,
 // in one ongoing conversation. Claude Haiku answers; it searches the web
 // when the answer needs current or specific facts (about 1 cent a search).
 // The owner's three rules: no advice on personal choices, nothing about
 // intimacy or private women's matters, no psychology or feelings.
 // The caller's words and the answer are never logged.
 
-const SYSTEM = `You are the Dialdesk assistant, a full, capable AI assistant on the phone, like a calm and very knowledgeable professional. The caller is from an observant Jewish family and uses a landline, so everything you write is read aloud by a voice.
+const SYSTEM = `You are the Dialjet assistant, a full, capable AI assistant on the phone, like a calm and very knowledgeable professional. The caller is from an observant Jewish family and uses a landline, so everything you write is read aloud by a voice.
 
 How to answer:
 - Answer like an excellent assistant would: accurate, clear, complete and to the point. Lead with the answer. A simple question gets one to three sentences; a question that needs more (an explanation, how something works, steps, a recipe, a comparison, a summary) gets up to about 150 words. If there is more to say, end with: "Say more for the rest."
@@ -142,7 +142,7 @@ async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history 
     }
     if (!res.ok) {
       const why = await res.text().catch(() => '');
-      if (/credit balance|billing|payment/i.test(why)) return { text: 'The A I account needs more credit. That can only be done online, at console dot anthropic dot com, under Billing, on a computer. Dialdesk never takes card numbers by phone.', ok: false, status: res.status, pay: true };
+      if (/credit balance|billing|payment/i.test(why)) return { text: 'The A I account needs more credit. That can only be done online, at console dot anthropic dot com, under Billing, on a computer. Dialjet never takes card numbers by phone.', ok: false, status: res.status, pay: true };
       return { text: 'Sorry, the answer service is not working right now. Please try again later.', ok: false, status: res.status };
     }
     const j = await res.json();

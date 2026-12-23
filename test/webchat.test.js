@@ -163,7 +163,7 @@ test('book a ride on a car service website: fills the form, pays the driver, boo
     r = await c.silence();
     assert.match(r.text, /The booking form asks for: Pickup address\./);
     r = await c.sayWords('my card number is 4111 1111 1111 1111');
-    assert.match(r.text, /For your safety, (I do not type|Dialdesk never takes card numbers)/);
+    assert.match(r.text, /For your safety, (I do not type|Dialjet never takes card numbers)/);
     r = await c.sayWords('5 Oak Street Lakewood');
     assert.match(r.text, /asks for the day/);
     assert.match(r.text, /Or type the month and day, 4 digits/);
@@ -227,7 +227,7 @@ test('agents: add one by phone, then be connected (no recording, nothing kept)',
     r = await c.press('7325550122');
     assert.match(r.text, /Saved ProClick\. Get help from an agent\. For Shopasgo, press 1\. For ProClick, press 2\./);
     r = await c.press('2');
-    assert.match(r.text, /Dialdesk does not record this call or keep anything you type\. Connecting you to ProClick\./);
+    assert.match(r.text, /Dialjet does not record this call or keep anything you type\. Connecting you to ProClick\./);
     assert.match(r.xml, /<Number>\+17325550122<\/Number>/);
     assert.doesNotMatch(r.xml.replace(/<Say[\s\S]*?<\/Say>/g, ""), /record/i, "the call is never recorded");
   } finally { await srv.close(); }

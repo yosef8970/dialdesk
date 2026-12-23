@@ -1,4 +1,4 @@
-# Dialdesk phone menus
+# Dialjet phone menus
 
 This file is the plan for every phone menu: each key, and the exact line the
 phone says. `test/menusmd.test.js` checks that the phone says these lines and
@@ -99,11 +99,11 @@ Says: Call a car or taxi. For taxis and car services near you, press 1. For your
 ## shop: Shopping
 
 Path: 3
-Says: Shopping. Say what you need, and I will find the best price. Or press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings. To go back, press star.
+Says: Shopping. Say what you need, and I will find the best price. Or press 1 for a new order, 2 for your list, 3 for orders and packages, or 4 for stores and settings. To go back, press star.
 
 - 1: place a new order
 - 2: my list
-- 3: my orders
+- 3: my orders and packages
 - 4: stores and settings
 
 ### shop-new: Place a new order
@@ -125,10 +125,14 @@ Says: My list, {count}. To hear it, press 1. To add an item, press 2. To remove 
 - 3: remove an item
 - 4: order everything
 
-### shop-orders: My orders
+### shop-orders: My orders and packages
 
 Path: 3 3
-Says: My orders. {orders}To hear where an order is, press 1. To cancel an order, press 2. To go back, press star.
+Says: My orders and packages. {orders}To hear where an order is, press 1. To cancel an order, press 2. {packages}To go back, press star.
+
+Packages and orders have one home: this screen. Key 3 reads the packages
+found in your email (it is there when email is connected). Email, 3 opens
+the same packages list, so the Email menu keeps its layout.
 
 - 1: where is my order
 - 2: cancel an order
@@ -136,10 +140,11 @@ Says: My orders. {orders}To hear where an order is, press 1. To cancel an order,
 ### shop-set: Stores and settings
 
 Path: 3 4
-Says: Stores and settings. For stores near you, press 1. To hear which stores I compare, press 2. To go back, press star.
+Says: Stores and settings. To hear which stores I compare, press 1. To go back, press star.
 
-- 1: stores near you
-- 2: the stores I compare
+Stores near you are in Getting around, places nearby (one home for each thing).
+
+- 1: the stores I compare
 
 ## calls: Calls and contacts
 
@@ -195,7 +200,13 @@ Says: Minyan and zmanim, near home. For the next minyan, press 1. For Shacharis,
 ## money: Money
 
 Path: 7
+Needs: a linked bank (without one, 1 and 2 are left out, 3 is read only for bills on websites, and the menu ends with "More features can be turned on from your website.")
 Says: Money. For your balances, press 1. For spending and recent activity, press 2. For bills and budget, press 3. To pay someone through your bank's own phone line, press 4. {agent}To go back, press star.
+
+A choice that is not set up is not read (flights without its key, the bank
+choices without a linked bank); pressing it says what is off and "More
+features can be turned on from your website." Bills on websites (the login
+helper) are in 3, Bills and budget; there is no hidden key.
 
 Balances, spending and bills ask for the confirmation PIN first. Key 5, an
 agent like Shopasgo, is read only when agents are turned on.
@@ -239,7 +250,7 @@ Says: Bills and budget. For bills coming up, press 1. For your budget, press 2. 
 ### money-pay: Pay someone
 
 Path: 7 4
-Says: Pay someone. Dialdesk never sends money itself. To pay someone you saved, through Gelt or your bank, press 1. To call Gelt, press 2. To call your bank, press 3. To go back, press star.
+Says: Pay someone. Dialjet never sends money itself. To pay someone you saved, through Gelt or your bank, press 1. To call Gelt, press 2. To call your bank, press 3. To go back, press star.
 
 - 1: someone you saved
 - 2: call Gelt
@@ -248,7 +259,6 @@ Says: Pay someone. Dialdesk never sends money itself. To pay someone you saved, 
 ## help: Help
 
 Path: 0
-Says: Help. Here are your choices. Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. Money, 7. For more detail on any key, press 0 again. To go back, press star.
+Says: Help. Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. Money, 7. Star goes back, and star twice goes to the main menu. More features can be turned on from your website. To go back, press star.
 
-Press 0 again for what each key does, and once more for where to find each
-thing ("Zmanim: 6, then 5").
+One short level, under 20 seconds. Each menu's own 0 explains that menu.

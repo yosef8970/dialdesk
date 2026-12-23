@@ -1,6 +1,6 @@
 'use strict';
 // One redactor for everything that leaves a connector, goes to the AI
-// summary, or is written to a log. Dialdesk never says, stores, logs or
+// summary, or is written to a log. Dialjet never says, stores, logs or
 // sends to an AI: a security code, a password, a full account or card
 // number, or a Social Security number.
 
@@ -28,7 +28,7 @@ const LONG_RE = /\b\d(?:[\d -]{3,}\d)\b/g;
 
 function lastFour(digits) { return `ending in ${digits.slice(-4).split('').join(' ')}`; }
 
-// Codes, passwords, SSNs and card numbers. Used on everything Dialdesk
+// Codes, passwords, SSNs and card numbers. Used on everything Dialjet
 // reads out loud (email, subjects, summaries, attachments).
 function redactSecrets(text, { gate = false } = {}) {
   if (text == null) return text;

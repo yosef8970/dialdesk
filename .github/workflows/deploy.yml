@@ -1,6 +1,6 @@
 # On every push to main (tester list 6, item 4): the full test suite and the
 # fresh-install check first. Only if both pass, the Twilio Function and the
-# Cloudflare Worker are deployed, then mydialdesk.com and a test call path
+# Cloudflare Worker are deployed, then godialjet.com and a test call path
 # are checked. If the deploy or the check fails, the build that was live
 # before goes back live by itself, and the run shows why.
 # Runs only in the owner's own repository, with the keys the owner typed on
@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -34,6 +36,8 @@ jobs:
         run: npm test
       - name: Fresh install check
         run: bash scripts/fresh-install.sh "$GITHUB_WORKSPACE"
+      - name: Upgrade check (the version before this push, then this one)
+        run: bash scripts/upgrade-check.sh "$(git rev-parse HEAD^)"
   deploy:
     needs: test
     runs-on: ubuntu-latest
@@ -78,6 +82,10 @@ jobs:
           if [ "$code" != 0 ]; then cat worker-err.txt; exit "$code"; fi
           echo "saved=1" >> "$GITHUB_OUTPUT"
         env:
+          # The new address on the same Worker (skipped for a domain that is
+          # not in this Cloudflare account).
+          WORKER_DOMAINS: godialjet.com,www.godialjet.com
+          WORKER_MOVED: mydialdesk.com,www.mydialdesk.com,www.godialjet.com>godialjet.com
           TW_DOMAIN: ${{ steps.tw.outputs.domain }}
           TWILIO_API_KEY: ${{ secrets.TWILIO_API_KEY }}
           TWILIO_API_SECRET: ${{ secrets.TWILIO_API_SECRET }}
@@ -85,13 +93,22 @@ jobs:
           DIALDESK_VISITOR_KEY: ${{ secrets.DIALDESK_VISITOR_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - name: Check mydialdesk.com and a test call
+      - name: Check the website and a test call
         if: env.HAS_TWILIO == 'true'
         run: |
           sleep 15
           node scripts/check-live.js "$TW_DOMAIN"
         env:
           TW_DOMAIN: ${{ steps.tw.outputs.domain }}
+      # Part G4: tell search engines (IndexNow) that the sitemap's pages may
+      # have changed. Only after the live check passed; it can never fail the
+      # deploy or start a rollback (continue-on-error, and the script itself
+      # always exits 0).
+      - name: Ping IndexNow
+        if: success() && env.HAS_TWILIO == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node scripts/indexnow.js || true
       - name: Put back the Worker that was live before
         if: failure() && steps.wk.outputs.saved == '1'
         run: node scripts/deploy-worker.js rollback "$WORKER_SAVE"

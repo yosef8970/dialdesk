@@ -1,5 +1,5 @@
 'use strict';
-// One strict filter for everything Dialdesk says or dials: nothing sexual
+// One strict filter for everything Dialjet says or dials: nothing sexual
 // or immodest, and no gambling, psychics or drug shops. Used for places
 // from Google Maps (names and kinds), phone numbers found on the web,
 // spoken searches, website chats, Ask anything, and email subjects.

@@ -51,11 +51,11 @@ test('alerts: a look-alike sender is called a possible scam, by the real company
   assert.match(failed.s, /^An email that looks like an Amazon alert did not pass Gmail's check/);
   // A company that is not on the list: no details, and no claim it is fake.
   const unknown = alert({ from: 'Shore Water Co <billing@utility.example>', fromAddr: 'billing@utility.example' }, 'Your bill is ready', 'Amount due: $112.40.');
-  assert.match(unknown.s, /^An email from Shore Water Co looks like a bills and autopay alert, but Dialdesk does not know this sender/);
+  assert.match(unknown.s, /^An email from Shore Water Co looks like a bills and autopay alert, but Dialjet does not know this sender/);
   assert.equal(unknown.u, 1);
   // No check result at all (older email script): said with a caution.
   const unchecked = alert(from('Chase', 'chase.com', null), 'Your $5.00 transaction', 'A $5.00 transaction was made at BEST BUY.');
-  assert.match(unchecked.s, /^An email from Chase says: .*Best Buy.*Dialdesk could not check that it is real, so do not call any number in it\./);
+  assert.match(unchecked.s, /^An email from Chase says: .*Best Buy.*Dialjet could not check that it is real, so do not call any number in it\./);
 });
 
 test('alerts: declined, cancelled, returned, requested, pending and refunds are said as they are', () => {
@@ -227,7 +227,6 @@ test('paged(): 5 choices, then "For more, press 9"; 9 gives the rest; short menu
 test('long lists say 5, then "For more, press 9": folders, stores, outings, banks', () => withServer(async (srv) => {
   for (const [keys, more, last] of [
     [['1', '5'], /For All mail, press 6\. For Sent, press 7\./, '7'],
-    [['3', '4', '1'], /For hardware, press 6\. For clothing, press 7\. To say a store name, press 8\./, '8'],
     [['2', '2', '2', '1'], /For teens, press 6\./, '6'],
     [['7', '4', '3'], /For TD Bank, press 6\./, '6'],
   ]) {
@@ -250,8 +249,9 @@ test('no key said twice: saved car services, shopping help, detailed help', () =
   assert.equal(count(r.text, 4), 1, r.text);
   ({ r } = await walk(srv, ['3', '0']));
   assert.equal((r.text.match(/\bpress 1\b/gi) || []).length, 1, r.text);
-  ({ r } = await walk(srv, ['0', '0']));
-  assert.equal((r.text.match(/\b0\b/g) || []).length, 1, r.text);
+  // The main help is one level now (Dialjet D): it says no key twice.
+  ({ r } = await walk(srv, ['0']));
+  for (const k of ['1', '2', '3', '4', '5', '6', '7']) assert.ok((r.text.match(new RegExp(`\\b${k}\\b`, 'g')) || []).length <= 1, r.text);
 }, HOME, NOW17));
 
 test('"For more choices, press 0." on weather, zmanim, open email and call a car; 0 gives more', () => withServer(async (srv) => {
@@ -269,7 +269,7 @@ test('"For more choices, press 0." on weather, zmanim, open email and call a car
   ({ c, r } = await walk(srv, ['2', '3']));
   assert.match(r.text, /^Call a car or taxi\..*To add a car service, press 4\./);
   r = await c.press('0');
-  assert.match(r.text, /^Help\..*Add your own with 4/);
+  assert.match(r.text, /^Help\. You pay the driver\..*To add a car service, press 4\./);
   assert.doesNotMatch(r.text, /For more choices, press 0/);
 }, HOME, NOW17));
 

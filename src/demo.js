@@ -1,5 +1,5 @@
 'use strict';
-// "Try a call" on the public website: a separate, sealed-off Dialdesk with
+// "Try a call" on the public website: a separate, sealed-off Dialjet with
 // made-up email, bank and weather. It never reaches a real service: every
 // outside request is answered here from made-up data or refused. No AI key,
 // no Twilio, no real account, nothing sent anywhere. Each visitor gets their
@@ -117,7 +117,7 @@ function demoEnv() {
   };
 }
 
-// One visitor's own sealed-off Dialdesk.
+// One visitor's own sealed-off Dialjet.
 async function newCopy(now) {
   const { createApp } = require('./app');
   const money = require('./connectors/plaid/money');
@@ -145,8 +145,8 @@ async function newCopy(now) {
 
 // What the real line says about setting something up, or a service it could
 // not reach, means nothing to a visitor: in the demo only, one plain line
-// says what the real Dialdesk does there (tester list 6).
-const NOT_IN_DEMO = (does) => `In the real Dialdesk, ${does}. The demo does not include it.`;
+// says what the real Dialjet does there (tester list 6).
+const NOT_IN_DEMO = (does) => `In the real Dialjet, ${does}. The demo does not include it.`;
 const DEMO_SAY = [
   [/Sending email needs the email script[^.]*\./, NOT_IN_DEMO('you say an email, hear it back, and it is sent from your own Gmail')],
   [/Sending letters by mail or fax needs .*?press 4, then 4\./, NOT_IN_DEMO('you say a letter and it is mailed or faxed for you')],
@@ -158,7 +158,7 @@ const DEMO_SAY = [
   [/Finding a phone number by name needs Google Maps[^.]*\./, NOT_IN_DEMO('you say a business name and it finds the number and connects you')],
   [/One moment, getting the markets\. I could not get the markets right now\. Try again in a few minutes\./, NOT_IN_DEMO('this reads the stock markets and dollar rates')],
   [/I could not get the markets right now\. Try again in a few minutes\./, NOT_IN_DEMO('this reads the stock markets and dollar rates')],
-  [/Concierge and errand agents, like Shopasgo, are turned off in Dialdesk\./, NOT_IN_DEMO('this can connect you to an errand agent, if the owner turns it on')],
+  [/Concierge and errand agents, like Shopasgo, are turned off in Dialjet\./, NOT_IN_DEMO('this can connect you to an errand agent, if the owner turns it on')],
   [/The login helper is not set up\.[^.]*\.[^.]*\./, NOT_IN_DEMO('this reads the amount due on your utility and phone accounts')],
   [/Ask anything needs the A I key\.[^.]*\./, NOT_IN_DEMO('the assistant answers any question, like a recipe or a news question')],
   [/Connecting calls is turned off on your website, in Settings\./, NOT_IN_DEMO('your call would connect now')],
@@ -166,7 +166,7 @@ const DEMO_SAY = [
 function demoSay(t) {
   for (const [re, line] of DEMO_SAY) t = t.replace(re, line);
   // Anything else that sends the visitor to a website they do not have.
-  t = t.replace(/[^.]*\b(?:on your website|on the Connections page|your Dialdesk website)\b[^.]*\./g, ' ' + NOT_IN_DEMO('this works once it is set up'));
+  t = t.replace(/[^.]*\b(?:on your website|on the Connections page|your Dialjet website)\b[^.]*\./g, ' ' + NOT_IN_DEMO('this works once it is set up'));
   // The demo answers at once, so its "One moment" lines are dropped
   // (tester list 8): "One moment.", "One moment, I am looking that up."
   return t.replace(/(?:^|(?<=[.?!]\s))One moment(?:,[^.]*)?\.\s*/g, '').replace(/\s+/g, ' ').trim();
@@ -175,7 +175,7 @@ function demoSay(t) {
 // Times every day, so the demo always has a next minyan: fixed clock times,
 // and Mincha 15 minutes before shkia and Maariv 40 minutes after.
 function demoShuls() {
-  const src = 'The demo\'s made-up schedule';
+  const src = 'the demo\'s made-up schedule';
   const at = (p, list) => list.map((t) => ({ p, t, days: 'all', src }));
   const rel = (p, z, min) => ({ p, rel: { z, min }, days: 'all', src });
   const shul = (n, name, street, miles, times) => ({ id: 'demo-shul-' + n, name, address: `${street}, Lakewood (made up)`, phone: `73255501${60 + n}`, website: '', lat: 40.0821 + n / 400, lng: -74.2097 + n / 400, kind: 'synagogue', note: '', src: 'the demo', miles, times });
@@ -193,14 +193,15 @@ function demoShuls() {
 }
 
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-// What the browser needs from Dialdesk's answer: the words, and what to collect next.
+// What the browser needs from Dialjet's answer: the words, and what to collect next.
 function readTwiml(xml) {
   const says = [...xml.matchAll(/<Say[^>]*>([\s\S]*?)<\/Say>/g)].map((m) => unesc(m[1].replace(/<[^>]+>/g, '')));
   const g = xml.match(/<Gather([^>]*)>/);
   const attr = (name) => (g ? (g[1].match(new RegExp(`\\b${name}="([^"]*)"`)) || [])[1] : undefined);
   const red = xml.match(/<Redirect[^>]*>([^<]+)<\/Redirect>/);
   return {
-    say: says.join(' ').replace(/\s+/g, ' ').trim(),
+    // The page shows the written name; its browser voice says it.
+    say: says.join(' ').replace(/\s+/g, ' ').replace(/\bDial jet\b/g, 'Dialjet').replace(/\bDial desk\b/g, 'Dialdesk').trim(),
     next: g ? unesc(attr('action') || '') : '',
     numDigits: g ? Number(attr('numDigits')) || 0 : 0,
     finishOnKey: g ? attr('finishOnKey') || '' : '',
@@ -291,7 +292,7 @@ function createDemo({ now = () => Date.now() } = {}) {
     const say = demoSay(before.replace(/\s+/g, ' ').trim());
     if (r.dial) {
       sessions.delete(s.id);
-      return { status: 200, body: { id: s.id, say: (say ? say + ' ' : '') + 'In the real Dialdesk, your call would connect now. This demo does not place calls.', hangup: true } };
+      return { status: 200, body: { id: s.id, say: (say ? say + ' ' : '') + 'In the real Dialjet, your call would connect now. This demo does not place calls.', hangup: true } };
     }
     if (r.hangup) sessions.delete(s.id);
     return { status: 200, body: { id: s.id, say, next: r.next, numDigits: r.numDigits, finishOnKey: r.finishOnKey, timeout: r.timeout, speech: r.speech, hangup: r.hangup } };

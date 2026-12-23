@@ -39,7 +39,7 @@ test('fast answer: the Twilio Function says the same greeting as the app, and it
     const fast = greeting({ DIALDESK_BASE_URL: 'https://dialdesk.example.test' });
     assert.equal(fast, r.xml);
     assert.match(fast, /action="https:\/\/dialdesk\.example\.test\/voice\?p=1"/);
-    assert.match(fast, /Welcome to Dialdesk\. Enter your PIN, then press pound\./);
+    assert.match(fast, /Welcome to Dial jet\. Enter your PIN, then press pound\./);
   });
   assert.match(greeting({ DIALDESK_BASE_URL: 'https://x.example', DIALDESK_PIN_LENGTH: '8' }), /numDigits="8".*Enter your PIN\.</);
   assert.equal(greeting({ DIALDESK_BASE_URL: 'https://x.example', DIALDESK_KILL: 'on' }), null, 'the kill switch leaves it to the app');
@@ -49,7 +49,7 @@ test('fast answer: the Twilio Function says the same greeting as the app, and it
 test('checks at the PIN: a stranger hears the greeting, and is turned away only after typing', () => withServer({ DIALDESK_ALLOWED_CALLERS: '+17325550100' }, async (srv) => {
   const c = new Call(srv);
   const first = await c.dial();
-  assert.match(first.text, /^Welcome to Dialdesk/);
+  assert.match(first.text, /^Welcome to Dialjet/);
   const r = await c.post(c.next, { Digits: PIN });
   assert.doesNotMatch(r.text, /How may I help|Main menu/);
 }));
@@ -158,15 +158,15 @@ test('phone finder: yes, no and thank you are not businesses', () => withServer(
 test('shopping: say any item to hear its best price, separate from the list', () => withServer({ ...HOME, DIALDESK_SPEECH: 'on' }, async (srv) => {
   const c = await signIn(srv);
   const r = await c.press('3');
-  assert.match(r.text, /^Shopping\. Say what you need, and I will find the best price\. Or press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings\. To go back, press star\.$/, 'short, and it listens right away');
+  assert.match(r.text, /^Shopping\. Say what you need, and I will find the best price\. Or press 1 for a new order, 2 for your list, 3 for orders and packages, or 4 for stores and settings\. To go back, press star\.$/, 'short, and it listens right away');
   assert.match(r.xml, /input="dtmf speech"/);
   // 0: the list and every key, still listening for an item.
   const h = await c.press('0');
-  assert.match(h.text, /Say any item to hear its best price\. .*Press 1 to place a new order, 2 for your list/);
+  assert.match(h.text, /Say any item to hear its best price\. .*Press 1 for a new order, 2 for your list/);
   assert.match(h.xml, /input="dtmf speech"/, 'help listens too');
   // A pause: the list and the keys.
   const p = await c.silence();
-  assert.match(p.text, /^Shopping\. .*press 1 to place a new order, 2 for your list/i);
+  assert.match(p.text, /^Shopping\. .*press 1 for a new order, 2 for your list/i);
   let a = await c.sayWords('paper towels');
   if (!a.gather) a = await c.post(c.next, {});
   assert.match(a.text, /paper towels/);

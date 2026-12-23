@@ -47,7 +47,7 @@ function rig(nowMs, opts = {}) {
   const searchArea = opts.noWeb ? null : async (place) => (opts.quota ? Promise.reject(Object.assign(new Error('x'), { status: 429, why: 'run out of searches' })) : ({
     places: [
       { name: 'Chabad of Lakewood', phone: '7325550101', src: 'Google' },
-      { name: 'Route 9 Mincha Group', phone: '7325550122', kind: 'group', note: 'A WhatsApp group; text the organizer to join', src: 'the web' },
+      { name: 'Route 9 Mincha Group', phone: '7325550122', phoneSrc: 'https://route9.example/minyan', kind: 'group', note: 'A WhatsApp group; text the organizer to join', src: 'the web' },
     ],
     pages: ['https://minyanpage.example/lakewood'],
     times: [],
@@ -99,11 +99,11 @@ test('next minyan: Maps, web search and websites together, soonest first, with w
   assert.ok(r.said.some((t) => /I found 3 shuls and minyanim\. Now I am reading their websites/.test(t)));
   // 4:17 PM Mincha (15 before shkia) from the shul website comes first.
   assert.match(res.t, /1 place list a minyan still coming up today/);
-  assert.match(res.t, /1 of \d+\. For Bais Medrash Ohr Chaim, press 0\.3 miles away, 12 Main St, Lakewood\. ohrchaim\.example lists Mincha at 4:\d\d P M, in 1\d\d minutes|ohrchaim\.example lists Mincha at 4:\d\d P M/);
+  assert.match(res.t, /1 of \d+\. For Bais Medrash Ohr Chaim, press 0\.3 miles away, 12 Main St, Lakewood\. Mincha at 4:\d\d P M, in 1\d\d minutes, from the shul's website, checked December \d+|Mincha at 4:\d\d P M(, in \d+ minutes)?, from the shul's website, checked December \d+/);
   assert.match(res.t, /15 minutes before shkia/);
   assert.match(res.t, /To call the number on ohrchaim\.example, press 4/);
   assert.doesNotMatch(res.t, /Pizza|Reform/);
-  assert.match((await r.run('6')).t, /From ohrchaim\.example\. Shacharis on weekdays: 6:15 A M, 7 A M, 8 A M\. .*Maariv on weekdays: 8 P M, 9:45 P M/);
+  assert.match((await r.run('6')).t, /From the shul's website, checked December \d+\. Shacharis on weekdays: 6:15 A M, 7 A M, 8 A M\. .*Maariv on weekdays: 8 P M, 9:45 P M/);
   assert.match((await r.run('4')).t, /CONNECT Bais Medrash Ohr Chaim/);
   assert.deepEqual(r.calls, ['7325550177']);
   await r.run('*');
@@ -162,11 +162,11 @@ test('daylight saving time: "15 minutes before sunset" moves with the clocks; Sh
   await march.begin(); await march.run('7'); await march.run('08701');
   let m = await march.run('3');
   if (!/Ohr Chaim/.test(m.t)) m = await march.run('5');
-  assert.match(m.t, /Ohr Chaim.*lists Mincha at 6:\d\d P M/);
+  assert.match(m.t, /Ohr Chaim.*Mincha at 6:\d\d P M, from the shul's website, checked March \d+/);
   const shabbos = rig(Date.parse('2026-12-19T14:00:00Z')); // Shabbos 9 AM
   await shabbos.begin();
   const r = await shabbos.run('2');
-  assert.match(r.t, /lists Shacharis at 9 A M/);
+  assert.match(r.t, /Shacharis at 9 A M(, [a-z ]+)?, from the shul's website, checked December \d+/);
   assert.doesNotMatch(r.t, /6:15|8 A M/);
   assert.ok(Z.dayInfo(LKW.lat, LKW.lng, Date.parse('2026-12-19T14:00:00Z')).shabbos);
 });
@@ -177,7 +177,7 @@ test('main menu 6 opens the minyan finder', async () => {
     const c = new Call(srv);
     c.classic = false;
     await c.dial();
-    assert.match((await c.press(PIN)).text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\?/);
+    assert.match((await c.press(PIN)).text, /^Good (morning|afternoon|evening), and welcome to Dialjet\. How may I help you\?/);
     assert.match((await c.press('6')).text, /^Minyan and zmanim, near home\. For the next minyan, press 1/);
     assert.match((await c.press('5')).text, /Zmanim for Lakewood/);
   } finally { await srv.close(); }
@@ -190,7 +190,7 @@ test('flow 1: one clear match for a shul name speaks its minyan times, address, 
   const c = await r.run('', 'Young Israel of Lawrence');
   assert.ok(r.said.some((t) => /Young Israel of Lawrence-Cedarhurst\. One moment, I am reading its website/.test(t)));
   assert.equal(c.s.s, 'mns');
-  assert.match(c.t, /^Young Israel of Lawrence-Cedarhurst\. 8 Spruce St, Cedarhurst, NY 11516\. Phone: 5 1 6, 5 5 5, 0 1 0 8\. Its website says Nusach Ashkenaz\. Minyan times: From yil\.example\. Shacharis: 6:30 A M, 7:30 A M\. Maariv on weekdays: 8:15 P M/);
+  assert.match(c.t, /^Young Israel of Lawrence-Cedarhurst\. 8 Spruce St, Cedarhurst, NY 11516\. Phone: 5 1 6, 5 5 5, 0 1 0 8\. Its website says Nusach Ashkenaz\. Minyan times: From the shul's website, checked December \d+\. Shacharis: 6:30 A M, 7:30 A M\. Maariv on weekdays: 8:15 P M/);
   assert.match(c.t, /10 minutes before shkia/);
   assert.match(c.t, /For today's zmanim there, press 1\. For the address and phone number slowly, press 2\. For directions, press 3\. To call the shul, press 4\./);
   assert.match((await r.run('1')).t, /Today in Cedarhurst, New York: Shacharis from .* until .*\. Mincha from .*\. Maariv from nightfall, at /);
@@ -247,7 +247,7 @@ test('flow 3: a city asks which shul first; 1 reads a short list a few at a time
   await r2.begin(); await r2.run('7'); await r2.run('08701');
   const c = await r2.run('', 'Ohr Chaim');
   assert.ok(r2.said.some((t) => /Bais Medrash Ohr Chaim\. One moment/.test(t)));
-  assert.match(c.t, /^Bais Medrash Ohr Chaim\. 12 Main St, Lakewood, NJ 08701\. Phone: 7 3 2, 5 5 5, 0 1 7 7\. Minyan times: From ohrchaim\.example\. Shacharis on weekdays: 6:15 A M/);
+  assert.match(c.t, /^Bais Medrash Ohr Chaim\. 12 Main St, Lakewood, NJ 08701\. Phone: 7 3 2, 5 5 5, 0 1 7 7\. Minyan times: From the shul's website, checked December \d+\. Shacharis on weekdays: 6:15 A M/);
   const r3 = rig(Date.parse('2026-12-17T19:00:00Z'));
   await r3.begin(); await r3.run('7'); await r3.run('08701');
   const tb = (await r3.run('', 'Temple Beth El')).t;

@@ -73,9 +73,9 @@ test('spoken items: brand and size from one sentence, nothing guessed', () => {
 test('phone: best price is one short sentence, store names only on request, then order with 1', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('3');
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say what you need, and I will find the best price\. Or press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings\./);
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say what you need, and I will find the best price\. Or press 1 for a new order, 2 for your list, 3 for orders and packages, or 4 for stores and settings\./);
   r = await c.silence();
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say what you need, .*Or press 1 to place a new order/);
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say what you need, .*Or press 1 for a new order/);
   // My list (2), then 4: order everything (the best price).
   r = await c.press('2');
   assert.match(r.text, /^My list, 3 items\./);
@@ -101,7 +101,7 @@ test('phone: best price is one short sentence, store names only on request, then
   assert.equal(list.items.length, 0, 'ordered items leave the list');
   assert.match(r.text, /To hear how it is going, press 3 for your orders\./);
   r = await c.press('3');
-  assert.match(r.text, /^My orders\. You have \d recent orders?\./);
+  assert.match(r.text, /^My orders and packages\. You have \d recent orders?\./);
   r = await c.press('1');
   assert.match(r.text, /on its way/);
 }));
@@ -201,12 +201,12 @@ test('empty list: says so and keeps the menu short', () => withServer(async (srv
   assert.match(r.text, /^Your list is empty\. To add an item, press 8\./);
 }, ON, { list: false }));
 
-test('stores near you (stores and settings, 1)', () => withServer(async (srv) => {
+test('stores and settings, 1: the stores compared (stores near you are in places nearby)', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
   await c.press('4');
   const r = await c.press('1');
-  assert.match(r.text, /^Stores near you\./);
+  assert.match(r.text, /^I compare prices at /);
 }));
 
 test('address is required for real orders, not for practice', async () => {

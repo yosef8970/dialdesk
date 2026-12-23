@@ -2,7 +2,7 @@
 // A store typed by its name on the website ("Bombas", "Home Depot") finds
 // its own website, so nobody has to look up the address. In order:
 //   1. a web address typed as it is (bombas.com);
-//   2. a store Dialdesk already searches (Home Depot) is just checked;
+//   2. a store Dialjet already searches (Home Depot) is just checked;
 //   3. a short list of well-known store websites;
 //   4. Google (Places) for the store's own website, when the maps key is
 //      there; then Google web results through SerpApi, when that key is.

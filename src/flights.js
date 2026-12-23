@@ -1,7 +1,7 @@
 'use strict';
 // Flights by phone (main menu 2, then 3). Search uses Google Flights
 // through the caller's own free SerpApi key (serpapi.com, about 100 free
-// searches a month). Dialdesk never takes card numbers and never pays:
+// searches a month). Dialjet never takes card numbers and never pays:
 // to book, the caller is connected to the airline's own booking line, or
 // the details and a Google Flights link are emailed to someone in the
 // address book (often the caller), only after pressing a key.
@@ -426,7 +426,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       s = { ...s, fw: undefined, fwn: undefined };
       ctx.log('flights', { step: 'search', kind: e.kind || 'internal' });
       if (e.kind === 'key') return ctx.menu({ ...s, s: 'info' }, 'Serp A P I did not accept your key. Check it on your website, on the Connections page. To go back, press star.');
-      if (e.kind === 'quota') return ctx.menu({ ...s, s: 'info' }, 'Your free flight searches at Serp A P I are used up for this month. They come back next month. More searches need a paid plan, which can only be set up online, at serpapi.com, on a computer. Dialdesk never takes card numbers by phone. To go back, press star.');
+      if (e.kind === 'quota') return ctx.menu({ ...s, s: 'info' }, 'Your free flight searches at Serp A P I are used up for this month. They come back next month. More searches need a paid plan, which can only be set up online, at serpapi.com, on a computer. Dialjet never takes card numbers by phone. To go back, press star.');
       return ctx.menu({ ...s, s: 'flpax' }, 'Sorry, the flight search is slow right now. To try again, press the number of people again. To go back, press star.');
     }
     await flights.count();
@@ -501,7 +501,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     }
     if (k === '3' && ctx.connect && ctx.agents) {
       const list = await ctx.agents();
-      if (!list.length) return one(s, ctx, r, 'No agents are saved yet. To add one, from the main menu press 7, then 3, then 8. ');
+      if (!list.length) return one(s, ctx, r, `No agents are saved yet. To add one, ${require('./menumap').pressFrom('agents')}, then 8. `);
       if (list.length === 1) return toAgent(s, ctx, r, list[0]);
       return ctx.menu({ ...s, s: 'flagt' }, 'Which agent? ' + list.map((a, i) => `For ${a.name}, press ${i + 1}.`).join(' ') + ' To go back, press star.');
     }
@@ -512,11 +512,11 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     }
     return one(s, ctx, r, 'That key is not an option. ');
   }
-  // An agent (like Shopasgo) books it with you on their line: Dialdesk
+  // An agent (like Shopasgo) books it with you on their line: Dialjet
   // reads the flight first so you can tell them, and never hears your card.
   function toAgent(s, ctx, r, a) {
     const f = r.list[s.j];
-    const tell = `First, the flight to tell them. ${details(f, s)} From ${f.fa.split('').join(' ')} to ${f.ta.split('').join(' ')}. Type or say your card number only to them, on their line. Dialdesk does not record this call or keep anything. `;
+    const tell = `First, the flight to tell them. ${details(f, s)} From ${f.fa.split('').join(' ')} to ${f.ta.split('').join(' ')}. Type or say your card number only to them, on their line. Dialjet does not record this call or keep anything. `;
     ctx.log('flights', { step: 'agent' });
     return ctx.connect({ ...s, s: 'flone' }, a.number, a.name, tell) || one({ ...s, s: 'flone' }, ctx, r, 'I cannot call that number from here. ');
   }
@@ -556,7 +556,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   }
 
   async function render(s, opt, ctx) {
-    const help = opt.help ? `Help. Say a city or airport, then type dates as month and day. I read the cheapest flights first. To book, I connect you to the airline${ctx.connect && ctx.agents ? ' or to one of your agents' : ''}, or email you the details. Dialdesk never pays or takes card numbers. ` : '';
+    const help = opt.help ? `Help. Say a city or airport, then type dates as month and day. I read the cheapest flights first. To book, I connect you to the airline${ctx.connect && ctx.agents ? ' or to one of your agents' : ''}, or email you the details. Dialjet never pays or takes card numbers. ` : '';
     switch (s.s) {
       case 'flrun': return run(s, ctx);
       case 'flto': return askTo(s, ctx, help);

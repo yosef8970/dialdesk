@@ -5,7 +5,7 @@
 // my Santander accounts".
 //
 // Claude only turns the question into exact searches (which stores,
-// categories, accounts and dates); Dialdesk then does the counting and
+// categories, accounts and dates); Dialjet then does the counting and
 // adding itself, from the saved charges, so every number said is exact and
 // comes from the bank. Claude sees store names, categories, dates and
 // amounts, and the bank's name with the last 4 digits; never an account

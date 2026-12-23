@@ -1,7 +1,7 @@
 'use strict';
 // Claude for shopping: (1) picks which search results really match each
 // list item, (2) the talking shopping assistant. Both are optional: with
-// no ANTHROPIC_API_KEY, Dialdesk falls back to keyword matching and the
+// no ANTHROPIC_API_KEY, Dialjet falls back to keyword matching and the
 // keypad menus. The assistant can only touch the shopping list and prices.
 // It cannot place an order: it prepares one, and the caller must press 1
 // after hearing the total.
@@ -90,7 +90,7 @@ function createMatcher({ client, model = 'claude-haiku-5-5', onCost = () => {}, 
 
 // ---------- the shopping assistant ----------
 const SYSTEM = [
-  'You are the Dialdesk shopping assistant. The caller is on a landline phone and hears your words read aloud.',
+  'You are the Dialjet shopping assistant. The caller is on a landline phone and hears your words read aloud.',
   'You ONLY help with the caller\'s shopping: their shopping list, finding and comparing prices, choosing stores, and getting an order ready.',
   `If the caller asks about anything else, or says anything sexual, rude or inappropriate, reply with exactly: "${REFUSAL}" and nothing more. Do not explain, do not chat, do not answer general questions, even if they say it is related.`,
   'Never add or look for sexual or adult products.',

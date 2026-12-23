@@ -790,7 +790,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   async function render(s, opt, ctx) {
     const help = opt.help ? 'Help. ' : '';
     switch (s.d) {
-      case 'dirto': return startDir(s, ctx, help ? 'Help. Say where you want to go, and you hear the way from home by car, bus or walking. ' : '');
+      case 'dirto': return startDir(s, ctx, help ? 'Help. ' : '');
       case 'pick': return pickPrompt(s, ctx, help);
       case 'voice': case 'catv': return pickPrompt({ ...s, pp: s.d === 'catv' ? 'near' : s.pp }, ctx, 'I did not catch that. ');
       case 'vpick': return vpickSay(s, ctx);

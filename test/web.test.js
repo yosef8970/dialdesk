@@ -39,7 +39,7 @@ test('website: PIN sign-in, wrong PINs lock it, nothing shown before sign-in', a
   assert.match(r.body, /Your landline, made smart/, 'visitors see the public guide');
   assert.match(r.body, /href="https:\/\/dd\.example\/shop\?p=signin"[^>]*>Owner sign in/);
   r = await post({ p: 'signin' });
-  assert.match(r.body, /Your Dialdesk PIN/);
+  assert.match(r.body, /Your Dialjet PIN/);
   assert.doesNotMatch(r.body, /Delivery address/);
   for (let i = 0; i < 5; i++) r = await post({ a: 'login', pin: '11111111' });
   r = await post({ a: 'login', pin: PIN });
@@ -123,12 +123,12 @@ test('website: brand and size menus from what stores sell; add another store', a
   r = await post({ a: 'stores', k: r.k, s_walmart: 'on', newstore: 'not a store' });
   assert.match(r.body, /I could not find the website for not a store\. Type its web address instead/);
   // A store's name is enough (tester list 8): a well-known one, and one
-  // Dialdesk already searches.
+  // Dialjet already searches.
   r = await post({ a: 'stores', k: r.k, s_walmart: 'on', 's_bombas.com': 'on', newstore: 'Zappos' });
   assert.match(r.body, /Found Zappos: zappos\.com\. Stores saved\./);
   assert.deepEqual((await store.get('list')).stores, ['walmart', 'bombas.com', 'zappos.com']);
   r = await post({ a: 'stores', k: r.k, s_walmart: 'on', newstore: 'Home Depot' });
-  assert.match(r.body, /Home Depot is one of the stores Dialdesk searches; it is checked now\./);
+  assert.match(r.body, /Home Depot is one of the stores Dialjet searches; it is checked now\./);
   assert.ok((await store.get('list')).stores.includes('homedepot'));
   r = await post({ a: 'stores', k: r.k, s_walmart: 'on', s_costco: 'on' });
   assert.deepEqual((await store.get('list')).stores, ['walmart', 'costco'], 'unchecking an added store removes it');
@@ -241,7 +241,7 @@ test('website: Connections page gives the Cloudflare Worker code for an own web 
   assert.match(r.body, /Your own web address/);
   // The copied code keeps the real Twilio address even after the Worker on
   // the owner's own domain swaps that address for its own in the page.
-  const viaWorker = r.body.split('https://dd.example').join('https://mydialdesk.com');
+  const viaWorker = r.body.split('https://dd.example').join('https://godialjet.com');
   const box = [...viaWorker.matchAll(/<textarea readonly rows="6" class="code"[^>]*>([\s\S]*?)<\/textarea>/g)].map((m) => m[1]).find((x) => x.includes('const SITE'))
     .replace(/&#46;/g, '.').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   assert.match(box, /const SITE = 'https:\/\/dd\.example';/);
@@ -267,14 +267,14 @@ test('website: fax numbers are saved, and the Connections page explains fax setu
 test('website: the guide is a public page on the owner\'s own site', async () => {
   const { post } = setup();
   let r = await post({ p: 'guide' });
-  assert.match(r.body, /<title>Dialdesk: email, maps and weather from any phone<\/title>/);
-  assert.ok("Dialdesk: email, maps and weather from any phone".length <= 60, "title fits in Google");
-  assert.match(r.body, /og:title" content="Dialdesk: email, maps and weather from any phone"/);
+  assert.match(r.body, /<title>Dialjet: email, maps and weather from any phone<\/title>/);
+  assert.ok("Dialjet: email, maps and weather from any phone".length <= 60, "title fits in Google");
+  assert.match(r.body, /og:title" content="Dialjet: email, maps and weather from any phone"/);
   assert.match(r.body, /Ask anything/);
   assert.doesNotMatch(r.body, /noindex/);
   assert.doesNotMatch(r.body, /dd\.example/, 'no link into the private site');
   r = await post({ p: 'list' });
-  assert.match(r.body, /Your Dialdesk PIN/, 'the private site still needs the PIN');
+  assert.match(r.body, /Your Dialjet PIN/, 'the private site still needs the PIN');
   r = await post({ a: 'login', pin: PIN });
   assert.match(r.body, /\?p=guide"[^>]*>(?:<svg[^>]*><use[^>]*\/><\/svg><span class="rl">)?[^<]*Guide</);
 });
@@ -286,7 +286,7 @@ test('website: the plain address shows the guide even when the owner is signed i
   r = await post({});
   assert.match(r.body, /Your landline, made smart/, 'plain address = public guide');
   r = await post({ p: 'signin' });
-  assert.doesNotMatch(r.body, /Your Dialdesk PIN/, 'owner link opens the private page without asking again');
+  assert.doesNotMatch(r.body, /Your Dialjet PIN/, 'owner link opens the private page without asking again');
 });
 
 test('website: contacts added by phone are listed on More services and can be removed', async () => {
@@ -306,11 +306,11 @@ test('robots.txt, sitemap.xml and llms.txt for search engines; the worker passes
   const { createWebApp } = require('../src/app');
   const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: require('../src/shop/store').createMemoryStore() });
   const r = await web.handle({ params: { p: 'robots' }, cookie: '' });
-  assert.match(r.body, /^User-agent: \*\nAllow: \/\nDisallow: \/shop\n\nSitemap: https:\/\/mydialdesk\.com\/sitemap\.xml/);
-  assert.match((await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body, /<loc>https:\/\/mydialdesk\.com\/llms\.txt<\/loc>/);
-  assert.match((await web.handle({ params: { p: 'llms' }, cookie: '' })).body, /^# Dialdesk/);
+  assert.match(r.body, /^User-agent: \*\nAllow: \/\nDisallow: \/shop\n\nSitemap: https:\/\/godialjet\.com\/sitemap\.xml/);
+  assert.match((await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body, /<loc>https:\/\/godialjet\.com\/llms\.txt<\/loc>/);
+  assert.match((await web.handle({ params: { p: 'llms' }, cookie: '' })).body, /^# Dialjet \(formerly Dialdesk\)/);
   const g = (await web.handle({ params: {}, cookie: '' })).body;
-  assert.match(g, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/">/);
+  assert.match(g, /<link rel="canonical" href="https:\/\/godialjet\.com\/">/);
   assert.match(g, /"@type":"SoftwareApplication"/);
   assert.match((await web.handle({ params: { p: 'signin' }, cookie: '' })).body, /<meta name="robots" content="noindex,nofollow">/);
   const { workerCode } = require('../src/worker-code');
@@ -323,21 +323,21 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: require('../src/shop/store').createMemoryStore() });
   const gm = await web.handle({ params: { p: 'gmail' }, cookie: '' });
   assert.equal(gm.status, 200);
-  assert.match(gm.body, /<title>How to get Gmail on a kosher phone \| Dialdesk<\/title>/);
-  assert.match(gm.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/gmail-on-a-kosher-phone">/);
+  assert.match(gm.body, /<title>How to get Gmail on a kosher phone \| Dialjet<\/title>/);
+  assert.match(gm.body, /<link rel="canonical" href="https:\/\/godialjet\.com\/gmail-on-a-kosher-phone">/);
   assert.match(gm.body, /<meta name="description" content="Hear and reply to your Gmail from a kosher or basic phone/);
   assert.match(gm.body, /href="\/">Start the free setup</);
   const ll = await web.handle({ params: { p: 'landline' }, cookie: '' });
-  assert.match(ll.body, /<title>Email, directions and weather on your landline \| Dialdesk<\/title>/);
-  assert.match(ll.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/landline">/);
+  assert.match(ll.body, /<title>Email, directions and weather on your landline \| Dialjet<\/title>/);
+  assert.match(ll.body, /<link rel="canonical" href="https:\/\/godialjet\.com\/landline">/);
   assert.match(ll.body, /href="\/">See the free guide</);
   // The keys on the page are the real main menu keys.
   const MAIN_PROMPT = require('../src/settings').AREAS.map((a) => `${a.say}, press ${a.key}.`).join(' ') + ' To end the call, press 9. For help, press 0.';
   assert.match(MAIN_PROMPT, /For email, packages and letters, press 1\..*For directions.*press 2\..*weather and markets today, press 5\. For minyanim and zmanim, press 6\./);
   assert.match(ll.body, /<b>5<\/b> Today: the date and Hebrew date, the weather/);
   const sm = (await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body;
-  assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/gmail-on-a-kosher-phone<\/loc>/);
-  assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/landline<\/loc>/);
+  assert.match(sm, /<loc>https:\/\/godialjet\.com\/gmail-on-a-kosher-phone<\/loc>/);
+  assert.match(sm, /<loc>https:\/\/godialjet\.com\/landline<\/loc>/);
   const home = (await web.handle({ params: {}, cookie: '' })).body;
   assert.match(home, /href="\/gmail-on-a-kosher-phone">Gmail on a kosher phone</);
   assert.match(home, /href="\/landline">Email on a landline</);
@@ -346,17 +346,17 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   // How it works: its own title, description and canonical; keys and limits match the code.
   const hw = await web.handle({ params: { p: 'how' }, cookie: '' });
   assert.equal(hw.status, 200);
-  assert.match(hw.body, /<title>How Dialdesk works: a landline assistant built on Twilio and Claude<\/title>/);
+  assert.match(hw.body, /<title>How Dialjet works: a landline assistant built on Twilio and Claude<\/title>/);
   assert.match(hw.body, /<meta name="description" content="How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private\.">/);
-  assert.match(hw.body, /<link rel="canonical" href="https:\/\/mydialdesk\.com\/how-it-works">/);
-  assert.match(hw.body, /<a href="\/">Dialdesk home<\/a><a href="\/gmail-on-a-kosher-phone">/);
+  assert.match(hw.body, /<link rel="canonical" href="https:\/\/godialjet\.com\/how-it-works">/);
+  assert.match(hw.body, /<a href="\/">Dialjet home<\/a><a href="\/gmail-on-a-kosher-phone">/);
   assert.match(MAIN_PROMPT, /call someone, press 4\..*To ask the assistant anything, or say what you want, press 8\. To end the call, press 9\. For help, press 0\./);
   const ivrSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
   assert.match(ivrSrc, /const MAX_PIN_TRIES = 3;/);
   const sess = require('../src/session');
   assert.equal(sess.IDLE_MS, 10 * 60 * 1000); assert.equal(sess.ABSOLUTE_MS, 60 * 60 * 1000);
-  assert.match(sm, /<loc>https:\/\/mydialdesk\.com\/how-it-works<\/loc>/);
-  assert.match((await web.handle({ params: { p: 'llms' }, cookie: '' })).body, /How it works: https:\/\/mydialdesk\.com\/how-it-works/);
+  assert.match(sm, /<loc>https:\/\/godialjet\.com\/how-it-works<\/loc>/);
+  assert.match((await web.handle({ params: { p: 'llms' }, cookie: '' })).body, /How it works: https:\/\/godialjet\.com\/how-it-works/);
   assert.match(home, /href="\/how-it-works">How it works</);
 });
 
@@ -375,9 +375,9 @@ test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word fo
   const faq = lds.find((j) => j['@type'] === 'FAQPage');
   assert.deepEqual(faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]), qs.map(([a, b]) => [a.replace(/&amp;/g, '&'), b.replace(/&amp;/g, '&')]));
   for (const body of [home, ...(await Promise.all(['how', 'gmail', 'landline'].map(async (p) => (await web.handle({ params: { p }, cookie: '' })).body)))]) {
-    assert.match(body, /<meta property="og:image" content="https:\/\/mydialdesk\.com\/og-image\.png">/);
+    assert.match(body, /<meta property="og:image" content="https:\/\/godialjet\.com\/og-image\.png">/);
     assert.match(body, /<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">/);
-    assert.match(body, /<meta property="og:image:alt" content="Dialdesk: your landline, made smart">/);
+    assert.match(body, /<meta property="og:image:alt" content="Dialjet: your landline, made smart">/);
     assert.match(body, /<meta name="twitter:card" content="summary_large_image">/);
     assert.ok(!/twitter:card" content="summary">/.test(body));
   }
@@ -422,7 +422,7 @@ test('website: a card number typed in the shopping list is never saved', async (
   const { post, store } = setup();
   let r = await post({ a: 'login', pin: PIN });
   r = await post({ a: 'add', k: r.k, name: 'my card 4111 1111 1111 1111', qty: '1' });
-  assert.match(r.body, /For your safety, Dialdesk never takes card numbers\. Nothing was saved\./);
+  assert.match(r.body, /For your safety, Dialjet never takes card numbers\. Nothing was saved\./);
   assert.doesNotMatch(r.body, /4111/);
   assert.equal(await store.get('list'), null);
   assert.equal(await store.get('spell-ask'), null);
@@ -434,7 +434,7 @@ test('worker: unknown paths get a friendly 404 page, noindex', async () => {
   const code = require('../src/worker-code').workerCode('https://example.twil.io');
   const mod = {};
   new Function('module', code.replace('export default', 'module.exports ='))(mod);
-  const r = await mod.exports.fetch(new Request('https://mydialdesk.com/nope'));
+  const r = await mod.exports.fetch(new Request('https://godialjet.com/nope'));
   assert.equal(r.status, 404);
   assert.equal(r.headers.get('x-robots-tag'), 'noindex');
   const html = await r.text();
@@ -474,7 +474,7 @@ test('site icon: all 4 public pages link it; the worker passes the icon files wi
   global.fetch = async (u) => { seen.push(String(u)); return new Response('x', { status: 200 }); };
   try {
     for (const [p, t] of [['/favicon.ico', 'image/x-icon'], ['/favicon.svg', 'image/svg+xml'], ['/apple-touch-icon.png', 'image/png'], ['/og-image.png', 'image/png']]) {
-      const r = await mod.exports.fetch(new Request('https://mydialdesk.com' + p));
+      const r = await mod.exports.fetch(new Request('https://godialjet.com' + p));
       assert.equal(r.status, 200, p);
       assert.equal(r.headers.get('content-type'), t, p);
     }
@@ -543,7 +543,7 @@ test('worker: tracking links use the fast saved copy; clean-address redirects; H
   const real = global.fetch;
   global.fetch = async (u, o = {}) => { seen.push([String(u), o.method || 'GET']); return new Response('<html>page</html>', { status: 200, headers: { 'content-type': 'text/html' } }); };
   const ctx = { waitUntil: (p) => p };
-  const go = (u, init) => mod.exports.fetch(new Request('https://mydialdesk.com' + u, init), {}, ctx);
+  const go = (u, init) => mod.exports.fetch(new Request('https://godialjet.com' + u, init), {}, ctx);
   try {
     let r = await go('/landline');
     assert.equal(r.headers.get('x-edge-cache'), 'miss');
@@ -558,7 +558,7 @@ test('worker: tracking links use the fast saved copy; clean-address redirects; H
     for (const [from, to] of [['/landline/', '/landline'], ['/how-it-works/', '/how-it-works'], ['/guide/', '/guide'], ['/How-It-Works', '/how-it-works'], ['/LANDLINE?ref=x', '/landline?ref=x'], ['/index.html', '/']]) {
       r = await go(from);
       assert.equal(r.status, 301, from);
-      assert.equal(r.headers.get('location'), 'https://mydialdesk.com' + to, from);
+      assert.equal(r.headers.get('location'), 'https://godialjet.com' + to, from);
     }
     assert.equal((await go('/nope/')).status, 404);
     for (const m of ['OPTIONS', 'PUT', 'DELETE', 'PATCH']) {

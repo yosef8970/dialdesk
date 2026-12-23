@@ -23,7 +23,7 @@ test('public pages fit every screen width, from a small phone to a wide computer
   // The Worker's page for an address that does not exist.
   const mod = {};
   new Function('module', require('../src/worker-code').workerCode('https://example.twil.io').replace('export default', 'module.exports ='))(mod);
-  html.notFound = await (await mod.exports.fetch(new Request('https://mydialdesk.com/nope'))).text();
+  html.notFound = await (await mod.exports.fetch(new Request('https://godialjet.com/nope'))).text();
   const browser = await chromium.launch();
   const wide = [];
   try {

@@ -231,7 +231,7 @@ function createSupport({ log = () => {} } = {}) {
     }
   }
   function render(s, ctx, opt = {}) {
-    const pre = opt.help ? 'Help. Dialdesk gives you the ways a company can be reached without logging in: its chat, its own support line, its support email, or a callback. ' : '';
+    const pre = opt.help ? 'Help. Dialjet gives you the ways a company can be reached without logging in: its chat, its own support line, its support email, or a callback. ' : '';
     switch (s.s) {
       case 'sro': case 'sru': return s.s === 'sro' ? options(s, ctx, pre) : ctx.menu(s, pre + 'To look for a chat page, press 1. To find their phone number, press 2. To say another name, press 3. To go back, press star.');
       case 'srfb': return feedback(s, ctx, pre);

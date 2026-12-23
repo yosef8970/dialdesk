@@ -1,5 +1,5 @@
 'use strict';
-// Alert calls (December 22, the owner's request): Dialdesk can ring the
+// Alert calls (December 22, the owner's request): Dialjet can ring the
 // owner's own phone for the alerts they choose, like a Zelle payment, a
 // bank alert, a bill that is due, or a card payment the accounts will not
 // cover. Off until the owner turns it on and types the number to call, on
@@ -10,7 +10,7 @@
 //   - reads new alert emails (the same check as the phone's Alerts menu),
 //     at most every 30 minutes, and only from senders that passed the email
 //     checks (never a look-alike or unchecked sender);
-//   - for money warnings, uses only bank data Dialdesk already has from your
+//   - for money warnings, uses only bank data Dialjet already has from your
 //     last call or website visit (less than 3 days old): it never asks the
 //     banks itself, so it costs no bank calls;
 //   - calls once per alert, at most 3 calls a day and 10 a month (shared
@@ -89,7 +89,7 @@ function mailAlerts(items, kinds, nowMs) {
   return (items || []).filter((x) => x && kinds.includes(x.k) && !x.u && !x.w && x.s && nowMs - Number(x.d || 0) < NEW_MS)
     .map((x) => ({ id: `m${idOf(`${x.k}|${x.d}|${x.s}`)}`, kind: x.k, text: x.s, d: Number(x.d) || 0 }));
 }
-// Money warnings from the bank data Dialdesk already has (no bank calls).
+// Money warnings from the bank data Dialjet already has (no bank calls).
 async function moneyAlerts(store, nowMs) {
   const plaidLib = require('./connectors/plaid');
   const moneyLib = require('./connectors/plaid/money');
@@ -113,8 +113,8 @@ async function moneyAlerts(store, nowMs) {
 
 // ---------- the call ----------
 async function placeCall({ env, fetchImpl, to, from, text, voice }) {
-  const say = `This is Dialdesk with an alert. ${text}`;
-  const twiml = `<Response><Pause length="1"/><Say voice="${xml(voice)}">${xml(say)}</Say><Pause length="1"/><Say voice="${xml(voice)}">Again. ${xml(text)} For more, call Dialdesk. Goodbye.</Say></Response>`;
+  const say = `This is Dialjet with an alert. ${text}`;
+  const twiml = `<Response><Pause length="1"/><Say voice="${xml(voice)}">${xml(say)}</Say><Pause length="1"/><Say voice="${xml(voice)}">Again. ${xml(text)} For more, call Dialjet. Goodbye.</Say></Response>`;
   const body = new URLSearchParams({ To: to, From: from, Twiml: twiml, Timeout: '30' });
   const res = await fetchImpl(`https://api.twilio.com/2010-04-01/Accounts/${env.ACCOUNT_SID}/Calls.json`, {
     method: 'POST',
@@ -163,7 +163,7 @@ async function check({ env, store, gmail, fetchImpl = fetch, now = () => Date.no
   const used = Number(await store.get(month).catch(() => 0)) || 0;
   if (used >= MAX_MONTH) return done('month-limit');
   if (!env.ACCOUNT_SID || !env.AUTH_TOKEN) { log('alert-call', { step: 'no-line' }); return done('no-line'); }
-  // The number the call comes from: Dialdesk's own line.
+  // The number the call comes from: Dialjet's own line.
   if (!set.from) {
     set.from = await ourLine(env, fetchImpl).catch(() => '');
     if (!set.from) { log('alert-call', { step: 'no-line' }); return done('no-line'); }

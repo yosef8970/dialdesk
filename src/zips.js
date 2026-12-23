@@ -1,6 +1,6 @@
 'use strict';
 // Looks up a 5-digit US ZIP code typed on the keypad. Offline (see zipdata.js):
-// the ZIP never leaves Dialdesk except as rounded coordinates sent to the
+// the ZIP never leaves Dialjet except as rounded coordinates sent to the
 // National Weather Service.
 
 const STATES = {
@@ -58,7 +58,7 @@ function findTown(said, preferState = '') {
     count.set(z.state, (count.get(z.state) || 0) + 1);
   }
   // A big city far bigger than its namesakes (Brooklyn, New York) counts
-  // as said; otherwise several states is not a guess Dialdesk makes.
+  // as said; otherwise several states is not a guess Dialjet makes.
   const big = [...count].sort((a, b) => b[1] - a[1]);
   const clear = big.length && big[0][1] >= 20 && big[0][1] >= 5 * ((big[1] || [])[1] || 0) ? hits.get(big[0][0]) : '';
   const pick = st ? hits.get(st) : hits.get(preferState) || (hits.size === 1 ? [...hits.values()][0] : clear);

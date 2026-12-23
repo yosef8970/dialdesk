@@ -1,7 +1,7 @@
 'use strict';
 // The zmanim library reads dates in the server's own time zone, which
 // shifts sunrise by an hour in Europe on the day US clocks change when the
-// server is not on UTC (Twilio is). Dialdesk always runs on UTC, as Twilio
+// server is not on UTC (Twilio is). Dialjet always runs on UTC, as Twilio
 // does; every time it says is formatted in the place's own time zone.
 if (process.env.TZ !== 'UTC') process.env.TZ = 'UTC';
 // Zmanim and the Jewish calendar for any place on Earth, computed on the

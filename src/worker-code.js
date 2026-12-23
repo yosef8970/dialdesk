@@ -2,9 +2,20 @@
 // The free Cloudflare Worker that puts the website on the owner's own
 // domain. It only passes pages to and from the Twilio site, and changes the
 // Twilio address in links to the owner's domain. It keeps nothing.
-function workerCode(twilioBase, visitorKey = '') {
+// More public pages ({ '/path': 'page name' }), from src/shop/pages.js.
+function extraPages() {
+  try { const x = require('./shop/pages').PUBLIC_PAGES; return x && typeof x === 'object' ? x : {}; } catch { return {}; }
+}
+// moved: { 'old.host': 'new.host' }, only for the owner's own Worker
+// (scripts/deploy-worker.js, WORKER_MOVED); the copy on the Connections
+// page has none.
+function workerCode(twilioBase, visitorKey = '', { moved = {} } = {}) {
+  const MOVED_HOSTS = {};
+  for (const [a, b] of Object.entries(moved || {})) if (/^[a-z0-9.-]+$/.test(a) && /^[a-z0-9.-]+$/.test(b)) MOVED_HOSTS[a] = b;
+  const EXTRA = extraPages();
+  const EXTRA_PUBLIC = Object.keys(EXTRA).filter((k) => /^\/[a-z0-9-]+$/.test(k) && /^[a-z0-9-]+$/.test(EXTRA[k]));
   const vk = /^[0-9a-f]{32,128}$/.test(String(visitorKey)) ? visitorKey : '';
-  return `// My Dialdesk on my own web address. Paste this in a Cloudflare Worker.
+  return `// My Dialjet on my own web address. Paste this in a Cloudflare Worker.
 const SITE = '${twilioBase}';
 // Signs each visitor's address for the try-it phone's per-visitor limit
 // (an HMAC, so the address cannot be faked straight to Twilio).
@@ -25,7 +36,8 @@ const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-refer
 // these exact public addresses, only plain GET with no ?query (or only
 // tracking names like ?ref= or ?utm_source=), never /shop, never a form,
 // and never a page that sets a cookie.
-const PUBLIC = new Set(['/', '/guide', '/how-it-works', '/gmail-on-a-kosher-phone', '/landline', '/llms.txt', '/sitemap.xml', '/robots.txt']);
+const PUBLIC = new Set(['/', '/guide', '/how-it-works', '/gmail-on-a-kosher-phone', '/landline', '/llms.txt', '/sitemap.xml', '/robots.txt', ...${JSON.stringify(EXTRA_PUBLIC)}]);
+const EXTRA_PAGES = new Set(${JSON.stringify(EXTRA_PUBLIC)});
 const FRESH_S = 300;
 const KEEP_S = 86400;
 const BROWSER = 'public, max-age=' + FRESH_S + ', stale-while-revalidate=' + KEEP_S;
@@ -67,16 +79,32 @@ function cleanPath(path) {
   return p === '/index.html' ? '/' : p;
 }
 const TEXT = { 'content-type': 'text/plain; charset=utf-8', ...SAFE };
+// Dialdesk became Dialjet (owner, Part 0). A plain page visit to an old
+// address moves to the same page on the new one. Forms, the private site
+// (/shop) and anything else are served where they are, so nothing that
+// posts to the old address breaks. Other people's own copies of this site
+// get no move rules (MOVED is empty unless the deploy sets WORKER_MOVED).
+const MOVED = ${JSON.stringify(MOVED_HOSTS)};
+const MOVE_PAGES = new Set([...PUBLIC, '/og-image.png', '/favicon.svg', '/apple-touch-icon.png']);
+function movedTo(url, method) {
+  const to = MOVED[url.hostname.toLowerCase()];
+  if (!to || (method !== 'GET' && method !== 'HEAD')) return null;
+  const clean = cleanPath(url.pathname);
+  if (!MOVE_PAGES.has(clean) && !EXTRA_PAGES.has(clean)) return null;
+  return 'https://' + to + clean + url.search;
+}
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const m = request.method;
     if (m !== 'GET' && m !== 'HEAD' && m !== 'POST') return new Response('Method not allowed', { status: 405, headers: { ...TEXT, allow: 'GET, HEAD, POST' } });
+    const moved = movedTo(url, m);
+    if (moved) return new Response(null, { status: 301, headers: { location: moved, 'cache-control': 'public, max-age=86400', ...SAFE } });
     const clean = cleanPath(url.pathname);
     if (clean !== url.pathname && (PUBLIC.has(clean) || clean === '/shop')) return new Response(null, { status: 301, headers: { location: url.origin + clean + url.search, ...SAFE } });
     // The PIN is typed only in the sign-in form (sent in the form body),
     // never in the address, where the browser would keep it in its history.
-    if (url.pathname === '/shop' && (url.searchParams.has('pin') || url.searchParams.has('PIN'))) return new Response('Please sign in with the form on your Dialdesk website. Your PIN never goes in the address.', { status: 400, headers: TEXT });
+    if (url.pathname === '/shop' && (url.searchParams.has('pin') || url.searchParams.has('PIN'))) return new Response('Please sign in with the form on your Dialjet website. Your PIN never goes in the address.', { status: 400, headers: TEXT });
     // A form sent to a public page just shows that page.
     if (m === 'POST' && PUBLIC.has(url.pathname)) return handle(new Request(url.origin + url.pathname, { headers: { 'user-agent': request.headers.get('user-agent') || '' } }));
     if ((m === 'GET' || m === 'HEAD') && (!url.search || onlyTracking(url)) && PUBLIC.has(url.pathname)) return edge(request, url, ctx);
@@ -87,7 +115,7 @@ async function handle(request) {
     const url = new URL(request.url);
     const mine = url.origin;
     // Files for search engines and AI tools.
-    const FILES = { '/robots.txt': ['robots', 'text/plain'], '/sitemap.xml': ['sitemap', 'application/xml'], '/llms.txt': ['llms', 'text/plain'] };
+    const FILES = { '/robots.txt': ['robots', 'text/plain'], '/sitemap.xml': ['sitemap', 'application/xml'], '/llms.txt': ['llms', 'text/plain'], '/${require('./shop/host').INDEXNOW_KEY}.txt': ['indexnow', 'text/plain'] };
     const file = FILES[url.pathname];
     // The share picture and the site icons.
     const PICS = { '/og-image.png': 'image/png', '/favicon.ico': 'image/x-icon', '/favicon.svg': 'image/svg+xml', '/apple-touch-icon.png': 'image/png' };
@@ -101,7 +129,7 @@ async function handle(request) {
       return new Response(await r.text(), { status: r.status, headers: { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'public, max-age=3600', ...SAFE } });
     }
     // Short public pages that answer common questions.
-    const PAGES = { '/gmail-on-a-kosher-phone': 'gmail', '/landline': 'landline', '/how-it-works': 'how' };
+    const PAGES = { '/gmail-on-a-kosher-phone': 'gmail', '/landline': 'landline', '/how-it-works': 'how', ...${JSON.stringify(Object.fromEntries(EXTRA_PUBLIC.map((k) => [k, EXTRA[k]])))} };
     // The home page and /guide show the public guide; /shop is my private site.
     const guide = url.pathname === '/' || url.pathname === '/guide';
     const pg = PAGES[url.pathname];

@@ -108,11 +108,12 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // price and ordering, then adding and removing. The list is not read
   // out here: press 1 to hear it.
   // Shopping (MENUS.md): a new order, the list, orders, stores and settings.
-  const HOME = 'Press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings. To go back, press star.';
+  const HOME = 'Press 1 for a new order, 2 for your list, 3 for orders and packages, or 4 for stores and settings. To go back, press star.';
   const HOME_ALL = HOME;
   const NEW_KEYS = 'New order. To say the item, press 1. To type a barcode, press 2. To order from your list, press 3. Or just say the item now. To go back, press star.';
   const MY_KEYS = 'To hear it, press 1. To add an item, press 2. To remove an item, press 3. To order everything, press 4. To go back, press star.';
-  const SET_KEYS = 'Stores and settings. For stores near you, press 1. To hear which stores I compare, press 2. To go back, press star.';
+  // Stores near you have one home, Getting around, places nearby (owner, D2).
+  const SET_KEYS = 'Stores and settings. To hear which stores I compare, press 1. To go back, press star.';
   const count = (n) => `${n} item${n === 1 ? '' : 's'}`;
   async function myList(s, ctx, pre = '') {
     const l = await shop.getList();
@@ -120,10 +121,13 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     return ctx.menu({ ...base(s), s: 'shml' }, `${pre}${head}${MY_KEYS}`, SAY);
   }
   function newOrder(s, ctx, pre = '') { return ctx.menu({ ...base(s), s: 'shno' }, pre + NEW_KEYS, SAY); }
+  // Packages and orders have one home (owner, D2): this screen also opens
+  // the packages found in the email.
+  const PKG_KEY = (ctx) => (ctx.packages ? 'For packages from your email, press 3. ' : '');
   async function ordersMenu(s, ctx, pre = '') {
     const list = await shop.orders().catch(() => []);
     const head = list.length ? `You have ${list.length} recent order${list.length === 1 ? '' : 's'}. ` : 'No orders yet. ';
-    return ctx.menu({ ...base(s), s: 'shor' }, `${pre}My orders. ${head}To hear where an order is, press 1. To cancel an order, press 2. To go back, press star.`);
+    return ctx.menu({ ...base(s), s: 'shor' }, `${pre}My orders and packages. ${head}To hear where an order is, press 1. To cancel an order, press 2. ${PKG_KEY(ctx)}To go back, press star.`);
   }
   const BARCODE_ASK = 'Type the barcode number under the bars, with the small numbers on both ends, then press pound. To go back, press star.';
   // A barcode's best price at the connected stores; 1 adds it to the list.
@@ -357,7 +361,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const list = await shop.orders();
     if (!list.length) return ordersMenu(s, ctx);
     const parts = list.slice(0, 3).map((o) => `${o.name}, ${money(o.total)}, ${spokenStatus(o)}.`);
-    return ctx.menu({ ...base(s), s: 'shor' }, `${parts.join(' ')} To hear it again, press 1. To cancel an order, press 2. To go back, press star.`);
+    return ctx.menu({ ...base(s), s: 'shor' }, `${parts.join(' ')} To hear it again, press 1. To cancel an order, press 2. ${PKG_KEY(ctx)}To go back, press star.`);
   }
 
   // ---------- assistant ----------
@@ -415,11 +419,12 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shor': {
         if (k === '*') return start(s, ctx);
         if (k === '1') return orderStatus(s, ctx);
+        if (k === '3' && ctx.packages) return ctx.packages(s);
         if (k === '2') {
           const o = (await shop.orders().catch(() => []))[0];
           if (!o) return ordersMenu(s, ctx);
           const who = storeName(o.r);
-          return ctx.menu({ ...base(s), s: 'shoc', cn: who }, `Dialdesk cannot cancel an order by itself. To cancel your ${who} order, call ${who} customer service, or use the ${who} website. ${ctx.findNumber ? `To call ${who} customer service, press 1. ` : ''}To go back, press star.`);
+          return ctx.menu({ ...base(s), s: 'shoc', cn: who }, `Dialjet cannot cancel an order by itself. To cancel your ${who} order, call ${who} customer service, or use the ${who} website. ${ctx.findNumber ? `To call ${who} customer service, press 1. ` : ''}To go back, press star.`);
         }
         return ordersMenu(s, ctx, 'That key is not an option. ');
       }
@@ -430,8 +435,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       // Stores and settings.
       case 'shst': {
         if (k === '*') return start(s, ctx);
-        if (k === '1') return directions ? directions.startShop(s, ctx) : ctx.menu(s, `Store search needs Google Maps. ${SET_KEYS}`);
-        if (k === '2') {
+        if (k === '1' || k === '2') {
           const l = await shop.getList();
           const on = (l.stores || []).filter((r) => !(l.avoid || []).includes(r)).map(storeName);
           const names = on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}` : on[0] || 'no stores';
@@ -674,7 +678,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       return ctx.menu({ ...base(s), s: 'sh', hp: s.hp }, `${speech && shop.priceOne ? 'Say any item to hear its best price. ' : ''}${listLine(l.items, l)}${HOME_ALL} Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it.`, SAY);
     }
     if (opt.reprompt && s.s === 'sh') return start(s, ctx, '', true);
-    if (opt.help) return start({ ...s, hp: undefined }, ctx, 'Help. Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it. ');
+    if (opt.help) return start({ ...s, hp: undefined }, ctx, 'Help. Nothing is ordered until you hear the total and confirm it. ');
     switch (s.s) {
       case 'shb': return best(s, ctx);
       case 'shno': return newOrder(s, ctx);
@@ -773,7 +777,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       return ctx.menu({ ...base(a[0] || {}), s: 'sh' }, `${SLOW}To go back, press star.`);
     }
   };
-  return { start: safe(start), key: safe(key), render: safe(render), addSaid: safe(addSaid), removeSaid: safe(removeSaid), priceSaid: safe(priceSaid), list: safe(list), orders: safe(orderStatus) };
+  return { hasOrders: async () => ((await shop.orders().catch(() => [])) || []).length > 0, ordersHome: safe((s, ctx) => ordersMenu(s, ctx)), start: safe(start), key: safe(key), render: safe(render), addSaid: safe(addSaid), removeSaid: safe(removeSaid), priceSaid: safe(priceSaid), list: safe(list), orders: safe(orderStatus) };
 }
 
 // At most 5 names in one sentence: "milk, eggs, bread, rice, water and 8 more".
@@ -789,7 +793,7 @@ function whyNot(r) {
     case 'over-month': return `That is over your monthly limit. You have ${money(r.left)} left this month.`;
     case 'no-address': return 'Your delivery address is missing. Add it on the shopping website.';
     case 'not-connected': return 'Ordering is not connected yet.';
-    case 'insufficient_funds': return 'Your shopping wallet needs more money. That can only be done online, at zinc.com, on a computer. Dialdesk never takes card numbers by phone. One of your agents can help: from the main menu press 7, then 3.';
+    case 'insufficient_funds': return 'Your shopping wallet needs more money. That can only be done online, at zinc.com, on a computer. Dialjet never takes card numbers by phone. One of your agents can help: ' + require('../menumap').pressFrom('agents') + '.';
     case 'empty': return 'There is nothing to order.';
     default: return 'The order did not go through.';
   }
@@ -837,7 +841,7 @@ function findItem(items, said) {
 const NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, a_dozen: 12 };
 // "2 Bounty paper towels, 12 rolls", "Tide pods 81 count", "a gallon of
 // Haddar milk": how many, the item, its brand and its size, from one
-// sentence. The brand is one Dialdesk knows (BRANDS) or said with "brand";
+// sentence. The brand is one Dialjet knows (BRANDS) or said with "brand";
 // the size is a number with a unit, or a size word (family size, gallon).
 // Nothing is guessed: what is not said stays empty.
 const BRANDS = ['Bounty', 'Charmin', 'Scott', 'Cottonelle', 'Angel Soft', 'Quilted Northern', 'Kleenex', 'Puffs', 'Tide', 'Gain', 'All', 'Persil', 'Arm and Hammer', 'Downy', 'Bounce', 'Clorox', 'Lysol', 'Dawn', 'Palmolive', 'Cascade', 'Finish', 'Glad', 'Hefty', 'Ziploc', 'Reynolds', 'Handi-foil', 'Pampers', 'Huggies', 'Luvs', 'Kirkland', 'Great Value', 'Member\'s Mark', 'Amazon Basics', 'Presto', 'Up and Up', 'Duracell', 'Energizer', 'Colgate', 'Crest', 'Oral B', 'Dove', 'Head and Shoulders', 'Pantene', 'Johnson\'s', 'Purell', 'Heinz', 'Hellmann\'s', 'Kellogg\'s', 'Cheerios', 'General Mills', 'Post', 'Quaker', 'Barilla', 'Ronzoni', 'Domino', 'Gold Medal', 'King Arthur', 'Crisco', 'Mazola', 'Wesson', 'Tropicana', 'Minute Maid', 'Poland Spring', 'Deer Park', 'Nestle', 'Coca Cola', 'Coke', 'Pepsi', 'Sprite', 'Snapple', 'Gatorade', 'Polar', 'Vintage', 'Canada Dry', 'Starbucks', 'Folgers', 'Maxwell House', 'Lipton', 'Tetley', 'Wissotzky', 'Elite', 'Osem', 'Telma', 'Haddar', 'Gefen', 'Kedem', 'Manischewitz', 'Streit\'s', 'Lieber\'s', 'Mehadrin', 'Golden Flow', 'Natural and Kosher', 'Tnuva', 'Lucky', 'Pereg', 'Bartenura', 'Kemach', 'Paskesz', 'Glicks', 'Gold\'s', 'Joyva', 'Empire', 'Meal Mart', 'Abeles and Heymann', 'Tuscanini', 'Yehuda', 'Shibolim', 'Mishpacha', 'Flaum\'s', 'Kineret', 'Dagim', 'Ungar\'s', 'Season', 'Galil', 'Jack\'s', 'Bnei Darom', 'Rokeach', 'Savion', 'Liebers', 'Lipskys', 'Schick', 'Gillette', 'Tylenol', 'Advil', 'Motrin', 'Similac', 'Enfamil', 'Gerber', 'Ensure', 'Nature Valley', 'Ritz', 'Oreo', 'Pringles', 'Lay\'s', 'Doritos', 'Hershey\'s', 'Skippy', 'Jif', 'Smucker\'s', 'Philadelphia', 'Breakstone', 'Land O Lakes', 'Organic Valley', 'Horizon', 'Fairlife', 'Chobani', 'Yoplait', 'Dannon', 'Ben and Jerry\'s', 'Haagen Dazs'];

@@ -44,6 +44,9 @@ function configFromEnv(env) {
     faxTo: parseJson(env.DIALDESK_FAX_TO, []),
     mailLimit: Number(env.DIALDESK_MAIL_LIMIT) > 0 ? Number(env.DIALDESK_MAIL_LIMIT) : 5,
     homeLat: env.DIALDESK_WEATHER_LAT ? Number(env.DIALDESK_WEATHER_LAT) : NaN,
+    // Hebrew words (Part E): Ashkenazi or Sephardi, and the owner's fixes.
+    pron: env.DIALDESK_PRON === 'sephardi' ? 'sephardi' : 'ashkenazi',
+    pronFixes: (() => { try { const x = JSON.parse(env.DIALDESK_PRON_FIXES || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } })(),
     homeLng: env.DIALDESK_WEATHER_LON ? Number(env.DIALDESK_WEATHER_LON) : NaN,
     homeName: env.DIALDESK_WEATHER_PLACE || '',
     bankName: env.DIALDESK_BANK_NAME || '',
@@ -85,7 +88,7 @@ function configFromEnv(env) {
 
 function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null, client = null } = {}) {
   const { cfg, problems } = configFromEnv(env);
-  if (problems.length) throw new Error('Dialdesk is not configured: ' + problems.join('; '));
+  if (problems.length) throw new Error('Dialjet is not configured: ' + problems.join('; '));
   // No outside request runs past the phone request's deadline (see net.js).
   // Google Maps, the weather service and Gmail also get 4.5 seconds each.
   fetchImpl = timed(fetchImpl, Infinity);
@@ -119,7 +122,7 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     scanPages: (urls, o) => require('./minyanweb').scanPages(urls, { fetchImpl, ...o }),
     writeLetter: (said) => require('./letter').writeLetter(said, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
     describe: (a) => require('./describe').describeAttachment(a, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
-    // Money questions in your own words: Claude plans the search, Dialdesk counts.
+    // Money questions in your own words: Claude plans the search, Dialjet counts.
     planMoney: (q, ctx, o) => require('./connectors/plaid/askmoney').plan(q, ctx, { apiKey: env.ANTHROPIC_API_KEY || '', fetchImpl, model: env.DIALDESK_MONEY_MODEL || undefined, ...o }),
     store: (shopping && shopping.store) || null,
     plaid: require('./connectors/plaid').fromEnv(env, fetchImpl),
@@ -188,7 +191,7 @@ function createLiveApp(env, opts = {}) {
 function createWebApp(env, opts = {}) {
   const { createWeb } = require('./shop/web');
   const { cfg, problems } = configFromEnv(env);
-  if (problems.length) throw new Error('Dialdesk is not configured');
+  if (problems.length) throw new Error('Dialjet is not configured');
   const shopping = createShopping(env, opts);
   if (!shopping) throw Object.assign(new Error('no store'), { kind: 'no-store' });
   return createWeb({ shop: shopping.shop, store: shopping.store, secret: cfg.sessionSecret, pinHash: cfg.pinHash, base: cfg.baseUrl, env, log: opts.log || defaultLog, now: opts.now, fetchImpl: opts.fetchImpl || fetch });

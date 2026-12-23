@@ -88,7 +88,7 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
 
 // The script the owner pastes into script.google.com.
 function scriptCode(secret) {
-  return `// Dialdesk email for your phone line. It reads your email, opens attachments,
+  return `// Dialjet email for your phone line. It reads your email, opens attachments,
 // and sends a reply, an email (with attachments) or forwards an email only
 // when you press 1 on the phone.
 // It never deletes anything.

@@ -1,12 +1,12 @@
 'use strict';
-// Card numbers: Dialdesk never takes them. hasCard() finds a card-like
+// Card numbers: Dialjet never takes them. hasCard() finds a card-like
 // number (13 to 19 digits, spaces or dashes allowed, spoken digit words
 // too, passing the Luhn check) so the text is dropped: not stored, not
 // sent anywhere, not repeated.
 
-const CARD_SAY = "For your safety, Dialdesk never takes card numbers. Please don't say them on the phone.";
-const SSN_SAY = "For your safety, Dialdesk never takes Social Security numbers. Please don't say them on the phone.";
-const CARD_TYPE = 'For your safety, Dialdesk never takes card numbers. Nothing was saved.';
+const CARD_SAY = "For your safety, Dialjet never takes card numbers. Please don't say them on the phone.";
+const SSN_SAY = "For your safety, Dialjet never takes Social Security numbers. Please don't say them on the phone.";
+const CARD_TYPE = 'For your safety, Dialjet never takes card numbers. Nothing was saved.';
 
 const WORDS = { zero: '0', oh: '0', o: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' };
 

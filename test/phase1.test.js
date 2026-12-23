@@ -111,7 +111,7 @@ test('caller allowlist: other numbers hear "This line is private"; listed number
 
 test('kill switch: the whole line is off before the PIN', () => withServer(async (srv) => {
   const r = await new Call(srv).dial();
-  assert.match(r.text, /Dialdesk is turned off right now\. Goodbye\./);
+  assert.match(r.text, /Dialjet is turned off right now\. Goodbye\./);
   assert.equal(r.gather, null);
 }, { DIALDESK_KILL: '1' }));
 
@@ -186,11 +186,11 @@ test('by default: banks, Gelt and payments on; concierge agents like Shopasgo of
   await c.dial();
   await c.press(PIN);
   let r = await c.press('7');
-  assert.match(r.text, /^Money\. For your balances, press 1\. For spending and recent activity, press 2\. For bills and budget, press 3\. To pay someone through your bank's own phone line, press 4\. To go back, press star\./);
+  assert.match(r.text, /^Money\. To pay someone through your bank's own phone line, press 4\. More features can be turned on from your website\. To go back, press star\./);
   assert.doesNotMatch(r.text, /agent|Shopasgo/i);
   // 5 would be an agent; it is off.
   r = await c.press('5');
-  assert.match(r.text, /Concierge and errand agents, like Shopasgo, are turned off in Dialdesk\./);
+  assert.match(r.text, /Concierge and errand agents, like Shopasgo, are turned off in Dialjet\./);
   assert.ok(!r.xml || !/<Dial/.test(r.xml));
   r = await c.press('4');
   assert.doesNotMatch(r.text, /does not move money/);
@@ -202,7 +202,7 @@ test('the owner can still turn banks, Gelt and support lines off', () => withSer
   await c.dial();
   await c.press(PIN);
   let r = await c.press('7');
-  assert.match(r.text, /^Money\. For your balances, press 1\. For spending and recent activity, press 2\. For bills and budget, press 3\. To go back, press star\./);
+  assert.match(r.text, /^Money\. More features can be turned on from your website\. To go back, press star\./);
   r = await c.press('4');
   assert.match(r.text, /does not move money and does not connect you to Gelt or your bank/);
 }, { DIALDESK_LIVE_AGENTS: 'off', DIALDESK_CONCIERGE: '', DIALDESK_CONNECT: 'on' }));

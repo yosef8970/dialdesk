@@ -1,5 +1,5 @@
 'use strict';
-// Keys connected from the Dialdesk website (stored in Twilio Sync under
+// Keys connected from the Dialjet website (stored in Twilio Sync under
 // "secrets"; never shown on any page, never logged). They fill in what the
 // Twilio settings do not have; a live Zinc key replaces the practice key.
 

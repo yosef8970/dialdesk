@@ -77,11 +77,50 @@ async function main(argv, env, fetchImpl = globalThis.fetch) {
   }
   if (env.WORKER_SAVE) fs.writeFileSync(env.WORKER_SAVE, live);
   const vk = String(env.DIALDESK_VISITOR_KEY || '').trim() || await visitorKeyFromTwilio(env, fetchImpl);
-  await put({ fetchImpl, token, account, name, code: workerCode(base, vk) });
-  return 'worker updated';
+  // WORKER_MOVED: "old.com,www.old.com>new.com": page visits to the old
+  // addresses move to the same page on the new one (Dialjet, Part 0).
+  const moved = {};
+  const [olds, to] = String(env.WORKER_MOVED || '').split('>');
+  if (to) for (const h of olds.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) moved[h] = to.trim().toLowerCase();
+  await put({ fetchImpl, token, account, name, code: workerCode(base, vk, { moved }) });
+  const notes = await attachDomains({ fetchImpl, token, account, name, hosts: String(env.WORKER_DOMAINS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean) });
+  return ['worker updated', ...notes].join('\n');
+}
+
+// The new address (owner, Part 0: godialjet.com and www.godialjet.com) on
+// the same Worker, as Cloudflare "custom domains". Only for a domain that
+// is in this Cloudflare account; any other is skipped without a word, so
+// other people's copies are never touched. A token that may not do it
+// changes nothing and says exactly which permission to add. Never fails
+// the deploy.
+async function attachDomains({ fetchImpl, token, account, name, hosts }) {
+  const out = [];
+  if (!hosts.length) return out;
+  const cf = async (path, opt = {}) => {
+    const r = await fetchImpl(`https://api.cloudflare.com/client/v4${path}`, { ...opt, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(opt.headers || {}) } });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok && j.success !== false, status: r.status, j };
+  };
+  let have;
+  try { have = await cf(`/accounts/${account}/workers/domains?service=${encodeURIComponent(name)}`); } catch { return ['domains: Cloudflare did not answer; nothing changed']; }
+  if (!have.ok) return [`domains: the token cannot read the Worker's domains (Cloudflare said ${have.status}). To let the deploy add them, give the token "Account > Workers Scripts > Edit" and, for the zone, "Zone > Workers Routes > Edit", "Zone > DNS > Edit" and "Zone > Zone > Read".`];
+  const on = new Set((have.j.result || []).map((d) => String(d.hostname || '').toLowerCase()));
+  for (const host of hosts) {
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) continue;
+    if (on.has(host)) { out.push(`domains: ${host} is already on the Worker`); continue; }
+    const zoneName = host.split('.').slice(-2).join('.');
+    const z = await cf(`/zones?name=${encodeURIComponent(zoneName)}&account.id=${account}`).catch(() => null);
+    if (!z || !z.ok) { out.push(`domains: could not look up ${zoneName} (Cloudflare said ${z ? z.status : 'nothing'}). Give the token "Zone > Zone > Read" for ${zoneName}.`); continue; }
+    const zone = (z.j.result || [])[0];
+    if (!zone) { out.push(`domains: ${zoneName} is not in this Cloudflare account, or the token cannot see it. Add ${zoneName} to Cloudflare (Add a domain), and give the token "Zone > Zone > Read" and "Zone > Workers Routes > Edit" for it.`); continue; }
+    const r = await cf(`/accounts/${account}/workers/domains`, { method: 'PUT', body: JSON.stringify({ hostname: host, service: name, zone_id: zone.id, environment: 'production' }) }).catch(() => null);
+    if (r && r.ok) out.push(`domains: added ${host}`);
+    else out.push(`domains: could not add ${host} (Cloudflare said ${r ? r.status : 'nothing'}: ${r && r.j && r.j.errors ? r.j.errors.map((e) => e.message).join('; ').slice(0, 200) : ''}). Give the token "Zone > Workers Routes > Edit" and "Zone > DNS > Edit" for ${zoneName}.`);
+  }
+  return out;
 }
 
 if (require.main === module) {
   main(process.argv.slice(2), process.env).then((m) => console.log(m)).catch((e) => { console.error(e.message); process.exit(e instanceof KeysError ? 3 : 1); });
 }
-module.exports = { main, KeysError };
+module.exports = { main, KeysError, attachDomains };

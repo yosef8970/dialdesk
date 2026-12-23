@@ -19,7 +19,7 @@ async function login(srv) {
   c.classic = false; // the keys as MENUS.md has them
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
+  assert.match(r.text, /Main menu|welcome to Dialjet|How may I help\?/);
   return c;
 }
 
@@ -191,7 +191,7 @@ test('keypad-only callers can do it all by keys: press 1 for the list; only "wha
   await c.press('1');
   const r = await c.press('6');
   assert.match(r.text, /urgent care, pharmacies and essentials near ZIP code 1 1 2 3 0/);
-  for (const h of c.history) if (!/What are you looking for|welcome to Dialdesk/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
+  for (const h of c.history) if (!/What are you looking for|welcome to Dialjet/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
   assert.ok(!srv.logs.some((l) => l.includes('speech-used')));
 }));
 
@@ -246,27 +246,8 @@ test('speaking helpers', () => {
   assert.equal(clean('<b>Hi</b> & "you"'), 'b Hi /b & you');
 });
 
-test('stores near you: kosher stores first for food, the best known next, 5 at a time with more', () => withServer(async (srv) => {
-  const c = await login(srv);
-  await c.press('3'); await c.press('4');
-  let r = await c.press('1');
-  assert.match(r.text, /Stores near you/);
-  r = await c.press('10952');
-  r = await c.press('1');
-  assert.match(r.text, /I found 11 near ZIP code 1 0 9 5 2, Monsey\. 1 of 5\. Evergreen Kosher/);
-  const q = bodies(srv, 'places:searchText').map((b) => b.textQuery);
-  assert.ok(q.includes('kosher grocery store') && q.includes('grocery store'));
-  assert.ok(bodies(srv, 'places:searchText').every((b) => b.rankPreference !== 'DISTANCE'), 'shopping is not just closest first');
-  r = await c.press('6');
-  assert.match(r.text, /2 of 5\. Rockland Kosher/);
-  r = await c.press('6');
-  assert.match(r.text, /3 of 5\. ShopRite/);
-  await c.press('6');
-  r = await c.press('6');
-  assert.match(r.text, /5 of 5\..* For 5 more, press 6\./);
-  r = await c.press('6');
-  assert.match(r.text, /6 of 10\./);
-}));
+// Shopping no longer has its own stores-near-you list (Dialjet D): stores
+// near you are in Getting around, places nearby, where a store is said by name.
 
 test('taxi list keeps only real taxis and car services', () => {
   const { isRide } = require('../src/maps');
@@ -357,7 +338,7 @@ test('saved trip: next direction on every call, press 1 saves your place, choose
   c.classic = false;
   await c.dial();
   r = await c.press(PIN);
-  assert.match(r.text, /welcome to Dialdesk/, 'finished trip is gone');
+  assert.match(r.text, /welcome to Dialjet/, 'finished trip is gone');
   // No home address here: the saved trip is 9 on "Where are you starting from?".
   await c.press('2'); await c.press('1');
   r = await c.press('9');

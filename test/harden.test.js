@@ -24,7 +24,7 @@ test('website headers: nosniff and no referrer, on the private site and through 
   assert.match(shop, /appendHeader\('X-Frame-Options', 'DENY'\)/);
   const code = require('../src/worker-code').workerCode('https://example.twil.io');
   assert.match(code, /const SAFE = \{ 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'strict-transport-security': 'max-age=31536000' \};/);
-  assert.equal((code.match(/\.\.\.SAFE \}/g) || []).length, 5, 'files, pictures, the not-found page, plain-text answers and redirects');
+  assert.equal((code.match(/\.\.\.SAFE \}/g) || []).length, 6, 'files, pictures, the not-found page, plain-text answers, redirects and the move to the new address');
   assert.match(code, /for \(const \[k, v\] of Object\.entries\(SAFE\)\) headers\.set\(k, v\);/, 'pages passed through');
 });
 

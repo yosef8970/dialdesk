@@ -2,7 +2,7 @@
 const { timed } = require('./net');
 // Website live chat by phone (Ask anything, key 3). A company's chat box
 // needs a web browser, so a hidden browser runs as a GitHub Action in the
-// owner's private repository (runner/chat-runner.js). Dialdesk starts it,
+// owner's private repository (runner/chat-runner.js). Dialjet starts it,
 // then passes messages both ways through Twilio Sync:
 //   chat:<id>      what to open, and the chat's secret (written once, by the phone)
 //   chatin:<id>    what the caller said, in order (phone writes)
@@ -10,8 +10,8 @@ const { timed } = require('./net');
 //   chatend:<id>   the caller ended the chat (phone writes)
 //   chatping:<id>  the caller is still on the line (phone writes)
 //   chatout:<id>   state, the agent's messages, form questions (browser writes)
-// The browser reaches Dialdesk only with the chat's own random secret.
-// Only chats that need no log-in. Dialdesk never types passwords, PINs,
+// The browser reaches Dialjet only with the chat's own random secret.
+// Only chats that need no log-in. Dialjet never types passwords, PINs,
 // one-time codes, Social Security or card numbers (see blocked()).
 // Logs never hold what is said or which company.
 
@@ -30,7 +30,7 @@ function luhn(d) {
   return sum % 10 === 0;
 }
 
-// True when a message looks like it holds something Dialdesk never types.
+// True when a message looks like it holds something Dialjet never types.
 function blocked(text) {
   const t = String(text || '');
   if (BAD_WORDS.test(t)) return true;

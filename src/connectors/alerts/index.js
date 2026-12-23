@@ -1,6 +1,6 @@
 'use strict';
 // Tier 1C alert connectors: Zelle, bank and card, bills and autopay,
-// orders and shipping, travel. They read the email Dialdesk is already
+// orders and shipping, travel. They read the email Dialjet is already
 // connected to (read-only), keep one short redacted sentence per alert in
 // the store ("alerts", 30 days), and never keep an email body.
 

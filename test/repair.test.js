@@ -73,5 +73,5 @@ test('shul names found near the caller are in the speech hints for saying a shul
   await c.press('1');                            // searches the area once
   const r = await c.press('*');
   const hints = (r.xml.match(/hints="([^"]*)"/) || [])[1] || '';
-  assert.match(hints, /^Bais Medrash Test, /);
+  assert.match(hints, /^Bais Medrash Test, ?/);
 }));

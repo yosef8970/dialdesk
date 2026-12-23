@@ -1,5 +1,5 @@
 'use strict';
-// "Try a call" on the public website (src/demo.js): a sealed-off Dialdesk
+// "Try a call" on the public website (src/demo.js): a sealed-off Dialjet
 // with made-up data, reached without a PIN or sign-in.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,7 +15,7 @@ const steps = async (d, list) => {
 test('a demo call: PIN, made-up email, made-up bank, spoken request', async () => {
   const d = demoLib.createDemo();
   let r = (await d.step({})).body;
-  assert.match(r.say, /^Welcome to Dialdesk\. Enter your PIN/);
+  assert.match(r.say, /^Welcome to Dialjet\. Enter your PIN/);
   r = await steps(d, ['123456#', '1', '1']);
   assert.match(r.say, /Rivka Cohen, today\. Shabbos plans\. 2\. Lakewood Water/);
   r = await steps(d, ['123456#', '7', '1', '123456#']);
@@ -44,7 +44,7 @@ test('a call that would dial says so and ends; busy limits hold', async () => {
   assert.equal(demoLib.readTwiml('<Response><Gather input="dtmf speech" numDigits="1" action="https://x/voice?t=1"><Say>Hi &amp; bye</Say></Gather></Response>').say, 'Hi & bye');
   const d = demoLib.createDemo();
   const r = (await d.step({ id: 'not-a-call', next: 'https://evil.example/voice' })).body;
-  assert.match(r.say, /^Welcome to Dialdesk/, 'an unknown call starts fresh, at the demo only');
+  assert.match(r.say, /^Welcome to Dialjet/, 'an unknown call starts fresh, at the demo only');
 });
 
 test('the website: Try a call works with no sign-in and returns JSON', async () => {
@@ -73,7 +73,7 @@ test('demo: "Mincha near home" and key 6, then 1, answer with the made-up shuls'
   b = (await d.step({ id: b.id, next: b.next, digits: '123456' })).body;
   const home = b;
   let o = (await d.step({ id: b.id, next: b.next, speech: 'Mincha near home' })).body;
-  assert.match(o.say, /Demo (Shul|Kollel) [ABC].*made-up schedule lists Mincha at/);
+  assert.match(o.say, /Demo (Shul|Kollel) [ABC].*Mincha at .*from the demo's made-up schedule/);
   assert.ok(o.next, 'the call goes on');
   assert.equal((o.say.match(/I am searching/g) || []).length <= 1, true, 'said once at most');
   o = (await d.step({ id: o.id, next: o.next, digits: '5' })).body;

@@ -101,7 +101,7 @@ test('speech hints on "add an item": the caller\'s own items, then common grocer
   await c.press('3'); await c.press('2');
   const r = await c.press('2');
   assert.match(r.text, /Say the item/);
-  assert.match(hintsOf(r.xml), /^paper towels, milk, eggs/);
+  assert.match(hintsOf(r.xml), /^paper towels, ?milk, ?eggs/);
 }, { ZINC_API_KEY: 'zn_test_fake', ACCOUNT_SID: 'ACfake', GOOGLE_MAPS_KEY: 'fake-maps-key' }));
 
 test('at most 5 choices are said on the minyan and shopping menus; 0 gives all of them', () => withServer(async (srv) => {
@@ -115,13 +115,14 @@ test('at most 5 choices are said on the minyan and shopping menus; 0 gives all o
   c = await login(srv);
   r = await c.press('3');
   assert.ok(count(r.text) <= 5, r.text);
-  assert.match(r.text, /press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings\./);
+  assert.match(r.text, /press 1 for a new order, 2 for your list, 3 for orders and packages, or 4 for stores and settings\./);
   r = await c.press('0');
-  assert.match(r.text, /Press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings/);
-  // The barcode is under a new order, stores near you under stores and settings.
+  assert.match(r.text, /Press 1 for a new order, 2 for your list, 3 for orders and packages, or 4 for stores and settings/);
+  // The barcode is under a new order; stores near you are in places nearby.
   r = await c.press('1');
   assert.match(r.text, /To type a barcode, press 2\./);
   r = await c.press('*');
   r = await c.press('4');
-  assert.match(r.text, /For stores near you, press 1\./);
+  assert.match(r.text, /To hear which stores I compare, press 1\./);
+  assert.doesNotMatch(r.text, /near you/);
 }, { ...HOME, ZINC_API_KEY: 'zn_test_fake', ACCOUNT_SID: 'ACfake' }));

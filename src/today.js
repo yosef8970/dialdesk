@@ -78,7 +78,7 @@ function createToday({ fetchImpl = globalThis.fetch, store = null, now = () => D
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), ms);
     try {
-      const r = await fetchImpl(url, { signal: ctrl.signal, headers: { 'user-agent': 'Mozilla/5.0 (Dialdesk phone reader)', accept: '*/*', ...headers } });
+      const r = await fetchImpl(url, { signal: ctrl.signal, headers: { 'user-agent': 'Mozilla/5.0 (Dialjet phone reader)', accept: '*/*', ...headers } });
       if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
       return await r.text();
     } finally { clearTimeout(t); }

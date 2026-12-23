@@ -142,7 +142,7 @@ test('not set up, or the off switch: said plainly, and nothing is read', async (
     let r = await c.press('1');
     assert.doesNotMatch(r.text, /account alerts/);
     r = await c.press('8');
-    assert.match(r.text, /Account alerts are not turned on yet\. To choose them, open your Dialdesk website and go to Email and packages, Account alerts\./);
+    assert.match(r.text, /Account alerts are not turned on yet\. To choose them, open your Dialjet website and go to Email and packages, Account alerts\./);
   });
   await withServer(async (srv) => {
     await prefill(srv.store, ['zelle', 'bills'], true);

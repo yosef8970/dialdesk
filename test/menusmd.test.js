@@ -9,7 +9,7 @@ const path = require('node:path');
 const { startServer, Call, PIN } = require('./sim');
 
 const ROOT = path.join(__dirname, '..');
-const HOME = { DIALDESK_CONNECT: 'on', DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' };
+const HOME = { SERPAPI_API_KEY: 'fake-serp-key', DIALDESK_CONNECT: 'on', DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' };
 const NOW = { now: () => Date.parse('2026-12-17T19:00:00Z'), wrapFetch: () => async () => { throw new Error('no network in this test'); } };
 
 // ---------- reading MENUS.md ----------

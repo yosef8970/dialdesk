@@ -53,13 +53,13 @@ test('directory assistance by phone: refused in the address book and when said o
   let c = await login(srv);
   await c.press('8');
   let r = await c.sayWords('call 1 900 555 1212');
-  assert.match(r.text, /^That number cannot be called from Dialdesk\./);
+  assert.match(r.text, /^That number cannot be called from Dialjet\./);
   assert.doesNotMatch(r.xml, /<Dial/);
   assert.equal(srv.calls.filter ? 0 : 0, 0);
   c = await login(srv);
   await c.press('8');
   r = await c.sayWords('call 2 1 2 5 5 5 1 2 1 2');
-  assert.match(r.text, /^That number cannot be called from Dialdesk\./);
+  assert.match(r.text, /^That number cannot be called from Dialjet\./);
   // Typed on the phone finder.
   c = await login(srv);
   await c.press('4');
@@ -207,7 +207,7 @@ test('by voice: "send 500 dollars to Jane" goes to the money menu, never to a qu
   const c = await login(srv);
   await c.press('8');
   let r = await c.sayWords('send 500 dollars to Jane');
-  assert.match(r.text, /^Dialdesk never sends money itself\. To be connected to Gelt or your bank's phone line, press 1\./);
+  assert.match(r.text, /^Dialjet never sends money itself\. To be connected to Gelt or your bank's phone line, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /Who do you want to pay\?/);
 }));
@@ -242,29 +242,24 @@ test('the minyan and car-service help each take under 30 seconds to say', () => 
   let c = await login(srv);
   await c.press('6');
   let r = await c.press('0');
-  assert.match(r.text, /^Help\. Times come from Google Maps and shul websites/);
+  assert.match(r.text, /^Help\. Please call the shul to confirm times\./);
   assert.ok(words(r.text) <= 70, `minyan help: ${words(r.text)} words`);
   c = await login(srv);
   await c.press('2');
   await c.press('3');
   r = await c.press('0');
-  assert.match(r.text, /^Help\. Dialdesk connects your call to the car service, and you pay the driver\./);
+  assert.match(r.text, /^Help\. You pay the driver\./);
   assert.ok(words(r.text) <= 70, `car help: ${words(r.text)} words`);
 }));
 
 // ---------- December 20: menus organized so anyone finds things ----------
-test('0, 0, 0 at the main menu: where to find each thing, in short pages; a first key goes there', () => withServer(async (srv) => {
+// Dialjet D: the main help is one short level (under 20 seconds); a key
+// still goes straight to its menu from there.
+test('0 at the main menu: one short help, and a key goes to its menu', () => withServer(async (srv) => {
   const c = await login(srv);
-  assert.match((await c.press('0')).text, /For more detail on any key, press 0 again/);
-  assert.match((await c.press('0')).text, /To hear where to find each thing, press 0 again/);
-  let r = await c.press('0');
-  assert.match(r.text, /^Where to find things\. The next minyan near home: 6, then 1\. Shacharis, Mincha or Maariv: 6, then 2, 3 or 4\. Zmanim: 6, then 5/);
-  const seen = [r.text];
-  for (let i = 0; i < 4; i++) { r = await c.press('0'); seen.push(r.text); }
-  for (const t of seen) assert.ok(words(t) <= 75, `page: ${words(t)} words`);
-  assert.match(seen.join(' '), /A taxi or car service: 2, then 3/);
-  assert.match(seen.join(" "), /Find a business phone number: 4, then 2/, seen.join("\n"));
-  assert.match((await c.press('0')).text, /^Where to find things/, 'it starts again');
+  const r = await c.press('0');
+  assert.match(r.text, /^Help\. Email, 1\. Getting around, 2\. Shopping, 3\. Calls and contacts, 4\. Today, 5\. Minyan and zmanim, 6\. Money, 7\. Star goes back, and star twice goes to the main menu\./);
+  assert.ok(words(r.text) <= 50, `help: ${words(r.text)} words`);
   assert.match((await c.press('2')).text, /^Getting around\./);
 }));
 

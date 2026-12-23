@@ -63,7 +63,7 @@ function createTripWatch({ env, store, fetchImpl = fetch, now = () => Date.now()
     const used = Number(await store.get(month).catch(() => 0)) || 0;
     if (used >= MAX_MONTH_CALLS) { log('trip-alert', { step: 'month-limit' }); return false; }
     if (!env.ACCOUNT_SID || !env.AUTH_TOKEN) { log('trip-alert', { step: 'no-twilio' }); return false; }
-    const say = `This is Dialdesk with a traffic call. ${text}`;
+    const say = `This is Dialjet with a traffic call. ${text}`;
     const twiml = `<Response><Pause length="1"/><Say voice="${xml(voice)}">${xml(say)}</Say><Pause length="1"/><Say voice="${xml(voice)}">Again. ${xml(text)} Goodbye.</Say></Response>`;
     const body = new URLSearchParams({ To: trip.ph, From: trip.ln, Twiml: twiml, Timeout: '30' });
     const res = await fetchImpl(`https://api.twilio.com/2010-04-01/Accounts/${env.ACCOUNT_SID}/Calls.json`, {
@@ -124,7 +124,7 @@ function createTripWatch({ env, store, fetchImpl = fetch, now = () => Date.now()
     }
     const mins = Math.round((eta - planned) / 60000);
     const text = `Traffic changed on your trip to ${trip.to}. You would now arrive around ${clock(eta)}, about ${mins} minutes later than planned.` +
-      (changed ? ` A different way is now faster, mostly on ${via}. Call Dialdesk when it is safe, and press 7 to switch to the new directions.` : ' The way to go is the same.');
+      (changed ? ` A different way is now faster, mostly on ${via}. Call Dialjet when it is safe, and press 7 to switch to the new directions.` : ' The way to go is the same.');
     const ok = await placeCall(trip, text);
     if (ok) await store.set(TRIP_WATCH, { ...w, ck: t, na: (w.na || 0) + 1, ae: eta }, TRIP_TTL);
     return ok ? 'called' : 'not-called';

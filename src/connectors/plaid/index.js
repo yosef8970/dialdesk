@@ -22,7 +22,7 @@ const BANKS_KEY = 'banks';
 const FRESH_MS = 15 * 60 * 1000;
 const MAX_ITEMS = 10;
 // Read-only endpoints only. The client refuses anything else.
-const ALLOWED = new Set(['/link/token/create', '/link/token/get', '/item/public_token/exchange', '/accounts/get', '/transactions/sync', '/investments/holdings/get', '/liabilities/get', '/item/remove', '/sandbox/public_token/create']);
+const ALLOWED = new Set(['/link/token/create', '/link/token/get', '/item/get', '/institutions/get_by_id', '/item/public_token/exchange', '/accounts/get', '/transactions/sync', '/investments/holdings/get', '/liabilities/get', '/item/remove', '/sandbox/public_token/create']);
 
 function plaidMode(env = {}) {
   if (!env.PLAID_CLIENT_ID || !env.PLAID_SECRET) return { mode: 'off', why: 'no-keys' };
@@ -49,7 +49,7 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
       throw Object.assign(new Error('plaid unreachable'), { kind: 'plaid', code: e.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK' });
     } finally { clearTimeout(timer); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error_code) throw Object.assign(new Error('plaid error'), { kind: 'plaid', code: String(j.error_code || r.status).replace(/[^A-Z0-9_]/gi, '').slice(0, 40) });
+    if (!r.ok || j.error_code) throw Object.assign(new Error('plaid error'), { kind: 'plaid', code: String(j.error_code || r.status).replace(/[^A-Z0-9_]/gi, '').slice(0, 40), plaidMsg: plainMsg(j.display_message || j.error_message), type: String(j.error_type || '').replace(/[^A-Z0-9_]/gi, '').slice(0, 40) });
     return j;
   }
   return {
@@ -60,11 +60,15 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
     // a product only when it is used: only when the owner asks for
     // investments). invest: an existing link (update mode) that should now
     // allow investments, like Robinhood linked before.
-    async linkToken(userId, accessToken, { invest = false } = {}) {
-      const body = { client_name: 'Dialdesk', language: 'en', country_codes: ['US'], user: { client_user_id: userId }, hosted_link: {} };
+    // extras (update mode only): the products this bank offers that the
+    // owner now allows, like ['liabilities'] for a card issuer. Signing in
+    // again (bankfix) sends none: only the bank's link (owner, A6).
+    async linkToken(userId, accessToken, { invest = false, extras } = {}) {
+      const body = { client_name: 'Dialjet', language: 'en', country_codes: ['US'], user: { client_user_id: userId }, hosted_link: {} };
       // Card statements (liabilities) the same way: asked once, used only
       // when the owner turns them on.
-      if (accessToken) { body.access_token = accessToken; if (invest) body.additional_consented_products = ['investments', 'liabilities']; } else { body.products = ['transactions']; body.additional_consented_products = ['investments', 'liabilities']; }
+      const add = Array.isArray(extras) ? extras.filter((x) => EXTRAS.includes(x)) : invest ? EXTRAS.slice() : [];
+      if (accessToken) { body.access_token = accessToken; if (add.length) body.additional_consented_products = add; } else { body.products = ['transactions']; body.additional_consented_products = ['investments', 'liabilities']; }
       const j = await call('/link/token/create', body);
       return { linkToken: j.link_token, url: j.hosted_link_url || '' };
     },
@@ -113,7 +117,75 @@ function makePlaid({ clientId, secret, mode, fetchImpl = fetch, timeoutMs = 8000
     // What an investment account holds (read-only).
     async holdings(accessToken) { return call('/investments/holdings/get', { access_token: accessToken }); },
     async liabilities(accessToken) { return call('/liabilities/get', { access_token: accessToken }); },
+    // Which bank a link is for, and what that bank offers through Plaid.
+    async itemInstitution(accessToken) { const j = await call('/item/get', { access_token: accessToken }); return String((j.item && j.item.institution_id) || ''); },
+    async institutionProducts(institutionId) {
+      const j = await call('/institutions/get_by_id', { institution_id: institutionId, country_codes: ['US'] });
+      const ins = j.institution || {};
+      return { name: String(ins.name || '').slice(0, 60), products: Array.isArray(ins.products) ? ins.products.map(String) : [] };
+    },
   };
+}
+
+// Extra products a bank link can be asked to allow later (update mode).
+const EXTRAS = ['investments', 'liabilities'];
+const EXTRA_SAY = { investments: 'investments', liabilities: 'card statements' };
+// Plaid's own words for an error, made safe to show: no tokens, no tags.
+function plainMsg(m) {
+  return String(m || '').replace(/\b(?:access|public|link|processor)-[a-z]+-[0-9a-z-]+/gi, '[token]').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+// What the website says when a Plaid step fails (owner, A6): "Plaid did
+// not answer" only when Plaid really did not answer.
+function errorSay(e) {
+  const code = String((e && e.code) || '');
+  if (code === 'TIMEOUT' || code === 'NETWORK') return 'Plaid did not answer. Please try again in a minute.';
+  if (code === 'MAX_ITEMS') return `You already have ${MAX_ITEMS} banks linked, the most allowed.`;
+  const msg = (e && e.plaidMsg) || 'Plaid could not do that.';
+  return `Plaid said: ${msg.replace(/[.\s]+$/, '')}. (Plaid code ${code || 'unknown'})`;
+}
+// The safe facts to log for a Plaid error: its code and Plaid's message.
+const errorLog = (e) => ({ code: String((e && e.code) || 'error'), msg: (e && e.plaidMsg) || '' });
+
+// What each linked bank offers through Plaid (/item/get, then
+// /institutions/get_by_id), kept 30 days so the page asks Plaid rarely.
+const INST_KEY = 'bankinst';
+const INST_MS = 30 * 24 * 3600 * 1000;
+async function bankProducts({ plaid, store, items, now = () => Date.now(), log = () => {} }) {
+  let c = {};
+  try { c = (await store.get(INST_KEY)) || {}; } catch { c = {}; }
+  if (!c || typeof c !== 'object' || Array.isArray(c)) c = {};
+  const out = {};
+  let changed = false;
+  for (const it of items || []) {
+    const hit = c[it.id];
+    if (hit && Array.isArray(hit.p) && now() - Number(hit.t || 0) < INST_MS) { out[it.id] = hit.p; continue; }
+    try {
+      const inst = await plaid.itemInstitution(it.at);
+      const info = inst ? await plaid.institutionProducts(inst) : { products: [] };
+      c[it.id] = { i: inst.slice(0, 40), p: info.products.filter((x) => EXTRAS.includes(x) || x === 'transactions'), t: now() };
+      out[it.id] = c[it.id].p;
+      changed = true;
+    } catch (e) { log('bank-error', { ...errorLog(e), at: 'institution' }); }
+  }
+  for (const id of Object.keys(c)) if (!(items || []).some((x) => x.id === id)) { delete c[id]; changed = true; }
+  if (changed) await store.set(INST_KEY, c).catch(() => {});
+  return out;
+}
+// The extras a bank offers (null when not known yet).
+const extrasFor = (products) => (Array.isArray(products) ? EXTRAS.filter((x) => products.includes(x)) : null);
+const extrasSay = (list) => list.map((x) => EXTRA_SAY[x] || x).join(' and ');
+
+// Update mode with extras; when Plaid refuses the extras (INVALID_FIELD or
+// INVALID_PRODUCT), once more with none, and say which extra this bank does
+// not offer.
+async function updateLink({ plaid, userId, item, extras = [], log = () => {} }) {
+  try {
+    return { ...(await plaid.linkToken(userId, item.at, { extras })), dropped: [] };
+  } catch (e) {
+    if (!extras.length || !['INVALID_FIELD', 'INVALID_PRODUCT', 'PRODUCTS_NOT_SUPPORTED', 'INVALID_PRODUCTS'].includes(e.code)) throw e;
+    log('bank-error', { ...errorLog(e), at: 'update-extras', retry: 1 });
+    return { ...(await plaid.linkToken(userId, item.at, { extras: [] })), dropped: extras.slice() };
+  }
 }
 
 // One link page can hold several tries (one per bank). For each try that
@@ -159,7 +231,7 @@ const TRY_SAY = {
   NO_ACCOUNTS: 'Plaid found no account it can read at this bank.',
   INSTITUTION_REGISTRATION_REQUIRED: 'This bank needs extra approval in your Plaid account before it can be linked. Ask Claude to look at it with you.',
   ADDITION_LIMIT: 'Your Plaid plan has no more bank links left.',
-  MAX_ITEMS: 'Dialdesk already has 10 banks, the most it keeps. Unlink one first.',
+  MAX_ITEMS: 'Dialjet already has 10 banks, the most it keeps. Unlink one first.',
   RATE_LIMIT_EXCEEDED: 'Too many tries in a short time. Wait an hour, then try again.',
 };
 const trySay = (code) => TRY_SAY[code] || `Plaid stopped with the message "${code.toLowerCase().replace(/_/g, ' ')}". Ask Claude what it means.`;
@@ -426,7 +498,7 @@ function breakdownSay(nums) { return accounts.eachSay(nums); }
 const BANK_WAIT_MS = 5500;
 const late = (ms) => new Promise((res) => setTimeout(() => res({ late: true }), ms));
 // Bank problems only the owner can fix, by signing in to that bank again in
-// Plaid (update mode). Dialdesk never signs in for them: it never has the
+// Plaid (update mode). Dialjet never signs in for them: it never has the
 // bank password or codes.
 const NEEDS_OWNER = /^(ITEM_LOGIN_REQUIRED|PENDING_EXPIRATION|PENDING_DISCONNECT|ITEM_LOCKED|INVALID_CREDENTIALS|INVALID_MFA|INSUFFICIENT_CREDENTIALS|USER_SETUP_REQUIRED|ACCESS_NOT_GRANTED|NO_ACCOUNTS|USER_PERMISSION_REVOKED|INVALID_UPDATED_USERNAME|MFA_NOT_SUPPORTED)$/;
 // The same account seen twice (a bank linked twice) is counted once.
@@ -522,7 +594,7 @@ function needsSay(b) {
   const out = [];
   for (const it of (b && Array.isArray(b.items) ? b.items : [])) if (it.need === 'login') out.push(`${it.name || 'A bank'} needs you to sign in again.`);
   const twice = b && b.cache && Array.isArray(b.cache.twice) ? b.cache.twice : [];
-  for (const n of twice) out.push(`${n} is linked twice. Dialdesk counts it once; you can Unlink the extra one.`);
+  for (const n of twice) out.push(`${n} is linked twice. Dialjet counts it once; you can Unlink the extra one.`);
   return out;
 }
 // One bank at a time: each bank's accounts and its total.
@@ -532,4 +604,4 @@ function byBankSay(nums) {
   return banks.map((b) => accounts.bankSay(nums, b)).join(' ');
 }
 
-module.exports = { NEEDS_OWNER, needsSay, fitBanks, BANKS_BYTES, bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, finishLinks, sessionTries, trySay, TRY_SAY, slowSay, byBankSay, BANK_WAIT_MS, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };
+module.exports = { EXTRAS, EXTRA_SAY, plainMsg, errorSay, errorLog, bankProducts, extrasFor, extrasSay, updateLink, INST_KEY, NEEDS_OWNER, needsSay, fitBanks, BANKS_BYTES, bankTag, plaidMode, makePlaid, fromEnv, savedBanks, addBank, removeBank, bankSummary, finishLinks, sessionTries, trySay, TRY_SAY, slowSay, byBankSay, BANK_WAIT_MS, accountSay, chargeSay, dollars, accountNums, rollup, rollupSay, breakdownSay, BANKS_KEY, FRESH_MS, MAX_ITEMS, HOSTS };

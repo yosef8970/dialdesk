@@ -14,7 +14,7 @@ async function login(srv) {
   const c = new Call(srv);
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
+  assert.match(r.text, /Main menu|welcome to Dialjet|How may I help\?/);
   return c;
 }
 
@@ -48,7 +48,7 @@ test('reconnecting after a hang-up requires a fresh PIN; the old call token is d
   // A correct PIN on the new call works.
   r = await again.post(`${BASE}/voice`, {});
   r = await again.press(PIN);
-  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
+  assert.match(r.text, /Main menu|welcome to Dialjet|How may I help\?/);
 }));
 
 test('reading every section and message leaves unread mail unread (no write calls)', () => withServer(async (srv) => {
@@ -198,7 +198,7 @@ test('packages: one list of everything found, choose one, not delivered first', 
   r = await c.press('*');
   assert.match(r.text, /Delivered\. Press a number anytime to hear one\. 1\./);
   r = await c.press('*');
-  assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?|You have 9 new emails/);
+  assert.match(r.text, /Main menu|welcome to Dialjet|How may I help\?|You have 9 new emails/);
   const logs = srv.logs.join('\n');
   for (const bad of ['1Z999', 'Desk lamp', 'Target', '9400111']) assert.ok(!logs.includes(bad), `log leaked ${bad}`);
 }, {}, { mailbox: pkgMailbox() }));
@@ -257,8 +257,7 @@ test('email: reply by voice is read back and sent only after pressing 1', () => 
   assert.match(r.text, /^Your reply was sent\./);
   assert.deepEqual(srv.calls.replies, [{ id: 'm0000001', text: 'yes see you at seven' }]);
   r = await c.press('6');
-  r = await c.sayWords('never mind');
-  r = await c.press('*');
+  r = await c.sayWords('never mind');          // the same as star while dictating
   assert.match(r.text, /^Not sent\./);
   assert.equal(srv.calls.replies.length, 1);
 }, SCRIPT_MAIL));

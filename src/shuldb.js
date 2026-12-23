@@ -73,7 +73,7 @@ async function osmShuls(lat, lng, radiusM = 15000, { fetchImpl = fetch, timeoutM
 }
 async function osmAsk(url, q, fetchImpl, signal) {
   {
-    const res = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Dialdesk minyan finder' }, body: 'data=' + encodeURIComponent(q), signal });
+    const res = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Dialjet minyan finder' }, body: 'data=' + encodeURIComponent(q), signal });
     if (!res.ok) throw new Error(`http ${res.status}`);
     const j = await res.json();
     return (j.elements || []).map((e) => {
@@ -85,7 +85,9 @@ async function osmAsk(url, q, fetchImpl, signal) {
       const address = [street, t['addr:city']].filter(Boolean).join(', ');
       const phone = String(t.phone || t['contact:phone'] || '').replace(/[^\d+]/g, '');
       const website = String(t.website || t['contact:website'] || '');
-      return { name, address, phone, website: /^https?:\/\//i.test(website) ? website.slice(0, 200) : '', lat: la, lng: lo, kind: 'Synagogue', src: 'OpenStreetMap' };
+      // Where the phone number came from: the OpenStreetMap element's page.
+      const phoneSrc = phone && e.type && e.id ? `https://www.openstreetmap.org/${e.type}/${e.id}` : '';
+      return { name, address, phone: phoneSrc ? phone : '', phoneSrc, website: /^https?:\/\//i.test(website) ? website.slice(0, 200) : '', lat: la, lng: lo, kind: 'Synagogue', src: 'OpenStreetMap' };
     }).filter((x) => x.name && Number.isFinite(x.lat) && !NOT_JEWISH_SHUL.test(`${x.name} ${(x.denomination || '')}`));
   }
 }
@@ -101,17 +103,22 @@ async function learned(store, lat, lng) {
   const keys = new Set();
   for (const dy of [-0.1, 0, 0.1]) for (const dx of [-0.13, 0, 0.13]) keys.add(LKEY(lat + dy, lng + dx));
   const lists = await Promise.all([...keys].map((k) => store.get(k).catch(() => null)));
-  return lists.flatMap((l) => (l && Array.isArray(l.s) ? l.s : [])).map((x) => ({ name: x.n, address: x.a || '', phone: x.p || '', id: x.i || '', lat: x.la, lng: x.lo, kind: 'Synagogue', src: 'Dialdesk callers' }));
+  return lists.flatMap((l) => (l && Array.isArray(l.s) ? l.s : [])).map((x) => ({ name: x.n, address: x.a || '', phone: x.p && (x.ps || x.i) ? x.p : '', phoneSrc: x.p ? String(x.ps || (x.i ? 'Google Maps listing ' + x.i : '')) : '', id: x.i || '', lat: x.la, lng: x.lo, kind: 'Synagogue', src: 'Dialjet callers' }));
 }
 async function learn(store, shul) {
   if (!store || !shul || !shul.name || !Number.isFinite(shul.lat) || !Number.isFinite(shul.lng)) return;
   const k = LKEY(shul.lat, shul.lng);
   const cur = (await store.get(k).catch(() => null)) || { s: [] };
   const list = Array.isArray(cur.s) ? cur.s : [];
-  const id = String(shul.name).toLowerCase().replace(/[^a-z0-9]/g, '');
-  const rest = list.filter((x) => String(x.n).toLowerCase().replace(/[^a-z0-9]/g, '') !== id);
+  // The same shul is replaced: the same Google place id, or the same name at
+  // the same spot. Two shuls with the same name elsewhere both stay (Part F3).
+  const nm = String(shul.name).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const pid = String(shul.id || '');
+  const same = (x) => (pid && x.i ? x.i === pid
+    : String(x.n).toLowerCase().replace(/[^a-z0-9]/g, '') === nm && Math.abs(x.la - shul.lat) < 0.002 && Math.abs(x.lo - shul.lng) < 0.0025);
+  const rest = list.filter((x) => !same(x));
   const short = String(shul.short || shul.address || '').replace(/,?\s*(USA|United States)$/i, '').slice(0, 60);
-  rest.push({ n: String(shul.name).slice(0, 60), a: short, p: String(shul.phone || '').replace(/\D/g, '').slice(0, 11), i: String(shul.id || '').slice(0, 300), la: Math.round(shul.lat * 1e5) / 1e5, lo: Math.round(shul.lng * 1e5) / 1e5 });
+  rest.push({ n: String(shul.name).slice(0, 60), a: short, p: String(shul.phone || '').replace(/\D/g, '').slice(0, 11), ...(shul.phone && !shul.id && shul.phoneSrc ? { ps: String(shul.phoneSrc).slice(0, 160) } : {}), i: String(shul.id || '').slice(0, 300), la: Math.round(shul.lat * 1e5) / 1e5, lo: Math.round(shul.lng * 1e5) / 1e5 });
   await store.set(k, { s: rest.slice(-MAX_LEARNED) }, 400 * 24 * 3600).catch(() => {});
 }
 

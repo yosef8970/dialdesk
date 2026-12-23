@@ -151,6 +151,16 @@ const ROBOT_TITLE = /just a moment|attention required|are you a robot|access den
 // Robot checks that keep an ordinary title (Amazon's "type the characters",
 // the "Press & Hold" button): read on the page itself.
 const ROBOT_WORDS = /make sure you(?:'|\u2019)?re not a robot|robot or human|press (?:&|and) hold|type the characters you see|enter the characters you see/i;
+// What exactly a stop asked for (owner, A7), so the owner hears it: a card
+// number, or an approval on the phone (a page with nothing to type). The
+// helper stops at each; it types neither.
+const CARD_WORDS = /\b(card number|last (?:4|four) digits of your (?:card|debit card|credit card)|enter your (?:debit|credit|atm) card|card'?s? (?:expiration|expiry)|cvv|cvc)\b/i;
+const APPROVE_WORDS = /\b((?:approve|confirm) (?:the |this )?(?:sign[- ]?in|log[- ]?in|request)(?: on| from| in)? (?:your|the|our) (?:phone|device|mobile app|app)|check your (?:phone|device|mobile app|app) to (?:approve|continue|confirm|sign in)|(?:sent|send) a (?:push )?notification to your (?:phone|device)|tap (?:yes|approve|allow) on your (?:phone|device)|waiting for (?:your )?approval)\b/i;
+function stopKind(text, codeSeen) {
+  const t = String(text || '');
+  if (codeSeen) return CARD_WORDS.test(t) ? 'card' : 'code';
+  return APPROVE_WORDS.test(t) ? 'approve' : '';
+}
 const WRONG_WORDS = /\b(incorrect|invalid|wrong|doesn'?t match|does not match|not recognized|try again|locked)\b/i;
 const SUBMIT = /^\s*(sign ?in|log ?in|login|continue|next|submit|sign on|log on)\s*$/i;
 const NEVER = /\b(pay|transfer|send|withdraw|zelle|wire|buy|order|purchase|checkout|delete|close account|cancel)\b/i;
@@ -197,6 +207,14 @@ async function codeAsked(page) {
   if (await first(page, 'input[autocomplete="one-time-code"]')) return true;
   const t = await pageText(page);
   return CODE_WORDS.test(t) && !!(await first(page, 'input[type="text"], input[type="tel"], input[type="number"], input:not([type])'));
+}
+// A code, a card number or an approval asked for: which one, or ''.
+async function askedFor(page) {
+  const code = await codeAsked(page);
+  // An approval page has nothing to type; a sign-in page that only offers
+  // "or approve on your phone" next to the password box is not one.
+  if (!code && await first(page, 'input[type="password"]')) return '';
+  return stopKind(await pageText(page), code);
 }
 async function clickSubmit(page) {
   const b = await first(page, 'button[type="submit"], input[type="submit"]');
@@ -273,7 +291,7 @@ async function signIn(page, cred) {
     // Sent to another website (a redirect, a meta refresh): stop there.
     if (!sameSite(page.url(), cred.h)) return 'blocked';
     if (await robotWall(page)) return 'robot';
-    if (await codeAsked(page)) return 'code';
+    { const k = await askedFor(page); if (k) return k; }
     const pwBox = await firstWithFrame(page, 'input[type="password"]');
     const userBox = await firstWithFrame(page, USER_SEL);
     const pw = pwBox && pwBox.el; const user = userBox && userBox.el;
@@ -288,7 +306,7 @@ async function signIn(page, cred) {
       await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
       await sleep(2500);
       if (await robotWall(page)) return 'robot';
-      if (await codeAsked(page)) return 'code';
+      { const k = await askedFor(page); if (k) return k; }
       const still = await first(page, 'input[type="password"]');
       if (cred.leakStopped) return 'blocked';
       if (still) return WRONG_WORDS.test(await pageText(page)) ? 'wrong' : 'nologin';
@@ -386,11 +404,11 @@ async function main() {
         if (st === 'ok') {
           if (s.read) { await page.goto(s.read, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {}); await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {}); }
           await sleep(2500);
-          if (await codeAsked(page)) st = 'code';
+          if (await codeAsked(page)) st = stopKind(await pageText(page), true);
           else {
             let done = '';
             if (s.click && await clickChosen(page, s.click)) {
-              if (await codeAsked(page)) st = 'code';
+              if (await codeAsked(page)) st = stopKind(await pageText(page), true);
               else if (await robotWall(page)) st = 'robot';
               else done = String(s.click.l);
             }
@@ -406,4 +424,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(() => { log('error'); process.exitCode = 1; });
-module.exports = { readFacts, safeLabel, safeActs, clickChosen, sameSite, regDomain, mayType, unlock, signIn, pageText, leakForms, carries };
+module.exports = { stopKind, readFacts, safeLabel, safeActs, clickChosen, sameSite, regDomain, mayType, unlock, signIn, pageText, leakForms, carries };

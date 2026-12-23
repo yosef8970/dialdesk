@@ -30,9 +30,21 @@ async function tryCall(body) {
 
 (async () => {
   // The homepage, past the edge copy (a ?query is never kept at the edge).
-  let r = await get(`${SITE}/?deploycheck=${Date.now()}`);
+  // The old address moves page visits to the new one (Dialjet, Part 0). If
+  // the new address is not connected yet, that is a warning, not a failure:
+  // the page itself is then checked on the Twilio site.
+  const q = `/?deploycheck=${Date.now()}`;
+  let r = await get(`${SITE}${q}`, { redirect: 'manual' });
+  let where = SITE;
+  if (r.status === 301 || r.status === 302) {
+    const to = String(r.headers.get('location') || '');
+    if (!/^https:\/\/godialjet\.com\//.test(to)) fail(`${SITE}/ moves to an unexpected address: ${to.slice(0, 80)}`);
+    console.log('old address: moves to godialjet.com');
+    try { r = await get(to); where = 'https://godialjet.com'; } catch { r = null; }
+    if (!r || r.status !== 200) { console.log('::warning::godialjet.com did not answer yet; checking the page on the Twilio site'); r = await get(`${TW}/shop?p=guide&deploycheck=${Date.now()}`); where = TW; }
+  }
   let html = await r.text();
-  if (r.status !== 200 || !/<title>[^<]*Dialdesk/.test(html)) fail(`${SITE}/ answered ${r.status} without the Dialdesk homepage`);
+  if (r.status !== 200 || !/<title>[^<]*Dial(jet|desk)/.test(html)) fail(`${where}/ answered ${r.status} without the homepage`);
   const newest = news[0].text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   if (!html.includes(newest)) fail(`${SITE}/ does not show the newest What's new line yet`);
   console.log('homepage: ok');
@@ -42,7 +54,7 @@ async function tryCall(body) {
   let c = await tryCall({});
   if (!/Enter your PIN/.test(c.say || '')) fail('the test call did not ask for the PIN');
   c = await tryCall({ id: c.id, next: c.next, digits: '123456' });
-  if (!/welcome to Dialdesk/i.test(c.say || '')) fail('the test call did not accept the demo PIN');
+  if (!/welcome to Dial ?(jet|desk)/i.test(c.say || '')) fail('the test call did not accept the demo PIN');
   c = await tryCall({ id: c.id, next: c.next, digits: '1' });
   if (!/email|Rivka|message/i.test(c.say || '')) fail('the test call did not open email');
   console.log('test call: ok');

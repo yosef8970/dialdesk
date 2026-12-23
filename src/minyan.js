@@ -29,7 +29,9 @@ const DB = require('./shuldb');
 
 const LAST = 'mn-last';
 // MyZmanim's free zmanim line, from myzmanim.com/infoline (Dec 2026).
-const ZMANIM_LINE = { name: 'the MyZmanim zmanim line', number: '5167962646' };
+// A hotline is dialed only when it is on that organization's own website
+// (owner, Part F4): the page is kept with it.
+const ZMANIM_LINE = { name: 'the MyZmanim zmanim line', number: '5167962646', source: 'https://www.myzmanim.com/infoline' };
 const PRAYER = { s: 'Shacharis', m: 'Mincha', a: 'Maariv' };
 const TOWN = /city|town|village|locality|neighbou?rhood|borough|county|hamlet|political|administrative|census|postal/i;
 const SHUL = /synag|shul|chabad|congregation|cong\.|beth |beit |beis |bais |young israel|agud|kehill|kehal|minyan|yeshiva|kollel|torah|jewish|lubavitch|sephard|ohr |ohel |bnei |b'nai|bnai|ahavas|anshei|tiferes|tifereth|medrash|midrash|chapel|chaplain|orthodox|khal|mesivta/i;
@@ -130,15 +132,37 @@ function whenOf(t, info) {
   return NaN;
 }
 
-// Every place found, merged: one entry per shul, by phone number, name or website.
+// Every place found, merged: one entry per shul, by Google place id, phone
+// number or website, or the same name at the same place. Two shuls with the
+// same name in different places stay separate (owner, Part F3).
+const near = (a, b) => Number.isFinite(a.lat) && Number.isFinite(b.lat) && Number.isFinite(a.lng) && Number.isFinite(b.lng)
+  && Math.abs(a.lat - b.lat) < 0.002 && Math.abs(a.lng - b.lng) < 0.0025;
+const placed = (x) => Number.isFinite(x.lat) && Number.isFinite(x.lng);
+const sameAddr = (a, b) => !!a.address && !!b.address && keyOf(a.address) === keyOf(b.address);
+function samePlace(o, x) {
+  if (o.id && x.id) return o.id === x.id || (keyOf(x.name).length > 3 && keyOf(o.name) === keyOf(x.name) && near(o, x));
+  if (x.phone && o.phone === x.phone) return true;
+  if (x.website && o.website && hostOf(o.website) === hostOf(x.website)) return true;
+  if (keyOf(x.name).length <= 3 || keyOf(o.name) !== keyOf(x.name)) return false;
+  // Same name: one with no place at all (a name from the web) is the same
+  // shul; otherwise only the same spot or the same address. If that cannot
+  // be told, they stay separate.
+  const bare = (y) => !placed(y) && !y.address;
+  if (bare(o) || bare(x)) return true;
+  if (placed(o) && placed(x)) return near(o, x);
+  if (o.address && x.address) return sameAddr(o, x);
+  return false;
+}
 function merge(groups) {
   const out = [];
-  const find = (x) => out.find((o) => (x.phone && o.phone === x.phone) || (keyOf(x.name).length > 3 && keyOf(o.name) === keyOf(x.name)) || (x.website && o.website && hostOf(o.website) === hostOf(x.website)));
+  const find = (x) => out.find((o) => samePlace(o, x));
   for (const p of groups.flat()) {
     if (!p || !p.name || decency.badName(p.name)) continue;
-    const x = { id: p.id || '', name: sayShul(p.name), phone: usNum(p.phone), address: p.address || '', website: p.website || '', lat: p.lat, lng: p.lng, kind: p.kind || '', note: p.note || '', src: [p.src], times: [] };
+    const phone = usNum(p.phone);
+    const x = { id: p.id || '', name: sayShul(p.name), phone, phoneSrc: phone ? String(p.phoneSrc || p.phoneFrom || (p.id ? 'Google Maps listing ' + p.id : '') || p.website || p.link || '').slice(0, 200) : '', address: p.address || '', website: p.website || '', lat: p.lat, lng: p.lng, kind: p.kind || '', note: p.note || '', src: [p.src], times: [] };
     const o = find(x);
     if (!o) { out.push(x); continue; }
+    if (!o.phone && x.phone) o.phoneSrc = x.phoneSrc;
     for (const k of ['id', 'phone', 'address', 'website', 'note']) if (!o[k] && x[k]) o[k] = x[k];
     if (!Number.isFinite(o.lat) && Number.isFinite(x.lat)) { o.lat = x.lat; o.lng = x.lng; }
     if (!o.src.includes(p.src)) o.src.push(p.src);
@@ -148,6 +172,9 @@ function merge(groups) {
 
 function createMinyanPhone(deps = {}) {
   const now = deps.now || (() => Date.now());
+  // Every minyan time keeps where it came from (the host), what kind of
+  // source that is, and when it was read (owner, Part F2).
+  const stamp = (times, kind) => (times || []).map((t) => ({ ...t, kind: t.kind || kind, at: t.at || now() }));
   const store = deps.store || null;
   const maps = deps.directions || null;
   const SAYP = { input: 'dtmf speech', numDigits: 1, timeout: 7, speechTimeout: 'auto', hints: `shul, Young Israel, Chabad, Agudah, Bais Medrash, Khal, Congregation, Lakewood, Boro Park, Flatbush, Monsey, Brooklyn, Jerusalem, London, Miami, ${DB.HINT_WORDS}` };
@@ -511,7 +538,7 @@ function createMinyanPhone(deps = {}) {
   // One shul: read its website for times (a fresh request), then its card.
   const SHULK = (s) => 'mnsh:' + s.c;
   async function pickShul(s, ctx, d) {
-    const shul = { id: d.id || '', name: sayShul(d.name), address: String(d.address || '').replace(/,?\s*(USA|United States)$/i, ''), short: d.short || '', town: d.town || townOf(d.address), phone: d.phone || '', website: d.website || '', lat: d.lat, lng: d.lng, times: d.times || [], nusach: d.nusach || '', scanned: !!d.scanned };
+    const shul = { id: d.id || '', name: sayShul(d.name), address: String(d.address || '').replace(/,?\s*(USA|United States)$/i, ''), short: d.short || '', town: d.town || townOf(d.address), phone: d.phone || '', phoneSrc: d.phone ? String(d.phoneSrc || (d.id ? 'Google Maps listing ' + d.id : '') || d.website || '').slice(0, 200) : '', website: d.website || '', lat: d.lat, lng: d.lng, times: d.times || [], nusach: d.nusach || '', scanned: !!d.scanned };
     if (store) await store.set(SHULK(s), shul, 1800).catch(() => {});
     if (shul.id || shul.address) await DB.learn(store, shul).catch(() => {});
     const st = { ...s, mla: Number.isFinite(d.lat) ? d.lat : s.mla, mlo: Number.isFinite(d.lng) ? d.lng : s.mlo, mln: shul.town || s.mln };
@@ -524,9 +551,9 @@ function createMinyanPhone(deps = {}) {
     const read = await cap(deps.scanPages([shul.website], { ms: 6000 }), 7000, {});
     const r = Object.values(read || {})[0];
     if (r) {
-      shul.times = [...shul.times, ...r.times];
+      shul.times = [...shul.times, ...stamp(r.times, 'website')];
       shul.nusach = shul.nusach || r.nusach || '';
-      if (!shul.phone && r.phones.length === 1) shul.phone = r.phones[0];
+      if (!shul.phone && r.phones.length === 1) { shul.phone = r.phones[0]; shul.phoneSrc = shul.website; }
     }
     shul.scanned = true;
     await store.set(SHULK(s), shul, 1800).catch(() => {});
@@ -572,9 +599,12 @@ function createMinyanPhone(deps = {}) {
     const d = await maps.drive({ lat: h.lat, lng: h.lng }, it.address).catch(() => null);
     return ctx.menu(s, `${d ? `From home it is about ${d.time} by car, ${d.distance}.` : 'I could not work out the drive.'} For step by step directions, use Getting around, then directions. ${keys}`);
   }
+  const hasSource = (it) => !!(it && (it.phoneSrc || it.phoneFrom));
   function callShul(s, ctx, it, keys) {
     const num = usNum(it.phone);
     if (!num) return ctx.menu(s, `${it.phone ? `I can only connect calls to numbers in the United States. The number is ${slowNum(it.phone)}.` : 'I did not find a phone number for it.'} ${keys}`);
+    // Never a number with no page it came from (owner, Part F4).
+    if (!hasSource(it)) { ctx.log('minyan', { step: 'call-refused', why: 'no-source' }); return ctx.menu(s, `I do not know where that number came from, so I will not call it. Call the shul from its own website or listing. ${keys}`); }
     if (!ctx.connect) return ctx.menu(s, `Connecting calls is turned off on your website, in Settings. The number is ${slowNum(num)}. ${keys}`);
     ctx.log('minyan', { step: 'call' });
     return ctx.connect({ ...s }, num, it.name, 'Ask them when the next minyan is. ') || ctx.menu(s, `I cannot call that number from here. ${keys}`);
@@ -628,7 +658,7 @@ function createMinyanPhone(deps = {}) {
     if (k === '*' && s.zf) return zmanim({ ...s, zf: undefined }, ctx);
     s = { ...s, zf: undefined };
     if (s.back === 'mns') { const shul = store ? await store.get(SHULK(s)).catch(() => null) : null; if (shul) return shulCard({ ...s, s: 'mns', back: undefined }, ctx, shul); }
-    if (k === '7' && ctx.connect) return ctx.connect({ ...s, s: 'mnp' }, ZMANIM_LINE.number, ZMANIM_LINE.name) || prayerMenu(s, ctx);
+    if (k === '7' && ctx.connect && ZMANIM_LINE.source) return ctx.connect({ ...s, s: 'mnp' }, ZMANIM_LINE.number, ZMANIM_LINE.name) || prayerMenu(s, ctx);
     return prayerMenu(s, ctx);
   }
 
@@ -641,7 +671,7 @@ function createMinyanPhone(deps = {}) {
       deps.searchArea ? cap(deps.searchArea(s.mln, { timeoutMs: 6000 }).catch((e) => ({ err: e })), 6800, { places: [], pages: [] }) : { places: [], pages: [] },
       cap(candidates(c, ctx), 6800, []),
     ]);
-    const m1 = (fromMaps || []).filter(shulLike).map((d) => ({ id: d.id, name: d.name, phone: d.phone, address: d.short || d.address, website: d.website, lat: d.lat, lng: d.lng, kind: d.kind, src: 'Google Maps' }));
+    const m1 = (fromMaps || []).filter(shulLike).map((d) => ({ id: d.id, name: d.name, phone: d.phone, phoneSrc: d.phone ? String(d.phoneSrc || `Google Maps listing ${d.id || d.name}`).slice(0, 200) : '', address: d.short || d.address, website: d.website, lat: d.lat, lng: d.lng, kind: d.kind, src: 'Google Maps' }));
     const w = web && !web.err ? web : { places: [], pages: [] };
     const m2 = (w.places || []).filter((p) => !NOT_SHUL.test(`${p.name} ${p.kind}`));
     // Every other shul known there (OpenStreetMap, Google's long list,
@@ -659,7 +689,7 @@ function createMinyanPhone(deps = {}) {
     // Times in the search results themselves, for a place whose name they carry.
     for (const t of w.times || []) {
       const p = places.find((x) => keyOf(x.name).length > 3 && keyOf(t.title).includes(keyOf(x.name)));
-      if (p) p.times.push({ p: t.p, t: t.t, rel: t.rel, days: t.days, src: t.src });
+      if (p) p.times.push(...stamp([{ p: t.p, t: t.t, rel: t.rel, days: t.days, src: t.src }], 'search'));
     }
     const why = web && web.err ? `${web.err.status || ''} ${web.err.why || ''}` : '';
     const area = { places, extra, pages: w.pages || [], webErr: why ? (/429|run out|limit|quota|plan/i.test(why) ? 'quota' : 'down') : '', done: false };
@@ -682,12 +712,12 @@ function createMinyanPhone(deps = {}) {
       const host = hostOf(u);
       const p = area.places.find((x) => x.website && hostOf(x.website) === host);
       if (p) {
-        p.times = [...p.times, ...r.times];
-        if (!p.phone && r.phones.length === 1 && usNum(r.phones[0])) { p.phone = usNum(r.phones[0]); p.phoneFrom = host; }
+        p.times = [...p.times, ...stamp(r.times, 'website')];
+        if (!p.phone && r.phones.length === 1 && usNum(r.phones[0])) { p.phone = usNum(r.phones[0]); p.phoneFrom = host; p.phoneSrc = u; }
         if (r.times.length) n++;
       } else if (r.times.length) {
         // A minyan page from the search (a directory or a minyan's own page).
-        area.places.push({ name: host.replace(/\.(org|com|net|info)$/, '').replace(/[.-]/g, ' '), phone: r.phones.length === 1 ? usNum(r.phones[0]) : '', phoneFrom: host, website: u, address: '', miles: null, kind: 'web page', src: ['the web'], times: r.times });
+        area.places.push({ name: host.replace(/\.(org|com|net|info)$/, '').replace(/[.-]/g, ' '), phone: r.phones.length === 1 ? usNum(r.phones[0]) : '', phoneFrom: host, phoneSrc: r.phones.length === 1 ? u : '', website: u, address: '', miles: null, kind: 'web page', src: ['the web'], times: stamp(r.times, 'page') });
         n++;
       }
     }
@@ -722,6 +752,10 @@ function createMinyanPhone(deps = {}) {
     }
     return { items: out, tz: info.tz, webErr: area.webErr };
   }
+  function estimateFor(s) {
+    if (!['s', 'm', 'a'].includes(s.mp)) return '';
+    try { return estimate(Z.dayInfo(s.mla, s.mlo, now()), s.mp); } catch { return ''; }
+  }
   async function list(s, ctx, area) {
     const r = build(s, area);
     if (store) await store.set(RES(s), r, 1800).catch(() => {});
@@ -731,7 +765,7 @@ function createMinyanPhone(deps = {}) {
     const withTime = r.items.filter((x) => x.next).length;
     const head = s.mp === 'x' ? `${r.items.length} shuls and minyanim near ${s.mln}, nearest first. `
       : withTime ? `${withTime} place${withTime === 1 ? '' : 's'} list a ${what} still coming up today, soonest first. The times are from their websites, so call to confirm. `
-        : `I did not find a ${what} time still coming up today on the web. Here are the shuls nearby, so you can call and ask. `;
+        : `No minyan time found for a ${what} still coming up today. ${estimateFor(s)}Here are the shuls nearby, so you can call and ask. `;
     const quota = r.webErr === 'quota' ? 'The web search is out of searches for this month, so this is from Google Maps only. ' : '';
     return one({ ...s, s: 'mnr', mi: 0 }, ctx, r, quota + head);
   }
@@ -748,7 +782,7 @@ function createMinyanPhone(deps = {}) {
       const rel = it.next.rel ? ` That is ${Math.abs(it.next.rel.min)} minutes ${it.next.rel.min < 0 ? 'before' : 'after'} ${it.next.rel.z === 'neitz' ? 'sunrise' : 'shkia'}.` : '';
       const days = it.next.days ? (DAY_SAY[it.next.days] ? ` Listed ${DAY_SAY[it.next.days]}.` : '') : ' It does not say which days.';
       const others = it.later.map((w) => Z.sayClock(w, tz));
-      line += ` ${it.next.src || 'Their website'} lists ${PRAYER[it.next.p]} at ${Z.sayClock(it.next.when, tz)}${soon}.${rel}${days}${others.length ? ' Also at ' + others.join(', ') + '.' : ''}`;
+      line += ` ${PRAYER[it.next.p]} at ${Z.sayClock(it.next.when, tz)}${soon}, ${srcSay(it.next, it, tz)}.${rel}${days}${others.length ? ' Also at ' + others.join(', ') + '.' : ''}`;
     } else if (s.mp !== 'x' && it.has) line += ` The ${s.mp === 'n' ? 'minyan' : PRAYER[s.mp]} times on its website are over for today, or for other days. For all its times, press 6.`;
     else if (it.times.length) line += ' Its website lists minyan times: press 6 to hear them.';
     else line += ' I did not find its minyan times on the web.';
@@ -763,6 +797,18 @@ function createMinyanPhone(deps = {}) {
   }
   const ALL_KEYS = 'Help. Zmanim, 1. Address and phone slowly, 2. Directions, 3. Call, 4. Next one, 5. All its minyan times, 6. Email the details, 7. Go back, star. ';
   async function getRes(s) { return (store && (await store.get(RES(s)).catch(() => null))) || null; }
+  // "from the shul's website, checked December 20" (owner, Part F2).
+  function srcSay(t, place, tz) {
+    const host = String((t && t.src) || '').trim();
+    const own = host && place && place.website && hostOf(place.website) === host;
+    const from = t && t.kind === 'search' ? `from a web search result${host ? ' on ' + host : ''}`
+      : t && t.kind === 'page' ? `from a minyan page on ${host || 'the web'}`
+        : own ? "from the shul's website"
+          : host ? `from ${host}` : 'from a website';
+    let when = '';
+    try { if (t && Number.isFinite(t.at)) when = `, checked ${new Date(t.at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: tz || 'America/New_York' })}`; } catch { when = ''; }
+    return from + when;
+  }
   function allTimes(it) {
     if (!it.times.length) return 'I did not find minyan times for it on the web.';
     const by = {};
@@ -771,8 +817,8 @@ function createMinyanPhone(deps = {}) {
       const say = t.t ? Z.sayClock(Z.atClock({ y: 2026, m: 1, d: 1 }, t.t, 'UTC'), 'UTC') : `${Math.abs(t.rel.min)} minutes ${t.rel.min < 0 ? 'before' : 'after'} ${t.rel.z === 'neitz' ? 'sunrise' : 'shkia'}`;
       (by[k] = by[k] || []).push(say);
     }
-    const src = [...new Set(it.times.map((t) => t.src).filter(Boolean))].join(' and ');
-    return `${src ? 'From ' + src + '. ' : ''}${Object.entries(by).map(([k, v]) => `${k}: ${v.join(', ')}`).join('. ')}. Websites can be out of date, so call to confirm.`;
+    const src = [...new Set(it.times.map((t) => srcSay(t, it)))].join(', and ');
+    return `${src ? src[0].toUpperCase() + src.slice(1) + '. ' : ''}${Object.entries(by).map(([k, v]) => `${k}: ${v.join(', ')}`).join('. ')}. Websites can be out of date, so call to confirm.`;
   }
 
   async function resultKey(s, k, ctx) {
@@ -801,12 +847,19 @@ function createMinyanPhone(deps = {}) {
   }
 
   // Nothing found: the zman, who to ask, and what to do.
+  // No minyan time found: the calculated window, said as an estimate
+  // (owner, Part F7). Zmanim are calculated; minyan times are set by people.
+  function estimate(info, p) {
+    if (p === 'a') return `Maariv can be davened from nightfall, at ${Z.sayClock(info.t.tzeis, info.tz)}. `;
+    const [a, b] = Z.window(info, p);
+    return `${PRAYER[p]} can be davened from ${Z.sayClock(a, info.tz)} until ${p === 'm' ? 'shkia at ' : ''}${Z.sayClock(b, info.tz)}. `;
+  }
   function none(s, ctx, pre = '') {
     let span = ''; let local = '';
     try {
       const info = Z.dayInfo(s.mla, s.mlo, now());
       const p = s.mp === 's' || s.mp === 'm' || s.mp === 'a' ? s.mp : null;
-      if (p) span = p === 'a' ? `Maariv there is from nightfall at ${Z.sayClock(info.t.tzeis, info.tz)}. ` : `${PRAYER[p]} there is from ${Z.sayClock(Z.window(info, p)[0], info.tz)} until ${Z.sayClock(Z.window(info, p)[1], info.tz)}. `;
+      if (p) span = estimate(info, p);
       local = span && info.tz !== Z.tzOf(40.7, -74) ? 'That is local time there. ' : '';
     } catch { span = ''; }
     return ctx.menu({ ...s, s: 'mnnone' }, `${pre}I did not find a shul or a minyan near ${s.mln}, on Google Maps or on the web. ${span}${local}For tips on finding one, press 1. To hear all the zmanim, press 5. To go back, press star.`);
@@ -817,7 +870,7 @@ function createMinyanPhone(deps = {}) {
     'At an airport, ask for the chapel or the interfaith prayer room.',
     'In a hotel, ask the front desk if there is a Jewish group staying.',
     'A kosher restaurant or grocery nearby usually knows too.',
-    'To find a phone number by name, from the main menu press 4, then 1.',
+    `To find a phone number by name, ${require('./menumap').pressFrom('findnumber')}.`,
   ];
   // One short tip at a time, so no message runs long.
   function tip(s, ctx, pre = '') {
@@ -859,7 +912,7 @@ function createMinyanPhone(deps = {}) {
     }
   }
   async function render(s, opt, ctx) {
-    const help = opt && opt.help ? 'Help. Times come from Google Maps and shul websites, so please call to confirm. ' : '';
+    const help = opt && opt.help ? 'Help. Please call the shul to confirm times. ' : '';
     switch (s.s) {
       case 'mnload': return load(s, ctx);
       case 'mnscan': return scan(s, ctx);
@@ -884,4 +937,4 @@ function createMinyanPhone(deps = {}) {
   return { start, key, render, atPlace };
 }
 
-module.exports = { createMinyanPhone, merge, dayOk, ZMANIM_LINE, nameMatches, townOf, sayShul };
+module.exports = { samePlace, createMinyanPhone, merge, dayOk, ZMANIM_LINE, nameMatches, townOf, sayShul };

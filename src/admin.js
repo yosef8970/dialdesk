@@ -53,12 +53,12 @@ function createAdmin(env, { now = () => Date.now(), log = () => {}, statusFile =
   const setCookie = (v, maxAge) => `${COOKIE}=${v}; Path=/settings; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
 
   function page(body, nonce) {
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Dialdesk settings</title>
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Dialjet settings</title>
 <style nonce="${nonce}">body{font:18px/1.5 system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;color:#1b1b1b}h1{font-size:28px}h2{font-size:21px;margin-top:32px;border-bottom:2px solid #eee}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}.on{color:#0a7a2f;font-weight:600}.off{color:#a15c00;font-weight:600}input,textarea,select,button{font:inherit;padding:6px}textarea{width:100%;min-height:90px}button{background:#1a56db;color:#fff;border:0;border-radius:6px;padding:8px 16px;cursor:pointer}pre{background:#f5f5f5;padding:10px;white-space:pre-wrap;word-break:break-all}.muted{color:#666}</style></head><body>${body}</body></html>`;
   }
 
   function loginPage(msg, nonce) {
-    return page(`<h1>Dialdesk settings</h1>${msg ? `<p class="off">${esc(msg)}</p>` : ''}<form method="post" action="/settings/login"><label>Password<br><input type="password" name="password" autocomplete="current-password" required minlength="10"></label> <button>Sign in</button></form>`, nonce);
+    return page(`<h1>Dialjet settings</h1>${msg ? `<p class="off">${esc(msg)}</p>` : ''}<form method="post" action="/settings/login"><label>Password<br><input type="password" name="password" autocomplete="current-password" required minlength="10"></label> <button>Sign in</button></form>`, nonce);
   }
 
   function readStatus() {
@@ -83,10 +83,10 @@ function createAdmin(env, { now = () => Date.now(), log = () => {}, statusFile =
       ['Shopping assistant (talking)', yes(Boolean(env.ANTHROPIC_API_KEY), 'On', 'Needs a Claude key'), 'Shopping only; anything else gets: I can only help with shopping.'],
       ['Send money (Gelt and your bank)', yes(env.DIALDESK_CONNECT === 'on', 'On', 'Off'), 'Connects your call to Gelt or your bank. Your codes go only to them.'],
       ['Connecting your call to a store', yes(env.DIALDESK_CONNECT === 'on', 'On', 'Off'), 'About 2 cents a minute, 30 minutes at most per connection.'],
-      ['Zelle and payments', '<span class="off">Off</span>', 'Dialdesk never sends money. It can only save a reminder for you to send at your bank\'s website. Never asks for banking passwords, PINs or codes.'],
+      ['Zelle and payments', '<span class="off">Off</span>', 'Dialjet never sends money. It can only save a reminder for you to send at your bank\'s website. Never asks for banking passwords, PINs or codes.'],
     ];
     const tests = st ? `<p>Last run ${esc(st.date)}: <b class="${st.fail ? 'off' : 'on'}">${st.pass} passed, ${st.fail} failed</b> (simulated calls with fake Twilio and a fake mailbox).</p><details><summary>Show tests</summary><ul>${st.tests.map((t) => `<li>${t.ok ? '✅' : '❌'} ${esc(t.name)}</li>`).join('')}</ul></details>` : '<p class="muted">No test results on this server yet.</p>';
-    return page(`<h1>Dialdesk settings</h1>
+    return page(`<h1>Dialjet settings</h1>
 <form method="post" action="/settings/logout"><button>Sign out</button></form>
 <h2>Connections</h2><table><tr><th>Feature</th><th>Status</th><th>Notes</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${esc(r[2])}</td></tr>`).join('')}</table>
 <h2>Costs (estimates)</h2><table><tr><th>Item</th><th>Cost</th></tr>

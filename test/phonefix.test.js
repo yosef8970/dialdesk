@@ -38,12 +38,13 @@ test('shopping: "yes", "okay", "no", "um" or "thank you" is asked again, never p
   assert.ok(!names.some((n) => /^(yes|thank you|um|okay|no)$/.test(n)), names.join(','));
 }));
 
-test('money: the website-accounts key (6, not read out) without the login helper says how to set it up', () => withServer({}, async (srv) => {
+// Dialjet D: no hidden keys. Bills on websites are key 3 of Money when the
+// helper is set up; 6 is not a choice.
+test('money: no hidden key 6; it is not an option', () => withServer({}, async (srv) => {
   const c = await signIn(srv);
   await c.press('7');
   const r = await c.press('6');
-  assert.doesNotMatch(r.text, /That key is not an option/);
-  assert.match(r.text, /^The login helper is not set up\. .*go to Money, Bills on websites\. Money\./);
+  assert.match(r.text, /^That key is not an option\. Money\./);
 }));
 
 test('shopping: nothing said goes on the list without "Add X to your list? Press 1."; lists say at most 5 names', () => withServer({ DIALDESK_SPEECH: 'on', DIALDESK_CONNECT: 'on' }, async (srv) => {

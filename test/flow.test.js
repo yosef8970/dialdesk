@@ -39,7 +39,7 @@ test('main menu: 2 has trips, 3 is shopping itself, 7 is money', () => withServe
   assert.match(r.text, /^Shopping\. Say what you need/);
   r = await c.press('*');
   r = await c.press('7');
-  assert.match(r.text, /^Money\. For your balances, press 1\. For spending and recent activity, press 2\. For bills and budget, press 3\. To pay someone through your bank's own phone line, press 4\. For help from an agent, like Shopasgo, press 5\./);
+  assert.match(r.text, /^Money\. To pay someone through your bank's own phone line, press 4\. For help from an agent, like Shopasgo, press 5\./);
 }));
 
 test('star goes back one step: to the screen the caller was on, not the top of the section', () => withServer(async (srv) => {
@@ -184,18 +184,18 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     assert.match(r.text, /^Shkia, sunset, today in Lakewood/);
     c = await login(srv);
     r = await c.sayWords('i am shopping for paper towels');
-    assert.match(r.text, /^I'm transferring you to Shopping\. Add paper towels to your list\? Press 1\./);
+    assert.match(r.text, /^I'm transferring you to Shopping\. One moment, I am checking prices for paper towels\..*To add it to your list, press 1\./);
     r = await c.press('1');
-    assert.match(r.text, /^Added paper towels\./);
+    assert.match(r.text, /^Added paper towels( to your list)?\./);
     c = await login(srv);
     r = await c.sayWords('what is the best price for paper towels');
     assert.match(r.text, /paper towels/i);
     assert.doesNotMatch(r.text, /^Shopping\./, 'it answers for that item, not the whole shopping menu');
+    // Stores near home are in places nearby (2, 2), with a home: no ZIP question.
     c = await login(srv);
-    r = await c.press('3');
-    r = await c.press('4');
-    r = await c.press('1');
-    assert.match(r.text, /^Stores near home\. Which store\?/, 'with a home, the store key lists kinds of stores, not a map question');
+    r = await c.press('2');
+    r = await c.press('2');
+    assert.match(r.text, /^Places nearby\. What are you looking for\?/);
   });
   const NOHOME = { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' };
   await withServer(async (srv) => {
@@ -209,13 +209,11 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     assert.match(r.text, /ZIP code/);
     r = await c.press('08701');
     assert.match(r.text, /^Shkia, sunset, today in /);
+    // Stores near you now have one home, Getting around, places nearby (Dialjet D).
     c = await login(srv);
     r = await c.press('3');
     r = await c.press('4');
-    r = await c.press('1');
-    assert.match(r.text, /^Stores near you\. Type your 5 digit ZIP code, then pound\./);
-    r = await c.press('08701');
-    assert.match(r.text, /^Which store\?/);
+    assert.doesNotMatch(r.text, /near you/);
   }, NOHOME);
 });
 

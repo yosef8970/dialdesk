@@ -13,7 +13,7 @@
     "start": "node server.js",
     "fresh": "bash scripts/fresh-install.sh"
   },
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-or-later",
   "dependencies": {
     "@hebcal/core": "5.4.11",
     "@photostructure/tz-lookup": "11.8.0"
