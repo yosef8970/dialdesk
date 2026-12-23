@@ -65,6 +65,7 @@ async function withServer(fn, opts = {}) {
   const plaid = plaidLib.makePlaid({ clientId: 'c', secret: 's', mode: 'sandbox', fetchImpl: fakePlaid({ ...opts, seen }) });
   await plaidLib.addBank({ plaid, store: srv.store, publicToken: 'santander', name: 'Santander Bank', now: () => NOW });
   await plaidLib.addBank({ plaid, store: srv.store, publicToken: 'robin', name: 'Robinhood', now: () => NOW });
+  if (opts.wells) await plaidLib.addBank({ plaid, store: srv.store, publicToken: 'wells', name: 'Wells Fargo', now: () => NOW });
   try { await fn(srv, seen); } finally { await srv.close(); }
 }
 async function login(srv) {
@@ -154,7 +155,7 @@ test('by phone: CDs and investments in the totals; 6 by type; 1 then 7 investmen
   r = await c.press('7');
   assert.match(r.text, /^Your 3 certificates of deposit together have 22,500 dollars, all at Santander Bank\./);
   r = await c.press('3');
-  assert.match(r.text, /Say the bank's name, like Santander Bank, or Robinhood\./);
+  assert.match(r.text, /Which bank\? For Santander Bank, press 1\. For Robinhood, press 2\. Or say its name\. To go back, press star\./);
   r = await c.sayWords('santander');
   assert.match(r.text, /^At Santander Bank you have 5 accounts\./);
 }));
@@ -190,3 +191,22 @@ test('investments need consent once: the phone says how, and the website offers 
   assert.deepEqual(lt[1].additional_consented_products, ['investments', 'liabilities']);
   assert.equal(lt[1].access_token, 'access-robin');
 }, { consent: false }));
+
+test('one bank: the banks are a numbered list (3 linked); 2 opens that bank; star goes back; the name works by voice', () => withServer(async (srv) => {
+  const c = await login(srv);
+  await c.press('7');
+  await c.press('1');
+  let r = await after(c, await c.press(PIN));
+  r = await c.press('1');
+  r = await c.press('7');
+  r = await c.press('3');
+  assert.match(r.text, /^Which bank\? For Santander Bank, press 1\. For Robinhood, press 2\. For Wells Fargo, press 3\. Or say its name\./);
+  assert.match(r.xml, /input="dtmf speech"/, 'keys work, not only speech');
+  r = await c.press('2');
+  assert.match(r.text, /Robinhood/);
+  assert.doesNotMatch(r.text, /Which bank\?/);
+  r = await c.press('*');
+  assert.match(r.text, /Which bank\?/, 'star goes back to the list');
+  r = await c.press('*');
+  assert.doesNotMatch(r.text, /Which bank\?/, 'star from the list goes back too');
+}, { wells: true }));

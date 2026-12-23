@@ -304,6 +304,8 @@ test('phone: add by barcode (with or without the small end numbers) and choose a
   const list = await srv.store.get('list');
   const bc = list.items.find((i) => i.upc === '037000862246');
   assert.equal(bc.brand, 'Bounty');
+  // Star went back to the shopping menu (adding started there); 1 opens the list.
+  r = await c.press('1');
   // Brand menu for paper towels (item 1)
   r = await c.press('1');
   r = await c.press('5');

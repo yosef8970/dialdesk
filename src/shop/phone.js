@@ -313,7 +313,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const text = /when done\. $/.test(pre) ? pre.trim() : pre + (speech
       ? 'Say the item, like, two gallons of milk. To take one off, say remove, and the item. Or type the barcode number. To go back, press star.'
       : 'Type the barcode number. To go back, press star.');
-    return ctx.menu({ ...base(s), s: 'shv', pg: s.pg || 0, id: s.id }, text, { input: speech ? 'dtmf speech' : 'dtmf', numDigits: 14, finishOnKey: '#', timeout: 4, speechTimeout: speech ? 'auto' : undefined, hints });
+    return ctx.menu({ ...base(s), s: 'shv', pg: s.pg || 0, id: s.id, af: s.af }, text, { input: speech ? 'dtmf speech' : 'dtmf', numDigits: 14, finishOnKey: '#', timeout: 4, speechTimeout: speech ? 'auto' : undefined, hints });
   }
 
   // ---------- ordering ----------
@@ -372,7 +372,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (!k && said) return shopSaid(s, ctx, said);
         if (k === '1') return listPage(s, ctx, 0);
         if (k === '2') return best(s, ctx);
-        if (k === '3') return addPrompt(s, ctx);
+        if (k === '3') return addPrompt({ ...s, af: 'h' }, ctx);
         if (k === '4') return removeMenu({ ...base(s), s: 'shrm', bk: 'home' }, ctx);
         if (k === '5') return orderStatus(s, ctx);
         if (k === '6') return directions ? directions.startShop(s, ctx) : start(s, ctx, 'Store search needs Google Maps. ');
@@ -521,7 +521,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
           return listPage(s, ctx, s.pg || 0, put);
         }
       case 'shv': {
-        if (k === '*') return listPage(s, ctx, s.pg || 0);
+        // Star goes back where adding started: the shopping menu or the list.
+        if (k === '*') return s.af === 'h' ? start({ ...base(s), s: 'sh' }, ctx) : listPage(s, ctx, s.pg || 0);
         if (/^\d{6,}$/.test(k || '')) {
           const r = await shop.addBarcode(k, 1);
           log('shop-add', { barcode: true, found: !!r.found });

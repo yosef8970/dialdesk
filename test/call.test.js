@@ -544,7 +544,7 @@ test('say a letter on the phone, hear it, then mail or fax it; write an email th
   const say = async () => {
     r = await c.press('1');
     assert.match(r.text, /Say your letter now/);
-    assert.equal(r.gather.input, 'speech');
+    assert.equal(r.gather.input, 'dtmf speech');
     r = await c.sayWords('please send me a copy of my birth certificate');
     assert.match(r.text, /^Saved\. To add more, press 1\. To hear your letter, press 2/);
     r = await c.press('1');
@@ -832,7 +832,7 @@ test('write an email with attachments: a file from email and a spoken document; 
   r = await c.press('6');
   r = await c.press('2');
   assert.match(r.text, /^Say the document now/);
-  assert.equal(r.gather.input, 'speech');
+  assert.equal(r.gather.input, 'dtmf speech');
   r = await c.sayWords('shopping list two challahs and grape juice');
   assert.match(r.text, /^Saved\. To add more, press 1\. To attach it, press 2\./);
   r = await c.press('2');

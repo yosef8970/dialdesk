@@ -154,7 +154,7 @@ test('voice only when 8 is pressed: speak a place, pick between matches, speak a
   await c.press('1');
   let r = await c.press('8');
   assert.match(r.text, /Say the address or the place name now/);
-  assert.match(r.xml, /input="speech"/);
+  assert.match(r.xml, /input="dtmf speech"/);
   r = await c.sayWords('Kings Plaza');
   assert.match(r.text, /Starting from Kings Plaza\. Where are you going\?/);
   r = await c.press('8');

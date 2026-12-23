@@ -199,7 +199,7 @@ test('any stock by name, and the invest-by-phone line', () => withServer(async (
   assert.match(r.text, /To hear any stock, press 1 and say the company\. To invest by phone, press 2\./);
   r = await c.press('1');
   assert.match(r.text, /^Say the company, like Meta or Amazon\./);
-  assert.match(r.xml, /input="speech"/);
+  assert.match(r.xml, /input="dtmf speech"/);
   r = await c.sayWords('Meta');
   assert.match(r.text, /^Meta Platforms is at 612 dollars, up 2\.0 percent today\. .*To hear another stock, press 1\. To invest by phone, press 2\./);
   r = await c.press('1');

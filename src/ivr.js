@@ -140,6 +140,9 @@ function createIvr(deps) {
     // A connected call that did not go through: say why first (tester list 8).
     if (dialNote) { text = `${dialNote} ${text}`; dialNote = ''; }
     if (state.s === 'main' && extra.finishOnKey === undefined) extra = { ...extra, finishOnKey: '' };
+    // No screen is speech only (owner, Dec 23): keys always work too, so
+    // star always goes back.
+    if (extra.input === 'speech') extra = { ...extra, input: 'dtmf speech' };
     return T.response(T.gather(speak(state, text), { action: url(state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints }));
   }
 
@@ -1220,20 +1223,31 @@ function createIvr(deps) {
   async function bankAsk(s, pre = '') {
     const r = await bankNow();
     const names = r && Array.isArray(r.nums) ? [...new Set(r.nums.map((a) => String(a.bk || '').trim()).filter(Boolean))] : [];
-    const like = names.length ? `, like ${names.slice(0, 3).join(', or ')}` : '';
-    return menu({ ...s, s: 'balbk' }, `${pre}Say the bank's name${like}.`, { input: 'speech', timeout: 6, speechTimeout: 'auto', hints: names.join(',') });
+    // A numbered list, and the name by voice too (owner, Dec 23: the
+    // banks were only by voice, and star did nothing).
+    const list = names.slice(0, 9).map((n, i) => `For ${n}, press ${i + 1}.`).join(' ');
+    const text = names.length ? `${pre}Which bank? ${list} Or say its name. To go back, press star.` : `${pre}Say the bank's name. To go back, press star.`;
+    return menu({ ...s, s: 'balbk' }, text, { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto', hints: names.join(',') });
   }
   async function balBankSaid(s, speech, k) {
     if (k === '*') return menu({ ...s, s: 'baleach' }, EACH_KEYS);
     if (!stepUpFresh(s, now())) return balMenu(s);
+    if (/^[1-9]$/.test(k || '')) {
+      const r0 = await bankNow();
+      const names = r0 && Array.isArray(r0.nums) ? [...new Set(r0.nums.map((a) => String(a.bk || '').trim()).filter(Boolean))] : [];
+      const pick = names[Number(k) - 1];
+      if (!pick) return bankAsk(s, 'That key is not an option. ');
+      return balPage({ ...s, bk1: 1 }, 'bank', r0, pick);
+    }
+    if (k) return bankAsk(s, 'That key is not an option. ');
     const name = String(speech || '').replace(/[^\p{L}\p{N}' &.-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!name) return bankAsk(s, 'I did not hear the name. ');
     const r = await bankNow();
     if (!r) return menu({ ...s, s: 'baleach' }, `I cannot reach your bank right now. ${EACH_KEYS}`);
-    return balPage(s, 'bank', r, name);
+    return balPage({ ...s, bk1: 1 }, 'bank', r, name);
   }
   function storeAsk(s, pre = '') {
-    return menu({ ...s, s: 'balst' }, `${pre}Say the store's name, like ShopRite or Amazon.`, { input: 'speech', timeout: 6, speechTimeout: 'auto' });
+    return menu({ ...s, s: 'balst' }, `${pre}Say the store's name, like ShopRite or Amazon.`, { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto' });
   }
   async function balKey(s, k) {
     if (k === '*') return s.bp ? menu({ ...s, bp: undefined }, BAL_KEYS) : errMenu({ ...s, bf: undefined });
@@ -1308,7 +1322,9 @@ function createIvr(deps) {
     return menu(s, `That key is not an option. ${BAL_NAV}`);
   }
   async function balEachKey(s, k) {
-    if (k === '*') return balTop(s);
+    // A bank chosen from the list: star goes back to the list.
+    if (k === '*' && s.bk1 && s.bp === 'bank') return bankAsk({ ...s, bp: undefined, bk1: undefined });
+    if (k === '*') return balTop({ ...s, bk1: undefined });
     if (!stepUpFresh(s, now())) return balMenu(s);
     if (k === '3') return bankAsk(s);
     const page = { 1: 'types', 2: 'bybank', 4: 'chk', 6: 'savk', 7: 'cd', 8: 'inv', 9: 'cardk', 5: s.bp || 'each' }[k];
@@ -1938,7 +1954,7 @@ function createIvr(deps) {
   }
   // Add a car service by phone: say its name, type its number.
   function carAddAsk(s, pre = '') {
-    return menu({ ...s, s: 'caradd', cn: undefined }, pre + 'Say the name of the car service, like Lakeway.', { input: 'speech', timeout: 6, speechTimeout: 'auto' });
+    return menu({ ...s, s: 'caradd', cn: undefined }, pre + 'Say the name of the car service, like Lakeway.', { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto' });
   }
   async function carAddName(s, speech, k) {
     if (k === '*') return carMenu(s);
@@ -2133,7 +2149,7 @@ function createIvr(deps) {
   async function agentKey(s, k) {
     if (k === '*') return errMenu(s);
     if (!AGENTS) return errMenu(s, NO_AGENTS);
-    if (k === '8') return menu({ ...s, s: 'agtadd', cn: undefined }, 'Say the name of the agent service, like Shopasgo.', { input: 'speech', timeout: 6, speechTimeout: 'auto' });
+    if (k === '8') return menu({ ...s, s: 'agtadd', cn: undefined }, 'Say the name of the agent service, like Shopasgo.', { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto' });
     const a = (await getAgents())[Number(k) - 1];
     if (!a) return agentMenu(s, 'That key is not an option. ');
     log('agent', { step: 'connect' });
@@ -2142,7 +2158,7 @@ function createIvr(deps) {
   async function agentAddName(s, speech, k) {
     if (k === '*') return agentMenu(s);
     const name = String(speech || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30);
-    if (!name) return menu({ ...s, s: 'agtadd' }, 'I did not catch the name. Say the name of the agent service.', { input: 'speech', timeout: 6, speechTimeout: 'auto' });
+    if (!name) return menu({ ...s, s: 'agtadd' }, 'I did not catch the name. Say the name of the agent service.', { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto' });
     if (decency.badName(name)) return agentMenu(s, 'I am sorry, I cannot add that. ');
     return menu({ ...s, s: 'agtnum', cn: name }, `${name}. Type its 10 digit phone number.`, { numDigits: 10, timeout: 12 });
   }
@@ -2219,7 +2235,7 @@ function createIvr(deps) {
     return mailMenu(s, 'That key is not an option. ');
   }
   const LETTER_KEY = (s) => 'letter:' + s.c;
-  const SAY = { input: 'speech', timeout: 8, speechTimeout: 3 };
+  const SAY = { input: 'dtmf speech', timeout: 8, speechTimeout: 3 };
   async function getDraft(s) { try { return (await deps.store.get(LETTER_KEY(s))) || {}; } catch { return {}; } }
   const putDraft = (s, d) => deps.store.set(LETTER_KEY(s), d, 3600);
   function letterSay(s, pre = '') {
@@ -2487,7 +2503,7 @@ function createIvr(deps) {
     if (kind === 'me') {
       // It is sent to you: save your own email address under Me.
       await deps.store.set(AB_NEW(base), { name: 'Me' }, 900);
-      return menu({ ...base, s: 'abmail', abr: 1, abk: '2' }, why + 'Let us add your own email address now. Say it, like john dot smith at gmail dot com. To go back, press star.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+      return menu({ ...base, s: 'abmail', abr: 1, abk: '2' }, why + 'Let us add your own email address now. Say it, like john dot smith at gmail dot com. To go back, press star.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
     }
     const ask = kind === '2' ? 'Let us add one now. Say the name of the person, like Mom, or say Me for yourself. To go back, press star.' : 'Let us add someone now. Say the name of the person or place, like Mom. To go back, press star.';
     return menu({ ...base, s: 'abname', abr: 1, abk: kind || undefined }, why + ask, ASK_SAY);
@@ -2523,7 +2539,7 @@ function createIvr(deps) {
     const book = await getBook();
     const old = book.find((x) => x.name.toLowerCase() === name.toLowerCase());
     await deps.store.set(AB_NEW(s), old ? { ...old } : { name }, 900);
-    if (s.abk === '2') return menu({ ...s, s: 'abmail' }, `${name}. Say the email address, like john dot smith at gmail dot com.`, { input: 'speech', timeout: 8, speechTimeout: 3 });
+    if (s.abk === '2') return menu({ ...s, s: 'abmail' }, `${name}. Say the email address, like john dot smith at gmail dot com.`, { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
     return bookKind({ ...s, s: 'abkind' }, `${name}. `);
   }
   function bookKind(s, pre = '') {
@@ -2532,18 +2548,18 @@ function createIvr(deps) {
   async function bookKindKey(s, k) {
     if (k === '*' && s.abr) return backHere(s, s.sv ? '' : 'Nothing was saved. ');
     if (k === '*') return bookMenu({ ...s, sv: undefined }, s.sv ? 'Done. ' : 'Nothing was saved. ');
-    if (k === '1') return menu({ ...s, s: 'abaddr' }, 'Say the full mailing address: the house number and street, the town, the state and the ZIP code.', { input: 'speech', timeout: 8, speechTimeout: 3 });
-    if (k === '2') return menu({ ...s, s: 'abmail' }, 'Say the email address, like john dot smith at gmail dot com.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    if (k === '1') return menu({ ...s, s: 'abaddr' }, 'Say the full mailing address: the house number and street, the town, the state and the ZIP code.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
+    if (k === '2') return menu({ ...s, s: 'abmail' }, 'Say the email address, like john dot smith at gmail dot com.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
     if (k === '3') return menu({ ...s, s: 'abnum', ak: 'fax' }, 'Type the 10 digit fax number.', { numDigits: 10, timeout: 12 });
     return bookKind(s, 'That key is not an option. ');
   }
   async function bookAddr(s, speech, k) {
     if (k === '*') return bookKind(s);
-    if (!speech) return menu(s, 'I did not catch that. Say the full address again.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    if (!speech) return menu(s, 'I did not catch that. Say the full address again.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
     let area = null;
     try { area = await taxiArea(); } catch { /* look up without it */ }
     const a = deps.directions && deps.directions.parseAddress ? await deps.directions.parseAddress(speech, area || {}).catch(() => null) : null;
-    if (!a) return menu(s, 'I could not find that address. Say it again, with the house number, the street, the town and the state.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    if (!a) return menu(s, 'I could not find that address. Say it again, with the house number, the street, the town and the state.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
     await deps.store.set(AB_NEW(s), { ...d, pend: { line1: a.line1, city: a.city, state: a.state, zip: a.zip } }, 900);
     return menu({ ...s, s: 'abok' }, `I found ${a.line1}, ${a.city}, ${a.state}, ${sayDigits(a.zip)}. To save it, press 1. To say it again, press 2. To cancel, press star.`);
@@ -2551,7 +2567,7 @@ function createIvr(deps) {
   async function bookMail(s, speech, k) {
     if (k === '*') return s.abk === '2' ? backHere(s, 'Nothing was saved. ') : bookKind(s);
     const e = spokenEmail(speech);
-    if (!e) return menu(s, 'That did not sound like an email address. Say it again, like john dot smith at gmail dot com.', { input: 'speech', timeout: 8, speechTimeout: 3 });
+    if (!e) return menu(s, 'That did not sound like an email address. Say it again, like john dot smith at gmail dot com.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
     await deps.store.set(AB_NEW(s), { ...d, pend: { email: e } }, 900);
     return menu({ ...s, s: 'abok' }, `I heard ${spellEmail(e)}. To save it, press 1. To say it again, press 2. To cancel, press star.`);
@@ -3214,7 +3230,7 @@ function createIvr(deps) {
     await deps.store.set(PF_KEY(s), { q }, 600).catch(() => {});
     return goOn({ ...s, s: 'pfweb', go: 1 }, 'One moment, I am finding their customer service number.');
   }
-  const WHY = { card: 'That website wants a card number, and I never type card numbers.', noform: 'I could not find a booking form on that website that works without logging in.', nochat: 'I could not find a chat box on that page.', login: 'That chat needs you to log in first.', robot: 'That website wants to check that I am not a robot, so I cannot use it.', error: 'The chat page did not work.', time: 'The chat page took too long to open.' };
+  const WHY = { card: 'That website wants a card number, and I never type card numbers.', noform: 'I could not find a booking form on that website that works without logging in.', nochat: 'I could not find a chat box on that page.', login: 'That chat asked for a sign-in, which I do not do.', dead: 'I tried every choice the chat offered, and none of them opened a chat.', robot: 'That website wants to check that I am not a robot, so I cannot use it.', error: 'The chat page did not work.', time: 'The chat page took too long to open.' };
   // Waiting for the chat to open or for the agent; reads new messages.
   async function chatWait(s) {
     if (!s.wi) return askMenu(s);
@@ -3223,7 +3239,7 @@ function createIvr(deps) {
     if ((s.wq || 0) % 5 === 0) deps.store.set('chatping:' + s.wi, t, WC.TTL).catch(() => {});
     if (o.st === 'failed' && !s.wb && deps.ask) {
       log('webchat', { step: 'failed', why: o.why || 'error' });
-      return menu({ ...s, s: 'wcfail', wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined }, `${WHY[o.why] || WHY.error} Many big companies, like Amazon, only chat after you log in. To call their customer service instead, press 1. To try another company, press 2. To go back, press star.`);
+      return menu({ ...s, s: 'wcfail', wi: undefined, wo: undefined, wt: undefined, wq: undefined, wf: undefined, wl: undefined }, `${WHY[o.why] || WHY.error}${o.why === 'login' ? ' Many big companies, like Amazon, only chat after you log in.' : ''} To call their customer service instead, press 1. To try another company, press 2. To go back, press star.`);
     }
     if (o.st === 'failed') return chatEnd(s, (WHY[o.why] || WHY.error) + ' ');
     if (t - (s.wt || t) > WC_MAX_MS) return chatEnd(s, 'The chat has gone on for 45 minutes, so I ended it. ');
@@ -3939,7 +3955,7 @@ function createIvr(deps) {
   const STOCK_KEYS = () => `To hear any stock, press 1 and say the company. ${cfg.investPhone && DESK ? 'To invest by phone, press 2. ' : ''}`;
   const STOCK_HINTS = 'Meta, Amazon, Apple, Google, Microsoft, Tesla, Nvidia, Netflix, Walmart, Costco, Berkshire Hathaway, S and P 500, Dow Jones, Nasdaq, gold, bitcoin';
   function stockAsk(s, pre = '') {
-    return menu({ ...s, s: 'tdsq' }, `${pre}Say the company, like Meta or Amazon. To go back, press star.`, { input: 'speech', timeout: 6, speechTimeout: 'auto', hints: STOCK_HINTS });
+    return menu({ ...s, s: 'tdsq' }, `${pre}Say the company, like Meta or Amazon. To go back, press star.`, { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto', hints: STOCK_HINTS });
   }
   async function stockHeard(s, k, speech) {
     if (k === '*') return marketsSay(s);

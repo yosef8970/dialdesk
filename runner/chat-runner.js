@@ -103,14 +103,22 @@ async function launchers(page) {
 // Topic buttons a chat shows before its message box (Snapfish: Where is my
 // Order, Change My Order... Something Else). The chat window's frame with
 // 2 to 12 such buttons, or null. Labels are the site's own button names.
+const CHOICE_SEL = 'button:visible, [role="button"]:visible, [role="option"]:visible, [role="menuitem"]:visible';
 const NOT_CHOICE = /^(privacy|terms|cookie|close|minimi[sz]e|maximi[sz]e|send|submit|search|menu|back|x|chat|help|start chat|end chat|download|print|attach|emoji|accept|reject|ok|yes, accept)/i;
 async function findChoices(page) {
   let best = null;
   for (const f of frames(page)) {
     // Only a chat window: its own frame, or a window opened for the chat.
     if (f === page.mainFrame() && !/chat|messag|support|help/i.test(page.url())) continue;
-    if (f !== page.mainFrame() && !/chat|messag|bot|assist|support|help/i.test(f.url())) continue;
-    const els = f.locator('button:visible, [role="button"]:visible, [role="option"]:visible');
+    // A chat window in a frame whose address says nothing (owner, Dec 23:
+    // the menu was inside an iframe): a visible frame whose words sound
+    // like a chat counts too.
+    if (f !== page.mainFrame() && !/chat|messag|bot|assist|support|help/i.test(f.url())) {
+      const shown = await f.frameElement().then((e) => e.isVisible()).catch(() => false);
+      const words = shown ? await f.locator('body').innerText({ timeout: 2000 }).catch(() => '') : '';
+      if (!/\b(chat|agent|assistant|support|help|how can (we|i) help|choose|select (an |one )?option|what can (we|i) help)\b/i.test(words)) continue;
+    }
+    const els = f.locator(CHOICE_SEL);
     const n = Math.min(await els.count().catch(() => 0), 30);
     const labels = [];
     for (let i = 0; i < n; i++) {
@@ -523,7 +531,8 @@ async function main() {
     // live agent", "No thanks"); else the same list, less the dead ends.
     const fresh = prevLabels.length ? ch.labels.filter((x) => !prevLabels.includes(x)) : [];
     const opts = (fresh.length ? fresh : ch.labels).filter((x) => !needsLogin.includes(x) && !deadEnds.includes(x)).slice(0, 8);
-    if (!opts.length) return fail('login');
+    // Every choice tried: a sign-in only if one of them really asked for one.
+    if (!opts.length) return fail(needsLogin.length ? 'login' : 'dead');
     log('choices', { n: opts.length, level });
     const q = lastWhy === 'login' ? 'another topic, because that one needs a sign-in, which I do not do' : lastWhy === 'dead' ? 'another topic, because that one did not open anything' : level === 1 ? 'a topic' : 'the next step';
     lastWhy = '';
@@ -543,7 +552,9 @@ async function main() {
       await sleep(2500);
     }
     if (!pickTxt) return fail('time');
-    const btn = ch.frame.locator('button:visible, [role="button"]:visible, [role="option"]:visible').filter({ hasText: pickTxt }).first();
+    const all = ch.frame.locator(CHOICE_SEL);
+    const exact = all.filter({ hasText: new RegExp(`^\\s*${pickTxt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i') });
+    const btn = (await exact.count().catch(() => 0)) ? exact.first() : all.filter({ hasText: pickTxt }).first();
     const loginBefore = await loginShown(page);
     const popup = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null);
     await btn.click({ timeout: 4000 }).catch(() => {});

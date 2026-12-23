@@ -72,8 +72,8 @@ const sayDate = (d) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(d || ''); retu
 // Passwords, PINs, codes, card or account numbers: never sent anywhere.
 const BLOCKED = /\b(password|passcode|pin( number)?|security code|verification code|one time code|otp|social security|ssn|card number|account number|routing number|cvv)\b|\d[\d\s-]{7,}\d/i;
 
-const SAY = { input: 'speech', timeout: 8, speechTimeout: 'auto' };
-const MSG = { input: 'speech', timeout: 10, speechTimeout: 'auto' };
+const SAY = { input: 'dtmf speech', numDigits: 1, timeout: 8, speechTimeout: 'auto' };
+const MSG = { input: 'dtmf speech', numDigits: 1, timeout: 10, speechTimeout: 'auto' };
 
 function createSupport({ log = () => {} } = {}) {
   const byId = (id) => COMPANIES.find((c) => c.id === id) || EXTRA.find((c) => c.id === id) || null;

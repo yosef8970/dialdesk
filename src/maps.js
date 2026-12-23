@@ -57,7 +57,7 @@ const STEP_KEYS = 'For the next step, press 6. For the previous step, press 4. T
 const PICK_OPTS = { numDigits: 11, finishOnKey: '#', timeout: 10 };
 // 3 seconds of quiet before it stops listening, so a pause after the
 // street does not cut off the town and state.
-const VOICE_OPTS = { input: 'speech', timeout: 6, speechTimeout: 3 };
+const VOICE_OPTS = { input: 'dtmf speech', numDigits: 1, timeout: 6, speechTimeout: 3 };
 const TZ = 'America/New_York';
 const PAGE = 5;
 const MAX_NEAR = 15;
