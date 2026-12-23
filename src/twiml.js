@@ -125,7 +125,17 @@ function pause(seconds = 1) {
 }
 
 // Gather wraps prompts so any keypress interrupts playback (barge-in).
+// The speech model (owner, Dec 23: "yes 2.5"): Google's model made for
+// phone calls, 2.5 cents a spoken answer instead of 2. DIALDESK_SPEECH_MODEL
+// =default goes back to Twilio's own pick.
+function speechModel() {
+  const m = String(process.env.DIALDESK_SPEECH_MODEL || 'googlev2_telephony').trim();
+  return m && m !== 'default' ? m : undefined;
+}
+
 function gather(inner, opts) {
+  const speech = !!(opts.input && opts.input.includes('speech'));
+  const model = speech ? speechModel() : undefined;
   const a = {
     input: opts.input || 'dtmf',
     action: opts.action,
@@ -134,7 +144,9 @@ function gather(inner, opts) {
     finishOnKey: opts.finishOnKey,
     timeout: opts.timeout ?? 6,
     actionOnEmptyResult: opts.actionOnEmptyResult ? 'true' : undefined,
-    speechTimeout: opts.speechTimeout,
+    // A chosen model does not take "auto": a 2 second pause ends an answer.
+    speechTimeout: model && (opts.speechTimeout === 'auto' || opts.speechTimeout === undefined) ? 2 : opts.speechTimeout,
+    speechModel: model,
     hints: opts.input && opts.input.includes('speech') ? speechHints(opts.hints) : undefined,
     language: opts.input && opts.input.includes('speech') ? 'en-US' : undefined,
   };

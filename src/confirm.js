@@ -38,7 +38,8 @@ function tier(text, conf) {
   const n = words(text).length;
   if (!n) return 'unsure';
   const c = conf === undefined || conf === null || conf === '' ? NaN : Number(conf);
-  if (Number.isNaN(c)) return 'sure';
+  // Some speech models send 0 when they give no confidence at all.
+  if (Number.isNaN(c) || c === 0) return 'sure';
   if (c < MAYBE) return 'unsure';
   if (c < SURE) return n > LONG ? 'long' : 'maybe';
   return 'sure';
