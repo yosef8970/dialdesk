@@ -73,10 +73,13 @@ test('spoken items: brand and size from one sentence, nothing guessed', () => {
 test('phone: best price is one short sentence, store names only on request, then order with 1', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('3');
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say what you need, and I will find the best price\. You can order it right away\./);
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say what you need, and I will find the best price\. Or press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings\./);
   r = await c.silence();
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. You have 3 items on your list\. Press 1 to hear your list, 2 for the best price and to order, 3 to add an item, 4 to remove an item, 5 for your orders, 6 for stores near you, or 7 to type a barcode\. Star goes back\./);
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say what you need, .*Or press 1 to place a new order/);
+  // My list (2), then 4: order everything (the best price).
   r = await c.press('2');
+  assert.match(r.text, /^My list, 3 items\./);
+  r = await c.press('4');
   assert.match(r.text, /^Best total, \d+ dollars/);
   assert.doesNotMatch(r.text, /Walmart|Amazon|Target/);
   assert.match(r.text, /To order it, press 1\. To hear the stores, press 2\./);
@@ -96,14 +99,18 @@ test('phone: best price is one short sentence, store names only on request, then
   assert.ok(!JSON.stringify(srv.calls.zincOrders).includes('lingerie'));
   const list = await srv.store.get('list');
   assert.equal(list.items.length, 0, 'ordered items leave the list');
-  r = await c.press('5');
+  assert.match(r.text, /To hear how it is going, press 3 for your orders\./);
+  r = await c.press('3');
+  assert.match(r.text, /^My orders\. You have \d recent orders?\./);
+  r = await c.press('1');
   assert.match(r.text, /on its way/);
 }));
 
 test('phone: skip a store, switch an item\'s store, skip and remove with undo', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  let r = await c.press('2');
+  await c.press('2');
+  let r = await c.press('4');
   r = await c.press('2');
   const first = r.text.match(/^(Walmart|Amazon|Target)/)[1];
   r = await c.press('1');
@@ -128,6 +135,7 @@ test('phone: skip a store, switch an item\'s store, skip and remove with undo', 
 test('phone: list, change amount, add by voice; refuses sexual items', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
+  await c.press('2');
   let r = await c.press('1');
   assert.match(r.text, /^Your list, 3 items\. 1, paper towels\. 2, 2 AA batteries\. 3, laundry detergent\. To change an item, press its number\. For the best price and to order, press 8\./);
   r = await c.press('2');
@@ -164,6 +172,7 @@ test('limits: an order over $150 is refused before anything is bought', () => wi
   const c = await login(srv);
   await c.press('3');
   await c.press('2');
+  await c.press('4');
   const r = await c.press('1');
   assert.match(r.text, /over your 20 dollars limit/);
   assert.equal(srv.calls.zincOrders, undefined);
@@ -174,6 +183,7 @@ test('a failed order says so plainly and nothing is recorded as bought', () => w
   const c = await login(srv);
   await c.press('3');
   await c.press('2');
+  await c.press('4');
   await c.press('1');
   const r = await c.press('1');
   assert.match(r.text, /shopping wallet needs more money\. .*Nothing was ordered\./);
@@ -184,15 +194,18 @@ test('empty list: says so and keeps the menu short', () => withServer(async (srv
   const c = await login(srv);
   let r = await c.press('3');
   r = await c.silence();
-  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say any item to hear its best price\. Your list is empty\./);
+  assert.match(r.text, /^Shopping\. Practice mode, nothing is really bought\. Say what you need/);
+  r = await c.press('2');
+  assert.match(r.text, /^My list, empty\. To hear it, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /^Your list is empty\. To add an item, press 8\./);
 }, ON, { list: false }));
 
-test('stores near you (key 5) and back to shopping with star', () => withServer(async (srv) => {
+test('stores near you (stores and settings, 1)', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  const r = await c.press('6');
+  await c.press('4');
+  const r = await c.press('1');
   assert.match(r.text, /^Stores near you\./);
 }));
 
@@ -266,12 +279,12 @@ test('assistant: stops at the monthly AI limit', async () => {
   assert.equal(client.seen.length, 0);
 });
 
-test('phone: key 7 types a barcode and hears its best price at the connected stores; 1 adds it', () => withServer(async (srv) => {
+test('phone: new order, 2 types a barcode and hears its best price at the connected stores; 1 adds it', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('3');
-  r = await c.press('0');
-  assert.match(r.text, /or 7 to type a barcode\. Star goes back\./);
-  r = await c.press('7');
+  r = await c.press('1');
+  assert.match(r.text, /^New order\. .*To type a barcode, press 2\./);
+  r = await c.press('2');
   assert.match(r.text, /^Type the barcode number under the bars, with the small numbers on both ends, then press pound\./);
   assert.equal(r.gather.finishOnKey, '#');
   r = await c.press('12');
@@ -284,7 +297,9 @@ test('phone: key 7 types a barcode and hears its best price at the connected sto
   assert.match(r.text, /^Added Bounty Select-A-Size Paper Towels.* to your list\./);
   assert.equal((await srv.store.get('list')).items.length, before + 1);
   assert.ok((await srv.store.get('list')).items.some((i) => i.upc === '037000862246'));
-  r = await c.press('7');
+  // Back at Shopping: new order (1), then a barcode (2).
+  r = await c.press('1');
+  r = await c.press('2');
   r = await c.press('037000862247');
   assert.match(r.text, /^That barcode number does not look right\./);
 }));
@@ -292,7 +307,8 @@ test('phone: key 7 types a barcode and hears its best price at the connected sto
 test('phone: add by barcode (with or without the small end numbers) and choose a brand', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  await c.press('3');                        // add an item
+  await c.press('2');                        // my list
+  await c.press('2');                        // add an item
   let r = { gather: { finishOnKey: '#' } };
   // a barcode can be typed right on "add an item"
   assert.equal(r.gather.finishOnKey, '#');
@@ -304,7 +320,7 @@ test('phone: add by barcode (with or without the small end numbers) and choose a
   const list = await srv.store.get('list');
   const bc = list.items.find((i) => i.upc === '037000862246');
   assert.equal(bc.brand, 'Bounty');
-  // Star went back to the shopping menu (adding started there); 1 opens the list.
+  // Star went back to My list (adding started there); 1 opens the list.
   r = await c.press('1');
   // Brand menu for paper towels (item 1)
   r = await c.press('1');
@@ -467,10 +483,11 @@ test('shopping: slow or failed storage is an empty list with a note, never a cra
   });
 });
 
-test('phone: remove an item from the best price, and from the shopping menu (key 4), with undo', () => withServer(async (srv) => {
+test('phone: remove an item from the best price, and from My list (key 3), with undo', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('3');
-  let r = await c.press('2');
+  await c.press('2');
+  let r = await c.press('4');
   assert.match(r.text, /To remove an item, press 4\./);
   r = await c.press('4');
   assert.match(r.text, /^Which item should I remove\? 1, paper towels\. 2, AA batteries\. 3, laundry detergent\. Press its number, or say it\./);
@@ -480,7 +497,8 @@ test('phone: remove an item from the best price, and from the shopping menu (key
   r = await c.press('9');
   assert.match(r.text, /^Put back laundry detergent\. Best total, .*for 3 items\./);
   r = await c.press('*');
-  r = await c.press('4');
+  assert.match(r.text, /^My list, 3 items\./);
+  r = await c.press('3');
   r = await c.sayWords('remove the paper towels');
   assert.match(r.text, /^Removed paper towels\./);
   r = await c.press('1');

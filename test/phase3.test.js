@@ -111,11 +111,11 @@ async function linkTestBank(srv) {
   await plaidLib.addBank({ plaid, store: srv.store, publicToken: t.publicToken, name: t.name });
 }
 
-test('by phone: 7, then 1 asks the confirmation PIN, then reads balances and charges', () => withServer(async (srv) => {
+test('by phone: 7, then 1 asks the confirmation PIN, then reads balances; 7, 2, 2 reads charges', () => withServer(async (srv) => {
   await linkTestBank(srv);
   const c = await login(srv);
   let r = await c.press('7');
-  assert.match(r.text, /^Money\. For your bank balances and recent activity, press 1\./);
+  assert.match(r.text, /^Money\. For your balances, press 1\./);
   assert.doesNotMatch(r.text, /Shopasgo/);
   r = await c.press('1');
   assert.match(r.text, /^Bank balances are private\. To confirm, enter your confirmation PIN/);
@@ -123,15 +123,24 @@ test('by phone: 7, then 1 asks the confirmation PIN, then reads balances and cha
   r = await c.press(PIN);
   if (/One moment/.test(r.text)) r = await c.post(c.next, {});
   assert.match(r.text, /^Cash: /);
-  assert.match(r.text, /Press 1 for accounts by type, 2 bank by bank, 3 credit cards, 4 spending, 6 activity, 7 budget, 8 bills, or 9 to ask a question\./);
-  r = await c.press('2');
+  assert.match(r.text, /Balances\. For every account, press 1\. For one bank, press 2\. By type, like checking or credit cards, press 3\./);
+  r = await c.press('1');
   assert.match(r.text, /ending in 0 0 0 0/);
   r = await c.press('*');
-  r = await c.press('6');
+  assert.match(r.text, /^Balances\./, 'star from a page: the balances choices');
+  r = await c.press('*');
+  assert.match(r.text, /^Money\./);
+  // Spending and recent activity (2), then recent activity (2).
+  r = await c.press('2');
+  // (Star went back to the Money screen from before the PIN, so it may ask again.)
+  if (/are private/.test(r.text)) r = await c.press(PIN);
+  if (/One moment/.test(r.text)) r = await c.post(c.next, {});
+  assert.match(r.text, /^Spending and recent activity\./);
+  r = await c.press('2');
   assert.match(r.text, /Recent activity: United Airlines, 500 dollars[.,]/);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|100 dollars|United/);
   r = await c.press('*');
-  assert.match(r.text, /^Press 1 for accounts by type/, 'star from a page: the bank choices');
+  assert.match(r.text, /^Spending and recent activity\./);
   r = await c.press('*');
   assert.match(r.text, /^Money\./);
 }, { DIALDESK_CONCIERGE: '' }));

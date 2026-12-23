@@ -283,7 +283,7 @@ function createMinyanPhone(deps = {}) {
     const last = s.top ? await lastPlace() : null;
     const again = last && keyOf(last.label) !== keyOf(s.mln) ? ` To search near ${last.label} again, press 8.` : '';
     const head = s.top ? 'Minyan and zmanim, near home.' : String(pre).includes(s.mln) ? '' : `${s.mln}.`;
-    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}${head ? head + ' ' : ''}${note ? note + ' ' : ''}For the next minyan, press 1. For Shacharis, Mincha or Maariv, press 2, 3 or 4. For today's zmanim, press 5. To find a shul by name, just say it. For more choices, press 0.${again} To go back, press star.`, await sayNear(s));
+    return ctx.menu({ ...s, s: 'mncity', mp: undefined, mi: undefined, ml: undefined, pg: undefined }, `${pre}${head ? head + ' ' : ''}${note ? note + ' ' : ''}For the next minyan, press 1. For Shacharis, Mincha or Maariv, press 2, 3 or 4. For today's zmanim, press 5. To find a shul or another city, just say its name. For help and more choices, press 0.${again} To go back, press star.`, await sayNear(s));
   }
   // Listening for a shul's name: the names of shuls already found near
   // this place go in the speech hints, so the phone expects them.

@@ -54,9 +54,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // smartphone search box. A pause, a wrong key or 0 gives all the keys.
   async function start(s, ctx, pre = '', full = false) {
     if (!shop) return ctx.menu({ ...base(s), s: 'info' }, 'Shopping is not set up yet. To go back, press star.');
-    if (speech && shop.priceOne && !full && !pre) return ctx.menu({ ...base(s), s: 'sh' }, `Shopping. ${practice()}Say what you need, and I will find the best price. You can order it right away. Or press 0 for your list and all the choices. To go back, press star.`, SAY);
-    const l = await shop.getList();
-    return ctx.menu({ ...base(s), s: 'sh' }, `${pre}Shopping. ${practice()}${speech && shop.priceOne ? 'Say any item to hear its best price. ' : ''}${listLine(l.items, l)}${HOME}`, SAY);
+    const say = speech && shop.priceOne;
+    return ctx.menu({ ...base(s), s: 'sh' }, `${pre}Shopping. ${practice()}${say ? `Say what you need, and I will find the best price. Or p${HOME.slice(1)}` : HOME}`, SAY);
   }
   // Something said at the shopping menu: add, remove, the list, orders, a
   // question about brands, or an item to price (not added to the list).
@@ -108,8 +107,24 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // Sorted the way people shop (tester, Dec 23): the list, its best
   // price and ordering, then adding and removing. The list is not read
   // out here: press 1 to hear it.
-  const HOME = 'Press 1 to hear your list, 2 for the best price and to order, 3 to add an item, 4 to remove an item, 5 for your orders, 6 for stores near you, or 7 to type a barcode. Star goes back.';
+  // Shopping (MENUS.md): a new order, the list, orders, stores and settings.
+  const HOME = 'Press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings. To go back, press star.';
   const HOME_ALL = HOME;
+  const NEW_KEYS = 'New order. To say the item, press 1. To type a barcode, press 2. To order from your list, press 3. Or just say the item now. To go back, press star.';
+  const MY_KEYS = 'To hear it, press 1. To add an item, press 2. To remove an item, press 3. To order everything, press 4. To go back, press star.';
+  const SET_KEYS = 'Stores and settings. For stores near you, press 1. To hear which stores I compare, press 2. To go back, press star.';
+  const count = (n) => `${n} item${n === 1 ? '' : 's'}`;
+  async function myList(s, ctx, pre = '') {
+    const l = await shop.getList();
+    const head = l.readFailed ? 'My list cannot be read right now. ' : l.items.length ? `My list, ${count(l.items.length)}. ` : 'My list, empty. ';
+    return ctx.menu({ ...base(s), s: 'shml' }, `${pre}${head}${MY_KEYS}`, SAY);
+  }
+  function newOrder(s, ctx, pre = '') { return ctx.menu({ ...base(s), s: 'shno' }, pre + NEW_KEYS, SAY); }
+  async function ordersMenu(s, ctx, pre = '') {
+    const list = await shop.orders().catch(() => []);
+    const head = list.length ? `You have ${list.length} recent order${list.length === 1 ? '' : 's'}. ` : 'No orders yet. ';
+    return ctx.menu({ ...base(s), s: 'shor' }, `${pre}My orders. ${head}To hear where an order is, press 1. To cancel an order, press 2. To go back, press star.`);
+  }
   const BARCODE_ASK = 'Type the barcode number under the bars, with the small numbers on both ends, then press pound. To go back, press star.';
   // A barcode's best price at the connected stores; 1 adds it to the list.
   async function lookBarcode(s, ctx, pre = '') {
@@ -335,14 +350,14 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     }
     const n = r.placed.length;
     const failed = r.failed.length ? ` The ${names(r.failed)} order did not go through.` : '';
-    return ctx.menu({ ...base(s), s: 'sh' }, `${practice()}Done. ${n === 1 ? 'Your order was' : `${n} orders were`} sent.${failed} To hear how it is going, press 0 then 5. ` + HOME);
+    return ctx.menu({ ...base(s), s: 'sh' }, `${practice()}Done. ${n === 1 ? 'Your order was' : `${n} orders were`} sent.${failed} To hear how it is going, press 3 for your orders. ` + HOME);
   }
 
   async function orderStatus(s, ctx) {
     const list = await shop.orders();
-    if (!list.length) return ctx.menu({ ...base(s), s: 'sh' }, 'No orders yet. ' + HOME);
+    if (!list.length) return ordersMenu(s, ctx);
     const parts = list.slice(0, 3).map((o) => `${o.name}, ${money(o.total)}, ${spokenStatus(o)}.`);
-    return ctx.menu({ ...base(s), s: 'sh' }, parts.join(' ') + ' ' + HOME);
+    return ctx.menu({ ...base(s), s: 'shor' }, `${parts.join(' ')} To hear it again, press 1. To cancel an order, press 2. To go back, press star.`);
   }
 
   // ---------- assistant ----------
@@ -370,16 +385,62 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'sh':
         if (k === '*') return ctx.back(s);
         if (!k && said) return shopSaid(s, ctx, said);
-        if (k === '1') return listPage(s, ctx, 0);
-        if (k === '2') return best(s, ctx);
-        if (k === '3') return addPrompt({ ...s, af: 'h' }, ctx);
-        if (k === '4') return removeMenu({ ...base(s), s: 'shrm', bk: 'home' }, ctx);
-        if (k === '5') return orderStatus(s, ctx);
-        if (k === '6') return directions ? directions.startShop(s, ctx) : start(s, ctx, 'Store search needs Google Maps. ');
-        if (k === '7') return ctx.menu({ ...base(s), s: 'shbc' }, BARCODE_ASK, { numDigits: 14, finishOnKey: '#', timeout: 15 });
+        if (k === '1') return newOrder(s, ctx);
+        if (k === '2') return myList(s, ctx);
+        if (k === '3') return ordersMenu(s, ctx);
+        if (k === '4') return ctx.menu({ ...base(s), s: 'shst' }, SET_KEYS);
         return start(s, ctx, 'That key is not an option. ');
+      // New order: say the item (or just say it here), a barcode, or the list.
+      case 'shno':
+        if (k === '*') return start(s, ctx);
+        if (!k && said) return priceSaid({ ...s, s: 'sh' }, ctx, said);
+        if (k === '1') return ctx.menu({ ...base(s), s: 'shns' }, 'Say the item, like two gallons of milk, or a box of Kleenex. To go back, press star.', SAY);
+        if (k === '2') return ctx.menu({ ...base(s), s: 'shbc', bf: 'n' }, BARCODE_ASK, { numDigits: 14, finishOnKey: '#', timeout: 15 });
+        if (k === '3') return best({ ...s, bf: 'n' }, ctx);
+        return newOrder(s, ctx, k ? 'That key is not an option. ' : 'I did not catch that. ');
+      case 'shns':
+        if (k === '*') return newOrder(s, ctx);
+        if (!said) return ctx.menu(s, `${k ? 'That key is not an option. ' : 'I did not catch that. '}Say the item. To go back, press star.`, SAY);
+        return priceSaid({ ...s, s: 'sh' }, ctx, said);
+      // My list: hear it, add, remove, order everything.
+      case 'shml':
+        if (k === '*') return start(s, ctx);
+        if (!k && said) return shopSaid(s, ctx, /^(?:please )?(?:add|put|buy|remove|delete|take)\b|\b(?:list|orders?|price|cost|assistant)\b/i.test(said) ? said : 'add ' + said);
+        if (k === '1') return listPage(s, ctx, 0);
+        if (k === '2') return addPrompt({ ...s, af: 'm' }, ctx);
+        if (k === '3') return removeMenu({ ...base(s), s: 'shrm', bk: 'my' }, ctx);
+        if (k === '4') return best({ ...s, bf: 'm' }, ctx);
+        return myList(s, ctx, 'That key is not an option. ');
+      // My orders: where each one is, and how to cancel (at the store).
+      case 'shor': {
+        if (k === '*') return start(s, ctx);
+        if (k === '1') return orderStatus(s, ctx);
+        if (k === '2') {
+          const o = (await shop.orders().catch(() => []))[0];
+          if (!o) return ordersMenu(s, ctx);
+          const who = storeName(o.r);
+          return ctx.menu({ ...base(s), s: 'shoc', cn: who }, `Dialdesk cannot cancel an order by itself. To cancel your ${who} order, call ${who} customer service, or use the ${who} website. ${ctx.findNumber ? `To call ${who} customer service, press 1. ` : ''}To go back, press star.`);
+        }
+        return ordersMenu(s, ctx, 'That key is not an option. ');
+      }
+      case 'shoc':
+        if (k === '*') return ordersMenu(s, ctx);
+        if (k === '1' && ctx.findNumber && s.cn) return ctx.findNumber(s, `${s.cn} customer service`);
+        return ordersMenu(s, ctx);
+      // Stores and settings.
+      case 'shst': {
+        if (k === '*') return start(s, ctx);
+        if (k === '1') return directions ? directions.startShop(s, ctx) : ctx.menu(s, `Store search needs Google Maps. ${SET_KEYS}`);
+        if (k === '2') {
+          const l = await shop.getList();
+          const on = (l.stores || []).filter((r) => !(l.avoid || []).includes(r)).map(storeName);
+          const names = on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}` : on[0] || 'no stores';
+          return ctx.menu({ ...base(s), s: 'shst' }, `I compare prices at ${names}. To change the stores, use the shopping page on your website. ${SET_KEYS}`);
+        }
+        return ctx.menu(s, `That key is not an option. ${SET_KEYS}`);
+      }
       case 'shbc': {
-        if (k === '*' || (!k && !said)) return start(s, ctx);
+        if (k === '*' || (!k && !said)) return s.bf === 'n' ? newOrder(s, ctx) : start(s, ctx);
         const code = String(k || '').replace(/\D/g, '');
         if (code.length < 8) return ctx.menu(s, `That is too short for a barcode. ${BARCODE_ASK}`, { numDigits: 14, finishOnKey: '#', timeout: 15 });
         // A mistyped number is said at once, before any wait.
@@ -389,7 +450,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       }
       case 'shbl': return lookBarcode(s, ctx);
       case 'shb':
-        if (k === '*') return start(s, ctx);
+        if (k === '*') return s.bf === 'n' ? newOrder(s, ctx) : s.bf === 'm' ? myList(s, ctx) : start(s, ctx);
         if (k === '1') return confirm(s, ctx, s.tot);
         if (k === '2') return stores(s, ctx);
         if (k === '3') return itemWalk(s, ctx, 0);
@@ -397,7 +458,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (k === '9' && s.rm) { await shop.restoreItem(s.rm, s.at || 0); inflight.delete(s.c || 'call'); return best(base(s), ctx, `Put back ${s.rm.name}. `); }
         return ctx.menu(s, 'That key is not an option. ' + BEST);
       case 'shrm': {
-        const back = (pre = '') => (s.bk === 'best' ? best(s, ctx, pre) : s.bk === 'list' ? listPage(s, ctx, 0, pre) : start(s, ctx, pre, true));
+        const back = (pre = '') => (s.bk === 'best' ? best(s, ctx, pre) : s.bk === 'list' ? listPage(s, ctx, 0, pre) : s.bk === 'my' ? myList(s, ctx, pre) : start(s, ctx, pre, true));
         if (k === '*') return back();
         if (!k && said) return removeSaid(s, ctx, said.replace(/^(?:please )?(?:remove|delete|take off|take)\s+/i, ''));
         const l = await shop.getList();
@@ -436,7 +497,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         return back(`Now from ${storeName(r)}. `);
       }
       case 'shl': {
-        if (k === '*') return start(s, ctx);
+        if (k === '*') return myList(s, ctx);
         if (!k && said) return shopSaid(s, ctx, /^(?:please )?(?:add|put|buy|remove|delete|take)\b|\b(?:list|orders?|price|cost|assistant)\b/i.test(said) ? said : 'add ' + said);
         const empty = !(await shop.getList()).items.length;
         if (k === '8' && empty) return addPrompt(s, ctx, 'Add an item. The barcode number is under the bars. Type all of it, with the small number on the far left and the far right. ');
@@ -522,7 +583,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         }
       case 'shv': {
         // Star goes back where adding started: the shopping menu or the list.
-        if (k === '*') return s.af === 'h' ? start({ ...base(s), s: 'sh' }, ctx) : listPage(s, ctx, s.pg || 0);
+        if (k === '*') return s.af === 'h' ? start({ ...base(s), s: 'sh' }, ctx) : s.af === 'm' ? myList(s, ctx) : listPage(s, ctx, s.pg || 0);
         if (/^\d{6,}$/.test(k || '')) {
           const r = await shop.addBarcode(k, 1);
           log('shop-add', { barcode: true, found: !!r.found });
@@ -616,6 +677,12 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (opt.help) return start({ ...s, hp: undefined }, ctx, 'Help. Your list is also on the shopping website. Nothing is ordered until you hear the total and confirm it. ');
     switch (s.s) {
       case 'shb': return best(s, ctx);
+      case 'shno': return newOrder(s, ctx);
+      case 'shns': return ctx.menu(s, 'Say the item, like two gallons of milk. To go back, press star.', SAY);
+      case 'shml': return myList(s, ctx);
+      case 'shor': return ordersMenu(s, ctx);
+      case 'shoc': return ordersMenu(s, ctx);
+      case 'shst': return ctx.menu(s, SET_KEYS);
       case 'shbl': return lookBarcode(s, ctx);
       case 'shbc': return ctx.menu(s, BARCODE_ASK, { numDigits: 14, finishOnKey: '#', timeout: 15 });
       case 'shpo': if (s.pu) return lookBarcode(s, ctx); return lookOne(s, ctx);

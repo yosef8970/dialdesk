@@ -16,6 +16,18 @@ async function login(srv) {
   assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
   return c;
 }
+// Getting around (2), then 3: call a car or taxi.
+async function carMenu(c) {
+  c.classic = false;
+  await c.press('2');
+  return c.press('3');
+}
+// Money (7), then 4: pay someone through your bank's own phone line.
+async function payMenu(c) {
+  c.classic = false;
+  await c.press('7');
+  return c.press('4');
+}
 
 test('unsigned or wrongly signed requests are refused with 403', () => withServer(async (srv) => {
   const c = new Call(srv);
@@ -264,7 +276,7 @@ test('speech search only when the paid speech option is on', () => withServer(as
 
 test('send money: key 4 then 1 connects to Gelt; 2 lists banks with the caller\'s own bank first', () => withServer(async (srv) => {
   const c = await login(srv);
-  let r = await c.press('4');
+  let r = await payMenu(c);
   assert.match(r.text, /^Pay someone\. Dialdesk never sends money itself\. To pay someone you saved, through Gelt or your bank, press 1\. To call Gelt, press 2\. To call your bank, press 3\. To go back, press star\./);
   r = await c.press('2');
   assert.match(r.xml, /<Number>\+18482049000<\/Number>/);
@@ -281,7 +293,7 @@ test('send money: key 4 then 1 connects to Gelt; 2 lists banks with the caller\'
 
 test('banks: with connecting off, transfers stay off and nothing is dialed', () => withServer(async (srv) => {
   const c = await login(srv);
-  const r = await c.press('4');
+  const r = await payMenu(c);
   assert.match(r.text, /Your bank is set to Example Bank/);
   assert.match(r.text, /never ask for a banking password, PIN or code/);
   assert.doesNotMatch(r.xml, /<Dial/);
@@ -330,7 +342,7 @@ test('email list: pick by number, star returns to the list, bad key', () => with
 
 test('send money to a saved person: amount, limit, read-back, then connect with the details', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('4');
+  await payMenu(c);
   let r = await c.press('1');
   assert.match(r.text, /^Who do you want to pay\? For Mom, press 1\. For Sam, press 2\. To go back, press star\./);
   r = await c.press('1');
@@ -365,7 +377,7 @@ test('email folders chosen on the website are read on the phone in order', () =>
 
 test('Zelle people go on the Zelle list for the computer; nothing is dialed or sent', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('4');
+  await payMenu(c);
   await c.press('1');
   let r = await c.press('1');
   assert.match(r.text, /How many dollars to send to Mom\?/);
@@ -401,10 +413,8 @@ test('friendly sender names, subjects and days', () => {
 
 test('more services: saved car service with a pickup place, local taxis near home, Uber with the caller\'s own number', () => withServer(async (srv) => {
   const c = await login(srv);
-  let r = await c.press('5');
-  assert.match(r.text, /^More services\./);
-  r = await c.press('1');
-  assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
+  let r = await carMenu(c);
+  assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 4\. To go back, press star\.$/);
   r = await c.press('2');
   assert.match(r.text, /^Your saved car services\. For Town Car, press 1\. To add one, press 8\./);
   r = await c.press('1');
@@ -413,7 +423,7 @@ test('more services: saved car service with a pickup place, local taxis near hom
   assert.match(r.text, /tell them: pick me up at 5 Oak St, Lakewood/);
   assert.match(r.xml, /<Number>\+17325550199<\/Number>/);
   const c2 = await login(srv);
-  await c2.press('5'); await c2.press('1');
+  await carMenu(c2);
   r = await c2.press('1');
   // Lakewood is a Jewish neighborhood: what Google finds for Jewish and
   // heimish car services there comes first, in the one list.
@@ -424,11 +434,11 @@ test('more services: saved car service with a pickup place, local taxis near hom
   assert.match(r.xml, /<Number>\+17325550101<\/Number>/);
   const before = srv.calls.taxiSearches;
   const c3 = await login(srv);
-  await c3.press('5'); await c3.press('1');
+  await carMenu(c3);
   r = await c3.press('1');
   assert.equal(srv.calls.taxiSearches, before, 'the taxi list is kept, not looked up every call');
   const c4 = await login(srv);
-  await c4.press('5'); await c4.press('1'); await c4.press('3');
+  await carMenu(c4); await c4.press('3');
   r = await c4.press('9');
   assert.match(r.xml, /callerId="\+15550001111"/, 'Uber sees the caller\'s own number');
   assert.match(r.xml, /<Number>\+18338738237<\/Number>/);
@@ -521,7 +531,7 @@ test('mailing documents stays off until a PostGrid key is connected', () => with
   const c = await login(srv);
   await c.press('5');
   const r = await c.press('2');
-  assert.match(r.text, /^Sending letters by mail or fax needs a mailing address or a fax number\. .*press 4, then 3\. You have 4 new emails/);
+  assert.match(r.text, /^Sending letters by mail or fax needs a mailing address or a fax number\. .*press 4, then 4\. You have 4 new emails/);
 }));
 
 test('a slow email script gets "One moment" and a second try, not an error', () => withServer(async (srv) => {
@@ -599,10 +609,9 @@ test('say a letter on the phone, hear it, then mail or fax it; write an email th
 
 test('car services: add one by phone that is not on Google, it comes first', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('2');
-  let r = await c.press('2');
-  assert.match(r.text, /To add a car service, press 8\./);
-  r = await c.press('8');
+  let r = await carMenu(c);
+  assert.match(r.text, /To add a car service, press 4\./);
+  r = await c.press('4');
   assert.match(r.text, /Say the name of the car service/);
   r = await c.sayWords('Lakeway');
   assert.match(r.text, /Lakeway\. Type its 10 digit phone number\./);
@@ -616,8 +625,7 @@ test('car services: add one by phone that is not on Google, it comes first', () 
 
 test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local taxis', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('5');
-  let r = await c.press('1');
+  let r = await carMenu(c);
   assert.match(r.text, /For taxis and car services near you, press 1\./);
   assert.doesNotMatch(r.text, /For Jewish car services near you/, 'no separate key for Jewish car services');
   r = await c.press('1');
@@ -626,7 +634,7 @@ test('taxi with no home ZIP: asks for a ZIP code once, remembers it, lists local
   r = await c.press('08701');
   assert.match(r.text, /^One moment, I am finding taxis and car services near Lakewood\. Taxis and car services near Lakewood\. .* 1\. Heimish Car Service/);
   const c2 = await login(srv);
-  await c2.press('5'); await c2.press('1');
+  await carMenu(c2);
   r = await c2.press('1');
   assert.match(r.text, /Taxis and car services near Lakewood/, 'the ZIP code is remembered');
   r = await c2.press('8');
@@ -684,9 +692,10 @@ test('the assistant is a chat: just keep talking; the last 10 are remembered; an
 
 test('find a phone number by name and town, then call it', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('8');
+  c.classic = false;
+  await c.press('4');
   let r = await c.press('2');
-  assert.match(r.text, /Say the business name\. Add the town if you know it/);
+  assert.match(r.text, /^Find a phone number\. Say the business name\. Add the town if you know it/);
   r = await c.sayWords('evergreen in monsey');
   assert.match(r.text, /I found 1\. To call it, press 1\. 1\. Evergreen Kosher, Monsey, NY\. Open now\. Phone: 8 4 5, 5 5 5, 0 1 1 0\./);
   r = await c.press('1');
@@ -703,8 +712,9 @@ test('phone finder: a company not on the map is looked up on the web', () => wit
 
 test('address book by phone: add an address and an email (no phone numbers), then see them', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('5');
-  let r = await c.press('3');
+  c.classic = false;
+  await c.press('4');
+  let r = await c.press('4');
   assert.match(r.text, /^Address book\. To add a person or place, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /Say the name of the person or place, like Mom/);
@@ -734,7 +744,8 @@ test('address book by phone: add an address and an email (no phone numbers), the
 test('address book: a contact added by phone can get an email written by voice', () => withServer(async (srv) => {
   const c = await login(srv);
   c.classic = false;
-  await c.press('4'); await c.press('3'); await c.press('1');
+  c.classic = false;
+  await c.press('4'); await c.press('4'); await c.press('1');
   await c.sayWords('Dovid');
   await c.press('2');
   await c.sayWords('dovid at example dot com');

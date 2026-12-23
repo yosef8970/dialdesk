@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-23-7",
+    "date": "December 23, 2026",
+    "text": "After the PIN, just ask: questions are answered, actions take you to the right menu and say where. Dialdesk says back what it heard and asks when unsure."
+  },
+  {
+    "id": "2026-12-23-6",
+    "date": "December 23, 2026",
+    "text": "New, simpler menus: 4 or 5 choices each, star goes back, star twice goes to the main menu, 0 for help. Every screen takes keys. Bank lists by number.",
+    "mailScript": false
+  },
+  {
     "id": "2026-12-23-5",
     "date": "December 23, 2026",
     "text": "Shopping: same item compared per box at each store; order one item right away; remove items by phone. Spoken addresses confirmed; bowling alleys found.",

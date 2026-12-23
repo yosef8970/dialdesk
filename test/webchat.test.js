@@ -39,8 +39,8 @@ test('the hidden browser needs the chat secret', async () => {
 test('not set up: tells you where to turn it on', async () => {
   const srv = await startServer();
   try {
-    const c = new Call(srv);
-    await c.dial(); await c.press(PIN); await c.press('8');
+    const c = new Call(srv); c.classic = false;
+    await c.dial(); await c.press(PIN); await c.press('4');
     await c.press('3');
     await c.sayWords('Acme');
     const r = await c.press('1');
@@ -52,15 +52,15 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
   // With connecting calls turned off by the owner, the chat is offered instead.
   const srv = await startServer({ ...ENV, DIALDESK_CONNECT: 'off' });
   try {
-    const c = new Call(srv);
+    const c = new Call(srv); c.classic = false;
     await c.dial(); await c.press(PIN);
-    let r = await c.press('8');
-    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 2\./);
+    let r = await c.press('4');
+    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 3\./);
     r = await c.press('3');
     assert.match(r.text, /Contact a company, without logging in\. Say the company/);
     r = await c.sayWords('Acme');
     // Not on the checked list: it looks on the web right away.
-    assert.match(r.text, /^One moment, I am finding their chat page\. I found a chat page on acme dot com\. To start the chat, press 1\./);
+    assert.match(r.text, /^I heard Acme\. One moment, I am finding their chat page\. I found a chat page on acme dot com\. To start the chat, press 1\./);
     r = await c.press('1');
     assert.match(r.text, /Opening the chat\. Please hold\./);
     const gh = srv.calls.github[0];
@@ -114,7 +114,8 @@ test('by phone: a page with no chat box is explained', async () => {
   const srv = await startServer(ENV);
   try {
     const c = new Call(srv);
-    await c.dial(); await c.press(PIN); await c.press('8'); await c.press('3');
+    c.classic = false;
+    await c.dial(); await c.press(PIN); await c.press('4'); await c.press('3');
     await c.sayWords('Acme'); await c.press('1');
     await c.press('1');
     const { id, k } = srv.calls.github[0].body.inputs;
@@ -133,7 +134,7 @@ test('taxis near you: car services that are not on Google Maps are found on the 
   try {
     const c = new Call(srv);
     c.classic = false;
-    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2');
+    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('3');
     const r = await c.press('1');
     assert.match(r.text, /Taxis and car services near Lakewood(, NJ)?\. Press a number/);
     assert.match(r.text, /3\. Lakeway Car Service, found on the web\./);
@@ -148,7 +149,7 @@ test('book a ride on a car service website: fills the form, pays the driver, boo
   try {
     const c = new Call(srv);
     c.classic = false;
-    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2'); await c.press('1');
+    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('3'); await c.press('1');
     let r = await c.press('5'); // Lakeview Taxi has a website
     assert.match(r.text, /Lakeview Taxi\. To call them, press 1\. To book on their website, press 2\./);
     r = await c.press('2');
@@ -199,7 +200,7 @@ test('booking stops when the website wants a card, and offers the call or an age
   try {
     const c = new Call(srv);
     c.classic = false;
-    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('2'); await c.press('1');
+    await c.dial(); await c.press(PIN); await c.press('2'); await c.press('3'); await c.press('1');
     await c.press('5'); await c.press('2');
     const { id, k } = srv.calls.github[0].body.inputs;
     await runnerRequest({ p: 'chatsync', id, k, st: 'failed', why: 'card' }, { store: srv.store });
@@ -217,8 +218,8 @@ test('agents: add one by phone, then be connected (no recording, nothing kept)',
     c.classic = false;
     await c.dial(); await c.press(PIN);
     let r = await c.press('7');
-    assert.match(r.text, /For help from an agent, like Shopasgo, press 3\./);
-    r = await c.press('3');
+    assert.match(r.text, /For help from an agent, like Shopasgo, press 5\./);
+    r = await c.press('5');
     assert.match(r.text, /Get help from an agent\. For Shopasgo, press 1\. To add an agent, press 8\./);
     r = await c.press('8');
     r = await c.sayWords('ProClick');
@@ -239,7 +240,8 @@ test('by phone: a chat with topic buttons, picked by key, step by step', async (
   try {
     const c = new Call(srv);
     await c.dial(); await c.press(PIN);
-    await c.press('8'); await c.press('3');
+    c.classic = false;
+    await c.press('4'); await c.press('3');
     await c.sayWords('Acme');
     await c.press('1');
     const { id, k } = srv.calls.github[0].body.inputs;

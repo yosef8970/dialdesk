@@ -227,9 +227,9 @@ test('paged(): 5 choices, then "For more, press 9"; 9 gives the rest; short menu
 test('long lists say 5, then "For more, press 9": folders, stores, outings, banks', () => withServer(async (srv) => {
   for (const [keys, more, last] of [
     [['1', '5'], /For All mail, press 6\. For Sent, press 7\./, '7'],
-    [['3', '6'], /For hardware, press 6\. For clothing, press 7\. To say a store name, press 8\./, '8'],
-    [['2', '4', '1'], /For teens, press 6\./, '6'],
-    [['7', '2', '3'], /For TD Bank, press 6\./, '6'],
+    [['3', '4', '1'], /For hardware, press 6\. For clothing, press 7\. To say a store name, press 8\./, '8'],
+    [['2', '2', '2', '1'], /For teens, press 6\./, '6'],
+    [['7', '4', '3'], /For TD Bank, press 6\./, '6'],
   ]) {
     const { c, r } = await walk(srv, keys);
     assert.ok(choices(r.text) <= 5, `${keys}: ${r.text}`);
@@ -245,8 +245,9 @@ test('long lists say 5, then "For more, press 9": folders, stores, outings, bank
 
 test('no key said twice: saved car services, shopping help, detailed help', () => withServer(async (srv) => {
   const count = (t, k) => (t.match(new RegExp(`press ${k}\\b`, 'g')) || []).length;
-  let { r } = await walk(srv, ['2', '2', '2']);
-  assert.equal(count(r.text, 8), 1, r.text);
+  // Saved car services (2, 3, 2): "add a car service" is key 4, said once.
+  let { r } = await walk(srv, ['2', '3', '2']);
+  assert.equal(count(r.text, 4), 1, r.text);
   ({ r } = await walk(srv, ['3', '0']));
   assert.equal((r.text.match(/\bpress 1\b/gi) || []).length, 1, r.text);
   ({ r } = await walk(srv, ['0', '0']));
@@ -264,10 +265,11 @@ test('"For more choices, press 0." on weather, zmanim, open email and call a car
   assert.match(r.text, /More choices\..*For the next minyan, press 1\./);
   ({ r } = await walk(srv, ['1', '1', '1']));
   assert.match(r.text, /For more choices, press 0\./);
-  ({ c, r } = await walk(srv, ['2', '2']));
-  assert.match(r.text, /^Call a car or taxi\..*For more choices, press 0\./);
+  // Call a car (2, 3) says its 4 choices; 0 explains them, and adding one is key 4.
+  ({ c, r } = await walk(srv, ['2', '3']));
+  assert.match(r.text, /^Call a car or taxi\..*To add a car service, press 4\./);
   r = await c.press('0');
-  assert.match(r.text, /^Help\..*Add your own with 8/);
+  assert.match(r.text, /^Help\..*Add your own with 4/);
   assert.doesNotMatch(r.text, /For more choices, press 0/);
 }, HOME, NOW17));
 

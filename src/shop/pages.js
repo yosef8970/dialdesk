@@ -35,16 +35,14 @@ const PAGES = {
 <h2>What you can do</h2>
 <ul>
 <li><b>1</b> Email, packages and letters: hear new emails and reply by voice, hear where your deliveries are, and send a letter by mail or fax.</li>
-<li><b>2</b> Getting around: directions by car, bus or walking with live traffic, a taxi or car service, flights, and trips.</li>
-<li><b>3</b> Shopping: your shopping list and the best price across stores.</li>
-<li><b>4</b> Calls and contacts: find a phone number, reach a company, and your address book.</li>
+<li><b>2</b> Getting around: directions by car, bus or walking with live traffic, places nearby and trips, a taxi or car service, and flights.</li>
+<li><b>3</b> Shopping: the best price across stores, a new order, your list, your orders, and your stores.</li>
+<li><b>4</b> Calls and contacts: call someone, find a business phone number, reach a company, and your address book.</li>
 <li><b>5</b> Today: the date and Hebrew date, the weather for any ZIP code, and the markets.</li>
 <li><b>6</b> Minyan and zmanim.</li>
-<li><b>7</b> Money: your bank balances (read-only, once you link your bank) and paying someone through Gelt or your bank's own phone line.</li>
-<li><b>8</b> The assistant: ask anything, or say what you want.</li>
-<li><b>9</b> Hang up.</li>
+<li><b>7</b> Money: balances, spending, bills and budget (read-only, once you link your bank), and paying someone through Gelt or your bank's own phone line.</li>
 <li><b>0</b> Help: explains the keys again.</li>
-<li><b>*</b> Back: one step back.</li>
+<li><b>*</b> Back: one step back. Star twice, quickly, goes to the main menu.</li>
 </ul>
 <p>Every menu is short and spoken slowly. Star always goes back. Most things work with the keypad alone.</p>
 <h2>Setting it up for a parent or grandparent</h2>

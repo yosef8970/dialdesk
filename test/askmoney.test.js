@@ -76,7 +76,7 @@ test('balances: one bank by an account id; dates before the saved charges are sa
   assert.equal(say([], 'That is not about your accounts.'), 'That is not about your accounts.');
 });
 
-test('by phone: money menu 9, say the question, hear the exact answer; 5 repeats it', async () => {
+test('by phone: money 2, then 4, say the question, hear the exact answer; 5 repeats it', async () => {
   const MK = 'ef'.repeat(32);
   const NOW = Date.parse('2026-12-22T17:00:00Z');
   const fake = async (url, init = {}) => {
@@ -99,10 +99,10 @@ test('by phone: money menu 9, say the question, hear the exact answer; 5 repeats
     await c.dial();
     await c.press(PIN);
     await c.press('7');
-    let r = await c.press('1');
+    let r = await c.press('2');
     if (/One moment/.test(r.text)) r = await c.post(c.next, {});
-    assert.match(r.text, /or 9 to ask a question\./);
-    r = await c.press('9');
+    assert.match(r.text, /To ask a question about your money, press 4\./);
+    r = await c.press('4');
     assert.match(r.text, /Ask your question about your money after the tone/);
     r = await c.sayWords('how much did I spend in ever green last week');
     assert.match(r.text, /^One moment, I am looking\. At Evergreen last week \(Sunday, December 13 to Saturday, December 19\), you spent 85 dollars and 10 cents in 2 charges\./);
@@ -112,6 +112,6 @@ test('by phone: money menu 9, say the question, hear the exact answer; 5 repeats
     r = await c.press('5');
     assert.match(r.text, /you spent 85 dollars and 10 cents/);
     r = await c.press('*');
-    assert.match(r.text, /Press 1 for accounts by type, 2 bank by bank, 3 credit cards, 4 spending, 6 activity, 7 budget, 8 bills, or 9 to ask a question\./);
+    assert.match(r.text, /^Spending and recent activity\. .*To ask a question about your money, press 4\./);
   } finally { await srv.close(); }
 });

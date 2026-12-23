@@ -153,6 +153,17 @@ async function linkBank(srv) {
   await plaidLib.addBank({ plaid, store: srv.store, publicToken: t.publicToken, name: t.name });
 }
 const after = async (c, r) => (/One moment[^.]*\.\s*$/.test(r.text) ? c.post(c.next, {}) : r);
+// Star until the Money menu, then a group: 1 balances, 2 spending, 3 bills and budget.
+async function moneyGroup(c, k) {
+  let r;
+  for (let i = 0; i < 8; i++) { r = await c.press('*'); if (/^Money\./.test(r.text)) break; }
+  assert.match(r.text, /^Money\./, 'star reaches the Money menu');
+  r = await after(c, await c.press(k));
+  // Star back to Money can come back to a screen saved before the PIN
+  // (the step-up time is not in it), so the PIN may be asked again.
+  if (/confirmation PIN/.test(r.text)) r = await after(c, await c.press(PIN));
+  return r;
+}
 
 test('by phone: warnings first, then spending, cards, savings, budget set by keypad, bills', () => withServer(async (srv) => {
   await linkBank(srv);
@@ -162,21 +173,28 @@ test('by phone: warnings first, then spending, cards, savings, budget set by key
   let r = await after(c, await c.press(PIN));
   assert.match(r.text, /Cash: 1,325 dollars and 25 cents in 3 accounts\./);
   assert.match(r.text, /3 warnings: Your checking ending in 0 0 0 0 is low: 75 dollars\./);
-  r = await c.press('4');
+  // Spending and recent activity (Money 2): this month, then one store.
+  r = await moneyGroup(c, '2');
+  assert.match(r.text, /Spending and recent activity\. For this month's spending, press 1\./);
+  r = await after(c, await c.press('1'));
   assert.match(r.text, /^So far this month, .* you spent /);
-  assert.match(r.text, /Press 1 by category, 2 last month, 3 one store, 4 the last 3 months, 6 this week and last week, 7 by card, 8 on track this month, or 9 one category\. Star goes back\./);
+  assert.match(r.text, /Press 1 by category, 2 last month, 3 one store, or 4 the last 3 months\. 0 for more choices, star goes back\./);
   r = await c.press('3');
   assert.match(r.text, /Say the store's name/);
   r = await c.sayWords('shoprite');
   assert.match(r.text, /^This month at ShopRite, you spent 120 dollars and 25 cents/);
-  r = await c.press('*');
-  r = await c.press('3');
-  assert.match(r.text, /^Credit cards\. You owe 2,400 dollars on your 2 cards together\. First Platypus Bank \(test\) card ending in 3 3 3 3: the due date is not known\. The balance now is 1,900 dollars, with 100 dollars of credit left\./);
-  r = await c.press('*');
-  r = await c.press('1');
-  assert.match(r.text, /^Checking: 75 dollars in 1 checking account, .*Savings: 1,250 dollars and 25 cents in 2 savings accounts, /);
-  r = await c.press('*');
-  r = await c.press('7');
+  // Bills and budget (Money 3): 3 credit cards.
+  r = await moneyGroup(c, '3');
+  assert.match(r.text, /Bills and budget\. For bills coming up, press 1\./);
+  r = await after(c, await c.press('3'));
+  assert.match(r.text, /^Credit cards\. You owe 2,400 dollars on your 2 cards together\. First Platypus Bank \(test\) card ending in 3 3 3 3: the due date is not known\. The balance now is 1,900 dollars, with 100 dollars of credit/);
+  // Balances (Money 1): every account, checking and savings.
+  r = await moneyGroup(c, '1');
+  r = await after(c, await c.press('1'));
+  assert.match(r.text, /^Checking: .*checking account ending in 0 0 0 0: 75 dollars available\. Savings: 1,250 dollars and 25 cents in 2 savings accounts, /);
+  // The budget (Money 3, then 2).
+  r = await moneyGroup(c, '3');
+  r = await after(c, await c.press('2'));
   assert.match(r.text, /^You do not have a plan for each kind of spending yet\./);
   assert.match(r.text, /Warnings: Your checking ending in 0 0 0 0 is low/);
   r = await c.press('6');
@@ -189,8 +207,9 @@ test('by phone: warnings first, then spending, cards, savings, budget set by key
   r = await c.press('1');
   r = await c.press('0#');
   assert.match(r.text, /^The low balance warning is now off\./);
-  r = await c.press('*');
-  r = await c.press('8');
+  // Bills coming up (Money 3, then 1).
+  r = await moneyGroup(c, '3');
+  r = await after(c, await c.press('1'));
   assert.match(r.text, /Verizon, about 85 dollars/);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|ShopRite|Best Buy|2,400/);
 }, { DIALDESK_CONCIERGE: '' }));
@@ -217,27 +236,34 @@ test('by phone: more money choices, and the new spoken requests', () => withServ
   await linkBank(srv);
   const c = await login(srv);
   await c.press('7');
-  await c.press('1');
+  await c.press('2');
   let r = await after(c, await c.press(PIN));
-  assert.match(r.text, /0 for more/);
-  r = await c.press('6');
+  assert.match(r.text, /To ask a question about your money, press 4\./);
+  // Recent activity (spending and recent activity, 2); 6 and 7 are on 0.
+  r = await after(c, await c.press('2'));
   assert.match(r.text, /^Recent activity: /);
   assert.match(r.text, /2 money that came in/);
+  assert.match(r.text, /0 for more choices/);
   r = await c.press('2');
   assert.match(r.text, /^So far in \w+, 2,000 dollars came in, in 1 deposit\. Pay and other income: 2,000 dollars\./);
   r = await c.press('4');
   assert.match(r.text, /^The biggest charges in \w+: Best Buy, 650 dollars/);
+  r = await c.press('0');
+  assert.match(r.text, /^More choices\. Press 6 to find a charge by its amount, or 7 for one store\./);
   r = await c.press('6');
   assert.match(r.text, /^Enter the amount in whole dollars/);
   r = await c.press('120#');
   assert.match(r.text, /^Charges of about 120 dollars: Shoprite, 120 dollars and 25 cents|^Charges of about 120 dollars: ShopRite, 120 dollars and 25 cents/i);
   r = await c.press('*');
-  assert.match(r.text, /^Press 1 for accounts by type/, 'star: back to the bank choices');
-  r = await c.press('8');
+  assert.match(r.text, /Spending and recent activity\. For this month's spending, press 1\./, 'star: back to spending and recent activity');
+  // Bills (bills and budget, 1), then 1 the charges that come back each month.
+  r = await moneyGroup(c, '3');
+  r = await after(c, await c.press('1'));
   r = await c.press('1');
   assert.match(r.text, /Verizon, 85 dollars/);
   assert.match(r.text, /a month in all/);
-  r = await c.press('*');
+  // More spending choices: 0 at spending and recent activity.
+  r = await moneyGroup(c, '2');
   r = await c.press('0');
   assert.match(r.text, /^More choices\. Press 1 for money in and out this month/);
   r = await c.press('1');
@@ -246,8 +272,9 @@ test('by phone: more money choices, and the new spoken requests', () => withServ
   assert.match(r.text, /^You are spending about .* a day this month\. At this pace/);
   r = await c.press('2');
   assert.match(r.text, /^Checking: .*checking account ending in 0 0 0 0: 75 dollars available\./);
-  r = await c.press('*');
-  r = await c.press('4');
+  // By card: this month's spending, then 7 (said on 0 there).
+  r = await moneyGroup(c, '2');
+  r = await after(c, await c.press('1'));
   r = await c.press('7');
   assert.match(r.text, /^This month, by card and account: /);
   assert.doesNotMatch(JSON.stringify(srv.logs), /access-sandbox|test-secret-value|ShopRite|Best Buy|2,000/);
@@ -279,9 +306,10 @@ test('by phone: a plan for every category, change one, move money, rollover, one
   const c = await login(srv);
   c.classic = false;
   await c.press('7');
-  await c.press('1');
+  await c.press('3');
   let r = await after(c, await c.press(PIN));
-  r = await c.press('7');
+  assert.match(r.text, /For your budget, press 2\./);
+  r = await after(c, await c.press('2'));
   assert.match(r.text, /^You do not have a plan for each kind of spending yet\./);
   r = await c.press('3');
   assert.match(r.text, /^Here is a plan from your last full month: .*groceries, 100 dollars/);
@@ -312,11 +340,15 @@ test('by phone: a plan for every category, change one, move money, rollover, one
   assert.match(r.text, /A common guide is 50 percent needs/);
   r = await c.press('1');
   assert.match(r.text, /^Groceries: 120 dollars of 130 dollars/);
-  r = await c.press('*');
-  r = await c.press('*');
-  r = await c.press('4');
-  r = await c.press('9');
-  r = await c.sayWords('groceries');
+  // One category: this month's spending (Money 2, then 1), then 9, on a new call.
+  const c2 = await login(srv);
+  c2.classic = false;
+  await c2.press('7');
+  await c2.press('2');
+  r = await after(c2, await c2.press(PIN));
+  r = await after(c2, await c2.press('1'));
+  r = await c2.press('9');
+  r = await c2.sayWords('groceries');
   assert.match(r.text, /^Groceries: 120 dollars so far this month, and 100 dollars in \w+\. Most at ShopRite/);
   assert.doesNotMatch(JSON.stringify(srv.logs), /ShopRite|groceries/);
 }, { DIALDESK_CONCIERGE: '' }));
@@ -328,9 +360,10 @@ test('by phone: budget past months and your own categories', () => withServer(as
   await linkBank(srv);
   const c = await login(srv);
   await c.press('7');
-  await c.press('1');
+  await c.press('3');
   let r = await after(c, await c.press(PIN));
-  r = await c.press('7');
+  assert.match(r.text, /For your budget, press 2\./);
+  r = await after(c, await c.press('2'));
   assert.match(r.text, /For more choices, like past months, your own categories, your monthly total and warnings, press 9\./);
   r = await c.press('9');
   assert.match(r.text, /^More budget choices\. For past months, to hear them or change them, press 1\. To organize the categories your own way, press 2\./);

@@ -82,11 +82,14 @@ test('the Features page uses the phone\'s own words for each key', async () => {
     const c = new Call(srv); c.classic = false;
     await c.dial(); await c.press(PIN);
     const r = await c.press('0');
-    for (const a of AREAS) assert.ok(r.text.includes(`${a.name}, ${a.key}.`) || r.text.includes(`${a.say}, press ${a.key}.`), `key ${a.key}: ${a.name}`);
+    // The assistant (8) is hidden from the menus (MENUS.md); every other key is read with its own words.
+    assert.ok(!r.text.includes('Ask the assistant'), r.text);
+    for (const a of AREAS.filter((x) => !x.hidden)) assert.ok(r.text.includes(`${a.name}, ${a.key}.`) || r.text.includes(`${a.say}, press ${a.key}.`), `key ${a.key}: ${a.name}`);
   } finally { await srv.close(); }
   assert.deepEqual(AREAS.map((a) => a.name), ['Email', 'Getting around', 'Shopping', 'Calls and contacts', 'Today', 'Minyan and zmanim', 'Money', 'Ask the assistant']);
   assert.ok(!AREAS.some((a) => /news/i.test(a.name + a.say)), 'the phone has no news');
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
-  assert.match(src, /const MAIN_PROMPT = `\$\{only\(AREA_LIST\.map/);
-  assert.match(src, /const BRIEF_PARTS = AREA_LIST\.map/);
+  assert.match(src, /const MENU_AREAS = AREA_LIST\.filter\(\(a\) => !a\.hidden\)/);
+  assert.match(src, /const MAIN_PROMPT = `\$\{only\(MENU_AREAS\.map/);
+  assert.match(src, /const BRIEF_PARTS = MENU_AREAS\.map/);
 });

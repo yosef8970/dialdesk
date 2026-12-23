@@ -151,10 +151,20 @@ function rules(speech) {
   // "did Jane write me", "has Jane emailed me".
   const wrote = t.match(/^(?:did|has|have) (.{2,40}?) (?:write|written|wrote|email|emailed|e-?mailed|send|sent) me(?: (?:anything|an email|a message|back))?$/);
   if (wrote) return { do: 'mailfrom', name: (raw.match(/^(?:did|has|have)\s+(.{2,40}?)\s+(?:write|written|wrote|email|emailed|e-?mailed|send|sent)\b/i) || [])[1] || wrote[1] };
+  // "did Mendy reply", "has Yakov answered me", "did Mendy get back to me".
+  const replied = t.match(/^(?:did|has|have) (.{2,40}?) (?:reply|replied|answer|answered|respond|responded|write back|written back|wrote back|get back to me|gotten back to me|got back to me)(?: (?:me|to me|yet|already|to my (?:e ?mail|message)))*$/);
+  if (replied) return { do: 'mailfrom', name: ((raw.match(/^(?:did|has|have)\s+(.{2,40}?)\s+(?:reply|replied|answer|answered|respond|responded|write|written|wrote|get|gotten|got)\b/i) || [])[1] || replied[1]).trim() };
+  const WHEN_WORDS = /\b(please|today|now|this week|this month|yesterday|lately|recently)\b/gi;
   const from = t.match(/\b(?:e ?mails?|mails?|messages?|letters?) from\s+(.{2,60})$/);
   if (from) {
     const orig = (raw.match(/\bfrom\s+(.{2,60})$/i) || [])[1] || from[1];
-    return { do: 'mailfrom', name: orig.replace(/[.!?,]+$/g, '').replace(/\b(please|today|now)\b/gi, '').trim() };
+    return { do: 'mailfrom', name: orig.replace(/[.!?,]+$/g, '').replace(WHEN_WORDS, '').replace(/^my\s+/i, '').replace(/\s+/g, ' ').trim() };
+  }
+  // "Target emails this week", "bank emails", "any Amazon emails today".
+  const byName = t.match(/^(?:(?:do i have |are there |did i get )?any |my |the )?([a-z0-9&' .-]{2,30}?) e ?mails?(?: (?:this week|today|this month|yesterday|lately|recently))?$/);
+  if (byName && !/^(new|unread|read|old|all|important|any|my|the|some|latest|last|recent|other|more|spam|junk)( e ?mails?)?$/.test(byName[1].trim()) && !/\b(read|check|hear|open|show|get|see|listen|play|go|my|new|unread|send|write|what|how|are|is|do|did)\b/.test(byName[1])) {
+    const orig = (raw.match(/^(?:(?:do i have |are there |did i get )?any |my |the )?(.{2,30}?)\s+e-?mails?\b/i) || [])[1] || byName[1];
+    return { do: 'mailfrom', name: orig.replace(/^(?:do i have |are there |did i get )?any\s+|^(?:my|the)\s+/i, '').trim() };
   }
   if (/\b(did|has|have|is|when will) (my|the) .{0,30}\b(orders?|packages?|box) (ship|shipped|arrive|arrived|come|coming|been shipped|been delivered|delivered)\b/.test(t) || /\bdid my .{0,30}\b(ship|arrive|come)\b/.test(t)) return { do: 'packages' };
   if (/\b(packages?|parcels?|deliver(y|ies)|tracking|track my|shipment|shipping)\b/.test(t) || /\bwhere(?:'s| is) my (order|stuff|box)\b/.test(t)) return { do: 'packages' };
@@ -181,10 +191,16 @@ function rules(speech) {
   if (/\b(stocks?|stock market|markets?|dow|s ?(and|&) ?p|nasdaq|shekels?|exchange rate|currency|dollar rate|euros?|pounds? sterling)\b/.test(t)) return { do: 'markets' };
   if (/\b(flights?|fly|airline tickets?|plane tickets?|airfare)\b/.test(t) || /\b(?:a |plane |airline )?tickets? to\b/.test(t)) {
     // "flights from Newark to Tel Aviv": fill in both cities.
-    const ft = t.match(/\bfrom\s+(.{2,40}?)\s+to\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
-    const to = !ft && t.match(/\bto\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
-    const fr = !ft && !to && t.match(/\bfrom\s+(.{2,40}?)(?:\s+(?:on|next|this|tomorrow|today|please)\b.*)?$/);
-    return ft ? { do: 'flights', from: ft[1].trim(), to: ft[2].trim() } : to ? { do: 'flights', to: to[1].trim() } : fr ? { do: 'flights', from: fr[1].trim() } : { do: 'flights' };
+    const END = '(?:\\s+(?:on|next|this|tomorrow|today|please|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\\b.*)?$';
+    const ft = t.match(new RegExp('\\bfrom\\s+(.{2,40}?)\\s+to\\s+(.{2,40}?)' + END));
+    const to = !ft && t.match(new RegExp('\\bto\\s+(.{2,40}?)' + END));
+    const fr = !ft && !to && t.match(new RegExp('\\bfrom\\s+(.{2,40}?)' + END));
+    // "December 17" or "Dec 17th": the day, as the 4 digits the flight menu takes.
+    const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    const dm = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?\b/);
+    const day = dm && Number(dm[2]) >= 1 && Number(dm[2]) <= 31 ? String(MON[dm[1]]).padStart(2, '0') + String(dm[2]).padStart(2, '0') : undefined;
+    const out = ft ? { do: 'flights', from: ft[1].trim(), to: ft[2].trim() } : to ? { do: 'flights', to: to[1].trim() } : fr ? { do: 'flights', from: fr[1].trim() } : { do: 'flights' };
+    return day ? { ...out, day } : out;
   }
   if (/\b(taxi|cab|car service|uber|lyft|a ride|car to)\b/.test(t)) return /\b(jewish|heimish|heimishe|haimish|frum|yiddish)\b/.test(t) ? { do: 'car', jewish: 1 } : { do: 'car' };
   const dir = t.match(/\b(?:directions|take me to|how (?:do|can) i get|get to|drive to|bus to|walk to|way to|navigate)\b(?:\s+(?:to|for))?\s*(.{0,60})$/);
@@ -328,6 +344,9 @@ function moneyAsk(t) {
   if (/\b(?:my |all my )?(?:investments?|investment accounts?|portfolio|brokerage|stocks? (?:account|portfolio)|my shares|my stocks|robinhood|fidelity|schwab|vanguard|e ?trade|webull)\b/.test(t) && /\b(?:how much|how are|how is|what|worth|value|balance|up|down|today|hold|holding|invested|my|check)\b/.test(t)) return { do: 'balance', part: 'investments' };
   if (/\bhow much (?:money )?(?:do i have |is there |is )?in (?:my |all my )?checking\b|\bmy checking (?:accounts?|balance)\b/.test(t)) return { do: 'balance', part: 'checking' };
   if (/\b(?:accounts? by type|all my accounts|each kind of account|types? of accounts?)\b/.test(t)) return { do: 'balance', part: 'types' };
+  // "what is my Santander balance", "Chase balance".
+  const nb = t.match(/^(?:what(?:'s| is) )?(?:my |the )?([a-z0-9&' .-]{2,25}?) (?:bank )?(?:account )?balances?$/);
+  if (nb && !/^(bank|checking|savings?|credit cards?|cards?|total|account|all|my|current|available|cash|statement|net)$/.test(nb[1].trim())) return { do: 'balance', part: 'bank', bank: nb[1].trim() };
   const bk = /\b(?:how much (?:money )?(?:do i have |is there |is |have i got )?(?:in|at) (?:all )?(?:my |the )?|what(?:'s| is| do i have) (?:in|at) (?:all )?(?:my |the )?|(?:balance|balances) (?:in|at|for|of) (?:all )?(?:my |the )?)([a-z0-9&' .-]{2,30}?) (?:bank )?(?:accounts?|bank)\b/.exec(t);
   if (bk && !/^(savings?|checking|credit cards?|cards?|bank|all|both|investment|brokerage|c ?d|certificate.*|the)$/.test(bk[1].trim())) return { do: 'balance', part: 'bank', bank: bk[1].trim() };
   if (/\bsavings?\b.{0,30}\b(?:balance|combined|together|total|have|account)|\b(?:in|on) (?:my |all my |both )?savings\b|\bhow much (?:money )?(?:do i have |is )?in (?:my )?(?:savings|checking)\b/.test(t)) return { do: 'balance', part: 'savings' };

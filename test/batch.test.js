@@ -142,10 +142,10 @@ test('flights by voice with one city: only the other city is asked', () => withS
 }));
 
 // ---------- C3: key 7 ----------
-test('trips (2, then 4): 1 is things to do near home, 2 lets the caller say a place like the Catskills', () => withServer(async (srv) => {
+test('trips (2, 2, then 2): 1 is things to do near home, 2 lets the caller say a place like the Catskills', () => withServer(async (srv) => {
   let c = await login(srv);
-  await c.press('2');
-  let r = await c.press('4');
+  await c.press('2'); await c.press('2');
+  let r = await c.press('2');
   assert.match(r.text, /For things to do near home, press 1\. For a trip somewhere else, like the Catskills or Orlando, press 2\./);
   r = await c.press('2');
   assert.match(r.text, /^Say the place, like the Catskills or Orlando\. Or type a 5 digit ZIP code, then pound\./);
@@ -158,11 +158,12 @@ test('trips (2, then 4): 1 is things to do near home, 2 lets the caller say a pl
   const env = { ...ENV, DIALDESK_WEATHER_LAT: '', DIALDESK_WEATHER_LON: '' };
   await withServer(async (srv2) => {
     c = await login(srv2);
-    await c.press('2');
-    r = await c.press('4');
-    assert.match(r.text, /For things to do in a place you choose, like the Catskills or Orlando, press 1\./);
-    r = await c.press('1');
-    assert.match(r.text, /Or type a 5 digit ZIP code/);
+    // With no home, Places nearby asks for a place first, so trips are
+    // reached by saying it.
+    // With nothing near home to offer, it asks for the place right away.
+    r = await c.sayWords('trips');
+    assert.match(r.text, /^Say the place, like the Catskills or Orlando\. Or type a 5 digit ZIP code/);
+    assert.doesNotMatch(r.text, /near home/);
   }, env);
 }));
 
@@ -184,7 +185,7 @@ test('by voice: "add milk to my shopping list" adds milk; "directions to Kings P
   let c = await login(srv);
   await c.press('8');
   let r = await c.sayWords('add milk to my shopping list');
-  assert.match(r.text, /^Add milk to your list\? Press 1\. To say it again, press 2\./, 'asked first, never added on its own');
+  assert.match(r.text, /^I'm transferring you to Shopping\. Add milk to your list\? Press 1\. To say it again, press 2\./, 'asked first, never added on its own');
   r = await c.press('1');
   assert.match(r.text, /^Added milk\. To pick its brand and size, press 1\. Or say the next item, or press star when done\./);
   r = await c.sayWords('eggs');
@@ -245,7 +246,7 @@ test('the minyan and car-service help each take under 30 seconds to say', () => 
   assert.ok(words(r.text) <= 70, `minyan help: ${words(r.text)} words`);
   c = await login(srv);
   await c.press('2');
-  await c.press('2');
+  await c.press('3');
   r = await c.press('0');
   assert.match(r.text, /^Help\. Dialdesk connects your call to the car service, and you pay the driver\./);
   assert.ok(words(r.text) <= 70, `car help: ${words(r.text)} words`);
@@ -261,8 +262,8 @@ test('0, 0, 0 at the main menu: where to find each thing, in short pages; a firs
   const seen = [r.text];
   for (let i = 0; i < 4; i++) { r = await c.press('0'); seen.push(r.text); }
   for (const t of seen) assert.ok(words(t) <= 75, `page: ${words(t)} words`);
-  assert.match(seen.join(' '), /A taxi or car service: 2, then 2/);
-  assert.match(seen.join(" "), /Find a phone number: 4, then 1/, seen.join("\n"));
+  assert.match(seen.join(' '), /A taxi or car service: 2, then 3/);
+  assert.match(seen.join(" "), /Find a business phone number: 4, then 2/, seen.join("\n"));
   assert.match((await c.press('0')).text, /^Where to find things/, 'it starts again');
   assert.match((await c.press('2')).text, /^Getting around\./);
 }));
@@ -270,7 +271,7 @@ test('0, 0, 0 at the main menu: where to find each thing, in short pages; a firs
 test('minyan menu: the same keys near home and in any city; 9 types a shul name', () => withServer(async (srv) => {
   const c = await login(srv);
   const top = await c.press('6');
-  assert.match(top.text, /^Minyan and zmanim, near home\. .*For the next minyan, press 1\. For Shacharis, Mincha or Maariv, press 2, 3 or 4\. For today's zmanim, press 5\. To find a shul by name, just say it\. For more choices, press 0\./);
+  assert.match(top.text, /^Minyan and zmanim, near home\. .*For the next minyan, press 1\. For Shacharis, Mincha or Maariv, press 2, 3 or 4\. For today's zmanim, press 5\. To find a shul or another city, just say its name\. For help and more choices, press 0\./);
   assert.ok(words(top.text) <= 75, `${words(top.text)} words`);
   assert.match((await c.press('9')).text, /^Type the shul's name on the keypad/);
   await c.press('*');
@@ -287,8 +288,8 @@ test('address book: no phone numbers, no speed dial; a fax number can still be s
   let c = await login(srv);
   let r = await c.press('4');
   assert.doesNotMatch(r.text, /speed dial/i);
-  r = await c.press('4');
-  assert.match(r.text, /That key is not an option/);
+  r = await c.press('5');
+  assert.match(r.text, /That key is not an option/, 'no fifth key (the old speed dial)');
   c = await login(srv);
   r = await c.press('#');
   assert.doesNotMatch(r.xml, /<Dial/);
@@ -297,12 +298,12 @@ test('address book: no phone numbers, no speed dial; a fax number can still be s
   r = await c.sayWords('call Mom');
   assert.doesNotMatch(r.xml, /7325550188/);
   c = await login(srv);
-  await c.press('4'); await c.press('3'); await c.press('2');
+  await c.press('4'); await c.press('4'); await c.press('2');
   r = await c.press('1');
   assert.match(r.text, /^Mom\. Fax: 7 3 2, 5 5 5, 0 1 9 9\./);
   assert.doesNotMatch(r.text, /Phone|To call them/);
   c = await login(srv);
-  await c.press('4'); await c.press('3'); await c.press('1');
+  await c.press('4'); await c.press('4'); await c.press('1');
   r = await c.sayWords('Dovid');
   assert.match(r.text, /For a fax number, press 3\. To cancel, press star\.$/);
   assert.doesNotMatch(r.text, /phone number/);

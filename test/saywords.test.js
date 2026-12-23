@@ -51,7 +51,7 @@ test('repeat, cancel, stop, operator, shabbos time, a kosher restaurant and my f
   const srv = await startServer({ GOOGLE_MAPS_KEY: 'fake' });
   try {
     const want = [
-      [['repeat', 'repeat that', 'say that again', 'what', 'huh'], /^Main menu\. How may I help you\?/],
+      [['repeat', 'repeat that', 'say that again', 'what', 'huh'], /^Main menu\. (?:How may I help you\?|Say what you need, or press a key\.)/],
       [['cancel', 'stop'], /^Main menu\./],
       [['operator'], /^Help\./],
       [['what time is shabbos', 'shabbos time'], /^Shabbos/],

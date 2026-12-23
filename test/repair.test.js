@@ -24,7 +24,7 @@ async function walk(srv, keys) {
 test('star right after help (0) goes back to the same menu, not the one before', () => withServer(async (srv) => {
   for (const [keys, again] of [
     [['5', '1', '0', '*'], /^Weather for Lakewood\./],
-    [['2', '2', '0', '*'], /^Call a car or taxi\./],
+    [['2', '3', '0', '*'], /^Call a car or taxi\./],
     [['6', '0', '*'], /^Minyan and zmanim, near home\./],
     [['3', '0', '*'], /^Shopping\./],
   ]) {
@@ -35,7 +35,7 @@ test('star right after help (0) goes back to the same menu, not the one before',
     assert.doesNotMatch(r2.text, again, keys.join());
   }
   // After help, choosing something and pressing star still goes back one step.
-  const { c } = await walk(srv, ['2', '2', '0', '1']);
+  const { c } = await walk(srv, ['2', '3', '0', '1']);
   const r = await c.press('*');
   assert.match(r.text, /^Call a car or taxi\./);
 }));
@@ -45,7 +45,8 @@ test('best price: a slow search says "One moment" and comes back with the total;
   const shop = { plan: () => { calls++; return new Promise((ok) => setTimeout(() => ok({ count: 1, total: 1234, missing: [], groups: [{}], list: { items: [{}] } }), 120)); } };
   const phone = createShopPhone({ shop, assistant: null, waitMs: 40 });
   const ctx = { menu: (s, t) => ({ s, t }), speak: (s, t) => `<Say>${t}</Say>`, url: (s) => `next?${s.s}${s.bt}`, back: () => null };
-  let out = await phone.key({ s: 'sh', c: 'CA1' }, '2', '', ctx);
+  // My list (Shopping 2), then 4: order everything, which checks the best price.
+  let out = await phone.key({ s: 'shml', c: 'CA1' }, '4', '', ctx);
   assert.match(String(out), /One moment, I am checking prices at your stores\./);
   assert.match(String(out), /shbw1/);
   await new Promise((ok) => setTimeout(ok, 150));

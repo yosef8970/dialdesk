@@ -23,24 +23,29 @@ async function login(srv) {
 test('main menu: 2 has trips, 3 is shopping itself, 7 is money', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('2');
-  assert.match(r.text, /For trips, outings and things to do, press 4\./);
-  r = await c.press('4');
+  assert.match(r.text, /For places nearby, and trips and outings, press 2\./);
+  r = await c.press('2');
+  assert.match(r.text, /^Places nearby\./);
+  assert.match(r.text, /For trips, outings and things to do, press 2\./);
+  r = await c.press('2');
   assert.match(r.text, /^Trips, outings and vacations\./);
   r = await c.press('*');
-  assert.match(r.text, /^Getting around\./, 'star goes back to Getting around, where the caller was');
+  assert.match(r.text, /^Places nearby\./, 'star goes back to Places nearby, where the caller was');
+  r = await c.press('*');
+  assert.match(r.text, /^Getting around\./);
   r = await c.press('*');
   assert.match(r.text, /^Main menu\./);
   r = await c.press('3');
   assert.match(r.text, /^Shopping\. Say what you need/);
   r = await c.press('*');
   r = await c.press('7');
-  assert.match(r.text, /^Money\. For your bank balances and recent activity, press 1\. To pay someone through Gelt or your bank, press 2\. For help from an agent, like Shopasgo, press 3\./);
+  assert.match(r.text, /^Money\. For your balances, press 1\. For spending and recent activity, press 2\. For bills and budget, press 3\. To pay someone through your bank's own phone line, press 4\. For help from an agent, like Shopasgo, press 5\./);
 }));
 
 test('star goes back one step: to the screen the caller was on, not the top of the section', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('4');                         // Calls and contacts
-  let r = await c.press('3');                 // address book
+  let r = await c.press('4');                 // address book
   assert.match(r.text, /^Address book\./);
   r = await c.press('*');
   assert.match(r.text, /^Calls and contacts\./);
@@ -59,7 +64,7 @@ test('star goes back one step: to the screen the caller was on, not the top of t
 
 test('star on a "press 1 to confirm" screen still cancels', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('4'); await c.press('3'); await c.press('1');
+  await c.press('4'); await c.press('4'); await c.press('1');
   await c.sayWords('Dovid');
   await c.press('2');
   let r = await c.sayWords('dovid at example dot com');
@@ -100,7 +105,7 @@ test('spoken requests answer right away: new mail, the shopping list, trips, a c
   assert.match(r.text, /^Family activities and outings near Lakewood\./);
   c = await login(srv);
   r = await c.sayWords('call a company');
-  assert.match(r.text, /^Say the business name\./);
+  assert.match(r.text, /^I'm transferring you to Calls\. Call someone\. Say the name/);
 }));
 
 test('word rules: the day, the zman, the list and new mail are kept', () => {
@@ -118,29 +123,35 @@ test('word rules: the day, the zman, the list and new mail are kept', () => {
 test('shopping by voice: add, remove with undo, read the list, "that\'s all"', () => withServer(async (srv) => {
   await srv.store.set('list', { items: [{ id: 'a', name: 'gallons of milk', qty: 2 }, { id: 'b', name: 'paper towels', qty: 1 }, { id: 'c', name: 'eggs', qty: 1 }], avoid: [] });
   let c = await login(srv);
+  // Shopping, 2 my list (its count and keys), 2 add an item.
+  const addScreen = async () => { c = await login(srv); await c.press('3'); await c.press('2'); return c.press('2'); };
   let r = await c.press('3');
-  r = await c.silence();                      // a pause: the list and the keys
-  assert.match(r.text, /You have 3 items on your list\./);
-  assert.match(r.text, /, 3 to add an item, /);
-  r = await c.press('3');
+  r = await c.press('2');
+  assert.match(r.text, /^My list, 3 items\./);
+  assert.match(r.text, /To add an item, press 2\./);
+  r = await c.press('2');
   assert.match(r.text, /To take one off, say remove, and the item\./);
   r = await c.sayWords('remove the milk');
   assert.match(r.text, /^Removed gallons of milk\. To put it back, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /^Put back\./);
   assert.equal((await srv.store.get('list')).items.length, 3);
-  r = await c.press('*'); r = await c.press('3');
+  await addScreen();
   r = await c.sayWords('read my list');
   assert.match(r.text, /^Your list, 3 items\. 1, 2 gallons of milk\./);
-  r = await c.press('*'); r = await c.press('3');
+  await addScreen();
   r = await c.sayWords('remove bananas');
   assert.match(r.text, /^I did not find bananas on your list\./);
-  r = await c.press('*'); r = await c.press('3');
+  await addScreen();
   r = await c.sayWords('that is all');
   assert.match(r.text, /^Done\. Shopping\./);
   // From anywhere: "take the eggs off my list".
   c = await login(srv);
   r = await c.sayWords('take the eggs off my list');
+  // From the welcome it is asked first (owner, Part C).
+  assert.match(r.text, /^I'm transferring you to Shopping\. Remove eggs from your list\? Press 1\./);
+  assert.equal((await srv.store.get('list')).items.length, 3, 'nothing removed before 1');
+  r = await c.press('1');
   assert.match(r.text, /^Removed eggs\./);
   assert.deepEqual((await srv.store.get('list')).items.map((i) => i.name), ['gallons of milk', 'paper towels']);
 }));
@@ -173,7 +184,7 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     assert.match(r.text, /^Shkia, sunset, today in Lakewood/);
     c = await login(srv);
     r = await c.sayWords('i am shopping for paper towels');
-    assert.match(r.text, /^Add paper towels to your list\? Press 1\./);
+    assert.match(r.text, /^I'm transferring you to Shopping\. Add paper towels to your list\? Press 1\./);
     r = await c.press('1');
     assert.match(r.text, /^Added paper towels\./);
     c = await login(srv);
@@ -182,7 +193,8 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     assert.doesNotMatch(r.text, /^Shopping\./, 'it answers for that item, not the whole shopping menu');
     c = await login(srv);
     r = await c.press('3');
-    r = await c.press('6');
+    r = await c.press('4');
+    r = await c.press('1');
     assert.match(r.text, /^Stores near home\. Which store\?/, 'with a home, the store key lists kinds of stores, not a map question');
   });
   const NOHOME = { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' };
@@ -199,7 +211,8 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     assert.match(r.text, /^Shkia, sunset, today in /);
     c = await login(srv);
     r = await c.press('3');
-    r = await c.press('6');
+    r = await c.press('4');
+    r = await c.press('1');
     assert.match(r.text, /^Stores near you\. Type your 5 digit ZIP code, then pound\./);
     r = await c.press('08701');
     assert.match(r.text, /^Which store\?/);
@@ -236,8 +249,8 @@ test('call a car: one list on 1 with Jewish car services first, saved on 2, Uber
   await withServer(async (srv) => {
     let c = await login(srv);
     await c.press('2');
-    let r = await c.press('2');
-    assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 8\. For more choices, press 0\. To go back, press star\.$/);
+    let r = await c.press('3');
+    assert.match(r.text, /^Call a car or taxi\. For taxis and car services near you, press 1\. For your saved car services, press 2\. For Uber, press 3\. To add a car service, press 4\. To go back, press star\.$/);
     r = await c.press('1');
     assert.match(r.text, /Taxis and car services near Lakewood\. Press a number anytime to call one\. 1\. Heimish Car Service/);
     r = await c.press('*');

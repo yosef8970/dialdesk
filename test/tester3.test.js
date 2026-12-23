@@ -34,10 +34,10 @@ test('llms.txt: the private website\'s pages come from the website menu, with no
   assert.doesNotMatch(part, /Send money|More services/);
 });
 
-test('llms.txt: keys 1 to 9 in order, then 0 Help once', () => {
+test('llms.txt: keys 1 to 7 in order (the main menu, MENUS.md), then 0 Help once', () => {
   const { LLMS } = require('../src/shop/seo');
   const keys = LLMS.split('\n').filter((l) => /^- [0-9] /.test(l)).map((l) => l[2]);
-  assert.deepEqual(keys, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
+  assert.deepEqual(keys, ['1', '2', '3', '4', '5', '6', '7', '0']);
   assert.equal((LLMS.match(/0 Help/g) || []).length, 1);
 });
 
@@ -46,7 +46,7 @@ test('shopping: a question said while adding items is not "corrected" into an it
     const srv = await startServer({});
     try {
       const c = new Call(srv); c.classic = false;
-      await c.dial(); await c.press(PIN); await c.press('3'); await c.press('3');
+      await c.dial(); await c.press(PIN); await c.press('3'); await c.press('2'); await c.press('2'); // my list, add an item
       const r = await c.sayWords(said);
       assert.match(r.text, /That sounds like a question\. To ask it, press star, then say it at the main menu\./, said);
       assert.doesNotMatch(r.text, /Did you mean/, said);
@@ -59,7 +59,7 @@ test('shopping: real items that start like a question word are still items', asy
     const srv = await startServer({});
     try {
       const c = new Call(srv); c.classic = false;
-      await c.dial(); await c.press(PIN); await c.press('3'); await c.press('3');
+      await c.dial(); await c.press(PIN); await c.press('3'); await c.press('2'); await c.press('2'); // my list, add an item
       const r = await c.sayWords(said);
       assert.doesNotMatch(r.text, /sounds like a question/, said);
     } finally { await srv.close(); }

@@ -23,12 +23,14 @@ async function signIn(srv) {
 
 // ---------- the main menu ----------
 
-test('main menu: each key once, no duplicates: 1 email and letters, 4 calls and contacts, 7 money, 8 the assistant', () => withServer(HOME, async (srv) => {
+test('main menu: each key once, no duplicates: 1 email and letters, 4 calls and contacts, 7 money; the assistant is just talking', () => withServer(HOME, async (srv) => {
   const c = await signIn(srv);
   let r = await c.press('0');
-  assert.match(r.text, /Email, 1\. Getting around, 2\. Shopping, 3\. Calls and contacts, 4\. Today, 5\. Minyan and zmanim, 6\. Money, 7\. Ask the assistant, 8\. Hang up, 9\./);
+  assert.match(r.text, /Email, 1\. Getting around, 2\. Shopping, 3\. Calls and contacts, 4\. Today, 5\. Minyan and zmanim, 6\. Money, 7\. For more detail/);
+  assert.doesNotMatch(r.text, /Ask the assistant|Hang up/, 'MENUS.md: the main menu reads 7 choices and help');
   r = await c.press('0');
-  assert.match(r.text, /For email, packages and letters, press 1\..*To find a phone number, reach a company or call someone, press 4\..*For bank balances and paying someone, press 7\. To ask the assistant anything, or say what you want, press 8\./);
+  assert.match(r.text, /For email, packages and letters, press 1\..*To find a phone number, reach a company or call someone, press 4\..*For bank balances and paying someone, press 7\./);
+  assert.doesNotMatch(r.text, /press 8\./);
   // No key is said twice on one menu.
   for (const keys of [['1'], ['4'], ['7']]) {
     const k = await signIn(srv);
@@ -68,16 +70,20 @@ test('Email by voice: "send an email to my mother" starts writing one; "new emai
 
 // ---------- Calls and contacts ----------
 
-test('Calls and contacts: 1 find a number, 2 reach a company, 3 address book; star goes back one step', () => withServer(HOME, async (srv) => {
+test('Calls and contacts: 1 call someone, 2 find a number, 3 reach a company, 4 address book; star goes back one step', () => withServer(HOME, async (srv) => {
   const c = await signIn(srv);
   let r = await c.press('4');
-  assert.match(r.text, /^Calls and contacts\. To find a phone number and call it, press 1\. To reach a company by chat, phone or email, without logging in, press 2\. For your address book, press 3\. To go back, press star\.$/);
+  assert.match(r.text, /^Calls and contacts\. To call someone, press 1\. To find a business phone number, press 2\. To reach a company by chat, phone or email, without logging in, press 3\. For your address book, press 4\. To go back, press star\.$/);
   assert.doesNotMatch(r.text, /ask a question/i, 'questions are for the assistant, on 8');
   r = await c.press('1');
-  assert.match(r.text, /Say the business name/);
+  assert.match(r.text, /^Call someone\. Say the name/);
   r = await c.press('*');
   assert.match(r.text, /^Calls and contacts\./);
-  r = await c.press('3');
+  r = await c.press('2');
+  assert.match(r.text, /^Find a phone number\. Say the business name/);
+  r = await c.press('*');
+  assert.match(r.text, /^Calls and contacts\./);
+  r = await c.press('4');
   assert.match(r.text, /^Address book\./);
   r = await c.press('*');
   assert.match(r.text, /^Calls and contacts\./);
@@ -101,10 +107,10 @@ test('phone finder: a help line or government program is looked up on the offici
 
 // ---------- Money ----------
 
-test('Money: 1 bank balances always in the same place, 2 pay someone; never moves money itself', () => withServer(HOME, async (srv) => {
+test('Money: 1 balances always in the same place, 4 pay someone; never moves money itself', () => withServer(HOME, async (srv) => {
   const c = await signIn(srv);
   let r = await c.press('7');
-  assert.match(r.text, /^Money\. For your bank balances and recent activity, press 1\. To pay someone through Gelt or your bank, press 2\./);
+  assert.match(r.text, /^Money\. For your balances, press 1\. For spending and recent activity, press 2\. For bills and budget, press 3\. To pay someone through your bank's own phone line, press 4\./);
   assert.doesNotMatch(r.text, /letter/i, 'letters are in Email now');
   r = await c.press('1');
   assert.match(r.text, /Bank balances|No bank is linked|private/);
@@ -171,7 +177,8 @@ test('the three rules: no personal choices, nothing intimate or private, no psyc
 test('shopping: the start is one short line that listens; an item said is priced', () => withServer({ ...HOME, DIALDESK_SPEECH: 'on' }, async (srv) => {
   const c = await signIn(srv);
   const r = await c.press('3');
-  assert.ok(r.text.split(/\s+/).length <= 35, r.text);
+  // MENUS.md: the line says its four keys too; still short.
+  assert.ok(r.text.split(/\s+/).length <= 40, r.text);
   assert.match(r.xml, /input="dtmf speech"/);
   let a = await c.sayWords('paper towels');
   if (!a.gather) a = await c.post(c.next, {});

@@ -58,10 +58,10 @@ test('company names as people say them', () => {
 test('by phone: a checked company, its line slowly, the call with the gas-leak note, then did it work, and a tip', async () => {
   const srv = await startServer(ENV);
   try {
-    const c = new Call(srv);
+    const c = new Call(srv); c.classic = false;
     await c.dial(); await c.press(PIN);
-    let r = await c.press('8');
-    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 2\./);
+    let r = await c.press('4');
+    assert.match(r.text, /To reach a company by chat, phone or email, without logging in, press 3\./);
     r = await c.press('3');
     r = await c.sayWords('P S E and G');
     assert.match(r.text, /^P S E and G, electric and gas utility\. For a gas leak, leave the building first and call 8 0 0, 8 8 0, 7 7 3 4\. Checked December 17, 2026 on their own website\./);
@@ -91,7 +91,7 @@ test('by phone: three "no" answers warn that the number may be out of date', asy
   try {
     await srv.store.set('srstat:fedex', { ok: 0, bad: 3, at: '2026-12-17' });
     const c = new Call(srv);
-    await c.dial(); await c.press(PIN); await c.press('8'); await c.press('3');
+    await c.dial(); c.classic = false; await c.press(PIN); await c.press('4'); await c.press('3');
     const r = await c.sayWords('FedEx');
     assert.match(r.text, /Callers say this number may be out of date\./);
   } finally { await srv.close(); }
@@ -101,18 +101,18 @@ test('by phone: Medicare offers its no-login chat; an unknown company goes to th
   const srv = await startServer({ ...ENV, DIALDESK_GITHUB_TOKEN: 'github_pat_' + 'a'.repeat(50), DIALDESK_CHAT_REPO: 'someone/dialdesk-chat' });
   try {
     const c = new Call(srv);
-    await c.dial(); await c.press(PIN); await c.press('8'); await c.press('3');
+    await c.dial(); c.classic = false; await c.press(PIN); await c.press('4'); await c.press('3');
     let r = await c.sayWords('Medicare');
     assert.match(r.text, /To chat with them without logging in, press 1\. To call their support line, press 2\./);
     r = await c.press('1');
     assert.match(r.text, /Opening the chat\. Please hold\./);
     const c2 = new Call(srv);
-    await c2.dial(); await c2.press(PIN); await c2.press('8'); await c2.press('3');
+    await c2.dial(); c2.classic = false; await c2.press(PIN); await c2.press('4'); await c2.press('3');
     r = await c2.sayWords('Acme');
-    assert.match(r.text, /^One moment, I am finding their chat page\. I found a chat page on acme dot com\./);
+    assert.match(r.text, /^I heard Acme\. One moment, I am finding their chat page\. I found a chat page on acme dot com\./);
     // A number from a search is offered, but callers are told to double-check it.
     const c3 = new Call(srv);
-    await c3.dial(); await c3.press(PIN); await c3.press('8'); await c3.press('3');
+    await c3.dial(); c3.classic = false; await c3.press(PIN); await c3.press('4'); await c3.press('3');
     r = await c3.sayWords('Verizon');
     assert.match(r.text, /Verizon, phone and internet\. This is their wireless line\. This number is from a search, not checked on their own website\. Please double-check it\./);
     assert.doesNotMatch(r.text, /Checked/);
@@ -120,19 +120,19 @@ test('by phone: Medicare offers its no-login chat; an unknown company goes to th
     assert.match(r.text, /8 0 0, 9 2 2, 0 2 0 4.*From a search, please double-check\./);
     // Misheard or misspelled name: asks first.
     const c5 = new Call(srv);
-    await c5.dial(); await c5.press(PIN); await c5.press('8'); await c5.press('3');
+    await c5.dial(); c5.classic = false; await c5.press(PIN); await c5.press('4'); await c5.press('3');
     r = await c5.sayWords('Verison');
     assert.match(r.text, /^Did you mean Verizon\? If yes, press 1\. If no, press 2\./);
     r = await c5.press('1');
     assert.match(r.text, /Verizon, phone and internet\./);
     // JCP&L: its checked Customer Care line, with the outage line in the note.
     const c4 = new Call(srv);
-    await c4.dial(); await c4.press(PIN); await c4.press('8'); await c4.press('3');
+    await c4.dial(); c4.classic = false; await c4.press(PIN); await c4.press('4'); await c4.press('3');
     r = await c4.sayWords('Jersey Central Power and Light');
     assert.match(r.text, /J C P and L, electric utility\. This is their Customer Care Center\. To report a power outage, call 8 8 8, 5 4 4, 4 8 7 7\./);
     // Amazon: only a directory number exists, so it stays unfilled.
     const c6 = new Call(srv);
-    await c6.dial(); await c6.press(PIN); await c6.press('8'); await c6.press('3');
+    await c6.dial(); c6.classic = false; await c6.press(PIN); await c6.press('4'); await c6.press('3');
     r = await c6.sayWords('Amazon');
     assert.match(r.text, /I do not have checked routes for Amazon yet/);
   } finally { await srv.close(); }
@@ -169,13 +169,13 @@ test('email from the caller\'s own Gmail: read back, sent only after 1, never wi
 });
 
 
-test('by phone: "yes", "um" or "thank you" is not a company name; it asks again (Calls, 4, then 2)', async () => {
+test('by phone: "yes", "um" or "thank you" is not a company name; it asks again (Calls, 4, then 3)', async () => {
   const srv = await startServer(ENV);
   try {
     const c = new Call(srv);
     c.classic = false;
     await c.dial(); await c.press(PIN); await c.press('4');
-    let r = await c.press('2');
+    let r = await c.press('3');
     assert.match(r.text, /Say the company/);
     for (const said of ['yes', 'um', 'thank you', 'Um.', 'okay thanks']) {
       r = await c.sayWords(said);

@@ -18,7 +18,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\? Please tell me what you need, for example, Mincha near home, or call ShopRite\. For the full list of options, press 0\./);
+  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialdesk\. How may I help you\? Just say what you need, like Mincha near home, or call ShopRite\. Or press a key\. Email, 1\./);
   assert.match(r.xml, /input="dtmf speech"/);
   return c;
 }
@@ -42,18 +42,18 @@ test('airports, dates and airline lines', () => {
 test('grouped menu: each group is short and star goes back', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('2');
-  assert.match(r.text, /^Getting around\. For directions and places nearby, press 1\. To call a car or taxi, press 2\. For flights, press 3\. For trips, outings and things to do, press 4\. To go back, press star\.$/);
+  assert.match(r.text, /^Getting around\. For directions, press 1\. For places nearby, and trips and outings, press 2\. To call a car or taxi, press 3\. For flights, press 4\. To go back, press star\.$/);
   r = await c.press('*');
   assert.match(r.text, /Main menu\./);
   r = await c.press('7');
-  assert.match(r.text, /^Money\. For your bank balances and recent activity, press 1\. To pay someone through Gelt or your bank, press 2\. For help from an agent/);
+  assert.match(r.text, /^Money\. For your balances, press 1\. For spending and recent activity, press 2\. For bills and budget, press 3\. To pay someone through your bank's own phone line, press 4\. For help from an agent/);
   r = await c.press('0');
   assert.match(r.text, /^Help\./);
   r = await c.press('*');                       // back to the same menu after help
   assert.match(r.text, /^Money\./);
   await c.press('*');
   r = await c.press('4');
-  assert.match(r.text, /^Calls and contacts\..*For your address book, press 3\./);
+  assert.match(r.text, /^Calls and contacts\..*For your address book, press 4\./);
   await c.press('*');
   r = await c.press('1');
   assert.match(r.text, /To write an email, press 2\. To track your packages, press 3\. To find emails from someone, press 4\. For folders, press 5\. To send a letter by mail or fax, press 6\./);
@@ -62,7 +62,7 @@ test('grouped menu: each group is short and star goes back', () => withServer(as
 test('flights: say from and to, type dates and people, hear the cheapest first with the deal', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('2');
-  let r = await c.press('3');
+  let r = await c.press('4');
   assert.match(r.text, /^Flights\. Where do you fly from\?/);
   r = await c.sayWords('Newark');
   assert.match(r.text, /^From Newark\. If that is wrong, press star\. Where to\?/);
@@ -100,7 +100,7 @@ test('flights: say from and to, type dates and people, hear the cheapest first w
   // Next call: Newark is remembered.
   const c2 = new Call(srv); c2.classic = false; await c2.dial(); await c2.press(PIN);
   await c2.press('2');
-  r = await c2.press('3');
+  r = await c2.press('4');
   assert.match(r.text, /To fly from Newark again, press 1\./);
   r = await c2.press('1');
   assert.match(r.text, /^From Newark\. If that is wrong, press star\. Where to\?/);
@@ -109,13 +109,13 @@ test('flights: say from and to, type dates and people, hear the cheapest first w
 test('flights: no key means a plain message, and a bad date is explained', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('2');
-  const r = await c.press('3');
+  const r = await c.press('4');
   assert.match(r.text, /Flights need a free Serp A P I key\. Add it on your website, on the Connections page, box 8\./);
 }, { DIALDESK_CONNECT: 'on' }));
 
 test('flights: round trip asks the return day and searches a round trip', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('2'); await c.press('3');
+  await c.press('2'); await c.press('4');
   await c.sayWords('Newark'); await c.sayWords('Orlando');
   let r = await c.press('1340');
   assert.match(r.text, /^I could not use that date\./);
@@ -134,7 +134,7 @@ test('flights: round trip asks the return day and searches a round trip', () => 
 
 test('flights: type the airport code on the keypad, and a misheard city is still found', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('2'); await c.press('3');
+  await c.press('2'); await c.press('4');
   let r = await c.press('2');
   assert.match(r.text, /Type the 3 letter airport code/);
   r = await c.press('397');
@@ -172,7 +172,7 @@ test('phone finder: busy, no answer and failed calls say why, then the menu; nev
 
 test('flights: an agent books it with you; the flight is read first, your card goes only to them', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('2'); await c.press('3');
+  await c.press('2'); await c.press('4');
   await c.sayWords('Newark'); await c.sayWords('Orlando');
   let r = await c.press('0120');
   for (let i = 0; i < 4 && !/I found/.test(r.text); i++) r = await c.press(/one way/i.test(r.text) ? '1' : /people|travelers|how many/i.test(r.text) ? '1' : '2');
@@ -215,7 +215,7 @@ test('key 8: "flights from Newark to Tel Aviv" says Flights once and fills in bo
 
 test('flights: "New York" searches its real airports (JFK, LaGuardia, Newark), never the city code that finds nothing', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('2'); await c.press('3');
+  await c.press('2'); await c.press('4');
   let r = await c.sayWords('New York');
   assert.match(r.text, /^From New York, all airports\./);
   await c.sayWords('Orlando');
@@ -229,7 +229,7 @@ test('flights: "New York" searches its real airports (JFK, LaGuardia, Newark), n
 
 test('flights: one stop at most, and nonstop only falls back to one stop', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('2'); await c.press('3');
+  await c.press('2'); await c.press('4');
   await c.sayWords('Newark'); await c.sayWords('Orlando');
   await c.press('0120'); await c.press('1');
   let r = await c.press('1');
@@ -241,7 +241,7 @@ test('flights: one stop at most, and nonstop only falls back to one stop', () =>
 
 test('flights: compare one flight\'s price on booking sites (Expedia, Priceline, the airline), cheapest first', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('2'); await c.press('3');
+  await c.press('2'); await c.press('4');
   await c.sayWords('Newark'); await c.sayWords('Orlando');
   await c.press('0120'); await c.press('1'); await c.press('1');
   let r = await c.press('3');

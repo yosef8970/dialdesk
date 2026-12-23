@@ -148,7 +148,8 @@ test('bank activity: deposits and refunds said as money coming in, names in norm
 test('phone finder: yes, no and thank you are not businesses', () => withServer({ ...HOME, DIALDESK_SPEECH: 'on' }, async (srv) => {
   const c = await signIn(srv);
   await c.press('4');
-  const r0 = await c.press('1');
+  // Find a business phone number (4, 2).
+  const r0 = await c.press('2');
   assert.match(r0.text, /Say the business name/);
   const r = await c.sayWords('thank you');
   assert.match(r.text, /Please say the name of the business or person you want to call/);
@@ -157,15 +158,15 @@ test('phone finder: yes, no and thank you are not businesses', () => withServer(
 test('shopping: say any item to hear its best price, separate from the list', () => withServer({ ...HOME, DIALDESK_SPEECH: 'on' }, async (srv) => {
   const c = await signIn(srv);
   const r = await c.press('3');
-  assert.match(r.text, /^Shopping\. Say what you need, and I will find the best price\. You can order it right away\. Or press 0 for your list and all the choices\. To go back, press star\.$/, 'short, and it listens right away');
+  assert.match(r.text, /^Shopping\. Say what you need, and I will find the best price\. Or press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings\. To go back, press star\.$/, 'short, and it listens right away');
   assert.match(r.xml, /input="dtmf speech"/);
   // 0: the list and every key, still listening for an item.
   const h = await c.press('0');
-  assert.match(h.text, /Say any item to hear its best price\. .*Press 1 to hear your list, 2 for the best price and to order/);
+  assert.match(h.text, /Say any item to hear its best price\. .*Press 1 to place a new order, 2 for your list/);
   assert.match(h.xml, /input="dtmf speech"/, 'help listens too');
   // A pause: the list and the keys.
   const p = await c.silence();
-  assert.match(p.text, /^Shopping\. .*Press 1 to hear your list, 2 for the best price and to order/);
+  assert.match(p.text, /^Shopping\. .*press 1 to place a new order, 2 for your list/i);
   let a = await c.sayWords('paper towels');
   if (!a.gather) a = await c.post(c.next, {});
   assert.match(a.text, /paper towels/);
@@ -178,7 +179,8 @@ test('star goes back one step: from Maps to Getting around, from a shul\'s direc
   let r = await c.press('*');
   assert.match(r.text, /^Getting around\./);
   c = await signIn(srv);
-  await c.press('2'); await c.press('4'); await c.press('1');
+  // Outings near home: Getting around 2, places nearby 2, trips 2, near home 1.
+  await c.press('2'); await c.press('2'); await c.press('2'); await c.press('1');
   r = await c.press('*');
   assert.match(r.text, /^Trips, outings and vacations\./);
   c = await signIn(srv);

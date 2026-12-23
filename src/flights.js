@@ -311,7 +311,16 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     }
     return start(s, ctx);
   }
-  function askDate(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'fldate' }, `${pre}What day do you leave? Type the month and the day, 4 digits. For March 15, type 0 3 1 5. To go back, press star.`, DATE); }
+  function askDate(s, ctx, pre = '') {
+    // The day said at the main menu ("flights to Tel Aviv December 17").
+    if (s.fq) {
+      const d = parseDay(String(s.fq), now());
+      s = { ...s, fq: undefined };
+      if (d) return askBack({ ...s, fo: d }, ctx, `${pre}Leaving ${sayDate(d)}. `);
+    }
+    return askDate0(s, ctx, pre);
+  }
+  function askDate0(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'fldate' }, `${pre}What day do you leave? Type the month and the day, 4 digits. For March 15, type 0 3 1 5. To go back, press star.`, DATE); }
   function askBack(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flret' }, `${pre}For one way, press 1. For a round trip, type the day you come back, the same way. To go back, press star.`, DATE); }
   function askPax(s, ctx, pre = '') { return ctx.menu({ ...s, s: 'flpax' }, `${pre}How many people are flying? Press 1 to 9. To go back, press star.`); }
 

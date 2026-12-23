@@ -67,7 +67,9 @@ const AREAS = [
   { key: '5', id: 'today', name: 'Today', say: 'For the weather and markets today' },
   { key: '6', id: 'minyan', name: 'Minyan and zmanim', say: 'For minyanim and zmanim' },
   { key: '7', id: 'money', name: 'Money', say: 'For bank balances and paying someone', sayNoPay: 'For bank balances' },
-  { key: '8', id: 'ask', name: 'Ask the assistant', say: 'To ask the assistant anything, or say what you want' },
+  // The assistant is the main menu itself (just speak); 8 still opens it,
+  // but it is not read as a choice (owner, Dec 23).
+  { key: '8', id: 'ask', name: 'Ask the assistant', say: 'To ask the assistant anything, or say what you want', hidden: true },
 ];
 const DEFAULTS = { off: [], connect: true, shopSpeech: true, speech: false, voice: 'Polly.Joanna-Neural', rate: 2, bank: '', homeZip: '', orderLimit: 150, monthLimit: 300, aiLimit: 20, payLimit: 500, senders: [], places: [], payees: [], cars: [], agents: [], mailTo: [], faxTo: [], folders: null, news: ['gnews', 'ywn'], stocks: [], investPhone: '', investName: '' };
 

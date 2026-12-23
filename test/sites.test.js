@@ -151,7 +151,7 @@ test('website: make the key, test it, add a site (locked), check now starts GitH
   assert.doesNotMatch(JSON.stringify(await store.get('sites')), /Correct-Horse/);
 });
 
-test('by phone: 7, 4 asks the PIN, reads each website account, and a check now waits for the helper', async () => {
+test('by phone: 7, 3 (bills, with no bank linked) asks the PIN, reads each website account, and a check now waits for the helper', async () => {
   const srv = await startServer(GH);
   try {
     const keys = await makeKeys();
@@ -162,9 +162,10 @@ test('by phone: 7, 4 asks the PIN, reads each website account, and a check now w
     c.autoStepUp = false;
     await c.dial();
     await c.press(PIN);
+    // Money 3 is bills and budget; with no bank linked, it opens the website accounts.
     let r = await c.press('7');
-    assert.match(r.text, /For your accounts on websites, like your electric bill, press 4\./);
-    r = await c.press('4');
+    assert.match(r.text, /For bills and budget, press 3\./);
+    r = await c.press('3');
     assert.match(r.text, /Your accounts are private\./);
     r = await c.press(PIN);
     assert.match(r.text, /Your accounts on websites\. 1: PSE&G: not checked yet\./);
@@ -208,7 +209,7 @@ test('safe clicks: offers and call-back buttons only; the owner picks one by pho
     await c.dial();
     await c.press(PIN);
     await c.press('7');
-    await c.press('4');
+    await c.press('3');
     let r = await c.press(PIN);
     assert.match(r.text, /2 offers or call-back buttons on the page\./);
     assert.match(r.text, /For offers and call-back buttons, press 0\./);

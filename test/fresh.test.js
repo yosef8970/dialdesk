@@ -44,12 +44,13 @@ test('fresh install: every main-menu key answers, and what is not connected says
     [['2'], /^Getting around\. /],
     [['2', '1'], /Directions need Google Maps, on your website, on the Connections page/],
     // Connecting calls is on in a fresh install (tester list 6, item 1).
-    [['2', '2'], /^Call a car or taxi\. For taxis and car services near you/],
-    [['2', '3'], /Flights need a free Serp A P I key\. Add it on your website, on the Connections page/],
-    [['2', '4'], /Trips and outings need Google Maps, on your website, on the Connections page/],
+    [['2', '2'], /Places nearby need Google Maps, on your website, on the Connections page/],
+    [['2', '3'], /^Call a car or taxi\. For taxis and car services near you/],
+    [['2', '4'], /Flights need a free Serp A P I key\. Add it on your website, on the Connections page/],
     [['3'], /^Shopping\. /],
     [['4'], /^Calls and contacts\. /],
     [['4', '1'], /Finding a phone number by name needs Google Maps, on your website, on the Connections page/],
+    [['4', '2'], /Finding a phone number by name needs Google Maps, on your website, on the Connections page/],
     [['5'], /^Today is /],
     [['6'], /^Minyan and zmanim\. /],
     [['7'], /^Money\. /],
@@ -91,7 +92,7 @@ const SHORT = { 'Getting around': 'Travel', Shopping: 'Shop', 'Calls and contact
 
 test('the homepage keypad, its picture text, /landline and llms.txt match the phone main menu (MAIN_PROMPT)', async () => {
   const menu = await phoneMenu();
-  assert.deepEqual([...menu.keys()], ['1', '2', '3', '4', '5', '6', '7', '8', '9']);
+  assert.deepEqual([...menu.keys()], ['1', '2', '3', '4', '5', '6', '7']);
   const g = fs.readFileSync(path.join(__dirname, '..', 'guide', 'index.html'), 'utf8');
   const pad = JSON.parse(g.match(/const pad=(\[\[.*?\]\]);/)[1].replace(/'/g, '"'));
   const padMap = new Map(pad);
@@ -279,9 +280,9 @@ test('old install, updated: with no DIALDESK_CONNECT, calls connect; off still t
   if (connect) old.DIALDESK_CONNECT = connect;
   const srv = await startServer(old);
   try {
-    // A taxi: 2, 2, 1, then the first one on the list is connected.
+    // A taxi: 2, 3, 1, then the first one on the list is connected.
     let c = await signIn(srv);
-    await c.press('2'); await c.press('2');
+    await c.press('2'); await c.press('3');
     let r = await c.press('1');
     assert.doesNotMatch(r.text, /turned off/);
     for (let i = 0; i < 3 && !/<Dial[\s>]/.test(r.xml); i++) r = await c.press('1');

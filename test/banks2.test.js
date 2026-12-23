@@ -136,29 +136,55 @@ test('investments: names said plainly, shares, value and today\'s move from the 
   assert.equal(own[0].hs.find((h) => h.tk === 'VOO').chg, 600);
 });
 
-test('by phone: CDs and investments in the totals; 6 by type; 1 then 7 investments; 1 then 2 one bank', () => withServer(async (srv, seen) => {
+test('by phone: CDs and investments in the totals; balances 3 by type, 4 investments, 3 CDs; 2 one bank', () => withServer(async (srv, seen) => {
   const c = await login(srv);
   await c.press('7');
   await c.press('1');
   let r = await after(c, await c.press(PIN));
   assert.match(r.text, /Certificates of deposit: 22,500 dollars\. Investments: 3,100 dollars\./);
-  assert.match(r.text, /Press 1 for accounts by type, 2 bank by bank, 3 credit cards, 4 spending, 6 activity, 7 budget, 8 bills, or 9 to ask a question\./);
+  assert.match(r.text, /Balances\. For every account, press 1\. For one bank, press 2\. By type, like checking or credit cards, press 3\. To go back, press star\./);
   r = await c.press('1');
-  assert.match(r.text, /^Checking: .*Certificates of deposit: 22,500 dollars.*Investments: worth 3,100 dollars.*Everything together, minus what you owe/);
-  assert.match(r.text, /7 certificates of deposit, 8 investments, or 9 credit cards\./);
-  r = await c.press('8');
+  assert.match(r.text, /^Checking: .*Certificates of deposit: 22,500 dollars/);
+  r = await c.press('*');
+  assert.match(r.text, /^Balances\./);
+  r = await c.press('3');
+  assert.match(r.text, /By type\. For checking, press 1\. For savings, press 2\. For certificates of deposit, press 3\. For investments, press 4\. For credit cards, press 5\./);
+  r = await c.press('4');
   assert.match(r.text, /^Robinhood investment account ending in 5 5 5 5, a brokerage account: worth 3,155 dollars\. Today it is up 61 dollars, 2 percent\./);
   assert.match(r.text, /Apple, 10 shares, 2,555 dollars, up 55 dollars, 2\.2 percent today\./);
   assert.equal(seen.filter((x) => x.path === '/investments/holdings/get').length, 1, 'only Robinhood is asked');
   r = await c.press('5');
   assert.equal(seen.filter((x) => x.path === '/investments/holdings/get').length, 1, 'kept for 15 minutes: no second call');
-  r = await c.press('7');
-  assert.match(r.text, /^Your 3 certificates of deposit together have 22,500 dollars, all at Santander Bank\./);
+  r = await c.press('*');
+  assert.match(r.text, /^By type\./);
   r = await c.press('3');
+  assert.match(r.text, /^Your 3 certificates of deposit together have 22,500 dollars, all at Santander Bank\./);
+  r = await c.press('*');
+  r = await c.press('*');
+  assert.match(r.text, /Balances\. For every account, press 1\./);
+  r = await c.press('2');
   assert.match(r.text, /Which bank\? For Santander Bank, press 1\. For Robinhood, press 2\. Or say its name\. To go back, press star\./);
   r = await c.sayWords('santander');
   assert.match(r.text, /^At Santander Bank you have 5 accounts\./);
 }));
+
+test('welcome (Part C): "what is my Santander balance" asks for the confirmation PIN, then answers; a bank not linked says so', async () => {
+  await withServer(async (srv) => {
+    const c = await login(srv);
+    let r = await c.sayWords('what is my Santander balance');
+    assert.match(r.text, /confirmation PIN/i);
+    r = await after(c, await c.press(PIN));
+    assert.match(r.text, /At Santander Bank you have 5 accounts\./);
+  });
+  await withServer(async (srv) => {
+    const c = await login(srv);
+    let r = await c.sayWords('what is my Citibank balance');
+    if (/confirmation PIN/i.test(r.text)) r = await c.press(PIN);
+    r = await after(c, r);
+    assert.doesNotMatch(r.text, /At Santander Bank you have/);
+    assert.match(r.text, /Citibank|not (?:linked|connected)|which bank/i);
+  });
+});
 
 test('by phone, said: "how much is in my Santander accounts", "my CDs", "how are my investments"', async () => {
   for (const [said, want] of [['how much do i have in my santander accounts', /At Santander Bank you have 5 accounts\./], ['how much is in my certificates of deposit', /Your 3 certificates of deposit together have 22,500 dollars/], ['how much did my investments go up today', /Today it is up 61 dollars, 2 percent\./]]) {

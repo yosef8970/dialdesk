@@ -129,7 +129,8 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   const saved = places.filter((p) => p && p.name && p.address).slice(0, 7);
   const outings = require('./outings').createOutings({ provider, log, communityOk });
   const outHooks = (ctx) => ({ directionsTo, emailTo: ctx.emailTo, sendEmail: ctx.sendEmail, addEmail: ctx.addEmail });
-  const outBack = (ctx) => (s) => (s.ctr ? whatPrompt({ ...s, d: 'what' }, ctx) : start(fresh(s, {}), ctx));
+  // Outings from Trips go back to Trips; from Places nearby, to that.
+  const outBack = (ctx) => (s) => (s.ot && ctx.trips ? ctx.trips(fresh(s, {})) : s.ctr ? whatPrompt({ ...s, d: 'what' }, ctx) : start(fresh(s, {}), ctx));
 
   // ---------- places ----------
   async function resolve(ref) {
@@ -173,8 +174,33 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   // returns to the shopping menu.
   function start(s, ctx) {
     if (s.cs && ctx.shop) return ctx.shop(fresh(s, { d: undefined, cs: undefined }));
+    // Back from a maps screen: the Getting around menu (MENUS.md).
+    if (ctx.around) return ctx.around(fresh(s, { d: undefined }));
     return ctx.menu(fresh(s, { d: 'menu' }), MENU_PROMPT);
   }
+  const homeRef = (ctx) => { const c = ctx.cfg || {}; return Number.isFinite(c.homeLat) && Number.isFinite(c.homeLng) ? `h${c.homeLat},${c.homeLng}` : undefined; };
+  // Getting around, 1: from home, just say where to (MENUS.md).
+  const DIR_PROMPT = 'Directions. Where do you want to go? Say the place or the address, like ShopRite in Lakewood. For your saved trip, press 1. To start from somewhere other than home, press 2. To go back, press star.';
+  function startDir(s, ctx, pre = '') {
+    if (!homeRef(ctx)) return pickPrompt(fresh(s, { pp: 'from' }), ctx, pre + 'Directions. ');
+    return ctx.menu(fresh(s, { d: 'dirto' }), pre + DIR_PROMPT, WHAT_OPTS);
+  }
+  async function dirToKey(s, speech, k, ctx) {
+    if (k === '*') return start(s, ctx);
+    if (k === '1') return (await getTrip(ctx)) ? tripSay(fresh(s, { d: 'trip' }), ctx) : startDir(s, ctx, 'You have no saved trip. To save one, get directions, then press 8. ');
+    if (k === '2') return pickPrompt(fresh(s, { pp: 'from' }), ctx);
+    if (!speech) return startDir(s, ctx, k ? 'That key is not an option. ' : 'I did not catch that. ');
+    log('speech-used', {});
+    return directionsSaid(s, ctx, speech);
+  }
+  // Getting around, 2: places nearby home (or a place first, with no home).
+  function startNear(s, ctx) {
+    const h = homeRef(ctx);
+    if (!h) return pickPrompt(fresh(s, { pp: 'near', pn: 1 }), ctx, 'Places nearby. ');
+    return whatPrompt(fresh(s, { ctr: h, pn: 1 }), ctx);
+  }
+  // Calls and contacts, 2, then 1: who a phone number belongs to.
+  function startBiz(s, ctx) { return pickPrompt(fresh(s, { pp: 'biz' }), ctx, 'Who a number belongs to. '); }
 
   function startShop(s, ctx) {
     // With a home address: straight to the kinds of stores near home.
@@ -184,7 +210,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   }
 
   function fresh(s, extra) {
-    return { ...s, s: 'dir', pp: undefined, f: undefined, fh: undefined, to: undefined, ctr: undefined, ids: undefined, i: undefined, m: undefined, j: undefined, ...extra };
+    return { ...s, s: 'dir', pp: undefined, pn: undefined, f: undefined, fh: undefined, to: undefined, ctr: undefined, ot: undefined, ids: undefined, i: undefined, m: undefined, j: undefined, ...extra };
   }
 
   function savedText() {
@@ -197,7 +223,8 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       return ctx.menu(st, `${pre}Enter the business's 10 digit phone number, then pound. To say its name instead, press 8 then pound, about 2 cents. To go back, press star.`, PICK_OPTS);
     }
     const ask = { from: 'Where are you starting from?', to: 'Where are you going?', near: 'Near which place?' }[s.pp] || 'Which place?';
-    return ctx.menu(st, `${pre}${ask} Enter a 5 digit ZIP code, or a business's 10 digit phone number, then pound.${savedText()} To say an address or place name instead, press 8 then pound, about 2 cents. To go back, press star.`, PICK_OPTS);
+    const nine = s.pp === 'from' && !homeRef(ctx) ? ' For your saved trip, press 9, then pound.' : s.pn && ctx.trips ? ' For trips, outings and things to do, press 9, then pound.' : '';
+    return ctx.menu(st, `${pre}${ask} Enter a 5 digit ZIP code, or a business's 10 digit phone number, then pound.${savedText()} To say an address or place name instead, press 8 then pound, about 2 cents.${nine} To go back, press star.`, PICK_OPTS);
   }
 
   function voicePrompt(s, ctx, d = 'voice') {
@@ -209,6 +236,9 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   async function pickKey(s, k, ctx) {
     if (k === '*') return start(s, ctx);
     if (k === '8') return voicePrompt(s, ctx);
+    // No home address: the saved trip and trips are a key away here (9).
+    if (k === '9' && s.pp === 'from' && !homeRef(ctx)) return (await getTrip(ctx)) ? tripSay(fresh(s, { d: 'trip' }), ctx) : pickPrompt(s, ctx, 'You have no saved trip. To save one, get directions, then press 8. ');
+    if (k === '9' && s.pn && ctx.trips) return ctx.trips(s);
     if (/^[1-7]$/.test(k) && saved[Number(k) - 1] && s.pp !== 'biz') return gotPlace(s, 's' + k, ctx);
     if (/^\d{5}$/.test(k) && s.pp !== 'biz') {
       if (!lookupZip(k)) return pickPrompt(s, ctx, `I could not find ZIP code ${sayDigits(k)}. `);
@@ -292,7 +322,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const st = { ...s, ids: undefined, i: undefined };
     switch (s.pp) {
       case 'near': return st.cs ? catPrompt({ ...st, ctr: ref }, ctx) : whatPrompt({ ...st, ctr: ref }, ctx);
-      case 'biz': return bizSay({ ...st, d: 'biz', ids: [ref.slice(1)], i: 0, pp: undefined }, ctx, '', ref[0] === 'p');
+      case 'biz': return bizSay({ ...st, d: 'biz', ids: [ref.slice(1)], i: 0, pp: undefined, fb: st.pp === 'biz' ? 1 : undefined }, ctx, '', ref[0] === 'p');
       case 'from': {
         const p = await resolve(ref);
         const next = { ...st, f: ref };
@@ -335,11 +365,14 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   async function whatPrompt(s, ctx, pre = '') {
     const c = await center(s.ctr);
     if (!c || !Number.isFinite(c.lat)) return start(s, ctx);
+    if (s.pn && c.label === 'home') return ctx.menu({ ...s, s: 'dir', d: 'what', pp: undefined, ids: undefined, i: undefined }, `${pre}Places nearby. What are you looking for? Say it, like gas, a pharmacy or kosher pizza. For the list, press 1. For trips, outings and things to do, press 2. To go back, press star.`, WHAT_OPTS);
+    if (s.pn) return ctx.menu({ ...s, s: 'dir', d: 'what', pp: undefined, ids: undefined, i: undefined }, `${pre}Places near ${c.label}. What are you looking for? Say it, like gas, a pharmacy or kosher pizza. For the list, press 1. For trips, outings and things to do, press 2. To go back, press star.`, WHAT_OPTS);
     return ctx.menu({ ...s, s: 'dir', d: 'what', pp: undefined, ids: undefined, i: undefined }, `${pre}What are you looking for near ${c.label}? Say what you need, or press 1 to hear a list of options. To go back, press star.`, WHAT_OPTS);
   }
   async function whatKey(s, speech, k, ctx) {
     if (k === '*') return start(s, ctx);
     if (k === '1') return catPrompt(s, ctx);
+    if (k === '2' && s.pn) return ctx.trips ? ctx.trips(s) : category(s, CATS[4], ctx);
     if (!speech) return whatPrompt(s, ctx, k ? 'That key is not an option. ' : 'I did not catch that. ');
     // "mint cha" is Mincha, not a place called "mint cha".
     const t = require('./heard').fixHeard(speech.slice(0, 80));
@@ -722,6 +755,8 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
   // ---------- entry points used by ivr.js ----------
   async function key(s, k, speech, ctx) {
+    // Who a number belongs to came from Calls and contacts: star goes back there.
+    if (k === '*' && (s.pp === 'biz' || s.fb) && ctx.findBack) return ctx.findBack(s);
     switch (s.d) {
       case 'menu':
         if (k === '1') return pickPrompt(fresh(s, { pp: 'from' }), ctx, 'Directions. ');
@@ -731,6 +766,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
         if (k === '*') return ctx.back(fresh(s, { d: undefined }));
         return ctx.menu(s, 'That key is not an option. ' + MENU_PROMPT);
       case 'pick': return pickKey(s, k, ctx);
+      case 'dirto': return dirToKey(s, speech, k, ctx);
       case 'voice': return voiceKey(s, speech, k, ctx);
       case 'vpick': return vpickKey(s, k, ctx);
       case 'cat': return catKey(s, k, ctx);
@@ -754,6 +790,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   async function render(s, opt, ctx) {
     const help = opt.help ? 'Help. ' : '';
     switch (s.d) {
+      case 'dirto': return startDir(s, ctx, help ? 'Help. Say where you want to go, and you hear the way from home by car, bus or walking. ' : '');
       case 'pick': return pickPrompt(s, ctx, help);
       case 'voice': case 'catv': return pickPrompt({ ...s, pp: s.d === 'catv' ? 'near' : s.pp }, ctx, 'I did not catch that. ');
       case 'vpick': return vpickSay(s, ctx);
@@ -967,7 +1004,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
 
   // Family outings near a point, straight from "say what you want".
   function outingsAt(s, ctx, c) { return outings.start(fresh(s, {}), ctx, c); }
-  return { start, startShop, key, render, taxis, lookup, tripStart, parseAddress, addressMatches, findPlace, nearby, drive, shulsNamed, shulsArea, directionsTo, directionsSaid, nearbySaid, outingsAt };
+  return { start, startShop, startDir, startNear, startBiz, key, render, taxis, lookup, tripStart, parseAddress, addressMatches, findPlace, nearby, drive, shulsNamed, shulsArea, directionsTo, directionsSaid, nearbySaid, outingsAt };
 }
 
 // A real taxi or car service, not a car repair shop, dealer or car wash.

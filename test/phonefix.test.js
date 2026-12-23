@@ -38,10 +38,10 @@ test('shopping: "yes", "okay", "no", "um" or "thank you" is asked again, never p
   assert.ok(!names.some((n) => /^(yes|thank you|um|okay|no)$/.test(n)), names.join(','));
 }));
 
-test('money key 4 without the login helper says how to set it up', () => withServer({}, async (srv) => {
+test('money: the website-accounts key (6, not read out) without the login helper says how to set it up', () => withServer({}, async (srv) => {
   const c = await signIn(srv);
   await c.press('7');
-  const r = await c.press('4');
+  const r = await c.press('6');
   assert.doesNotMatch(r.text, /That key is not an option/);
   assert.match(r.text, /^The login helper is not set up\. .*go to Money, Bills on websites\. Money\./);
 }));
@@ -61,8 +61,9 @@ test('shopping: nothing said goes on the list without "Add X to your list? Press
     if (/^(?:yes|no|thank you very much)$/.test(w)) assert.match(r.text, /^I did not catch that\./, w);
     else { assert.match(r.text, /^(?:Add .+ to your list\? Press 1\.|Did you mean .+\? If yes, press 1\.)/, w); await c.press(/^Did/.test(r.text) ? '3' : '2'); }
   }
-  await c.press('*');
-  await c.press('*');
+  // Back to the main menu, then Shopping again.
+  for (let i = 0; i < 4 && !/^Main menu/.test(r.text); i++) r = await c.press('*');
+  assert.match(r.text, /^Main menu/);
   // A price question never adds either.
   await c.press('3');
   r = await c.sayWords('how much is pizza');

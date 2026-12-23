@@ -149,7 +149,7 @@ async function newCopy(now) {
 const NOT_IN_DEMO = (does) => `In the real Dialdesk, ${does}. The demo does not include it.`;
 const DEMO_SAY = [
   [/Sending email needs the email script[^.]*\./, NOT_IN_DEMO('you say an email, hear it back, and it is sent from your own Gmail')],
-  [/Sending letters by mail or fax needs .*?press 4, then 3\./, NOT_IN_DEMO('you say a letter and it is mailed or faxed for you')],
+  [/Sending letters by mail or fax needs .*?press 4, then 4\./, NOT_IN_DEMO('you say a letter and it is mailed or faxed for you')],
   [/Account alerts are not turned on yet\.[^.]*\.(?: Once they are on[^.]*\.)?/, NOT_IN_DEMO('your phone rings for the alerts you choose, like a big charge or a package')],
   [/Directions need Google Maps[^.]*\./, NOT_IN_DEMO('this gives you directions with live traffic')],
   [/Flights need a free Serp A P I key\.[^.]*\./, NOT_IN_DEMO('this finds flights and prices, and connects you to the airline')],

@@ -1,0 +1,254 @@
+# Dialdesk phone menus
+
+This file is the plan for every phone menu: each key, and the exact line the
+phone says. `test/menusmd.test.js` checks that the phone says these lines and
+that the website and the public guide list the same keys. Change this file
+first, then the code.
+
+## Rules on every menu
+
+- At most 5 choices on a menu (the main menu has the 7 sections). At most 3
+  levels below the main menu. The most used choice is 1.
+- Every menu starts with where you are ("Shopping.", "Balances.").
+- Every list is numbered, and you can also say the choice.
+- Keys and voice both work on every screen. No screen is voice only.
+- Star (`*`) goes back one step. Star twice, quickly, goes to the main menu.
+- 0 is help: it repeats where you are and explains the choices.
+- Pound (`#`) ends typing (a ZIP code, a barcode, a phone number).
+- What you say is said back before anything happens ("ShopRite. If that is
+  not right, press 2."). Nothing is ordered, sent, called or paid before you
+  press a key to confirm.
+
+How to read the blocks below: `Path` is the keys pressed after the PIN.
+`Says` is the line the phone says; a part in {braces} changes (a date, a
+count). `Needs` means the menu needs a connection (a linked bank, email)
+and is checked in that section's own tests. Each key line is
+`- key: choice`, written the way the website writes it.
+
+## main: Main menu
+
+Path: (after the PIN)
+Says: How may I help you? Just say what you need, like Mincha near home, or call ShopRite. Or press a key. Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. Money, 7. Help, 0.
+
+- 1: email, packages and letters
+- 2: getting around
+- 3: shopping
+- 4: calls and contacts
+- 5: today
+- 6: minyan and zmanim
+- 7: money
+- 0: help
+
+Spoken at the welcome (Part C): a question is answered (emails from someone, the markets, a balance after the confirmation PIN, flights, Shabbos, the next Mincha, the list). An action is sent to its menu with the details filled in, after "I'm transferring you to Shopping" (or Car service, Company chat, Calls, Write an email); nothing is ordered, added, removed, sent or dialed from the welcome. Two requests in one sentence, or an unclear one, get a question. What was heard is said back, and a request it is not sure of is asked about first (Part B).
+
+## email: Email
+
+Path: 1
+Needs: email
+Says: You have {count} new emails. To hear them, press 1. To write an email, press 2. To track your packages, press 3. To find emails from someone, press 4. For folders, press 5. To send a letter by mail or fax, press 6.{more} To go back, press star.
+
+The Email menu stays as it is (the owner's model for the other menus).
+
+- 1: new emails
+- 2: write an email
+- 3: your packages
+- 4: find emails from someone
+- 5: your folders
+- 6: send a letter by mail or fax
+
+## around: Getting around
+
+Path: 2
+Says: Getting around. For directions, press 1. For places nearby, and trips and outings, press 2. To call a car or taxi, press 3. For flights, press 4. To go back, press star.
+
+- 1: directions
+- 2: places nearby
+- 3: call a car or taxi
+- 4: flights
+
+### around-dir: Directions
+
+Path: 2 1
+Says: Directions. Where do you want to go? Say the place or the address, like ShopRite in Lakewood. For your saved trip, press 1. To start from somewhere other than home, press 2. To go back, press star.
+
+With no home address set, it asks where you start from first; there, 9 is
+the saved trip. Places nearby with no home asks near which place; there, 9
+is trips and outings.
+
+- 1: your saved trip
+- 2: start from somewhere else
+
+### around-near: Places nearby
+
+Path: 2 2
+Says: Places nearby. What are you looking for? Say it, like gas, a pharmacy or kosher pizza. For the list, press 1. For trips, outings and things to do, press 2. To go back, press star.
+
+- 1: the list
+- 2: trips, outings and things to do
+
+### around-car: Call a car or taxi
+
+Path: 2 3
+Says: Call a car or taxi. For taxis and car services near you, press 1. For your saved car services, press 2. For Uber, press 3. To add a car service, press 4. To go back, press star.
+
+- 1: taxis and car services near you
+- 2: your saved car services
+- 3: Uber
+- 4: add a car service
+
+## shop: Shopping
+
+Path: 3
+Says: Shopping. Say what you need, and I will find the best price. Or press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings. To go back, press star.
+
+- 1: place a new order
+- 2: my list
+- 3: my orders
+- 4: stores and settings
+
+### shop-new: Place a new order
+
+Path: 3 1
+Says: New order. To say the item, press 1. To type a barcode, press 2. To order from your list, press 3. Or just say the item now. To go back, press star.
+
+- 1: say the item
+- 2: type a barcode
+- 3: order from my list
+
+### shop-list: My list
+
+Path: 3 2
+Says: My list, {count}. To hear it, press 1. To add an item, press 2. To remove an item, press 3. To order everything, press 4. To go back, press star.
+
+- 1: hear it
+- 2: add an item
+- 3: remove an item
+- 4: order everything
+
+### shop-orders: My orders
+
+Path: 3 3
+Says: My orders. {orders}To hear where an order is, press 1. To cancel an order, press 2. To go back, press star.
+
+- 1: where is my order
+- 2: cancel an order
+
+### shop-set: Stores and settings
+
+Path: 3 4
+Says: Stores and settings. For stores near you, press 1. To hear which stores I compare, press 2. To go back, press star.
+
+- 1: stores near you
+- 2: the stores I compare
+
+## calls: Calls and contacts
+
+Path: 4
+Says: Calls and contacts. To call someone, press 1. To find a business phone number, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. To go back, press star.
+
+- 1: call someone
+- 2: find a business phone number
+- 3: reach a company without logging in
+- 4: your address book
+
+### calls-call: Call someone
+
+Path: 4 1
+Says: Call someone. Say the name, like Main Street Pharmacy in Monsey, or type the phone number, 10 digits. To go back, press star.
+
+### calls-find: Find a business phone number
+
+Path: 4 2
+Says: Find a phone number. Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name. To find who a phone number belongs to, press 1. To go back, press star.
+
+It reads the numbers it finds, and each one can be called with one key.
+
+- 1: who a phone number belongs to
+
+### calls-book: Address book
+
+Path: 4 4
+Says: Address book. To add a person or place, press 1. To hear your contacts and change or remove one, press 2. To go back, press star.
+
+- 1: add a person or place
+- 2: hear, change or remove a contact
+
+## today: Today
+
+Path: 5
+Says: Today is {date}. For the weather, press 1. For the markets and dollar rates, press 2. To go back, press star.
+
+- 1: weather
+- 2: markets and dollar rates
+
+## minyan: Minyan and zmanim
+
+Path: 6
+Says: Minyan and zmanim, near home. For the next minyan, press 1. For Shacharis, Mincha or Maariv, press 2, 3 or 4. For today's zmanim, press 5. To find a shul or another city, just say its name. For help and more choices, press 0. To go back, press star.
+
+- 1: the next minyan
+- 2: Shacharis
+- 3: Mincha
+- 4: Maariv
+- 5: zmanim
+
+## money: Money
+
+Path: 7
+Says: Money. For your balances, press 1. For spending and recent activity, press 2. For bills and budget, press 3. To pay someone through your bank's own phone line, press 4. {agent}To go back, press star.
+
+Balances, spending and bills ask for the confirmation PIN first. Key 5, an
+agent like Shopasgo, is read only when agents are turned on.
+
+- 1: balances
+- 2: spending and recent activity
+- 3: bills and budget
+- 4: pay someone
+
+### money-bal: Balances
+
+Path: 7 1
+Needs: a linked bank
+Says: {totals}Balances. For every account, press 1. For one bank, press 2. By type, like checking or credit cards, press 3. To go back, press star.
+
+- 1: every account
+- 2: one bank
+- 3: by type
+
+### money-spend: Spending and recent activity
+
+Path: 7 2
+Needs: a linked bank
+Says: Spending and recent activity. For this month's spending, press 1. For recent activity, press 2. For spending at one store, press 3. To ask a question about your money, press 4. To go back, press star.
+
+- 1: this month's spending
+- 2: recent activity
+- 3: spending at one store
+- 4: ask a question about your money
+
+### money-bills: Bills and budget
+
+Path: 7 3
+Needs: a linked bank
+Says: Bills and budget. For bills coming up, press 1. For your budget, press 2. For credit cards, what you owe and when it is due, press 3. To go back, press star.
+
+- 1: bills coming up
+- 2: your budget
+- 3: credit cards
+
+### money-pay: Pay someone
+
+Path: 7 4
+Says: Pay someone. Dialdesk never sends money itself. To pay someone you saved, through Gelt or your bank, press 1. To call Gelt, press 2. To call your bank, press 3. To go back, press star.
+
+- 1: someone you saved
+- 2: call Gelt
+- 3: call your bank
+
+## help: Help
+
+Path: 0
+Says: Help. Here are your choices. Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. Money, 7. For more detail on any key, press 0 again. To go back, press star.
+
+Press 0 again for what each key does, and once more for where to find each
+thing ("Zmanim: 6, then 5").

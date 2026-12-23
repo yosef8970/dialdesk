@@ -97,8 +97,9 @@ test('speech hints on "add an item": the caller\'s own items, then common grocer
   await srv.store.set('list', { items: [{ id: 'a1', name: 'paper towels', qty: 1, skip: false, store: null }] });
   const c = new Call(srv);
   await c.dial(); await c.press(PIN);
-  await c.press('3');
-  const r = await c.press('3');
+  // Shopping 3, my list 2, add an item 2.
+  await c.press('3'); await c.press('2');
+  const r = await c.press('2');
   assert.match(r.text, /Say the item/);
   assert.match(hintsOf(r.xml), /^paper towels, milk, eggs/);
 }, { ZINC_API_KEY: 'zn_test_fake', ACCOUNT_SID: 'ACfake', GOOGLE_MAPS_KEY: 'fake-maps-key' }));
@@ -108,13 +109,19 @@ test('at most 5 choices are said on the minyan and shopping menus; 0 gives all o
   let c = await login(srv);
   let r = await c.press('6');
   assert.ok(count(r.text) <= 5, r.text);
-  assert.match(r.text, /For more choices, press 0\./);
+  assert.match(r.text, /For help and more choices, press 0\./);
   r = await c.press('0');
   assert.match(r.text, /A list of every shul, 6\. Another city or ZIP code, 7\./);
   c = await login(srv);
   r = await c.press('3');
   assert.ok(count(r.text) <= 5, r.text);
-  assert.match(r.text, /press 0 for your list and all the choices\./);
+  assert.match(r.text, /press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings\./);
   r = await c.press('0');
-  assert.match(r.text, /Press 1 to hear your list, .*6 for stores near you, or 7 to type a barcode/);
+  assert.match(r.text, /Press 1 to place a new order, 2 for your list, 3 for your orders, or 4 for stores and settings/);
+  // The barcode is under a new order, stores near you under stores and settings.
+  r = await c.press('1');
+  assert.match(r.text, /To type a barcode, press 2\./);
+  r = await c.press('*');
+  r = await c.press('4');
+  assert.match(r.text, /For stores near you, press 1\./);
 }, { ...HOME, ZINC_API_KEY: 'zn_test_fake', ACCOUNT_SID: 'ACfake' }));

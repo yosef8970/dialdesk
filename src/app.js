@@ -65,6 +65,8 @@ function configFromEnv(env) {
     // separate confirmation PIN (if not set, the main PIN confirms).
     kill: /^(1|on|true|yes)$/i.test(String(env.DIALDESK_KILL || '')),
     // How long the phone keeps the website's Security box (tests use 0).
+    // Star twice within this time goes to the main menu (0 turns it off).
+    starTwiceMs: /^\d+$/.test(String(env.DIALDESK_STAR_TWICE_MS || '')) ? Number(env.DIALDESK_STAR_TWICE_MS) : 2500,
     secCacheMs: /^\d+$/.test(String(env.DIALDESK_SEC_CACHE_MS || '')) ? Number(env.DIALDESK_SEC_CACHE_MS) : 15000,
     allowCallers: require('./security').parseAllow(env.DIALDESK_ALLOWED_CALLERS || ''),
     trustedCallers: require('./security').parseAllow(env.DIALDESK_TRUSTED_CALLERS || ''),

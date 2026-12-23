@@ -1,0 +1,39 @@
+'use strict';
+// Saying back what was heard: the tiers and the words (src/confirm.js).
+const test = require('node:test');
+const assert = require('node:assert');
+const cf = require('../src/confirm');
+
+test('confirm: sure, not sure, no idea, a long sentence', () => {
+  assert.equal(cf.tier('ShopRite', '0.92'), 'sure');
+  assert.equal(cf.tier('ShopRite', '0.55'), 'maybe');
+  assert.equal(cf.tier('ShopRite', '0.2'), 'unsure');
+  assert.equal(cf.tier('', '0.95'), 'unsure');
+  assert.equal(cf.tier('ShopRite', undefined), 'sure');
+  assert.equal(cf.tier('I want to find the place on Main Street that sells the big boxes of cereal', '0.5'), 'long');
+});
+
+test('confirm: the exact words said back', () => {
+  assert.equal(cf.sayBack('ShopRite.'), 'I heard ShopRite. ');
+  assert.equal(cf.askYesNo('Verizon'), 'Did you say Verizon? Press 1 for yes, 2 for no.');
+  assert.match(cf.askYesNo('I want to find the place on Main Street that sells the big boxes', 'long'), /^I heard: I want to find the place on Main and so on\. Is that right\? Press 1 for yes, 2 for no\.$/);
+  assert.equal(cf.again(1), "Sorry, I didn't catch that. Please say it again a different way, or spell it.");
+  assert.match(cf.again(2, 'company', true), /Spell it slowly, letter by letter, or type it on the keypad\./);
+  assert.match(cf.again(3), /To go back, press star\. Or say main menu\./);
+});
+
+test('confirm: a "no" is remembered, so the same word is never offered again', () => {
+  let no = cf.remember('Verizon', []);
+  assert.ok(cf.rejected('verizon.', no));
+  assert.ok(!cf.rejected('Horizon', no));
+  no = cf.remember('a', cf.remember('b', cf.remember('c', no)));
+  assert.equal(no.length, 3);
+});
+
+test('confirm: which screens ask', () => {
+  assert.equal(cf.kindOf({ s: 'balbk' }), 'bank');
+  assert.equal(cf.kindOf({ s: 'dir', d: 'what' }), 'place');
+  assert.equal(cf.kindOf({ s: 'dir', d: 'steps' }), '');
+  assert.equal(cf.kindOf({ s: 'main' }), 'request');
+  assert.equal(cf.kindOf({ s: 'email' }), '');
+});

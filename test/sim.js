@@ -355,6 +355,7 @@ async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, sto
     DIALDESK_LIVE_AGENTS: 'on',
     DIALDESK_CONCIERGE: 'on', // older tests cover the agent menus; the live default is off
     DIALDESK_SEC_CACHE_MS: '0', // tests change the Security box between calls
+    DIALDESK_STAR_TWICE_MS: '0', // tests press star fast; test/menusmd.test.js turns it on
     ...extraEnv,
   };
   const shopStore = store || createMemoryStore();
@@ -478,7 +479,8 @@ class Call {
     return r;
   }
   silence() { return this.post(this.next, {}); }
-  async sayWords(text) { this.lastSaid = true; try { return await this.post(this.next, { SpeechResult: text }); } finally { this.lastSaid = false; } }
+  // conf: the speech recognizer's confidence, 0 to 1 (left out: none sent).
+  async sayWords(text, conf) { this.lastSaid = true; try { return await this.post(this.next, conf === undefined ? { SpeechResult: text } : { SpeechResult: text, Confidence: String(conf) }); } finally { this.lastSaid = false; } }
 }
 
 function unesc(s) {

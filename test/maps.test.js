@@ -16,6 +16,7 @@ async function withServer(fn, env = MAPS, opts = { now: () => NOON }) {
 
 async function login(srv) {
   const c = new Call(srv);
+  c.classic = false; // the keys as MENUS.md has them
   await c.dial();
   const r = await c.press(PIN);
   assert.match(r.text, /Main menu|welcome to Dialdesk|How may I help\?/);
@@ -34,7 +35,7 @@ const noCurated = (fn) => async () => {
 test('maps menu, then directions between two ZIP codes with a short summary', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('2');
-  assert.match(r.text, /^Maps\. For directions, press 1\. To find places nearby/);
+  assert.match(r.text, /^Getting around\. For directions, press 1\. For places nearby, and trips and outings, press 2\./);
   r = await c.press('1');
   assert.match(r.text, /Directions\. Where are you starting from\? Enter a 5 digit ZIP code, or a business's 10 digit phone number, then pound\./);
   assert.match(r.text, /press 8 then pound, about 2 cents/);
@@ -79,18 +80,18 @@ test('maps menu, then directions between two ZIP codes with a short summary', ()
   r = await c.press('4');
   assert.match(r.text, /I could not find a bike route/);
   r = await c.press('*');
-  assert.match(r.text, /^Maps\./);
-  r = await c.press('*');
   assert.match(r.text, /^Getting around\./);
+  r = await c.press('*');
+  assert.match(r.text, /Main menu\./);
 }));
 
 test('find nearby: pharmacies closest first, phone, hours, next, directions there', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('2');
   let r = await c.press('2');
-  assert.match(r.text, /Find nearby\. Near which place\?/);
+  assert.match(r.text, /Places nearby\. Near which place\?/);
   r = await c.press('11230');
-  assert.match(r.text, /^What are you looking for near ZIP code 1 1 2 3 0, Brooklyn\? Say what you need, or press 1 to hear a list of options\./);
+  assert.match(r.text, /^Places near ZIP code 1 1 2 3 0, Brooklyn\. What are you looking for\? Say it, like gas, a pharmacy or kosher pizza\. For the list, press 1\./);
   assert.match(r.xml, /input="dtmf speech"/);
   r = await c.press('1');
   assert.match(r.text, /^For kosher food and restaurants, press 1\. For kosher groceries and bakeries, press 2\. For shuls and minyanim, press 3\. For family activities and outings, press 4\. For parks, playgrounds and zoos, press 5\. For urgent care, pharmacies and essentials, press 6\. For gas, parking and rest stops, press 7\. For hotels, press 8\. To say what you are looking for, press 9\./);
@@ -133,9 +134,10 @@ test('find nearby: pharmacies closest first, phone, hours, next, directions ther
 
 test('business lookup by phone number', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('2');
-  let r = await c.press('3');
-  assert.match(r.text, /Business lookup\. Enter the business's 10 digit phone number, then pound\./);
+  // Calls and contacts, find a number, then 1: who a number belongs to.
+  await c.press('4'); await c.press('2');
+  let r = await c.press('1');
+  assert.match(r.text, /Who a number belongs to\. Enter the business's 10 digit phone number, then pound\./);
   r = await c.press('123');
   assert.match(r.text, /A phone number has 10 digits/);
   r = await c.press('2125550000');
@@ -145,7 +147,7 @@ test('business lookup by phone number', () => withServer(async (srv) => {
   assert.doesNotMatch(r.text, /Next, 6/);
   assert.equal(bodies(srv, 'places:searchText').pop().textQuery, '+17185551234');
   r = await c.press('*');
-  assert.match(r.text, /^Maps\./);
+  assert.match(r.text, /^Find a phone number\./);
 }));
 
 test('voice only when 8 is pressed: speak a place, pick between matches, speak a search', () => withServer(async (srv) => {
@@ -166,7 +168,7 @@ test('voice only when 8 is pressed: speak a place, pick between matches, speak a
   await c.press('*');
   await c.press('2');
   r = await c.press('11230');
-  assert.match(r.text, /What are you looking for near/);
+  assert.match(r.text, /^Places near .*What are you looking for\?/);
   r = await c.sayWords('shoe store');
   assert.match(r.text, /I found 1 near ZIP code 1 1 2 3 0, Brooklyn\. Shoe Town, Shoe store/);
   assert.equal(srv.logs.filter((l) => l.includes('speech-used')).length, 3, 'each voice use is counted');
@@ -174,9 +176,10 @@ test('voice only when 8 is pressed: speak a place, pick between matches, speak a
   // A kind of place ("bowling alley") is searched right away, never the outings guide.
   await c.press('*');
   r = await c.press('*');
-  assert.match(r.text, /What are you looking for near/);
+  assert.match(r.text, /^Places near .*What are you looking for\?/);
   r = await c.sayWords('bowling alley');
-  assert.doesNotMatch(r.text, /outing|family activities|rainy day/i);
+  // What it answers, before the menu is read again (the menu itself names trips and outings).
+  assert.doesNotMatch(r.text.replace(/Places near [^.]*\. What are you looking for\?.*$/, ''), /outing|family activities|rainy day/i);
   assert.match(r.text, /bowling alley|I found/i);
 }));
 
@@ -200,7 +203,7 @@ test('saved places, bad ZIP, wrong keys, and a maps outage', async () => {
     assert.match(r.text, /Saved places: Home, press 1 then pound\. Work, press 2 then pound\./);
     r = await c.press('00000');
     assert.match(r.text, /I could not find ZIP code 0 0 0 0 0/);
-    r = await c.press('9');
+    r = await c.press('6');
     assert.match(r.text, /That is not a ZIP code or a phone number/);
     r = await c.press('1');
     assert.match(r.text, /Starting from Home\. Where are you going\?/);
@@ -245,8 +248,8 @@ test('speaking helpers', () => {
 
 test('stores near you: kosher stores first for food, the best known next, 5 at a time with more', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('3');
-  let r = await c.press('6');
+  await c.press('3'); await c.press('4');
+  let r = await c.press('1');
   assert.match(r.text, /Stores near you/);
   r = await c.press('10952');
   r = await c.press('1');
@@ -351,11 +354,13 @@ test('saved trip: next direction on every call, press 1 saves your place, choose
   r = await c.press('1');
   assert.match(r.text, /You have arrived at ZIP code 1 1 2 3 4, Brooklyn\. The trip is finished\./);
   c = new Call(srv);
+  c.classic = false;
   await c.dial();
   r = await c.press(PIN);
   assert.match(r.text, /welcome to Dialdesk/, 'finished trip is gone');
-  r = await c.press('2');
-  r = await c.press('4');
+  // No home address here: the saved trip is 9 on "Where are you starting from?".
+  await c.press('2'); await c.press('1');
+  r = await c.press('9');
   assert.match(r.text, /You have no saved trip/);
 }));
 
@@ -364,7 +369,7 @@ test('flow 5 and 6: "what are you looking for" first, then family outings near L
   await c.press('2');
   await c.press('2');
   let r = await c.press('08701');
-  assert.match(r.text, /^What are you looking for near ZIP code 0 8 7 0 1, Lakewood\? Say what you need, or press 1 to hear a list of options\./);
+  assert.match(r.text, /^Places near ZIP code 0 8 7 0 1, Lakewood\. What are you looking for\? Say it, like gas, a pharmacy or kosher pizza\. For the list, press 1\./);
   r = await c.press('1');
   r = await c.press('4');
   assert.match(r.text, /^Family activities and outings near ZIP code 0 8 7 0 1, Lakewood\. For everything, press 1\. For indoor places, for a rainy day, press 2\. For outdoor places, press 3\./);
@@ -407,7 +412,7 @@ test('flow 6: family outings in London, said out loud: the zoo with its London n
   await c.press('2');
   await c.press('8');
   let r = await c.sayWords('London');
-  assert.match(r.text, /^What are you looking for near London\?/);
+  assert.match(r.text, /^Places near London\. What are you looking for\?/);
   r = await c.sayWords('things to do with the kids');
   assert.match(r.text, /^Family activities and outings near London\./);
   r = await c.press('3');

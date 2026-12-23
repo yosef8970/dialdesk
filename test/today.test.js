@@ -19,7 +19,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Good (morning|afternoon|evening)(, and welcome to Dialdesk\. How may I help you\?|\. How may I help\? For the full list of options, press 0\.$)/);
+  assert.match(r.text, /^Good (morning|afternoon|evening)(, and welcome to Dialdesk\. (The menus are new: press 0 to hear them\. )?How may I help you\?|\. (The menus are new: press 0 to hear them\. )?How may I help\? Say what you need, or press a key\. Email, 1\..* Help, 0\.$)/);
   return c;
 }
 const NOW = Date.parse('2026-12-17T15:00:00Z');
@@ -104,9 +104,9 @@ test('say what you want on the phone: no news, weather at home, call a saved per
   // The same keys a caller would press.
   const say = async (words) => { const k = await login(srv); await k.press('8'); return k.sayWords(words); };
   r = await say('main menu');
-  assert.match(r.text, /^Main menu\. How may I help you\?/);
+  assert.match(r.text, /^Main menu\. Say what you need, or press a key\./);
   r = await say('go back');
-  assert.match(r.text, /^Main menu\. How may I help you\?/);
+  assert.match(r.text, /^Main menu\. Say what you need, or press a key\./);
   r = await say('what is the Hebrew date');
   assert.match(r.text, /^Today is .*For the weather, press 1\. For the markets and dollar rates, press 2\./);
   r = await say('check my mail');
@@ -232,7 +232,7 @@ test('minyan: "school" means "shul" the first time; said again, it asks which on
   let r = await c.press('7');
   assert.match(r.text, /Say a shul's name/);
   r = await c.sayWords('Lutsk school');
-  assert.match(r.text, /^Bais Medrash Lutzk\. 520 New Egypt Rd, Lakewood/);
+  assert.match(r.text, /^I heard Lutsk shul\. Bais Medrash Lutzk\. 520 New Egypt Rd, Lakewood/);
   r = await c.press('*');
   assert.match(r.text, /Minyan and zmanim/);
   await c.press('7');
@@ -301,7 +301,7 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   c = await login(srv);
   await c.silence();
   r = await c.silence();
-  assert.match(r.text, /^Here are your choices\. Email, 1\. Getting around, 2\. Shopping, 3\..*Calls and contacts, 4\..*Money, 7\. Ask the assistant, 8\./);
+  assert.match(r.text, /^Here are your choices\. Email, 1\. Getting around, 2\. Shopping, 3\..*Calls and contacts, 4\..*Money, 7\. For more detail on any key, press 0 again\./);
   assert.doesNotMatch(r.xml, /input="dtmf speech"/, 'after two pauses, keys only');
   c = await login(srv);
   r = await c.press('0');
@@ -312,13 +312,13 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   r = await c.press('5');
   assert.match(r.text, /For the weather, press 1\. For the markets and dollar rates, press 2\./);
   r = await c.press('*');
-  assert.match(r.text, /^Main menu\. How may I help you\? To speak your request, press 8\. For the full list of options, press 0\./);
+  assert.match(r.text, /^Main menu\. Say what you need, or press a key\. Email, 1\./);
 }));
 
-test('trips, outings and vacations (2, then 4), near home or somewhere else', () => withServer(async (srv) => {
+test('trips, outings and vacations (2, 2, then 2), near home or somewhere else', () => withServer(async (srv) => {
   const c = await login(srv);
-  await c.press('2');
-  let r = await c.press('4');
+  await c.press('2'); await c.press('2');
+  let r = await c.press('2');
   assert.match(r.text, /^Trips, outings and vacations\. For things to do near home, press 1\. For a trip somewhere else, like the Catskills or Orlando, press 2\./);
   r = await c.press('1');
   assert.match(r.text, /^Family activities and outings near Lakewood\./);
