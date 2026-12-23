@@ -308,7 +308,7 @@ test('robots.txt, sitemap.xml and llms.txt for search engines; the worker passes
   const r = await web.handle({ params: { p: 'robots' }, cookie: '' });
   assert.match(r.body, /^User-agent: \*\nAllow: \/\nDisallow: \/shop\n\nSitemap: https:\/\/godialjet\.com\/sitemap\.xml/);
   assert.match((await web.handle({ params: { p: 'sitemap' }, cookie: '' })).body, /<loc>https:\/\/godialjet\.com\/llms\.txt<\/loc>/);
-  assert.match((await web.handle({ params: { p: 'llms' }, cookie: '' })).body, /^# Dialjet \(formerly Dialdesk\)/);
+  assert.match((await web.handle({ params: { p: 'llms' }, cookie: '' })).body, /^# Dialjet\n/);
   const g = (await web.handle({ params: {}, cookie: '' })).body;
   assert.match(g, /<link rel="canonical" href="https:\/\/godialjet\.com\/">/);
   assert.match(g, /"@type":"SoftwareApplication"/);
@@ -454,18 +454,32 @@ test('homepage: cost section links are readable (contrast 4.5 or more); copy box
   for (const m of w.matchAll(/<textarea[^>]*class="code"[^>]*>/g)) assert.match(m[0], /aria-label="[^"]+"/);
 });
 
-test('site icon: all 4 public pages link it; the worker passes the icon files with the right types', async () => {
+test('site icon and logo: all 4 public pages link them; the worker passes the icon files with the right types', async () => {
   const fs = require('fs'); const path = require('path');
   const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: createMemoryStore() });
   for (const p of [undefined, 'gmail', 'landline', 'how']) {
     const b = (await web.handle({ params: p ? { p } : {}, cookie: '' })).body;
-    assert.match(b, /<link rel="icon" href="\/favicon\.ico" sizes="any">/, String(p));
+    assert.match(b, /<link rel="icon" href="\/favicon\.ico" sizes="32x32">/, String(p));
+    assert.match(b, /<link rel="manifest" href="\/site\.webmanifest">/, String(p));
+    assert.match(b, /<meta name="twitter:image" content="https:\/\/[^"]+\/og-image\.png">/, String(p));
+    assert.match(b, /<a class="mark" href="\/"><img class="logo" src="\/logo-192\.png" width="32" height="32" alt="">Dialjet<\/a>/, String(p));
     assert.match(b, /<link rel="icon" href="\/favicon\.svg" type="image\/svg\+xml">/, String(p));
     assert.match(b, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/, String(p));
   }
   for (const f of ['favicon.ico', 'favicon.svg', 'apple-touch-icon.png']) assert.ok(fs.statSync(path.join(__dirname, '..', 'guide', f)).size > 100, f);
-  const png = fs.readFileSync(path.join(__dirname, '..', 'guide', 'apple-touch-icon.png'));
-  assert.equal(png.readUInt32BE(16), 180); assert.equal(png.readUInt32BE(20), 180);
+  // The logo sizes (owner, L1): PNG width and height in the file header.
+  const size = (f) => { const b = fs.readFileSync(path.join(__dirname, '..', 'guide', f)); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  for (const [f, n] of [['apple-touch-icon.png', 180], ['logo-1024.png', 1024], ['logo-512.png', 512], ['logo-192.png', 192], ['logo-32.png', 32], ['logo-16.png', 16]]) assert.deepEqual(size(f), [n, n], f);
+  assert.deepEqual(size('og-image.png'), [1200, 630]);
+  // favicon.ico holds the 16 and 32 sizes.
+  const ico = fs.readFileSync(path.join(__dirname, '..', 'guide', 'favicon.ico'));
+  const n = ico.readUInt16LE(4);
+  assert.deepEqual([...Array(n)].map((_, i) => ico[6 + i * 16]).sort((a, b) => a - b), [16, 32]);
+  const man = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'guide', 'site.webmanifest'), 'utf8'));
+  assert.deepEqual(man.icons.map((i) => i.src), ['/logo-192.png', '/logo-512.png']);
+  // Every file the pages point to is uploaded by the deploy.
+  const dep = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'deploy-twilio.js'), 'utf8');
+  for (const f of ['logo-512.png', 'logo-192.png', 'site.webmanifest', 'og-image.png', 'apple-touch-icon.png']) assert.ok(dep.includes(`'guide/${f}'`), f);
   const code = require('../src/worker-code').workerCode('https://example.twil.io');
   const mod = {};
   new Function('module', code.replace('export default', 'module.exports ='))(mod);
@@ -473,13 +487,13 @@ test('site icon: all 4 public pages link it; the worker passes the icon files wi
   const real = global.fetch;
   global.fetch = async (u) => { seen.push(String(u)); return new Response('x', { status: 200 }); };
   try {
-    for (const [p, t] of [['/favicon.ico', 'image/x-icon'], ['/favicon.svg', 'image/svg+xml'], ['/apple-touch-icon.png', 'image/png'], ['/og-image.png', 'image/png']]) {
+    for (const [p, t] of [['/favicon.ico', 'image/x-icon'], ['/favicon.svg', 'image/svg+xml'], ['/apple-touch-icon.png', 'image/png'], ['/og-image.png', 'image/png'], ['/logo-192.png', 'image/png'], ['/site.webmanifest', 'application/manifest+json']]) {
       const r = await mod.exports.fetch(new Request('https://godialjet.com' + p));
       assert.equal(r.status, 200, p);
       assert.equal(r.headers.get('content-type'), t, p);
     }
   } finally { global.fetch = real; }
-  assert.deepEqual(seen, ['https://example.twil.io/site-icon.ico', 'https://example.twil.io/favicon.svg', 'https://example.twil.io/apple-touch-icon.png', 'https://example.twil.io/og-image.png']);
+  assert.deepEqual(seen, ['https://example.twil.io/site-icon.ico', 'https://example.twil.io/favicon.svg', 'https://example.twil.io/apple-touch-icon.png', 'https://example.twil.io/og-image.png', 'https://example.twil.io/logo-192.png', 'https://example.twil.io/site.webmanifest']);
 });
 
 test('website: key boxes do not get filled by the browser password saver', () => {

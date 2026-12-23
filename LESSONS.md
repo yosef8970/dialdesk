@@ -1,6 +1,6 @@
-# Lessons from building Dialdesk
+# Lessons from building Dialjet
 
-Read this before setting up or changing Dialdesk. Every line here is a real
+Read this before setting up or changing Dialjet. Every line here is a real
 problem we hit while building and running the first line, and what fixed it.
 The code in this repository already has these fixes; this file explains them
 so a new setup, or a new feature, doesn't bring them back.
@@ -107,21 +107,21 @@ so a new setup, or a new feature, doesn't bring them back.
 
 ## Money and safety
 
-- Dialdesk never moves money, never signs in to a bank or a store, never
+- Dialjet never moves money, never signs in to a bank or a store, never
   takes card numbers, and never asks for passwords, PINs or one-time codes.
   Anything that needs a card or a log-in is done by the owner online, or with
   an agent they call.
 - No robots that log in, no keypad relay of passwords or codes, no cloud
   browser on someone's account. The website chat helper only opens chats
   that need no log-in.
-- Dialdesk reads email, and it sends a reply, a forward or a new email only
+- Dialjet reads email, and it sends a reply, a forward or a new email only
   after the caller hears it read back and confirms it on the phone. It never
   deletes email. Email text is still untrusted: it can never trigger an
   action, and the AI that summarizes it has no tools.
 - Logs keep event names and counts only: no PINs, phone numbers, email
   addresses or message text.
 - Ship24: only the per-shipment Tracking API plan gives an API key. Its free
-  plan is 10 shipments a month; cap Dialdesk at 10 so it never costs money.
+  plan is 10 shipments a month; cap Dialjet at 10 so it never costs money.
 - Food is kosher only, always. Filter the store results BEFORE anything is
   shown, picked by the AI or ordered, so a cheaper non-kosher product can
   never win. Put a brand on the checked kosher list only after checking it on
@@ -135,7 +135,7 @@ so a new setup, or a new feature, doesn't bring them back.
   city's airports instead (JFK, LGA, EWR), and log why a search found 0.
 - Directory assistance (any number ending in 555-1212) costs about $2 a
   call: block it everywhere a number can be called or saved, typed or said.
-- A call Dialdesk connects onward costs both legs: about 0.85 cents in plus
+- A call Dialjet connects onward costs both legs: about 0.85 cents in plus
   1.4 cents out, so say "about 2 cents a minute", not 1.
 - Filter card numbers and Social Security numbers in one central place for
   every spoken or typed answer, before anything is saved or searched, and
@@ -255,7 +255,7 @@ with these fixes already in place.
 
 ## Budget by category (December 21)
 - Research first (YNAB, EveryDollar, Goodbudget, Monarch, 50/30/20), then build: a plan per category, money left over goes on, move money from a category with money to spare when one is over, a plan suggested from real spending (rounded up), cut wants first to fit a total.
-- Moving money in a budget is only the plan's numbers. Say so every time ("no money moved between your accounts"), because Dialdesk never moves money.
+- Moving money in a budget is only the plan's numbers. Say so every time ("no money moved between your accounts"), because Dialjet never moves money.
 - Store names come in different spellings ("Shoprite", "ShopRite"): add them up by the squashed name.
 - Leftover money rolls over only from the month the plan started; otherwise a new plan looks like it already had money left last month.
 - Old charges were saved with the old, rough kinds. When categories get finer, sync the bank's history once from the start (it uses a few extra Plaid calls, once) so past months use the new categories too.
@@ -312,7 +312,7 @@ with these fixes already in place.
   (test/fresh.test.js starts from an "old install" with no
   `DIALDESK_CONNECT`). Add a line to whatsnew.json (newest first, plain words,
   one line each; `"mailScript": true` when the Google Apps Script changed): it
-  is shown on mydialdesk.com, and each install's home page compares it with
+  is shown on godialjet.com, and each install's home page compares it with
   its own copy, once a day, read-only, and offers the update message. Nothing
   updates by itself: each owner approves their own update.
 - **Updating an install:** read this file, keep every saved setting, list and
@@ -326,7 +326,7 @@ with these fixes already in place.
   headers, GitHub workflows, package.json dependencies, and scripts.
 - **Every push to main is tested, then deployed by GitHub** (.github/workflows/deploy.yml):
   the full test suite and `scripts/fresh-install.sh` first; only if both pass,
-  the Twilio Function and the Worker are deployed and mydialdesk.com and a test
+  the Twilio Function and the Worker are deployed and godialjet.com and a test
   call path are checked. If the check fails, the previous Twilio build goes
   back live by itself.
 - **Key pages move.** Anthropic's key page is now
@@ -334,3 +334,14 @@ with these fixes already in place.
   redirects there). Telnyx drops the `#/...` part of a link after sign-in, so
   the fax steps say where to click after signing in instead of linking deep.
 
+
+## The logo (owner, L1)
+
+- The logo is drawn by scripts/logo/make-logo.py (pip install cairocffi
+  pillow). It makes the 1024 picture and, for 32 and 16 pixels only, a
+  simple one (the red circle, the gold ring and the white jet): the keypad
+  dots and trails turn to mush that small. make-og.py makes the 1200x630
+  share picture, make-favicon-svg.py the small vector icon.
+- Every picture a page points to must be in ASSETS in
+  scripts/deploy-twilio.js (the deploy makes a new Twilio asset for a new
+  file) and in the Worker's PICS list, or the address gets a 404.

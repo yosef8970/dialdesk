@@ -1,5 +1,5 @@
 'use strict';
-// Deploys Dialdesk to the owner's Twilio Functions service (tester list 6,
+// Deploys Dialjet to the owner's Twilio Functions service (tester list 6,
 // item 4), for .github/workflows/deploy.yml. Uploads functions/*.js and the
 // bundle (assets/dialdesk.private.js, from scripts/build-twilio.js) and the
 // public picture files, keeps the live build's npm dependencies, builds, and
@@ -40,6 +40,11 @@ const ASSETS = [
   ['/favicon.svg', 'public', 'guide/favicon.svg', 'image/svg+xml'],
   ['/site-icon.ico', 'public', 'guide/favicon.ico', 'image/x-icon'],
   ['/apple-touch-icon.png', 'public', 'guide/apple-touch-icon.png', 'image/png'],
+  ['/logo-512.png', 'public', 'guide/logo-512.png', 'image/png'],
+  ['/logo-192.png', 'public', 'guide/logo-192.png', 'image/png'],
+  ['/logo-32.png', 'public', 'guide/logo-32.png', 'image/png'],
+  ['/logo-16.png', 'public', 'guide/logo-16.png', 'image/png'],
+  ['/site.webmanifest', 'public', 'guide/site.webmanifest', 'application/manifest+json'],
 ];
 
 async function find() {
@@ -89,8 +94,12 @@ async function deploy() {
   }
   const av = [];
   for (const [p, vis, file, type] of ASSETS) {
-    const sid = asBy.get(p);
-    if (!sid) throw new Error(`No Twilio asset for ${p}`);
+    let sid = asBy.get(p);
+    // A file added since the last deploy (like the logo sizes): make its asset first.
+    if (!sid) {
+      sid = (await call('POST', `${API}/Services/${svc}/Assets`, { FriendlyName: p.replace(/^\//, '') })).sid;
+      console.log('new asset:', p);
+    }
     const fd = new FormData();
     fd.append('Path', p); fd.append('Visibility', vis);
     fd.append('Content', new Blob([fs.readFileSync(path.join(root, file))], { type }), path.basename(file));

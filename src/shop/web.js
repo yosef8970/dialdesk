@@ -30,7 +30,7 @@ function showMe(url, rows, target) {
 const showOne = (...parts) => parts.join('').split('</details><details class="show"><summary>Show me</summary>').join('');
 const SHOW = {
   1: showOne(showMe('platform.claude.com › API keys', ['API keys', 'Name: Dialjet'], 'Create Key') + showMe('platform.claude.com › API keys', ['Your new key: sk-ant-••••••'], 'Copy')),
-  3: showMe('script.google.com › Untitled project', ['Code.gs  (paste the code here, then 💾 save)'], 'Deploy  →  New deployment') + showMe('script.google.com › New deployment', ['⚙ Select type: Web app', 'Who has access: Anyone'], 'Deploy') + showMe('script.google.com › Deployment', ['Web app URL: https://script.google.com/macros/s/•••/exec'], 'Copy'),
+  3: showMe('script.google.com › Dialjet email', ['Code.gs  (paste the code here, then 💾 save)'], 'Deploy  →  New deployment') + showMe('script.google.com › New deployment', ['⚙ Select type: Web app', 'Who has access: Anyone'], 'Deploy') + showMe('script.google.com › Deployment', ['Web app URL: https://script.google.com/macros/s/•••/exec'], 'Copy'),
   4: showMe('dashboard.postgrid.com › Settings › API Keys', ['Test key: test_sk_••••', 'Live key: live_sk_••••'], 'Copy (live key)'),
   5: showMe('portal.telnyx.com › Programmable Fax', ['App name: Dialjet', 'Webhook URL: https://your-website/shop'], 'Add new app') + showMe('portal.telnyx.com › API Keys', ['Your API keys'], 'Create API Key'),
   6: showMe('github.com › Settings › Fine-grained tokens › New', ['Token name: Dialjet chat', 'Repository access: Only select repositories', 'Permissions → Actions: Read and write'], 'Generate token'),
@@ -690,7 +690,7 @@ const acctLib = require('../connectors/plaid/accounts');
       case 'ghchat': {
         const key = String(p.ghkey || '').trim();
         const repo = String(p.ghrepo || '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\/+$/, '');
-        if (!secretsLib.valid('chatRepo', repo)) return 'Type the repository as name/repository, like yourname/dialdesk-chat.';
+        if (!secretsLib.valid('chatRepo', repo)) return 'Type the repository as name/repository, like yourname/dialjet-chat.';
         if (!secretsLib.valid('githubToken', key)) return 'That does not look like a GitHub key. It starts with github_pat_. Copy it again.';
         const r = await timed(`https://api.github.com/repos/${repo}/actions/workflows/chat.yml`, { headers: { Authorization: `Bearer ${key}`, Accept: 'application/vnd.github+json', 'User-Agent': 'dialdesk' } }).catch(() => null);
         if (!r || !r.ok) return r && r.status === 404 ? 'GitHub could not find the chat file in that repository with this key. Check the repository name, and that the key is for that repository.' : r && (r.status === 401 || r.status === 403) ? 'GitHub did not accept that key. Copy it again.' : 'Could not check the key right now. Try again in a minute.';
@@ -826,7 +826,7 @@ const acctLib = require('../connectors/plaid/accounts');
     else if (pg === 'connect') body = addShowMe(await connectSection(f, sec, on));
     const lostNote = lost.length ? `<p class="warn">Your saved keys can't be opened, because the master key changed. Please enter them again on the ${go('connect', 'Connections page')}.${lost.includes('banks') ? ' Bank links need to be linked again under Money, Banks and budget.' : ''}</p>` : '';
     const say = msg ? (/saved|added|removed|updated|deleted|turned (on|off)/i.test(msg) ? `<p class="msg snack" role="status">${esc(msg)}</p>` : `<p class="msg">${esc(msg)}</p>`) : '';
-    return `<a class="skip" href="#main">Skip to main content</a><header class="pbar"><a class="mark" href="${base}/shop?p=home">${icon('dialpad')}<h1>My Dialjet</h1></a>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header><div class="app">${nav}<main id="main">${here.id === 'home' ? '' : `<h2 class="sec">${here.key ? `Phone key ${here.key}: ` : ''}${esc(here.name)}</h2>`}${tabs}${say}${lostNote}${offNote}${banner}${body}${footNote()}</main></div>${bottom}`;
+    return `<a class="skip" href="#main">Skip to main content</a><header class="pbar"><a class="mark" href="${base}/shop?p=home"><img class="logo" src="${base}/logo-192.png" width="32" height="32" alt=""><h1>My Dialjet</h1></a>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header><div class="app">${nav}<main id="main">${here.id === 'home' ? '' : `<h2 class="sec">${here.key ? `Phone key ${here.key}: ` : ''}${esc(here.name)}</h2>`}${tabs}${say}${lostNote}${offNote}${banner}${body}${footNote()}</main></div>${bottom}`;
   }
 
   // ---------- Accounts: one-time setup, then everything by phone ----------
@@ -1417,7 +1417,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
       mailV = j && j.ok ? (Number(j.v) || 1) : 0;
     }
     const update = mailOn && mailV >= 1 && mailV < 6 ? `<div class="todo card"><b>Update your email script (one time)</b> so you can add attachments to emails you write by phone (and so Dialjet can check that bank and company alerts really come from them, and you can reply by voice, hear attachments, forward emails, and email letters you say on the phone):<ol>
-<li>Open <a href="https://script.google.com/home" target="_blank" rel="noreferrer">script.google.com/home</a> and click your Dialjet project (it may be called Untitled project).</li>
+<li>Open <a href="https://script.google.com/home" target="_blank" rel="noreferrer">script.google.com/home</a> and click your <b>Dialjet email</b> project (an older one may be called Untitled project; you can click its name and rename it Dialjet email).</li>
 <li>Click in its code box, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
 <li>Click in the box below, press <b>Ctrl+A</b>, <b>Ctrl+C</b>; go back and press <b>Ctrl+V</b>. Click save 💾.</li>
 <li>Click <b>Deploy</b> → <b>Manage deployments</b> → the pencil ✏️ → under Version choose <b>New version</b> → <b>Deploy</b>. If Google asks, click <b>Authorize access</b> and <b>Allow</b>.</li>
@@ -1425,10 +1425,11 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
 <textarea readonly rows="6" class="code" aria-label="Email script code to copy">${esc(code)}</textarea></div>` : '';
     const mail = mailOn ? '<p class="on">✓ Email is connected.</p>' + update : `<ol>
 <li>Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noreferrer">script.google.com/home/projects/create</a>, signed in to the Gmail you want to hear.</li>
+<li>At the top left, click <b>Untitled project</b> and type the name <b>Dialjet email</b>. Click <b>Rename</b>. (Google shows this name when it asks you to allow access.)</li>
 <li>Click inside the big code box there, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
 <li>Click in the box below, press <b>Ctrl+A</b>, <b>Ctrl+C</b>; go back and press <b>Ctrl+V</b>. Click the <b>save</b> icon (💾).</li>
 <li>Click the blue <b>Deploy</b> button → <b>New deployment</b> → the gear ⚙ → <b>Web app</b>. Set <b>Who has access</b> to <b>Anyone</b>. Click <b>Deploy</b>.</li>
-<li>Click <b>Authorize access</b>, choose your Gmail, click <b>Advanced</b> → <b>Go to Untitled project (unsafe)</b> → <b>Allow</b>. (It is your own script. It reads your email, and sends a reply only when you press 1 on the phone.)</li>
+<li>Click <b>Authorize access</b>, choose your Gmail, click <b>Advanced</b> → <b>Go to Dialjet email (unsafe)</b> → <b>Allow</b>. (It is your own script. It reads your email, and sends a reply only when you press 1 on the phone.)</li>
 <li>Under <b>Web app</b>, click <b>Copy</b>. Paste it in the box below and click <b>Connect email</b>.</li></ol>
 <textarea readonly rows="6" class="code" aria-label="Email script code to copy">${esc(code)}</textarea>
 ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec" class="md" data-go> <button>Connect email</button>')}`;
@@ -1458,7 +1459,7 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <li>Under <b>Repository access</b> choose <b>Only select repositories</b>, and pick your chat repository.</li>
 <li>Under <b>Permissions</b> → <b>Repository permissions</b>, set <b>Actions</b> to <b>Read and write</b>.</li>
 <li>Click <b>Generate token</b>, then copy it (it starts with github_pat_).</li>
-<li>Paste it below with the repository name, and click <b>Connect chat</b>.</li></ol>${f('ghchat', '<input name="ghrepo" autocomplete="off" placeholder="yourname/dialdesk-chat" class="md"> <input name="ghkey" type="password" autocomplete="new-password" placeholder="github_pat_..." class="md" data-go> <button>Connect chat</button>')}<p class="muted">The key is kept with your phone line and is never shown again. It can only start the chat browser in that one repository.</p>`}</section>
+<li>Paste it below with the repository name, and click <b>Connect chat</b>.</li></ol>${f('ghchat', '<input name="ghrepo" autocomplete="off" placeholder="yourname/dialjet-chat" class="md"> <input name="ghkey" type="password" autocomplete="new-password" placeholder="github_pat_..." class="md" data-go> <button>Connect chat</button>')}<p class="muted">The key is kept with your phone line and is never shown again. It can only start the chat browser in that one repository.</p>`}</section>
 <section class="card"><h2>7. Your own web address (optional)</h2><p class="muted">Open this website at your own address, like yourname.com, with a free Cloudflare Worker. Your phone line does not change.</p><ol>
 <li>Open <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages/create" target="_blank" rel="noreferrer">dash.cloudflare.com → Workers &amp; Pages → Create</a> and sign in.</li>
 <li>Click <b>Start with Hello World!</b> (or <b>Create Worker</b>). Name it <b>mydialdesk</b>. Click <b>Deploy</b>.</li>
@@ -1501,7 +1502,7 @@ function newsOrder(a, b) {
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 function loginForm(msg = '') {
-  return `<main id="main" class="signin"><div class="card out"><p class="mark">${require('./theme').icon('dialpad')}Dialjet</p><h1>My Dialjet</h1>${msg ? `<p class="msg" role="status">${esc(msg)}</p>` : ''}<form method="post" action="shop"><input type="hidden" name="a" value="login"><label class="f">Your Dialjet PIN<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" required autofocus></label><button class="big">Sign in</button></form><p class="muted">${require('./theme').icon('lock')} After 5 wrong PINs, sign-in locks for 15 minutes. Your phone line keeps working.</p></div></main>`;
+  return `<main id="main" class="signin"><div class="card out"><p class="mark"><img class="logo" src="/logo-192.png" width="32" height="32" alt="">Dialjet</p><h1>My Dialjet</h1>${msg ? `<p class="msg" role="status">${esc(msg)}</p>` : ''}<form method="post" action="shop"><input type="hidden" name="a" value="login"><label class="f">Your Dialjet PIN<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" required autofocus></label><button class="big">Sign in</button></form><p class="muted">${require('./theme').icon('lock')} After 5 wrong PINs, sign-in locks for 15 minutes. Your phone line keeps working.</p></div></main>`;
 }
 
 // The how-to guide, public on the owner's own web address.
@@ -1516,7 +1517,7 @@ function guidePage(signIn, demo = false) {
 
 async function page(body) {
   const theme = require('./theme');
-  return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialjet</title><style>${theme.CSS}${theme.APP_CSS}</style></head><body>${theme.sprite(body)}${body}<script>${PAGE_JS}</script></body></html>` };
+  return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialjet</title><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${theme.CSS}${theme.APP_CSS}</style></head><body>${theme.sprite(body)}${body}<script>${PAGE_JS}</script></body></html>` };
 }
 
 module.exports = { createWeb, PAGES, COOKIE, SESSION_MS, PAGE_JS, PAGE_JS_HASH, CSP, newsOrder };

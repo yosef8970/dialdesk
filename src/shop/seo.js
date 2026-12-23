@@ -97,7 +97,7 @@ function keyLines() {
   return lines.join('\n');
 }
 
-const LLMS = `# Dialjet (formerly Dialdesk)
+const LLMS = `# Dialjet
 
 > Your landline, made smart. Call one number from any phone, type your PIN, and press keys to hear your email, get directions, check the weather and more. No smartphone, no app, no browser. A free step-by-step guide shows how to set up your own; Claude does the technical part.
 

@@ -1,4 +1,4 @@
-/* Dialdesk theme: Material 3 (m3.material.io) tokens from the seed #B3121C
+/* Dialjet theme: Material 3 (m3.material.io) tokens from the seed #B3121C
    (fidelity scheme), shared by every public page and the private website.
    System fonts only: no font download. */
 :root{color-scheme:light dark;
@@ -43,7 +43,7 @@ b{font-weight:700}
 .bar{position:sticky;top:0;z-index:20;background:var(--s0);border-bottom:1px solid var(--ol2)}
 .bar .wrap{display:flex;align-items:center;gap:8px;min-height:64px}
 .mark{display:inline-flex;align-items:center;gap:8px;font-size:22px;font-weight:700;color:var(--on);text-decoration:none;min-height:48px;margin-right:auto}
-.mark .ic{color:var(--p);width:30px;height:30px}
+.mark .ic{color:var(--p);width:30px;height:30px}.mark .logo{width:32px;height:32px;flex:none}
 .links{display:flex;gap:4px}
 .links a,.drawer nav a{display:inline-flex;align-items:center;min-height:48px;padding:0 14px;border-radius:999px;color:var(--on2);font-size:16px;font-weight:500;text-decoration:none}
 .links a:hover,.drawer nav a:hover{background:var(--s2);color:var(--on)}

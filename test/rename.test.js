@@ -44,37 +44,52 @@ test('the address on every page and in every search file is godialjet.com', () =
   assert.doesNotMatch(guide, /hello@mydialdesk\.com/);
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   assert.match(readme.split('\n')[0], /https:\/\/godialjet\.com/, 'the README\'s first line links the site');
-  assert.match(readme, /Dialjet \(formerly Dialdesk\)/);
+  assert.doesNotMatch(readme, /Dialdesk/);
   assert.doesNotMatch(readme, /mydialdesk\.com/);
 });
 
-test('no "Dialdesk" in what people read or hear, except the "formerly" lines', () => {
-  const allowed = /formerly Dialdesk|Dialdesk is now called Dialjet|"alternateName":\s*"Dialdesk"|alternateName: 'Dialdesk'/g;
-  const files = ['guide/index.html', 'README.md', 'whatsnew.json', 'MENUS.md',
+// Owner, L4: the old name is gone from everything a person reads or hears.
+// Only these stay: setting names (DIALDESK_...), the GitHub repository's name (yosef8970/dialdesk), the
+// Twilio service name "dialdesk" (renaming it would break existing users),
+// and the old address's 301 move.
+const KEEP = /\bDIALDESK_[A-Z0-9_]+|github\.com\/yosef8970\/dialdesk|raw\.githubusercontent\.com\/yosef8970\/dialdesk|service name "dialdesk"|service named `dialdesk`/g;
+const OLD = /dialdesk/i;
+test('no "Dialdesk" or "mydialdesk" in any public page, the private website or a spoken prompt', async () => {
+  const files = ['guide/index.html', 'README.md', 'whatsnew.json', 'MENUS.md', 'LESSONS.md',
     ...fs.readdirSync(path.join(ROOT, 'src')).filter((f) => f.endsWith('.js')).map((f) => 'src/' + f),
     ...fs.readdirSync(path.join(ROOT, 'src', 'shop')).filter((f) => f.endsWith('.js') && f !== 'guide.js').map((f) => 'src/shop/' + f),
     'functions/voice.protected.js', 'functions/shop.js'];
   const bad = [];
   for (const f of files) {
-    const lines = fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n');
-    lines.forEach((line, i) => {
-      // Code names stay (storage keys, env var names, file names): only the
-      // word with a capital D, as a person reads it, counts.
-      const left = line.replace(allowed, '').replace(/https?:\/\/[^\s'"`)]*/g, '');
-      if (/^\s*(\/\/|\*)/.test(line)) return; // a comment for programmers
-      if (/Dial desk/.test(line)) return; // reading the voice's spelling back
-      if (/\bDialdesk\b/.test(left)) bad.push(`${f}:${i + 1}: ${line.trim().slice(0, 100)}`);
+    fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').forEach((line, i) => {
+      // Code names stay (storage keys, env var names, file names, log
+      // fields): only the word as a person reads it counts.
+      if (/^\s*(\/\/|\*)/.test(line)) return;
+      if (/\bDialdesk\b|mydialdesk\.com/.test(line.replace(KEEP, '')) && !/WORKER_MOVED|MOVED_HOSTS/.test(line)) bad.push(`${f}:${i + 1}: ${line.trim().slice(0, 100)}`);
     });
   }
   assert.deepEqual(bad, []);
+  // Every public page as it is served, plus the search files and the 404 page.
+  const { createWebApp } = require('../src/app');
+  const { createMemoryStore } = require('../src/shop/store');
+  const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: createMemoryStore() });
+  const { PAGES } = require('../src/shop/pages');
+  for (const p of [undefined, ...Object.keys(PAGES), 'llms', 'robots', 'sitemap', 'nosuchpage']) {
+    const b = String((await web.handle({ params: p ? { p } : {}, cookie: '' })).body || '');
+    const left = b.replace(KEEP, '');
+    assert.doesNotMatch(left, OLD, `page ${p || 'home'}: ${(left.match(/.{0,60}dialdesk.{0,40}/i) || [''])[0]}`);
+  }
+  // The private website's sign-in page.
+  const signin = String((await web.handle({ params: { p: 'home' }, cookie: '' })).body || '');
+  assert.doesNotMatch(signin.replace(KEEP, ''), OLD);
 });
 
-test('the welcome says "Dialdesk is now called Dialjet" for two weeks, then stops', () => {
+test('the welcome tells about the new name for two weeks, without the old name', () => {
   const ivr = fs.readFileSync(path.join(ROOT, 'src', 'ivr.js'), 'utf8');
   assert.match(ivr, /RENAMED = \['2026-12-23', '2027-01-06'\]/);
-  assert.match(ivr, /Dialdesk is now called Dialjet\. Nothing else changed\. /);
+  assert.match(ivr, /Our new name is Dialjet\. Nothing else changed\. /);
   const news = JSON.parse(fs.readFileSync(path.join(ROOT, 'whatsnew.json'), 'utf8'));
-  assert.ok(news.some((n) => /now called Dialjet/.test(n.text) && n.text.length <= 160));
+  assert.ok(news.some((n) => /new name is Dialjet/.test(n.text) && n.text.length <= 160));
 });
 
 test('old address: every public page visit moves to the same page on godialjet.com (301)', () => withFakeTwilio(async (asked) => {

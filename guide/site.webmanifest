@@ -1,0 +1,13 @@
+{
+  "name": "Dialjet",
+  "short_name": "Dialjet",
+  "description": "Email, maps, weather and more from any phone, even a landline.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#b3121c",
+  "icons": [
+    { "src": "/logo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/logo-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

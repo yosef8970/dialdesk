@@ -201,7 +201,7 @@ function readTwiml(xml) {
   const red = xml.match(/<Redirect[^>]*>([^<]+)<\/Redirect>/);
   return {
     // The page shows the written name; its browser voice says it.
-    say: says.join(' ').replace(/\s+/g, ' ').replace(/\bDial jet\b/g, 'Dialjet').replace(/\bDial desk\b/g, 'Dialdesk').trim(),
+    say: says.join(' ').replace(/\s+/g, ' ').replace(/\bDial jet\b/g, 'Dialjet').trim(),
     next: g ? unesc(attr('action') || '') : '',
     numDigits: g ? Number(attr('numDigits')) || 0 : 0,
     finishOnKey: g ? attr('finishOnKey') || '' : '',

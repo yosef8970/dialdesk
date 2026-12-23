@@ -102,7 +102,7 @@ const PAGES = {
 <p><a class="cta" href="/">Start the free setup</a></p>`,
     button: 'Start the free setup',
     link: 'How it works',
-    ld: { '@context': 'https://schema.org', '@type': 'Article', headline: 'How Dialjet works: a landline assistant built on Twilio and Claude', description: 'How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private.', url: HOST + '/how-it-works', image: HOST + '/og-image.png', inLanguage: 'en', author: { '@type': 'Organization', name: 'Dialjet', alternateName: 'Dialdesk', url: HOST + '/' }, publisher: { '@type': 'Organization', name: 'Dialjet', alternateName: 'Dialdesk', url: HOST + '/' }, dateModified: '2026-12-23' },
+    ld: { '@context': 'https://schema.org', '@type': 'Article', headline: 'How Dialjet works: a landline assistant built on Twilio and Claude', description: 'How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private.', url: HOST + '/how-it-works', image: HOST + '/og-image.png', inLanguage: 'en', author: { '@type': 'Organization', name: 'Dialjet', url: HOST + '/', logo: HOST + '/logo-512.png' }, publisher: { '@type': 'Organization', name: 'Dialjet', url: HOST + '/', logo: HOST + '/logo-512.png' }, dateModified: '2026-12-23' },
   },
   // Part G2: one plain page for each thing people search for. Each has its own
   // title, description and questions (FAQPage JSON-LD, the same words as the
@@ -322,9 +322,10 @@ function render(key) {
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.desc)}">
 <link rel="canonical" href="${url}">
-<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 <meta name="theme-color" content="#b3121c">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Dialjet">
@@ -335,6 +336,8 @@ function render(key) {
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Dialjet: your landline, made smart">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${HOST}/og-image.png">
+<meta name="twitter:image:alt" content="Dialjet: your landline, made smart">
 ${lds.map((j) => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, '\\u003c')}</script>\n`).join('')}`;
   const main = `<div class="wrap"><div class="read art">
 <nav class="crumb" aria-label="Breadcrumb"><a href="/">Dialjet</a> › <span aria-current="page">${p.link}</span></nav>
@@ -356,6 +359,8 @@ function notFound() {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Page not found | Dialjet</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#b3121c">
 `;
   const ill = `<svg class="ill" viewBox="0 0 200 140" aria-hidden="true"><rect x="40" y="10" width="120" height="120" rx="24" fill="var(--s3)"/><rect x="56" y="24" width="88" height="26" rx="6" fill="#cfe6c6"/><text x="100" y="43" text-anchor="middle" font-family="ui-monospace,monospace" font-size="16" font-weight="700" fill="#1c2b18">404</text>${[0, 1, 2].map((r) => [0, 1, 2].map((c) => `<rect x="${58 + c * 30}" y="${60 + r * 22}" width="24" height="16" rx="5" fill="var(--bg)"/>`).join('')).join('')}</svg>`;

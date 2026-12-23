@@ -80,13 +80,13 @@ function cleanPath(path) {
   return p === '/index.html' ? '/' : p;
 }
 const TEXT = { 'content-type': 'text/plain; charset=utf-8', ...SAFE };
-// Dialdesk became Dialjet (owner, Part 0). A plain page visit to an old
+// The old name's addresses moved to the new one (owner, Part 0). A plain page visit to an old
 // address moves to the same page on the new one. Forms, the private site
 // (/shop) and anything else are served where they are, so nothing that
 // posts to the old address breaks. Other people's own copies of this site
 // get no move rules (MOVED is empty unless the deploy sets WORKER_MOVED).
 const MOVED = ${JSON.stringify(MOVED_HOSTS)};
-const MOVE_PAGES = new Set([...PUBLIC, '/og-image.png', '/favicon.svg', '/apple-touch-icon.png']);
+const MOVE_PAGES = new Set([...PUBLIC, '/og-image.png', '/favicon.svg', '/apple-touch-icon.png', '/logo-512.png', '/logo-192.png', '/logo-32.png', '/logo-16.png', '/site.webmanifest']);
 function movedTo(url, method) {
   const to = MOVED[url.hostname.toLowerCase()];
   if (!to || (method !== 'GET' && method !== 'HEAD')) return null;
@@ -120,7 +120,7 @@ async function handle(request) {
     const FILES = { '/robots.txt': ['robots', 'text/plain'], '/sitemap.xml': ['sitemap', 'application/xml'], '/llms.txt': ['llms', 'text/plain'], '/${require('./shop/host').INDEXNOW_KEY}.txt': ['indexnow', 'text/plain'] };
     const file = FILES[url.pathname];
     // The share picture and the site icons.
-    const PICS = { '/og-image.png': 'image/png', '/favicon.ico': 'image/x-icon', '/favicon.svg': 'image/svg+xml', '/apple-touch-icon.png': 'image/png' };
+    const PICS = { '/og-image.png': 'image/png', '/favicon.ico': 'image/x-icon', '/favicon.svg': 'image/svg+xml', '/apple-touch-icon.png': 'image/png', '/logo-512.png': 'image/png', '/logo-192.png': 'image/png', '/logo-32.png': 'image/png', '/logo-16.png': 'image/png', '/site.webmanifest': 'application/manifest+json' };
     if (PICS[url.pathname]) {
       // Twilio keeps the name /favicon.ico for itself, so the icon is stored as /site-icon.ico.
       const r = await fetch(SITE + (url.pathname === '/favicon.ico' ? '/site-icon.ico' : url.pathname));

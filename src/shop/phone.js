@@ -41,7 +41,7 @@ const PAGE = 7;
 // "What time is sunset in Lakewood" said where an item is expected: a
 // question, not an item, so no spelling fix is offered. "Can" counts only
 // before a person ("can you", not "can of tuna").
-const QUESTION_RE = /^(?:what|what's|whats|when|where|how)\b|^(?:is|are)\s|^can\s+(?:i|you|we|he|she|it|they|dialdesk)\b/i;
+const QUESTION_RE = /^(?:what|what's|whats|when|where|how)\b|^(?:is|are)\s|^can\s+(?:i|you|we|he|she|it|they|dialjet|dialdesk)\b/i;
 const isQuestion = (t) => QUESTION_RE.test(String(t || '').trim());
 const QUESTION_SAY = 'That sounds like a question. To ask it, press star, then say it at the main menu. ';
 

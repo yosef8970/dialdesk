@@ -3,16 +3,16 @@
 // domain, and one test call path through the try-it phone on the Twilio
 // site (made-up data, nothing real is reached, no Twilio charge). Exits 1
 // on any problem.
-//   node scripts/check-live.js <twilio domain> [public site, default https://mydialdesk.com]
+//   node scripts/check-live.js <twilio domain> [public site, default https://godialjet.com]
 const TW = 'https://' + String(process.argv[2] || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-const SITE = (process.argv[3] || 'https://mydialdesk.com').replace(/\/$/, '');
+const SITE = (process.argv[3] || 'https://godialjet.com').replace(/\/$/, '');
 const news = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'whatsnew.json'), 'utf8'));
 
 async function get(url, init) {
   for (let i = 0; i < 4; i++) {
     try {
       const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 20000);
-      const r = await fetch(url, { ...init, signal: ac.signal, headers: { 'user-agent': 'dialdesk-deploy-check', ...(init && init.headers) } });
+      const r = await fetch(url, { ...init, signal: ac.signal, headers: { 'user-agent': 'dialjet-deploy-check', ...(init && init.headers) } });
       clearTimeout(t);
       if (r.status < 500) return r;
     } catch { /* try again */ }

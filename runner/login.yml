@@ -1,16 +1,16 @@
-# Dialdesk login helper: the hidden browser that signs in to your accounts
+# Dialjet login helper: the hidden browser that signs in to your accounts
 # on websites and reads the amount due, the due date or the balance.
 # Goes in your PRIVATE repository as .github/workflows/login.yml, with
 # login-runner.js next to chat-runner.js at the top of the repository.
-# It needs the repository secret DIALDESK_LOGIN_KEY, made on your Dialdesk
-# website (Accounts page). Dialdesk starts it when you ask by phone; it
+# It needs the repository secret DIALDESK_LOGIN_KEY, made on your Dialjet
+# website (Accounts page). Dialjet starts it when you ask by phone; it
 # also checks once a day.
 name: login
 on:
   workflow_dispatch:
     inputs:
       jid: { description: 'job id', required: true }
-      site: { description: 'not used: the Dialdesk address is the DIALDESK_SITE variable', required: false }
+      site: { description: 'not used: the Dialjet address is the DIALDESK_SITE variable', required: false }
   schedule:
     - cron: '17 10 * * *'
 permissions:

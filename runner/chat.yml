@@ -1,14 +1,14 @@
-# Dialdesk website chat: the hidden browser, one run per chat.
+# Dialjet website chat: the hidden browser, one run per chat.
 # Goes in a PRIVATE repository as .github/workflows/chat.yml, with
 # chat-runner.js next to it at the top of the repository.
-# Dialdesk starts it with the GitHub key you paste on its Connect page.
+# Dialjet starts it with the GitHub key you paste on its Connect page.
 name: chat
 on:
   workflow_dispatch:
     inputs:
       id: { description: 'chat id', required: true }
       k: { description: 'chat secret', required: true }
-      site: { description: 'Dialdesk address', required: true }
+      site: { description: 'Dialjet address', required: true }
 permissions:
   contents: read
 jobs:

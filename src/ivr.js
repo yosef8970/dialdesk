@@ -676,7 +676,7 @@ function createIvr(deps) {
       // The week after the new menus (MENUS.md, December 23), a word first.
       const day = new Date(now()).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
       // Two weeks after the new name (owner, Part 0.6), a word about it.
-      const named = day >= RENAMED[0] && day <= RENAMED[1] ? 'Dialdesk is now called Dialjet. Nothing else changed. ' : '';
+      const named = day >= RENAMED[0] && day <= RENAMED[1] ? 'Our new name is Dialjet. Nothing else changed. ' : '';
       const fresh = named;
       if (calls >= 5) return menu(home, `${greeting(true)} ${fresh}${MAIN_SAY_SHORT}`, opts);
       return menu(home, `${greeting()} ${fresh}${MAIN_SAY}`, opts);

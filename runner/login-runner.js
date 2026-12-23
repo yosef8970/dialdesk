@@ -1,7 +1,7 @@
 'use strict';
-// Dialdesk login helper: the hidden browser. Runs as a GitHub Action in the
+// Dialjet login helper: the hidden browser. Runs as a GitHub Action in the
 // owner's PRIVATE repository (runner/login.yml), with the helper's private
-// key in the repository secret DIALDESK_LOGIN_KEY. Dialdesk never has it.
+// key in the repository secret DIALDESK_LOGIN_KEY. Dialjet never has it.
 //
 // For each website the owner added: open the locked password with the key,
 // sign in, read a few facts (amount due, due date, balance) and send back

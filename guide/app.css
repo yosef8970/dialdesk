@@ -1,4 +1,4 @@
-/* The private website (My Dialdesk), on top of theme.css. */
+/* The private website (My Dialjet), on top of theme.css. */
 :root{--ok:#c4eed0;--on-ok:#00391c;--okt:#006d36;--wt:#8a5000}
 @media (prefers-color-scheme:dark){:root{--ok:#0f5223;--on-ok:#c4eed0;--okt:#7bdb98;--wt:#ffb95c}}
 body{font-size:18px}

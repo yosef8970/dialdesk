@@ -19,7 +19,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Good (morning|afternoon|evening)(, and welcome to Dialjet\. (Dialdesk is now called Dialjet\. Nothing else changed\. )?(The menus are new: press 0 to hear them\. )?How may I help you\?|\. (Dialdesk is now called Dialjet\. Nothing else changed\. )?(The menus are new: press 0 to hear them\. )?How may I help\? Say what you need, or press a key\. Email, 1\..* Help, 0\.$)/);
+  assert.match(r.text, /^Good (morning|afternoon|evening)(, and welcome to Dialjet\. (Our new name is Dialjet\. Nothing else changed\. )?(The menus are new: press 0 to hear them\. )?How may I help you\?|\. (Our new name is Dialjet\. Nothing else changed\. )?(The menus are new: press 0 to hear them\. )?How may I help\? Say what you need, or press a key\. Email, 1\..* Help, 0\.$)/);
   return c;
 }
 const NOW = Date.parse('2026-12-17T15:00:00Z');

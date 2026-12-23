@@ -1,5 +1,5 @@
 'use strict';
-// What's new on mydialdesk.com (tester list 6, item 11): whatsnew.json,
+// What's new on godialjet.com (tester list 6, item 11): whatsnew.json,
 // newest first, the newest 8, one plain line each. scripts/sync-guide.js puts
 // it in place of <!--WHATSNEW--> in guide/index.html.
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

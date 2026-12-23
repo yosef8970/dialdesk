@@ -43,7 +43,8 @@ function known(keys) {
 // A key that is not on a menu; on a "say the name" screen a key is just
 // not a name.
 const NOT_OPTION = /^(That key is not an option\b|I did not hear a name\b)/;
-const BAD = /slow to answer|went wrong|try again in a minute|\berror\b|undefined|NaN|\[object/i;
+// (Owner, L4: the old name, Dialdesk, is never said either.)
+const BAD = /slow to answer|went wrong|try again in a minute|\berror\b|undefined|NaN|\[object|dial ?desk/i;
 
 // "press 3, then 3" said with "from the main menu"; "go to X, then press N".
 function pointerProblems(text) {

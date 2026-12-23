@@ -1,6 +1,6 @@
 # [Dialjet](https://godialjet.com) · https://godialjet.com
 
-Dialjet (formerly Dialdesk)
+Dialjet
 
 **Email, maps, weather and shopping from any phone's keypad.**
 

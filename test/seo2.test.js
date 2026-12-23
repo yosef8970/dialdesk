@@ -41,13 +41,15 @@ test('one host constant: https://godialjet.com, and the guide spells out the sam
   assert.match(seo.ROBOTS, new RegExp(`Sitemap: ${HOST}/sitemap.xml`));
 });
 
-test('G1: homepage title, top of the page and JSON-LD say Dialjet, with Dialdesk as the other name', async () => {
+test('G1: homepage title, top of the page and JSON-LD say Dialjet; the Organization has the logo', async () => {
   const home = (await app().handle({ params: {}, cookie: '' })).body;
   assert.match(home, /<title>Dialjet: email, maps and weather from any phone<\/title>/);
-  assert.match(home, /<p class="kicker">Dialjet <span class="muted"[^>]*>\(formerly Dialdesk\)<\/span><\/p>\n<h1>Your landline, made smart<\/h1>/);
+  assert.match(home, /<p class="kicker">Dialjet<\/p>\n<h1>Your landline, made smart<\/h1>/);
   const sw = lds(home).find((j) => j['@type'] === 'SoftwareApplication');
   assert.equal(sw.name, 'Dialjet');
-  assert.equal(sw.alternateName, 'Dialdesk');
+  assert.equal(sw.alternateName, undefined, 'the old name is not shown (owner, L4)');
+  const org = lds(home).find((j) => j['@type'] === 'Organization');
+  assert.equal(org.logo, 'https://godialjet.com/logo-512.png');
   assert.equal(sw.url, HOST + '/');
   assert.equal(sw.image, HOST + '/og-image.png');
   // G3: free guide, about $2 a month in phone costs (the site's own words).

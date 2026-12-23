@@ -1,6 +1,6 @@
 'use strict';
-// Dialdesk website chat: the hidden browser. Runs as a GitHub Action in the
-// owner's private repository (runner/chat.yml), started by Dialdesk for one
+// Dialjet website chat: the hidden browser. Runs as a GitHub Action in the
+// owner's private repository (runner/chat.yml), started by Dialjet for one
 // chat. It opens the company's chat page, finds the chat box, types what the
 // caller says, and sends back what the chat answers. It never logs what is
 // said, and it stops when the caller ends the chat, hangs up, or after 45
@@ -8,7 +8,7 @@
 // service's website (mode 'book'), never typing a card number.
 //
 //   node chat-runner.js <site> <id> <k>
-//   site: the Dialdesk address (https://.../shop is added), id and k: the chat.
+//   site: the Dialjet address (https://.../shop is added), id and k: the chat.
 
 const { chromium } = require('playwright-core');
 
@@ -157,7 +157,7 @@ async function helpPage(page, tried = new Set()) {
 }
 
 // A start form inside a chat window (not the page's own search boxes).
-// A sign-in page or box: never filled in (Dialdesk does not log in).
+// A sign-in page or box: never filled in (Dialjet does not log in).
 async function isLogin(f) {
   if (/oauth|\/login|\/signin|sign-in|\/auth\b|\/account\/login/i.test(f.url())) return true;
   return (await f.locator('input[type="password"]').count().catch(() => 0)) > 0;
@@ -226,7 +226,7 @@ async function type(input, text) {
 
 // ---------- booking a ride on a car service's website ----------
 // Fills in the booking form: the caller's name and phone number from
-// Dialdesk, everything else asked on the phone. Always picks paying the
+// Dialjet, everything else asked on the phone. Always picks paying the
 // driver (cash). Never types a card number, never logs in: if the site asks
 // for either, it stops. Nothing is booked until the caller presses 1.
 const BOOK_LINK = /\b(book (a |your )?(ride|car|taxi|trip|now|online)|book now|reserve( now| a ride)?|reservations?|schedule a (ride|pickup)|request a (ride|car)|order a (ride|car|taxi)|online booking|book)\b/i;

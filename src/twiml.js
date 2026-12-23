@@ -67,7 +67,7 @@ function markRaw(t, opts = {}) {
 }
 function say(text, opts = {}) {
   // The name is said as two words, "Dial jet" (owner, Part 0).
-  text = String(text ?? '').replace(/\bDialjet\b/g, 'Dial jet').replace(/\bDialdesk\b/g, 'Dial desk');
+  text = String(text ?? '').replace(/\bDialjet\b/g, 'Dial jet');
   const voice = opts.voice || 'Polly.Joanna-Neural';
   const rate = RATES[opts.rate ?? 2] || '100%';
   // Only Amazon Polly voices get the sound marks (the basic voices take no
