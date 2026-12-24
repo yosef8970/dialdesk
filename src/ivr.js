@@ -3014,7 +3014,7 @@ function createIvr(deps) {
       const got = await first(q);
       log('mailq', { ask: it.ask || 'last', found: !!got });
       const span = it.when ? ` ${it.when}` : '';
-      if (!got) return done(it.ask === 'about' ? `I did not find an email from ${who} about ${it.about}${span}.` : `No. I did not find an email from ${who}${span}.`);
+      if (!got) return done(it.ask === 'about' ? `I did not find an email from ${who} about ${it.about}${span}.` : (it.ask === 'any' ? `No. I did not find an email from ${who}${span}.` : `I didn't find any email from ${who}${span}.`));
       const sub = niceSubject(got.msg.subject);
       if (it.ask === 'about' || it.ask === 'what') {
         const line = String(got.msg.text || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s/).find((x) => x.trim().length > 15) || '';
@@ -3298,17 +3298,17 @@ function createIvr(deps) {
       return menu(s, `I could not find ZIP code ${sayDigits(k)}. ` + zipPrompt(), ZIP_OPTS);
     }
     log('weather-zip', { found: true });
-    return weatherDay({ ...s, s: 'wx', z: k, p: 0 });
+    return weatherDay({ ...s, s: 'wx', z: k, p: 0 }, await saveHomeZip(k));
   }
   // The day asked for out loud ("tomorrow") is kept through the ZIP code.
-  async function weatherDay(s) {
-    if (!s.wd) return weatherPage(s);
+  async function weatherDay(s, pre = '') {
+    if (!s.wd) return weatherPage(s, false, pre);
     const place = weatherPlace(s);
     const list = place ? await deps.weather.forecast(place.lat, place.lon) : null;
-    return weatherPage({ ...s, wd: undefined, p: list ? dayIndex(list, s.wd) : 0 }, true);
+    return weatherPage({ ...s, wd: undefined, p: list ? dayIndex(list, s.wd) : 0 }, true, pre);
   }
 
-  async function weatherPage(s, first = false) {
+  async function weatherPage(s, first = false, pre = '') {
     const place = weatherPlace(s);
     if (!place) return startWeather(s);
     const list = await deps.weather.forecast(place.lat, place.lon);
@@ -3317,7 +3317,7 @@ function createIvr(deps) {
     const where = p === 0 || first ? `Weather for ${place.name}. ` : '';
     const end = p + 2 >= list.length ? ' That is the last forecast. ' : ' ';
     log('weather', { page: p });
-    return menu({ ...s, p }, `${where}${page}.${end}${WX_PROMPT}`);
+    return menu({ ...s, p }, `${pre}${where}${page}.${end}${WX_PROMPT}`);
   }
 
   async function weatherKey(s, k) {
@@ -4050,13 +4050,32 @@ function createIvr(deps) {
   const ZNAME = { shabbos: 'Shabbos', candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', tfila: 'The latest time for Shacharis', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,', fast: 'Fast times' };
   // No home saved yet: one ZIP code, then the answer.
   function zmanZipAsk(s, pre = '') {
-    return menu({ ...s, s: 'znzip' }, `${pre}${ZNAME[s.zw] || 'Zmanim'}: for which place? Type a 5 digit ZIP code, then pound. To save your home ZIP code for next time, use Settings on your website. To go back, press star.`, ZIP_OPTS);
+    return menu({ ...s, s: 'znzip' }, `${pre}${ZNAME[s.zw] || 'Zmanim'}: for which place? Type a 5 digit ZIP code, then pound.${Number.isFinite(cfg.homeLat) ? '' : ' I will keep it as your home ZIP code.'} To go back, press star.`, ZIP_OPTS);
   }
-  function zmanZipKey(s, k) {
+  // With no home saved yet, the first ZIP typed becomes home, so it is
+  // never asked again (tester 2b). Said out loud; changed in Settings.
+  async function saveHomeZip(k) {
+    if (Number.isFinite(cfg.homeLat) || !deps.store || !/^\d{5}$/.test(k || '')) return '';
+    try {
+      const st = (await deps.store.get('settings')) || {};
+      if (st.homeZip) return '';
+      await deps.store.set('settings', { ...st, homeZip: k });
+      log('home-zip', { saved: true });
+      // In use at once on this line too, not only after the settings reload.
+      const z = lookupZip(k);
+      if (z) {
+        Object.assign(cfg, { homeLat: z.lat, homeLng: z.lon, homeName: `${z.city}, ${z.state}` });
+        if (deps.weather && !deps.weather.home) try { deps.weather.home = { lat: z.lat, lon: z.lon, name: `${z.city}, ${z.state}` }; } catch { /* read only */ }
+      }
+      return `I saved ZIP code ${sayDigits(k)} as your home, so I will not ask again. To change it, use Settings on your website. `;
+    } catch { return ''; }
+  }
+  async function zmanZipKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main', zw: undefined });
     const z = /^\d{5}$/.test(k || '') ? lookupZip(k) : null;
     if (!z) return zmanZipAsk(s, /^\d{5}$/.test(k || '') ? `I could not find ZIP code ${sayDigits(k)}. ` : 'A ZIP code has 5 digits. ');
-    return oneZman({ ...s, zw: undefined }, s.zw, { lat: z.lat, lng: z.lon, name: `${z.city}, ${z.state}` }) || minyanPhone.start({ ...s, s: 'main', zw: undefined }, mctx);
+    const saved = await saveHomeZip(k);
+    return oneZman({ ...s, zw: undefined }, s.zw, { lat: z.lat, lng: z.lon, name: `${z.city}, ${z.state}` }, saved) || minyanPhone.start({ ...s, s: 'main', zw: undefined }, mctx);
   }
   // This week's Shabbos: Friday's candle lighting (18 minutes before
   // sunset) and when it ends Shabbos night (tzeis, the same nightfall as in
@@ -4101,7 +4120,7 @@ function createIvr(deps) {
     log('zman', { which: 'fast' });
     return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${text} For all of today's zmanim, press 1. To go back, press star.`);
   }
-  function oneZman(m, which, at = null) {
+  function oneZman(m, which, at = null, pre = '') {
     if (which === 'fast') { try { return oneFast(m, at); } catch { return null; } }
     try {
       const Z = require('./zmanim');
@@ -4112,7 +4131,7 @@ function createIvr(deps) {
         if (!sh) return null;
         log('zman', { which: 'shabbos' });
         const place = at ? at.name : cfg.homeName || 'home';
-        return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `In ${place}: ${sh.text} For all of today's zmanim, press 1. To go back, press star.`);
+        return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${pre}In ${place}: ${sh.text} For all of today's zmanim, press 1. To go back, press star.`);
       }
       const info = Z.dayInfo(lat, lng, now());
       const t = which === 'candles' ? info.candles : info.t[which];
@@ -4120,7 +4139,7 @@ function createIvr(deps) {
       const place = at ? at.name : cfg.homeName || 'home';
       const when = t < now() && which !== 'candles' ? 'was' : 'is';
       log('zman', { which });
-      return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${ZNAME[which] || which} today in ${place} ${when} at ${Z.sayClock(t, info.tz)}. For all of today's zmanim, press 1. To go back, press star.`);
+      return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${pre}${ZNAME[which] || which} today in ${place} ${when} at ${Z.sayClock(t, info.tz)}. For all of today's zmanim, press 1. To go back, press star.`);
     } catch { return null; }
   }
   const MIX_OK = new Set(['shop', 'bestprice', 'unlist', 'list', 'car', 'call', 'find', 'chat', 'support', 'writemail', 'letter', 'money', 'agent', 'email', 'mailfrom', 'weather', 'markets', 'stock', 'flights', 'directions', 'minyan', 'zmanim', 'balance', 'packages', 'orders', 'nearby', 'outings', 'today']);
@@ -4151,7 +4170,9 @@ function createIvr(deps) {
     if (OFF.has(INTENT_AREA[it.do])) return menu(m, OFF_SAY + MAIN_KEYS);
     const placeKeys = async (place, last) => {
       if (place === 'home' && Number.isFinite(cfg.homeLat)) return ['6', last];
-      if (place && place !== 'home' && deps.store && deps.directions) {
+      // Without Google Maps too (the website demo): the minyan finder knows
+      // towns by name on its own (tester 2a).
+      if (place && place !== 'home' && deps.store) {
         await deps.store.set(SAY_KEY(s), { t: place.slice(0, 80) }, 300).catch(() => {});
         return ['6', '7', '~', last];
       }
@@ -4303,6 +4324,7 @@ function createIvr(deps) {
         if (!toList && shopPhone.priceSaid) return shopPhone.priceSaid({ ...m }, { ...ctx, speak: (st, t) => ctx.speak(st, withHeard(t)) }, it.item);
         return shopPhone.addSaid ? shopPhone.addSaid({ ...m }, ctx, it.item) : play(m, ['3']);
       }
+      case 'zinc': return shopPhone && shopPhone.zincBalance ? shopPhone.zincBalance({ ...m }, ctx) : play(m, ['3', '4']);
       case 'list': return shopPhone && shopPhone.list ? shopPhone.list({ ...m }, ctx) : play(m, ['3']);
       // Asked first: nothing is taken off the list from the welcome.
       case 'unlist': return it.item && shopPhone && shopPhone.removeSaid ? menu({ ...m, s: 'unl', hxa: String(it.item).slice(0, 60) }, `Remove ${String(it.item).slice(0, 60)} from your list? Press 1. To go back, press star.`) : play(m, ['3', '2', '3']);

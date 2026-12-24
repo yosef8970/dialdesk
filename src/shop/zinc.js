@@ -42,8 +42,16 @@ function createZinc({ apiKey, fetchImpl = fetch, timeoutMs = 6000 }) {
 
   const createOrder = (order) => call('POST', '/orders', order);
   const getOrder = (id) => call('GET', '/orders/' + encodeURIComponent(id));
+  // The wallet (GET /wallet/me, free): integer cents. POST /orders checks
+  // max_price + order_fee_cents against spendable_balance. A zn_test_ key
+  // reads the separate practice wallet, which practice orders never use.
+  async function wallet() {
+    const j = await call('GET', '/wallet/me');
+    const cents = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : null);
+    return { spendable: cents(j && (j.spendable_balance ?? j.balance)), fee: cents(j && j.order_fee_cents) ?? 100, invoice: !!(j && j.billed_by_invoice), practice };
+  }
 
-  return { practice, search, createOrder, getOrder };
+  return { practice, search, createOrder, getOrder, wallet };
 }
 
 module.exports = { createZinc };

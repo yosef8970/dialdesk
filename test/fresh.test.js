@@ -33,7 +33,7 @@ test('fresh install: the first call from the website (PIN, 5, 1, ZIP) gives the 
   r = await c.press('1');
   assert.match(r.text, /Enter a 5 digit ZIP code/);
   r = await c.press('08701');
-  assert.match(r.text, /^Weather for Lakewood, New Jersey\. Today: /);
+  assert.match(r.text, /^(I saved ZIP code [0-9 ]+ as your home, so I will not ask again\. To change it, use Settings on your website\. )?Weather for Lakewood, New Jersey\. Today: /);
   assert.doesNotMatch(r.text, BAD);
 }));
 

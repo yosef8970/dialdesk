@@ -199,14 +199,32 @@ function createShipTo({ shop, log = () => {} }) {
       if ((s.pa || 0) >= 1) return ctx.backToConfirm(s, `That PIN is not correct, so it was not saved. It will go to ${spoken(once.a)} for this order. `);
       return ctx.menu({ ...s, pa: 1 }, 'That PIN is not correct. Enter your confirmation PIN, or press star to skip saving.', { numDigits: 12, finishOnKey: '#', timeout: 10 });
     }
-    await shop.saveAddress(once.a, 'Address ' + (((await shop.getList()).addresses || []).length + 1));
-    log('shop-address-saved', {});
-    return ctx.backToConfirm(s, `Saved. It will go to ${spoken(once.a)}. `);
+    // A short name for it, said (tester 2e): never "Address 2".
+    return nameAsk({ ...s, s: 'shanm', pa: undefined }, ctx);
+  }
+  const NAME_ASK = 'What should I call this address? For example, office, or Mom. Or press 1 to skip.';
+  function nameAsk(s, ctx, pre = '') {
+    return ctx.menu(s, pre + NAME_ASK, { input: 'dtmf speech', numDigits: 1, timeout: 6, speechTimeout: 'auto', hints: 'office,work,home,Mom,Bubby,Zeidy,shul,yeshiva,school' });
+  }
+  async function nameKey(s, k, said, ctx) {
+    const once = ctx.store ? await ctx.store.get(ONCE(s)).catch(() => null) : null;
+    if (!once || !once.a) return pick(s, ctx);
+    const l = await shop.getList();
+    const n = ((l.addresses || []).length + 1);
+    let name = '';
+    if (said && !k) {
+      name = String(said).replace(/^(?:call it|name it|it is|it's|the)\s+/i, '').replace(/[^a-zA-Z0-9' -]/g, '').trim().slice(0, 30);
+      name = name.replace(/\b\w/g, (c) => c.toUpperCase());
+      if (!name) return nameAsk(s, ctx, 'I did not catch that. ');
+    } else if (k !== '1') return nameAsk(s, ctx, k ? 'That key is not an option. ' : 'I did not hear you. ');
+    await shop.saveAddress(once.a, name || 'Address ' + n);
+    log('shop-address-saved', { named: !!name });
+    return ctx.backToConfirm(s, `Saved${name ? ' as ' + name : ''}. It will go to ${spoken(once.a)}. `);
   }
 
   async function clearOnce(s, ctx) { if (ctx.store) await ctx.store.set(ONCE(s), {}, 5).catch(() => {}); }
 
-  return { pick, pickKey, ask, heard, fixKey, backKey, pinKey, current, clearOnce, spoken, render: (s, ctx) => (s.s === 'shan' ? ask(s, ctx) : s.s === 'shaf' ? fixAsk(s, ctx, s.fx) : s.s === 'shap' ? ctx.menu(s, 'To save it, enter your confirmation PIN. To skip saving, press star.', { numDigits: 12, finishOnKey: '#', timeout: 10 }) : s.s === 'shab' ? draft(s, ctx).then((a) => readBack(s, ctx, a)) : pick(s, ctx)) };
+  return { pick, pickKey, ask, heard, fixKey, backKey, pinKey, nameKey, current, clearOnce, spoken, render: (s, ctx) => (s.s === 'shan' ? ask(s, ctx) : s.s === 'shaf' ? fixAsk(s, ctx, s.fx) : s.s === 'shap' ? ctx.menu(s, 'To save it, enter your confirmation PIN. To skip saving, press star.', { numDigits: 12, finishOnKey: '#', timeout: 10 }) : s.s === 'shab' ? draft(s, ctx).then((a) => readBack(s, ctx, a)) : s.s === 'shanm' ? nameAsk(s, ctx) : pick(s, ctx)) };
 }
 
 module.exports = { createShipTo, parse, problem, spoken };

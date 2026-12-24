@@ -196,7 +196,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   const NEW_KEYS = 'New order. To say the item, press 1. To type a barcode, press 2. To order from your list, press 3. Or just say the item now. To go back, press star.';
   const MY_KEYS = 'To hear it, press 1. To add an item, press 2. To remove an item, press 3. To order everything, press 4. To go back, press star.';
   // Stores near you have one home, Getting around, places nearby (owner, D2).
-  const SET_KEYS = 'Stores and settings. To hear which stores I compare, press 1. To go back, press star.';
+  const SET_KEYS = 'Stores and settings. To hear which stores I compare, press 1. To hear your Zinc balance, press 2. To go back, press star.';
   const count = (n) => `${n} item${n === 1 ? '' : 's'}`;
   async function myList(s, ctx, pre = '') {
     const l = await shop.getList();
@@ -430,9 +430,13 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     // No delivery address yet: choose or say one by phone (tester S10).
     if (!ok.ok && ok.why === 'no-address' && shipTo) return shipTo.pick({ ...base(s), tot: p.total, on: s.on }, withBack(ctx), 'Your delivery address is missing. ');
     if (!ok.ok) return ctx.menu({ ...base(s), s: 'sh' }, whyNot(ok) + ' ' + HOME);
+    // The Zinc balance first (tester 1a); too low means no order is offered.
+    const funds = shop.fundsFor ? await shop.fundsFor(p).catch(() => ({ known: false })) : { known: false };
+    if (funds.known && !funds.ok) return ctx.menu({ ...base(s), s: 'sh' }, `${pre}${whyNot({ why: 'low-balance', funds })} Nothing was ordered. ` + HOME);
+    const bal = funds.known && !funds.practice ? `Your Zinc balance is ${money(funds.balance)}. ` : '';
     const where = p.groups.length > 1 ? ` in ${p.groups.length} orders` : '';
     const goes = to ? ` It goes to ${to.label}, ${to.line1}. For another address, press 2.` : '';
-    return ctx.menu({ ...base(s), s: 'shc', tot: p.total, on: s.on }, `${pre}${practice()}Place the order: ${p.count} item${p.count === 1 ? '' : 's'}${where}, total ${money(p.total)}.${goes} To confirm, press 1. To cancel, press star.`);
+    return ctx.menu({ ...base(s), s: 'shc', tot: p.total, on: s.on }, `${pre}${practice()}${bal}Place the order: ${p.count} item${p.count === 1 ? '' : 's'}${where}, total ${money(p.total)}.${goes} To confirm, press 1. To cancel, press star.`);
   }
 
   async function place(s, ctx, tot) {
@@ -532,6 +536,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
           const names = on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}` : on[0] || 'no stores';
           return ctx.menu({ ...base(s), s: 'shst' }, `I compare prices at ${names}. To change the stores, use the shopping page on your website. ${SET_KEYS}`);
         }
+        if (k === '2') return ctx.menu({ ...base(s), s: 'shst' }, `${await balanceText()} ${SET_KEYS}`);
         return ctx.menu(s, `That key is not an option. ${SET_KEYS}`);
       }
       case 'shbc': {
@@ -715,6 +720,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shab': return shipTo.backKey(s, k, said, withBack(ctx));
       case 'shaf': return shipTo.fixKey(s, k, said, withBack(ctx));
       case 'shap': return shipTo.pinKey(s, k, said, withBack(ctx));
+      case 'shanm': return shipTo.nameKey(s, k, said, withBack(ctx));
       case 'shx': {
         if (k === '*') return start(s, ctx);
         if (k === '1' && s.pr) return place(s, ctx, s.pr);
@@ -801,7 +807,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shl': return listPage(s, ctx, s.pg || 0);
       case 'shm': return itemMenu(s, ctx, s.id);
       case 'shc': return confirm(s, ctx, s.tot);
-      case 'shad': case 'shan': case 'shab': case 'shaf': case 'shap': return shipTo.render(s, withBack(ctx));
+      case 'shad': case 'shan': case 'shab': case 'shaf': case 'shap': case 'shanm': return shipTo.render(s, withBack(ctx));
       case 'shx': return listen(s, ctx, 'Go ahead, I am listening. To finish, press star.');
       case 'shv': return addPrompt(s, ctx);
       case 'shn': return brandMenu(s, ctx, s.id, '', s.bp || 0);
@@ -883,7 +889,21 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       return ctx.menu({ ...base(a[0] || {}), s: 'sh' }, `${SLOW}To go back, press star.`);
     }
   };
-  return { hasOrders: async () => ((await shop.orders().catch(() => [])) || []).length > 0, ordersHome: safe((s, ctx) => ordersMenu(s, ctx)), start: safe(start), key: safe(key), render: safe(render), addSaid: safe(addSaid), removeSaid: safe(removeSaid), priceSaid: safe(priceSaid), list: safe(list), orders: safe(orderStatus) };
+  // "What's my Zinc balance": the wallet orders are paid from (tester 1a).
+  async function balanceText() {
+    if (!shop || !shop.connected) return 'Ordering is not connected yet, so there is no Zinc balance.';
+    const w = await shop.wallet();
+    const money = (c) => (c === 0 ? '0 dollars' : moneyOf(c));
+    if (!w || w.spendable === null) return 'I could not reach Zinc to check your balance right now. Please try again later.';
+    if (w.practice) return `Zinc is in practice mode, so nothing is really bought. The practice wallet has ${money(w.spendable)}. Real orders need the live Zinc key on your website.`;
+    if (w.invoice) return 'Your Zinc account is billed by invoice, so orders do not use a balance.';
+    return `Your Zinc balance is ${money(w.spendable)}. Each order also has Zinc's fee of ${money(w.fee)}.${w.spendable < 500 ? ' To add money, open Top up Zinc on the shopping page of your website.' : ''}`;
+  }
+  async function zincBalance(s, ctx) {
+    return ctx.menu({ ...base(s), s: 'shst' }, `${await balanceText()} ${SET_KEYS}`);
+  }
+
+  return { zincBalance: safe(zincBalance), hasOrders: async () => ((await shop.orders().catch(() => [])) || []).length > 0, ordersHome: safe((s, ctx) => ordersMenu(s, ctx)), start: safe(start), key: safe(key), render: safe(render), addSaid: safe(addSaid), removeSaid: safe(removeSaid), priceSaid: safe(priceSaid), list: safe(list), orders: safe(orderStatus) };
 }
 
 // At most 5 names in one sentence: "milk, eggs, bread, rice, water and 8 more".
@@ -893,12 +913,14 @@ function names(list) {
   return n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0] || '';
 }
 
+const moneyOf = (c) => money(c);
 function whyNot(r) {
   switch (r.why) {
     case 'over-order': return `One order is over your ${money(r.limit)} limit. Skip or remove some items first.`;
     case 'over-month': return `That is over your monthly limit. You have ${money(r.left)} left this month.`;
     case 'no-address': return 'Your delivery address is missing. Add it on the shopping website.';
     case 'not-connected': return 'Ordering is not connected yet.';
+    case 'low-balance': return `Your Zinc balance is ${money(r.funds.balance)}, and this order needs about ${money(r.funds.need)}, with Zinc's fee and room for tax. To add money, open Top up Zinc on the shopping page of your website.`;
     case 'insufficient_funds': return 'Your shopping wallet needs more money. That can only be done online, at zinc.com, on a computer. Dialjet never takes card numbers by phone. One of your agents can help: ' + require('../menumap').pressFrom('agents') + '.';
     case 'empty': return 'There is nothing to order.';
     default: return 'The order did not go through.';

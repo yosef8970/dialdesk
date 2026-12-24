@@ -198,7 +198,11 @@ function applySettings(env, saved) {
   out.DIALDESK_INVEST_NAME = s.investName || env.DIALDESK_INVEST_NAME || '';
   const fl = folderList(s.folders);
   if (fl) out.DIALDESK_MAIL_FOLDERS = JSON.stringify(fl);
-  const z = s.homeZip && lookupZip(s.homeZip);
+  // The home place: the home ZIP, or else the ZIP in a saved place called
+  // home (tester 2b: never ask for a ZIP the caller already gave).
+  const homeAt = (s.places || []).find((x) => /^(my )?(home|house)$/i.test(String(x.name).trim()));
+  const placeZip = homeAt && (String(homeAt.address).match(/\b(\d{5})(?:-\d{4})?\s*$/) || [])[1];
+  const z = (s.homeZip && lookupZip(s.homeZip)) || (placeZip && lookupZip(placeZip));
   if (z) { out.DIALDESK_WEATHER_LAT = String(z.lat); out.DIALDESK_WEATHER_LON = String(z.lon); out.DIALDESK_WEATHER_PLACE = z.name || 'Home'; }
   return out;
 }

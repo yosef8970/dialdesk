@@ -169,11 +169,12 @@ the same packages list, so the Email menu keeps its layout.
 ### shop-set: Stores and settings
 
 Path: 3 4
-Says: Stores and settings. To hear which stores I compare, press 1. To go back, press star.
+Says: Stores and settings. To hear which stores I compare, press 1. To hear your Zinc balance, press 2. To go back, press star.
 
-Stores near you are in Getting around, places nearby (one home for each thing).
+Stores near you are in Getting around, places nearby (one home for each thing). You can also just say "what is my Zinc balance" anywhere.
 
 - 1: the stores I compare
+- 2: your Zinc balance
 
 ## calls: Calls and contacts
 

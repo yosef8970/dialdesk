@@ -221,7 +221,13 @@ const CATALOG = [
   { retailer: 'amazon', title: 'Sexy adult lingerie set', price: 999, q: 'paper towels' },
 ];
 function fakeZinc(u, init, calls) {
-  if (((init.headers || {}).authorization || '') !== 'Bearer zn_test_fake') return json({ error: { code: 'unauthorized' } }, 401);
+  const auth = (init.headers || {}).authorization || '';
+  if (auth !== 'Bearer zn_test_fake' && auth !== 'Bearer zn_live_fake') return json({ error: { code: 'unauthorized' } }, 401);
+  // The wallet, in cents (a zn_test_ key reads the empty practice wallet).
+  if (u.pathname === '/wallet/me') {
+    const cents = auth === 'Bearer zn_test_fake' ? 0 : (calls.zincWallet ?? 4210);
+    return json({ id: 'w1', balance: cents, spendable_balance: cents, pending_deposits: 0, order_fee_cents: 100, billed_by_invoice: false });
+  }
   if (u.pathname === '/search') {
     calls.zincSearches = (calls.zincSearches || 0) + 1;
     const q = (u.searchParams.get('q') || '').toLowerCase();
@@ -239,6 +245,7 @@ function fakeZinc(u, init, calls) {
     for (const p of body.products || []) for (const c of p.condition_in || []) if (!['New', 'Refurbished', 'UsedLikeNew', 'UsedVeryGood', 'UsedGood', 'UsedAcceptable'].includes(c)) bad.push({ loc: ['body', 'products', 0, 'condition_in', 0], type: 'enum' });
     if (bad.length) return json({ error: { code: 'validation_error' }, detail: bad }, 422);
     if (calls.zincBroke) return json({ error: { code: 'insufficient_funds' } }, 402);
+    if (auth === 'Bearer zn_live_fake' && (calls.zincWallet ?? 4210) < (body.max_price || 0) + 100) return json({ error: { code: 'insufficient_funds' } }, 402);
     return json({ id: 'ord-' + calls.zincOrders.length, status: 'pending' });
   }
   if (u.pathname.startsWith('/orders/')) return json({ id: u.pathname.split('/').pop(), status: 'order_placed', items: [{ status: 'shipped' }] });

@@ -303,13 +303,17 @@ module.exports = [
    "3",
    "4"
   ],
-  "says": "Stores and settings. To hear which stores I compare, press 1. To go back, press star.",
+  "says": "Stores and settings. To hear which stores I compare, press 1. To hear your Zinc balance, press 2. To go back, press star.",
   "help": "",
   "needs": "",
   "keys": [
    {
     "key": "1",
     "what": "the stores I compare"
+   },
+   {
+    "key": "2",
+    "what": "your Zinc balance"
    }
   ]
  },

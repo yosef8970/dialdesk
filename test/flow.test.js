@@ -203,11 +203,10 @@ test('reported on the phone: shkiah heard as "sky a", tomorrow kept through the 
     let r = await c.sayWords('what is the weather tomorrow');
     assert.match(r.text, /^The weather tomorrow\. Enter a 5 digit ZIP code\./);
     r = await c.press('08701');
-    assert.match(r.text, /^Weather for .*\. Tuesday: /, 'still tomorrow after the ZIP');
+    assert.match(r.text, /^(I saved ZIP code [0-9 ]+ as your home, so I will not ask again\. To change it, use Settings on your website\. )?Weather for .*\. Tuesday: /, 'still tomorrow after the ZIP');
     c = await login(srv);
+    // The ZIP typed above is now home (tester 2b): no second ZIP question.
     r = await c.sayWords('when is shkia');
-    assert.match(r.text, /ZIP code/);
-    r = await c.press('08701');
     assert.match(r.text, /^Shkia, sunset, today in /);
     // Stores near you now have one home, Getting around, places nearby (Dialjet D).
     c = await login(srv);

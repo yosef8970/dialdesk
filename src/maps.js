@@ -263,6 +263,12 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   async function voiceKey(s, speech, k, ctx) {
     if (k === '*') return pickPrompt(s, ctx);
     if (!speech) return pickPrompt(s, ctx, 'I did not catch that. ');
+    // A saved place by name, even said in pieces ("shop rite"): its saved
+    // address. A store chain is searched with its own spelling (tester 2c).
+    const H = require('./heard');
+    const mine = H.matchName(speech, saved, (p) => p.name);
+    if (mine && s.pp !== 'biz') { log('maps-saved', { said: 1 }); return gotPlace(s, 's' + (saved.indexOf(mine) + 1), ctx); }
+    speech = H.chainName(speech);
     const c = s.ctr ? await center(s.ctr) : null;
     // A street address: the careful address search, then the caller
     // confirms (never picked without asking).

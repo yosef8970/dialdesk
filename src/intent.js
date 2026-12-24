@@ -237,6 +237,8 @@ function rules0(speech) {
   // Zelle", "bank alerts", "my balance", "autopay", "flight update".
   // "what's my balance", "recent charges": the bank (Phase 3), or the bank
   // alerts in email when no bank is linked.
+  // The Zinc shopping wallet is not a bank (tester 4g).
+  if (/\b(zinc|zink|sink|shopping wallet)\b/.test(t) && /\b(balance|money|wallet|how much|left|funds?)\b/.test(t)) return { do: 'zinc' };
   const mon = moneyAsk(t);
   if (mon) return mon;
   if (/\b(what('?s| is) )?my (bank )?balances?\b|\b(bank|account) balances?\b|\bhow much (money )?(do i have|is in my (bank|account|checking))\b|\b(my )?recent (charges|transactions)\b|\bwhat did i (spend|charge)\b/.test(t)) return { do: 'balance' };

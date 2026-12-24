@@ -30,7 +30,7 @@ test('email questions get an answer from the email, not the Email menu', { timeo
     ({ r } = await ask(srv, 'what did Jane write about dinner', 0.71));
     assert.match(r.text, /^Jane wrote .+, subject: Dinner Friday\. It starts: .*dinner Friday/i);
     ({ r } = await ask(srv, 'when did Mendy send me an email', 0.9));
-    assert.match(r.text, /^No\. I did not find an email from Mendy\./);
+    assert.match(r.text, /^I didn't find any email from Mendy\./);
     assert.doesNotMatch(r.text, NOT_A_MENU);
   } finally { await srv.close(); }
 });

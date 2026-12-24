@@ -34,7 +34,7 @@ const SHOW = {
   4: showMe('dashboard.postgrid.com › Settings › API Keys', ['Test key: test_sk_••••', 'Live key: live_sk_••••'], 'Copy (live key)'),
   5: showMe('portal.telnyx.com › Programmable Fax', ['App name: Dialjet', 'Webhook URL: https://your-website/shop'], 'Add new app') + showMe('portal.telnyx.com › API Keys', ['Your API keys'], 'Create API Key'),
   6: showMe('github.com › Settings › Fine-grained tokens › New', ['Token name: Dialjet chat', 'Repository access: Only select repositories', 'Permissions → Actions: Read and write'], 'Generate token'),
-  7: showMe('dash.cloudflare.com › Workers &amp; Pages › Create', ['Name: mydialdesk', 'Start with Hello World!'], 'Deploy') + showMe('dash.cloudflare.com › mydialdesk › Settings', ['Domains &amp; Routes', '+ Add → Custom domain'], 'Add domain'),
+  7: showMe('dash.cloudflare.com › Workers &amp; Pages › Create', ['Name: mydialjet', 'Start with Hello World!'], 'Deploy') + showMe('dash.cloudflare.com › mydialjet › Settings', ['Domains &amp; Routes', '+ Add → Custom domain'], 'Add domain'),
   8: showMe('serpapi.com/manage-api-key', ['Your Private API Key: ••••••••'], 'Copy'),
   9: showMe('dashboard.ship24.com › Subscriptions', ['Tracking API &amp; Webhook (Per-shipment)', 'Shipments per month: 10 shipments', 'FREE: $0'], 'Get started') + showMe('dashboard.ship24.com › Subscribe', ['Tracking API - Free', 'Due now: $0.00'], 'Confirm and start free') + showMe('dashboard.ship24.com › Developers › API Keys', ['Default  ••••••••••••'], 'Copy'),
 };
@@ -304,7 +304,7 @@ const acctLib = require('../connectors/plaid/accounts');
       case 'liabset': {
         await moneyLib.setFlag(store, 'liab', p.on === '1');
         auditLog.record('money-setting', { liab: p.on === '1' });
-        return p.on === '1' ? 'Card statements are on. If a bank asks, click "Allow card statements" next to it. On the phone: press 7, then 1, then 4.' : 'Card statements are off. Due dates now come only from card emails and past payments.';
+        return p.on === '1' ? 'Card statements are on. If a bank asks, click "Allow card statements" next to it. On the phone: press ' + require('../menumap').shortKeys('bills') + ', then 3.' : 'Card statements are off. Due dates now come only from card emails and past payments.';
       }
       case 'moneyset': {
         // Budget and warnings for the bank pages (whole dollars; 0 is off).
@@ -317,7 +317,7 @@ const acctLib = require('../connectors/plaid/accounts');
           out.push(w);
         }
         auditLog.record('money-setting', { n: out.length });
-        return 'Saved. On the phone, press 7, then 1, then 7 to hear your budget.';
+        return `Saved. On the phone, press ${require('../menumap').shortKeys('bills')}, then 2 to hear your budget.`;
       }
       // The budget by category (December 21). Only the plan's numbers change:
       // no money moves anywhere.
@@ -592,7 +592,7 @@ const acctLib = require('../connectors/plaid/accounts');
         const keepSite = (r) => { const o = old.cars.find((c) => c.number === String(r.number).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')); return o && o.website ? { ...r, website: o.website } : r; };
         await store.set('settings', { ...old, cars: rows.map(keepSite).map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'cars' });
-        return 'Saved. On your next call press 2, then 2.';
+        return `Saved. On your next call press ${require('../menumap').shortKeys('car')}.`;
       }
       case 'agents': {
         const old = settingsLib.clean((await store.get('settings')) || {});
@@ -625,7 +625,7 @@ const acctLib = require('../connectors/plaid/accounts');
         for (const t of pick) if (!cars.some((c) => c.number === t.number) && cars.length < 7) cars.push({ name: t.name.slice(0, 30), number: t.number, website: t.website || '' });
         await store.set('settings', { ...old, cars: cars.map(settingsLib.cleanCar).filter(Boolean) });
         log('web-settings', { what: 'cars-found', n: pick.length });
-        return `Added. You have ${cars.length} car service${cars.length === 1 ? '' : 's'} on the phone (press 2, then 2).`;
+        return `Added. You have ${cars.length} car service${cars.length === 1 ? '' : 's'} on the phone (press ${require('../menumap').shortKeys('car')}).`;
       }
       case 'mailto': {
         const old = settingsLib.clean((await store.get('settings')) || {});
@@ -676,7 +676,7 @@ const acctLib = require('../connectors/plaid/accounts');
         } catch { return 'Could not check the key right now. Try again in a minute.'; }
         await putSecret('serpKey', key);
         log('web-connect', { what: 'flights' });
-        return 'Flights are connected. On the phone: press 2, then 3.';
+        return `Flights are connected. On the phone: press ${require('../menumap').shortKeys('flights')}.`;
       }
       case 'ship24key': {
         const key = String(p.ship24key || '').trim();
@@ -696,7 +696,7 @@ const acctLib = require('../connectors/plaid/accounts');
         if (!r || !r.ok) return r && r.status === 404 ? 'GitHub could not find the chat file in that repository with this key. Check the repository name, and that the key is for that repository.' : r && (r.status === 401 || r.status === 403) ? 'GitHub did not accept that key. Copy it again.' : 'Could not check the key right now. Try again in a minute.';
         const s0 = await getSecrets(); s0.githubToken = key; s0.chatRepo = repo; await store.set('secrets', s0);
         log('web-connect', { what: 'webchat' });
-        return 'Website chat is connected. On the phone: press 4, then 2.';
+        return `Website chat is connected. On the phone: press ${require('../menumap').shortKeys('company')}.`;
       }
       case 'pgkey': {
         const key = String(p.pgkey || '').trim();
@@ -826,7 +826,7 @@ const acctLib = require('../connectors/plaid/accounts');
     else if (pg === 'connect') body = addShowMe(await connectSection(f, sec, on));
     const lostNote = lost.length ? `<p class="warn">Your saved keys can't be opened, because the master key changed. Please enter them again on the ${go('connect', 'Connections page')}.${lost.includes('banks') ? ' Bank links need to be linked again under Money, Banks and budget.' : ''}</p>` : '';
     const say = msg ? (/saved|added|removed|updated|deleted|turned (on|off)/i.test(msg) ? `<p class="msg snack" role="status">${esc(msg)}</p>` : `<p class="msg">${esc(msg)}</p>`) : '';
-    return `<a class="skip" href="#main">Skip to main content</a><header class="pbar"><a class="mark" href="${base}/shop?p=home"><img class="logo" src="${base}/logo-192.png" width="32" height="32" alt=""><h1>My Dialjet</h1></a>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header><div class="app">${nav}<main id="main">${here.id === 'home' ? '' : `<h2 class="sec">${here.key ? `Phone key ${here.key}: ` : ''}${esc(here.name)}</h2>`}${tabs}${say}${lostNote}${offNote}${banner}${body}${footNote()}</main></div>${bottom}`;
+    return `<a class="skip" href="#main">Skip to main content</a><header class="pbar"><a class="mark" href="${base}/shop?p=home"><img class="logo" src="${base}/logo-192.png" width="32" height="32" alt=""><h1>My Dialjet</h1></a>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header><div class="app">${nav}<main id="main">${here.id === 'home' ? '' : `<h2 class="sec">${here.id === 'ask' ? 'Assistant: just talk after your PIN' : `${here.key ? `Phone key ${here.key}: ` : ''}${esc(here.name)}`}</h2>`}${tabs}${say}${lostNote}${offNote}${banner}${body}${footNote()}</main></div>${bottom}`;
   }
 
   // ---------- Accounts: one-time setup, then everything by phone ----------
@@ -1152,7 +1152,10 @@ ${l.items.length ? `<p>${go('price', 'Check best price →', 'btn big')}</p>` : 
     const sp = await shop.spent();
     const ad = l.address || {};
     const orders = ((await store.get('orders')) || []).slice(-5).reverse();
-    return `<section class="card"><h2>Recent orders</h2><ul>${orders.map((o) => `<li>${esc(o.name)} ${dollars(o.total)} — ${new Date(o.at).toLocaleDateString('en-US')}${o.practice ? ' (practice)' : ''}</li>`).join('') || '<li class="muted">No orders yet.</li>'}</ul><p class="muted">Each order up to ${dollars(shop.limits.perOrder)}. Each month up to ${dollars(shop.limits.perMonth)}; used ${dollars(sp.orders || 0)} this month. Change limits in Settings.</p></section>
+    // The Zinc balance that pays for orders (owner 1a), read only.
+    const w = shop.wallet ? await shop.wallet() : null;
+    const bal = !shop.connected ? '' : `<section class="card"><h2>Zinc balance</h2><p>${!w || w.spendable === null ? 'Zinc could not be reached right now.' : w.practice ? 'Practice mode: nothing is really bought.' : w.invoice ? 'Billed by invoice.' : `<b>${dollars(w.spendable)}</b> available. Each order also has Zinc's fee of ${dollars(w.fee)}.`}</p><p><a class="btn" href="https://app.zinc.com" target="_blank" rel="noreferrer"><b>Top up Zinc</b></a> opens Zinc's own page to add money. Dialjet never sees your card.</p></section>\n`;
+    return `${bal}<section class="card"><h2>Recent orders</h2><ul>${orders.map((o) => `<li>${esc(o.name)} ${dollars(o.total)} — ${new Date(o.at).toLocaleDateString('en-US')}${o.practice ? ' (practice)' : ''}</li>`).join('') || '<li class="muted">No orders yet.</li>'}</ul><p class="muted">Each order up to ${dollars(shop.limits.perOrder)}. Each month up to ${dollars(shop.limits.perMonth)}; used ${dollars(sp.orders || 0)} this month. Change limits in Settings.</p></section>
 <section class="card"><h2>Delivery address</h2>${f('address', '<div class="grid">' + ['first:First name', 'last:Last name', 'line1:Street address', 'line2:Apartment (optional)', 'city:City', 'state:State (2 letters)', 'zip:ZIP', 'phone:Phone'].map((x) => { const [n, lab] = x.split(':'); return `<label>${lab}<input name="${n}" value="${esc(ad[n] || '')}" maxlength="60"></label>`; }).join('') + `<label>Sales tax %<input name="tax" value="${l.taxRate}" maxlength="6"></label></div><button>Save address</button>`)}</section>
 <section class="card"><h2>Stores to compare</h2><p class="muted">Check the stores to search. More stores find more brands, but each search takes a little longer.</p>${f('stores', `<div class="stores">${Object.keys(STORES).map((r) => `<label class="chk"><input type="checkbox" name="s_${r}"${l.stores.includes(r) ? ' checked' : ''}> ${esc(storeName(r))}</label>`).join(' ')}${l.extraStores.map((d) => `<label class="chk"><input type="checkbox" name="s_${esc(d)}"${l.stores.includes(d) ? ' checked' : ''}> ${esc(storeName(d))} <span class="muted">(${esc(d)})</span></label>`).join(' ')}</div>
 <label class="f">Add another online store by its name or website (up to 3)<input name="newstore" maxlength="60" placeholder="like Bombas" class="md"></label><p class="muted">Just type the name of the store. Dialjet finds its website.</p><p class="muted">To remove a store you added, uncheck it and save.</p><button>Save stores</button>`)}</section>`;
@@ -1232,7 +1235,7 @@ ${site ? `<p><a class="btn big" href="${site}" target="_blank" rel="noopener nor
     const tips = Array.isArray(box.tips) ? box.tips : [];
     const stats = (await Promise.all(COMPANIES.map(async (c) => ({ c, st: await store.get('srstat:' + c.id).catch(() => null) })))).filter((x) => x.st && (x.st.ok || x.st.bad));
     const phone = (d) => String(d).replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
-    return `<section class="card"><h2>Tips from your calls (Contact a company)</h2><p class="muted">On the phone, press 4, then 2, and say a company. After a call, you can press 1 (I reached a person), 2 (I did not) or 3 (type a better number). A typed number is never called by itself: check it on the company's own website first.</p>
+    return `<section class="card"><h2>Tips from your calls (Contact a company)</h2><p class="muted">On the phone, press ${require('../menumap').shortKeys('company')}, and say a company. After a call, you can press 1 (I reached a person), 2 (I did not) or 3 (type a better number). A typed number is never called by itself: check it on the company's own website first.</p>
 ${stats.length ? `<ul>${stats.map(({ c, st }) => `<li><b>${esc(c.name)}</b>: reached a person ${Number(st.ok) || 0} times, not ${Number(st.bad) || 0} times${(st.bad || 0) >= 3 && (st.bad || 0) > (st.ok || 0) ? ' <span class="off">(callers hear: this number may be out of date)</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted">No calls reported yet.</p>'}
 ${tips.length ? `<h3>Numbers callers typed</h3><ul>${tips.slice().reverse().map((x) => `<li><b>${esc(x.name)}</b>: ${esc(phone(x.number))} <span class="muted">(${esc(x.at)})</span></li>`).join('')}</ul>${f('srclear', '<button class="ghost">Clear the tips</button>')}` : ''}</section>`;
   }
@@ -1250,7 +1253,7 @@ ${found === null ? '<p class="muted">This needs Google Maps, on the Connections 
     const mrows = [0, 1, 2, 3, 4, 5].map((i) => st.mailTo[i] || { name: '', line1: '', line2: '', city: '', state: '', zip: '' });
     // Each part goes to the section of the phone menu it belongs to.
     return {
-      cars: `<section class="card"><h2>Calling a car</h2><p><b>Call a car: press 2, then 2.</b> Press <b>1</b> for <b>taxis and car services near you</b>, from Google Maps near your home ZIP code (with a phone number, badly rated ones left out) plus ones that are only on the web. Jewish car services come first, in the same list, with no separate key: in a Jewish neighborhood, the ones found when searching for Jewish and heimish car services there. Press <b>2</b> for <b>your own car services</b> (from this page, or added by phone with 8), and <b>3</b> for <b>Uber</b> (its call-to-ride line; it knows you by the phone you call from and texts you the ride details, so call Dialjet from your mobile). If a car service has a booking page on its website, you can press <b>2</b> to <b>book on the website</b>: Dialjet fills in your name and phone number, asks you for the pickup, drop off, day and time, always picks paying the driver, reads it back, and books only after you press 1. It never types a card number or logs in; if the website wants one, it stops and offers to call them or connect you to one of your agents. Press <b>8</b> to add one that is not on the list, like a local car service that is not on Google. If you saved places (Settings), it asks where to pick you up and tells you what to say.</p></section>
+      cars: `<section class="card"><h2>Calling a car</h2><p><b>Call a car: press ${require('../menumap').shortKeys('car')}.</b> Press <b>1</b> for <b>taxis and car services near you</b>, from Google Maps near your home ZIP code (with a phone number, badly rated ones left out) plus ones that are only on the web. Jewish car services come first, in the same list, with no separate key: in a Jewish neighborhood, the ones found when searching for Jewish and heimish car services there. Press <b>2</b> for <b>your own car services</b> (from this page, or added by phone with 8), and <b>3</b> for <b>Uber</b> (its call-to-ride line; it knows you by the phone you call from and texts you the ride details, so call Dialjet from your mobile). If a car service has a booking page on its website, you can press <b>2</b> to <b>book on the website</b>: Dialjet fills in your name and phone number, asks you for the pickup, drop off, day and time, always picks paying the driver, reads it back, and books only after you press 1. It never types a card number or logs in; if the website wants one, it stops and offers to call them or connect you to one of your agents. Press <b>8</b> to add one that is not on the list, like a local car service that is not on Google. If you saved places (Settings), it asks where to pick you up and tells you what to say.</p></section>
 ${finder}
 <section class="card"><h2>My car services</h2>${f('cars', `${rows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="cn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Town Car Service' : ''}"></label><label>Phone number<input name="cp${i}" maxlength="20" value="${esc(r.number)}" placeholder="${i === 0 ? '732 555 0100' : ''}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>`,
@@ -1263,7 +1266,7 @@ ${finder}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>
 <section class="card"><h2>People you can forward to</h2>${fwd.length ? `<p>${fwd.map((x) => esc(x.name)).join(' · ')}</p>` : '<p class="muted">No one yet.</p>'}<p class="muted">You can forward to anyone with an email address in Favorite email senders (Email and packages, Email folders) or in your phone address book (press 4, then 4). Forwarding needs the new email script (the Connections page shows a yellow box if yours needs updating).</p></section>`,
       book: await bookSection(f),
-      agents: `<section class="card"><h2>My agents (get help from a person: press ${require('../menumap').shortKeys('agents')})</h2>${env.DIALDESK_CONCIERGE === 'on' ? '' : '<p><b>Turned off.</b> Concierge and errand agents are not connected by phone. Names saved here are kept.</p>'}<p class="muted">Services with a real person who helps you over the phone, like Shopasgo or ProClick, or your bank's phone line. When something needs a card number or a log-in, Dialjet connects your call to them and you type it to them, on their line. Dialjet only connects the call: it does not record it, hear what you type or keep it. You can also add one by phone (press 7, 3, then 8).</p>${f('agents', `${grows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="gn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Shopasgo' : ''}"></label><label>Phone number<input name="gp${i}" maxlength="20" value="${esc(r.number)}"></label></div>`).join('')}
+      agents: `<section class="card"><h2>My agents (get help from a person: press ${require('../menumap').shortKeys('agents')})</h2>${env.DIALDESK_CONCIERGE === 'on' ? '' : '<p><b>Turned off.</b> Concierge and errand agents are not connected by phone. Names saved here are kept.</p>'}<p class="muted">Services with a real person who helps you over the phone, like Shopasgo or ProClick, or your bank's phone line. When something needs a card number or a log-in, Dialjet connects your call to them and you type it to them, on their line. Dialjet only connects the call: it does not record it, hear what you type or keep it. You can also add one by phone (press ${require('../menumap').keysOf('agents').join(', ')}, then 8).</p>${f('agents', `${grows.map((r, i) => `<div class="grid"><label>Name (said on the phone)<input name="gn${i}" maxlength="30" value="${esc(r.name)}" placeholder="${i === 0 ? 'Shopasgo' : ''}"></label><label>Phone number<input name="gp${i}" maxlength="20" value="${esc(r.number)}"></label></div>`).join('')}
 <p class="muted">To remove one, clear its name and number, then save.</p><button class="big">Save</button>`)}</section>`,
     };
   }
@@ -1294,15 +1297,15 @@ ${finder}
     return `<section class="card"><h2>Find a minyan (press 6 on the phone)</h2>${today}<p class="muted">Press 6 to find a minyan near home, near any 5-digit ZIP code, or near any place you say, like an airport, a hospital or a city anywhere in the world. Dialjet searches Google Maps and the web for every shul, Chabad house and minyan group there (also WhatsApp groups and informal minyanim, when a website mentions them), then reads their websites for Shacharis, Mincha and Maariv times and phone numbers. You can also say a shul's name: with one match you hear its times, address, phone and nusach at once; if shuls in several cities have that name, it asks which city. Say a city, and it asks which shul you want (press 1 for a short list). You hear the website each time came from, and press 4 to be connected. Nothing is made up; websites can be out of date, so call to confirm. Reading websites is free; the web search uses the flights key (Connections page, box 8), 2 searches per place, and each place is remembered for 3 days.</p></section>`;
   }
 
-  // Contacts added on the phone (press 4, then 3). Shown here, removable.
+  // Contacts added on the phone (the address book, MENUS.md). Shown here, removable.
   async function bookSection(f) {
     const book = (await store.get('book').catch(() => null)) || [];
     const list = Array.isArray(book) ? book.filter((x) => x && x.name) : [];
     const line = (x) => [x.line1 ? `${esc(x.line1)}, ${esc(x.city)}, ${esc(x.state)} ${esc(x.zip)}` : '', x.email ? esc(x.email) : '', x.fax ? 'fax ' + esc(x.fax) : ''].filter(Boolean).join(' · ');
     const body = list.length
       ? f('bookdel', `<ul class="zelle">${list.map((x, i) => `<li><label class="chk"><input type="checkbox" name="bd${i}"> <b>${esc(x.name)}</b></label> <span class="muted">${line(x)}</span></li>`).join('')}</ul><button class="ghost">Remove the checked ones</button>`)
-      : '<p class="muted">None yet. On the phone, press 4, then 3, then 1 to add a person or place by voice.</p>';
-    return `<section class="card"><h2>Added by phone (address book: press 4, then 3)</h2><p class="muted">These work for letters, email and fax, the same as the lists above. The address book keeps no phone numbers to call.</p>${body}</section>`;
+      : `<p class="muted">None yet. On the phone, press ${require('../menumap').shortKeys('book')}, then 1 to add a person or place by voice.</p>`;
+    return `<section class="card"><h2>Added by phone (address book: press ${require('../menumap').shortKeys('book')})</h2><p class="muted">These work for letters, email and fax, the same as the lists above. The address book keeps no phone numbers to call.</p>${body}</section>`;
   }
 
   const pill = (on, yes = 'ON', no = 'OFF') => `<span class="pill ${on ? 'on' : 'off'}">${on ? yes : no}</span>`;
@@ -1406,7 +1409,10 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
     const dev = await store.get('zinc-device');
     const pending = dev && dev.until > now();
     const ai = aiOn ? '<p class="on">✓ The AI is connected.</p>' : `<ol><li>Open <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noreferrer">platform.claude.com/keys/api-keys</a> and sign in (the old console.anthropic.com address now opens this page).</li><li>Click <b>Create Key</b>, name it <b>Dialjet</b>, click <b>Add</b>, then click <b>Copy</b>.</li><li>Click in the box below, paste (Ctrl+V), and click <b>Connect the AI</b>.</li></ol>${f('aikey', '<input name="aikey" type="password" autocomplete="new-password" placeholder="sk-ant-..." class="md" data-go> <button>Connect the AI</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`;
-    const orders = liveOn ? '<p class="on">✓ Real orders are connected. Each order still needs your OK.</p>'
+    // Orders are paid from the Zinc balance (owner 1a): money is added only
+    // on Zinc's own dashboard (app.zinc.com, per zinc.com/docs/v2/wallet).
+    const topUp = '<p><a class="btn" href="https://app.zinc.com" target="_blank" rel="noreferrer"><b>Top up Zinc</b></a> opens Zinc\'s own page, where you add money to your Zinc balance. Dialjet never sees your card. To hear your balance by phone, say "what is my Zinc balance", or press 3, then 4, then 2. Before every order the phone says your balance, and an order your balance cannot pay is not sent.</p>';
+    const orders = liveOn ? '<p class="on">✓ Real orders are connected. Each order still needs your OK.</p>' + topUp
       : pending ? `<ol><li>Open this link: <a href="${esc(dev.link)}" target="_blank" rel="noreferrer"><b>${esc(dev.link)}</b></a></li><li>Sign in (Google is easiest) and click <b>Allow</b>. The code shown should be <b>${esc(dev.code)}</b>.</li><li>Come back here and click:</li></ol>${f('zinc-check', '<button class="big">I clicked Allow</button>')}`
         : `<p>Right now shopping is in practice mode. To buy for real, connect a free Zinc account (it places the orders at the stores). You add money there only when you want to order.</p>${f('zinc-start', '<button class="big">Connect real orders</button>')}`;
     const code = scriptCode(sec.mailSecret);
@@ -1454,7 +1460,7 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <li>Click <b>Numbers</b> → <b>Search &amp; Buy</b>, buy one US number (about $1 a month), and in its settings choose the <b>Dialjet</b> fax app.</li>
 <li>In the menu on the left, click <b>API Keys</b> (with <b>API V2</b> chosen at the top), click <b>Create API Key</b>, and copy it (it starts with KEY).</li>
 <li>Paste it below and click <b>Connect fax</b>. This page checks the app and number for you.</li></ol>${f('faxkey', '<input name="faxkey" type="password" autocomplete="new-password" placeholder="KEY..." class="md" data-go> <button>Connect fax</button>')}<p class="muted">The key is kept with your phone line and is never shown again.</p>`}</section>
-<section class="card"><h2>6. Website chat by phone ${st(chatOn)}</h2><p class="muted">Optional. Chat with a company's live agent on its website, by phone (press 4, then 2). Needs the AI (box 1) too. A hidden browser runs for free on your own GitHub account. Only chats that need no log-in.</p>${chatOn ? '<p class="on">✓ Website chat is connected.</p>' : `<ol><li>Your private repository with the chat files must be ready (Claude sets it up for you).</li>
+<section class="card"><h2>6. Website chat by phone ${st(chatOn)}</h2><p class="muted">Optional. Chat with a company's live agent on its website, by phone (press ${require('../menumap').shortKeys('company')}). Needs the AI (box 1) too. A hidden browser runs for free on your own GitHub account. Only chats that need no log-in.</p>${chatOn ? '<p class="on">✓ Website chat is connected.</p>' : `<ol><li>Your private repository with the chat files must be ready (Claude sets it up for you).</li>
 <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">github.com/settings/personal-access-tokens/new</a>. Name it <b>Dialjet chat</b>. Expiration: <b>1 year</b>.</li>
 <li>Under <b>Repository access</b> choose <b>Only select repositories</b>, and pick your chat repository.</li>
 <li>Under <b>Permissions</b> → <b>Repository permissions</b>, set <b>Actions</b> to <b>Read and write</b>.</li>
@@ -1462,13 +1468,13 @@ ${f('mail-url', '<input name="mailurl" autocomplete="off" placeholder="https://s
 <li>Paste it below with the repository name, and click <b>Connect chat</b>.</li></ol>${f('ghchat', '<input name="ghrepo" autocomplete="off" placeholder="yourname/dialjet-chat" class="md"> <input name="ghkey" type="password" autocomplete="new-password" placeholder="github_pat_..." class="md" data-go> <button>Connect chat</button>')}<p class="muted">The key is kept with your phone line and is never shown again. It can only start the chat browser in that one repository.</p>`}</section>
 <section class="card"><h2>7. Your own web address (optional)</h2><p class="muted">Open this website at your own address, like yourname.com, with a free Cloudflare Worker. Your phone line does not change.</p><ol>
 <li>Open <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages/create" target="_blank" rel="noreferrer">dash.cloudflare.com → Workers &amp; Pages → Create</a> and sign in.</li>
-<li>Click <b>Start with Hello World!</b> (or <b>Create Worker</b>). Name it <b>mydialdesk</b>. Click <b>Deploy</b>.</li>
+<li>Click <b>Start with Hello World!</b> (or <b>Create Worker</b>). Name it <b>mydialjet</b> (a Worker you made before keeps its old name, so leave it as it is). Click <b>Deploy</b>.</li>
 <li>Click <b>Edit code</b>. Click in the code there, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
 <li>Click <b>Copy the code</b> under the box below; go back and press <b>Ctrl+V</b>. Click <b>Deploy</b> (top right).</li>
 <li>Go back to the Worker (the arrow at the top left) → <b>Settings</b> → <b>Domains &amp; Routes</b> → <b>+ Add</b> → <b>Custom domain</b>. Type your domain (like <b>yourname.com</b>) and click <b>Add domain</b>.</li>
 <li>Wait about 5 minutes, then open your domain. You should see the sign-in page. Bookmark it.</li></ol>
 <textarea readonly rows="6" class="code" aria-label="Cloudflare Worker code to copy">${base ? esc(workerCode(base, env.DIALDESK_VISITOR_KEY)).split(esc(base)).join(esc(base).replace(/\./g, '&#46;')) : esc(workerCode(base, env.DIALDESK_VISITOR_KEY))}</textarea><p class="muted">It is free (up to 100,000 visits a day). It only passes pages back and forth; it keeps nothing.</p></section>
-<section class="card"><h2>8. Flights ${st(flOn)}</h2><p class="muted">Optional. Hear the cheapest flights and deals by phone (press 2, then 3), then be connected to the airline to book, or email yourself the details. Free with SerpApi's free plan. Dialjet does at most 80 flight searches a month. Ask a question also uses some of these free searches for live facts.</p>${flOn ? '<p class="on">✓ Flights are connected.</p>' : `<ol><li>Open <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noreferrer">serpapi.com/users/sign_up</a> and make a free account (choose the <b>Free</b> plan). Confirm your email.</li>
+<section class="card"><h2>8. Flights ${st(flOn)}</h2><p class="muted">Optional. Hear the cheapest flights and deals by phone (press ${require('../menumap').shortKeys('flights')}), then be connected to the airline to book, or email yourself the details. Free with SerpApi's free plan. Dialjet does at most 80 flight searches a month. Ask a question also uses some of these free searches for live facts.</p>${flOn ? '<p class="on">✓ Flights are connected.</p>' : `<ol><li>Open <a href="https://serpapi.com/users/sign_up" target="_blank" rel="noreferrer">serpapi.com/users/sign_up</a> and make a free account (choose the <b>Free</b> plan). Confirm your email.</li>
 <li>Open <a href="https://serpapi.com/manage-api-key" target="_blank" rel="noreferrer">serpapi.com/manage-api-key</a> and copy your <b>API key</b>.</li>
 <li>Paste it below and click <b>Connect flights</b>.</li></ol>${f('serpkey', '<input name="serpkey" type="password" autocomplete="new-password" placeholder="SerpApi key" class="md" data-go> <button>Connect flights</button>')}<p class="muted">To email a flight to yourself, add your own email in your address book.</p>`}</section>
 <section class="card"><h2>9. Live package tracking ${st(trOn)}</h2><p class="muted">Optional. Dialjet already finds your packages in your shipping emails and can connect you to the carrier's own phone line. With this free key it also asks the carrier (U P S, the post office, FedEx, D H L, Amazon and 1,500 more) where each package is right now. Ship24's free plan covers 10 packages a month; Dialjet stops at 10 so it never costs anything.</p>${trOn ? '<p class="on">✓ Live tracking is connected.</p>' : `<ol><li>Open <a href="https://dashboard.ship24.com/" target="_blank" rel="noreferrer">dashboard.ship24.com</a> and make a free account (no card).</li>

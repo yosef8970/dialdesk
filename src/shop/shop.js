@@ -346,6 +346,22 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     return { ok: true };
   }
 
+  // The Zinc balance and what an order needs from it (tester 1a): each store
+  // is one Zinc order with max_price (the estimate plus 10%) and Zinc's fee.
+  const ceilingOf = (g) => Math.min(perOrder, Math.ceil(((g.total - g.fee) * 1.1) / 100) * 100);
+  async function wallet() {
+    if (!zinc || !zinc.wallet) return null;
+    try { return await zinc.wallet(); } catch (e) { log('wallet-error', { code: e.code || 'error' }); return null; }
+  }
+  async function fundsFor(p) {
+    const w = await wallet();
+    if (!w || w.spendable === null) return { known: false };
+    const need = p.groups.reduce((a, g) => a + ceilingOf(g) + w.fee, 0);
+    // Practice orders and invoiced accounts never draw the balance.
+    const ok = zinc.practice || w.invoice || w.spendable >= need;
+    return { known: true, balance: w.spendable, need, ok, practice: !!zinc.practice };
+  }
+
   // Places one Zinc order per store. expectTotal must match the total the
   // caller just heard, or nothing is ordered.
   async function placeOrder(expectTotal, key, only = '', to = null) {
@@ -353,6 +369,9 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     if (p.total !== expectTotal) return { ok: false, why: 'changed', plan: p };
     const check = await canOrder(p, to);
     if (!check.ok) return { ...check, plan: p };
+    // Never send an order the Zinc balance cannot pay: it would only fail.
+    const funds = await fundsFor(p);
+    if (funds.known && !funds.ok) return { ok: false, why: 'low-balance', funds, plan: p, placed: [], failed: [] };
     const ship = validAddress(to) ? to : p.list.address;
     const address = zinc.practice && !validAddress(ship) ? PRACTICE_ADDRESS : toZincAddress(ship);
     const placed = [];
@@ -360,7 +379,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     for (const g of p.groups) {
       // Ceiling: our estimate plus 10% for tax and shipping differences,
       // never above the per-order limit.
-      const ceiling = Math.min(perOrder, Math.ceil(((g.total - g.fee) * 1.1) / 100) * 100);
+      const ceiling = ceilingOf(g);
       try {
         const o = await zinc.createOrder({
           products: g.items.map((i) => ({ url: i.url, quantity: i.qty, condition_in: ['New'] })),
@@ -406,7 +425,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     }));
   }
 
-  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, itemProducts, priceOne, priceChoices, spent, addAiCost, canOrder, placeOrder, saveAddress, dropOnce, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
+  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, itemProducts, priceOne, priceChoices, spent, addAiCost, canOrder, placeOrder, saveAddress, dropOnce, orders, wallet, fundsFor, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
 }
 
 // What to search for: brand, item and details (size, flavor, count).

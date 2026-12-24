@@ -2,12 +2,13 @@
 // Standalone HTTPS-behind-proxy server (e.g. Render) for the same call flow.
 // Validates X-Twilio-Signature on every request before doing anything.
 const http = require('http');
-const { createApp } = require('./src/app');
+const { createApp, createLiveApp } = require('./src/app');
 const { validate } = require('./src/twilio-signature');
 const { createAdmin } = require('./src/admin');
 
 function createServer(env, opts = {}) {
-  const app = createApp(env, opts);
+  // opts.live: the same as the live line, the website's saved settings apply.
+  const app = opts.live ? createLiveApp(env, opts) : createApp(env, opts);
   const base = String(env.DIALDESK_BASE_URL).replace(/\/$/, '');
   const admin = createAdmin(env, opts);
   return http.createServer((req, res) => {

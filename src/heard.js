@@ -144,4 +144,27 @@ function joinSpelled(text) {
   return joined ? out.join(' ') : String(text || '');
 }
 
-module.exports = { joinSpelled, fixHeard, sound, soundsLike, sectionOf, sectionFix, sameSaid, SECTION_WORDS };
+// A name said in pieces or a little off ("shop rite", "jayne") matched to
+// one the caller saved or a store chain (tester 2c). Compares the name with
+// its spaces taken out, then by sound. Returns the matching entry, or null.
+const compact = (t) => String(t || '').toLowerCase().replace(/&/g, 'and').replace(/'s\b/g, 's').replace(/[^a-z0-9]/g, '');
+function matchName(said, names, get = (x) => x) {
+  const w = compact(String(said).replace(/^(?:the|my|to)\s+/i, ''));
+  if (w.length < 3) return null;
+  const rows = names.map((x) => ({ x, c: compact(get(x)) })).filter((r) => r.c.length >= 3);
+  return (rows.find((r) => r.c === w) || rows.find((r) => soundsLike(r.c, w)) || {}).x || null;
+}
+// Store chains, as they are spelled (so "shop rite" searches "ShopRite").
+const CHAINS = ['ShopRite', 'Walmart', 'Target', 'Costco', "BJ's", 'Home Depot', "Lowe's", 'Staples', 'CVS', 'Walgreens', 'Rite Aid', 'Stop & Shop', 'Best Buy', 'Bed Bath & Beyond', 'Gourmet Glatt', 'Seasons', 'Evergreen', 'Aldi', 'Kohl\'s', 'Macy\'s', 'Marshalls', 'TJ Maxx', 'Burlington', 'Dollar Tree', 'Five Below', 'PetSmart', 'Petco', 'Wegmans', 'Acme', 'Trader Joe\'s', 'Whole Foods', 'Kosher Experience', 'NewYorkFirst'];
+function chainName(said) {
+  const t = String(said || '').trim();
+  const words = t.split(/\s+/);
+  // The whole phrase, or its first 1 to 3 words ("shop rite in lakewood").
+  for (let n = Math.min(3, words.length); n >= 1; n--) {
+    const hit = CHAINS.find((c) => compact(c) === compact(words.slice(0, n).join(' ')));
+    if (hit) return [hit, ...words.slice(n)].join(' ');
+  }
+  return t;
+}
+
+module.exports = { matchName, chainName, compact, joinSpelled, fixHeard, sound, soundsLike, sectionOf, sectionFix, sameSaid, SECTION_WORDS };

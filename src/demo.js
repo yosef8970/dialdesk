@@ -162,9 +162,12 @@ const DEMO_SAY = [
   [/The login helper is not set up\.[^.]*\.[^.]*\./, NOT_IN_DEMO('this reads the amount due on your utility and phone accounts')],
   [/Ask anything needs the A I key\.[^.]*\./, NOT_IN_DEMO('the assistant answers any question, like a recipe or a news question')],
   [/Connecting calls is turned off on your website, in Settings\./, NOT_IN_DEMO('your call would connect now')],
+  [/Ordering is not connected yet, so there is no Zinc balance\./, NOT_IN_DEMO('this says your Zinc balance, the money your store orders are paid from, like: Your Zinc balance is 42 dollars and 10 cents')],
 ];
 function demoSay(t) {
   for (const [re, line] of DEMO_SAY) t = t.replace(re, line);
+  // New visitors never knew the old name (tester 4e).
+  t = t.replace(/Our new name is Dialjet\. Nothing else changed\.\s*/g, '');
   // Anything else that sends the visitor to a website they do not have.
   t = t.replace(/[^.]*\b(?:on your website|on the Connections page|your Dialjet website)\b[^.]*\./g, ' ' + NOT_IN_DEMO('this works once it is set up'));
   // The demo answers at once, so its "One moment" lines are dropped
@@ -265,6 +268,11 @@ function createDemo({ now = () => Date.now() } = {}) {
     // Like Twilio, the closing pound key is not part of what was typed.
     const digits = String(params.digits || '').replace(/[^0-9*#]/g, '').slice(0, 20).replace(/(.)#$/, '$1');
     const speech = String(params.speech || '').replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 200).trim();
+    // A keys-only screen (a PIN, a number) never hears speech on a real
+    // phone: words there are not a wrong PIN, only a reminder (tester 4f).
+    if (speech && s.last && !s.last.speech && !s.last.hangup) {
+      return { status: 200, body: { ...s.last, say: 'Please type it on the keypad. ' + s.last.say } };
+    }
     let input = {};
     if (speech) input = { SpeechResult: speech, Confidence: '0.9' };
     else if (digits) input = { Digits: digits };
@@ -295,7 +303,8 @@ function createDemo({ now = () => Date.now() } = {}) {
       return { status: 200, body: { id: s.id, say: (say ? say + ' ' : '') + 'In the real Dialjet, your call would connect now. This demo does not place calls.', hangup: true } };
     }
     if (r.hangup) sessions.delete(s.id);
-    return { status: 200, body: { id: s.id, say, next: r.next, numDigits: r.numDigits, finishOnKey: r.finishOnKey, timeout: r.timeout, speech: r.speech, hangup: r.hangup } };
+    s.last = { id: s.id, say, next: r.next, numDigits: r.numDigits, finishOnKey: r.finishOnKey, timeout: r.timeout, speech: r.speech, hangup: r.hangup };
+    return { status: 200, body: s.last };
   }
   return { step, size: () => sessions.size };
 }

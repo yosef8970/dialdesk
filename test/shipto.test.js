@@ -70,10 +70,14 @@ test('saving a new address needs the confirmation PIN; a wrong PIN saves nothing
   r = await c.press('000000#');
   assert.match(r.text, /^That PIN is not correct\./);
   r = await c.press(PIN);
-  assert.match(r.text, /^Saved\. It will go to 1450 East 9th Street/);
+  // A short name, said (tester 2e), never "Address 2".
+  assert.match(r.text, /^What should I call this address\? For example, office/);
+  r = await c.sayWords('office', 0.7);
+  assert.match(r.text, /^Saved as Office\. It will go to 1450 East 9th Street/);
   const l = await srv.store.get('list');
   assert.equal(l.addresses.length, 2);
   assert.equal(l.addresses[1].zip, '11230');
+  assert.equal(l.addresses[1].label || l.addresses[1].name, 'Office');
 }));
 
 test('"send it to Avi": a person in the address book with an address', { timeout: 120000 }, () => withServer(async (srv) => {
