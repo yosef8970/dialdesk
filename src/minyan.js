@@ -19,7 +19,7 @@
 // affect this menu, never the rest of the phone line.
 let zm = null;
 const Z = new Proxy({}, { get: (_, k) => (zm || (zm = require('./zmanim')))[k] });
-const { lookupZip, sayDigits } = require('./zips');
+const { lookupZip, sayDigits, findTown, nearestZip } = require('./zips');
 const decency = require('./decency');
 const net = require('./net');
 // Google Maps did not answer in time (net.js): say so, and keep nothing.
@@ -258,10 +258,17 @@ function createMinyanPhone(deps = {}) {
     // ("Lutzk" is a shul in Lakewood and a city in Ukraine). A town nearby
     // with the same name as a shul nearby: ask which one.
     const tryName = !shulWord && !s.hr && h && !placeWord && maps.shulsNamed && speech.split(' ').length <= 6;
-    const [p, near] = await Promise.all([
+    let [p, near] = await Promise.all([
       maps.findPlace(speech, h || {}).catch(() => null),
       tryName ? namedShuls(speech, ctx).catch(() => []) : Promise.resolve([]),
     ]);
+    // A town by that name near home ("Mincha in Lakewood"): that town, not a
+    // far-away namesake and not the shul-or-city question (tester S5).
+    if (h && !shulWord && (!p || hav(h.lat, h.lng, p.lat, p.lng) > 30)) {
+      const hz = nearestZip(h.lat, h.lng);
+      const tw = findTown(speech.replace(/^(?:in|near|by)\s+/i, ''), hz ? hz.state : '');
+      if (tw && hav(h.lat, h.lng, tw.lat, tw.lon) <= 60) p = { lat: tw.lat, lng: tw.lon, label: tw.name, name: tw.city, kind: 'locality' };
+    }
     const placeFar = !p || (h && hav(h.lat, h.lng, p.lat, p.lng) > 30);
     const close = near.filter((x) => x.miles != null && x.miles <= 30);
     if (close.length) {

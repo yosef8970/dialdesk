@@ -39,7 +39,9 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
       avoid: Array.isArray(l.avoid) ? l.avoid : [],
       extraStores: Array.isArray(l.extraStores) ? l.extraStores.filter(isStore).slice(0, 3) : [],
       kosherBrands: Array.isArray(l.kosherBrands) ? l.kosherBrands.filter((b) => typeof b === 'string').slice(0, 30) : [],
-      address: l.address || null,
+      address: l.address || (Array.isArray(l.addresses) && l.addresses[0]) || null,
+      // Saved delivery addresses (tester S10); the first is home.
+      addresses: Array.isArray(l.addresses) ? l.addresses.slice(0, 9) : l.address ? [{ ...l.address, label: 'home' }] : [],
       taxRate: Number.isFinite(l.taxRate) ? l.taxRate : 8.875,
     };
   }
@@ -281,24 +283,36 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
 
   // Checks every rule; returns { ok } or { ok:false, why } with a reason
   // the phone can speak.
-  async function canOrder(p) {
+  // A delivery address said or chosen by phone, saved with the
+  // confirmation PIN (tester S10).
+  async function saveAddress(a, label) {
+    const l = await getList();
+    const keep = { first: a.first, last: a.last, line1: String(a.line1 || '').slice(0, 80), line2: String(a.line2 || '').slice(0, 30), city: a.city, state: a.state, zip: a.zip, phone: a.phone, label: String(label || 'Address').slice(0, 30) };
+    l.addresses = [...(l.addresses || []), keep].slice(0, 9);
+    if (!l.address) l.address = keep;
+    await saveList(l);
+    return keep;
+  }
+
+  async function canOrder(p, to = null) {
     if (!zinc) return { ok: false, why: 'not-connected' };
     if (!p.count) return { ok: false, why: 'empty' };
     for (const g of p.groups) if (g.total > perOrder) return { ok: false, why: 'over-order', limit: perOrder };
     const s = await spent();
     if ((s.orders || 0) + p.total > perMonth) return { ok: false, why: 'over-month', left: Math.max(0, perMonth - (s.orders || 0)) };
-    if (!zinc.practice && !validAddress(p.list.address)) return { ok: false, why: 'no-address' };
+    if (!zinc.practice && !validAddress(to || p.list.address)) return { ok: false, why: 'no-address' };
     return { ok: true };
   }
 
   // Places one Zinc order per store. expectTotal must match the total the
   // caller just heard, or nothing is ordered.
-  async function placeOrder(expectTotal, key, only = '') {
+  async function placeOrder(expectTotal, key, only = '', to = null) {
     const p = await plan({ refresh: false, only });
     if (p.total !== expectTotal) return { ok: false, why: 'changed', plan: p };
-    const check = await canOrder(p);
+    const check = await canOrder(p, to);
     if (!check.ok) return { ...check, plan: p };
-    const address = zinc.practice && !validAddress(p.list.address) ? PRACTICE_ADDRESS : toZincAddress(p.list.address);
+    const ship = validAddress(to) ? to : p.list.address;
+    const address = zinc.practice && !validAddress(ship) ? PRACTICE_ADDRESS : toZincAddress(ship);
     const placed = [];
     const failed = [];
     for (const g of p.groups) {
@@ -349,7 +363,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     }));
   }
 
-  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, itemProducts, priceOne, spent, addAiCost, canOrder, placeOrder, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
+  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, itemProducts, priceOne, spent, addAiCost, canOrder, placeOrder, saveAddress, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
 }
 
 // What to search for: brand, item and details (size, flavor, count).

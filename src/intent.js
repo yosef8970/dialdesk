@@ -61,6 +61,48 @@ function shulNick(t) {
   return NICKNAMES.some((n) => n.said.test(name)) ? `${name} shul` : '';
 }
 
+
+// The email questions: who wrote, when, about what, and replies.
+const MAIL_WHEN = /\b(today|yesterday|this week|this month|lately|recently)\b/;
+function cleanName(n) {
+  return String(n || '').replace(/[.!?,]+$/g, '').replace(/^(?:my|the)\s+/i, '').replace(/'s$/i, '').replace(/\s+/g, ' ').trim();
+}
+function mailQuestion(raw, t) {
+  const r = mailQuestion0(raw, t);
+  if (!r) return r;
+  // The name as it was said, with its capitals ("Jane", not "jane").
+  for (const k of ['name', 'about']) {
+    if (!r[k]) continue;
+    const i = raw.toLowerCase().indexOf(r[k].toLowerCase());
+    if (i >= 0) r[k] = raw.slice(i, i + r[k].length);
+  }
+  return r;
+}
+function mailQuestion0(raw, t) {
+  const when = (t.match(MAIL_WHEN) || [])[1] || '';
+  const T2 = t.replace(/\s+(?:today|yesterday|this week|this month|lately|recently)\b/g, '').replace(/\b(?:e-mail|e mail)\b/g, 'email').trim();
+  const NOT = /^(?:i|you|we|they|it|he|she|someone|anyone|anybody|somebody)$/;
+  let m;
+  // Replies: "did Avi reply (to my latest email)", "has Avi answered my email", "did Avi get back to me".
+  m = T2.match(/^(?:did|has|have) (.{2,40}?) (?:ever )?(?:reply|replied|answer|answered|respond|responded|write back|written back|wrote back|get back to me|gotten back to me|got back to me)(?: (?:to )?(?:me|my (?:last |latest |recent )?(?:email|message|mail)|yet|already|back))*$/);
+  if (m && !NOT.test(m[1])) return { do: 'mailq', ask: 'reply', name: cleanName(m[1]), when };
+  // "when did Avi send me an email", "when did Avi email me", "when did Avi last write".
+  m = T2.match(/^when did (.{2,40}?) (?:last )?(?:send|sent|email|emailed|write|wrote)(?: me)?(?: (?:an |a |the |his |her )?(?:last |latest )?(?:email|message|mail))?(?: last)?$/);
+  if (m && !NOT.test(m[1])) return { do: 'mailq', ask: 'last', name: cleanName(m[1]), when };
+  // "when was the last email from Avi", "Avi's last email", "last email from Avi".
+  m = T2.match(/^(?:when (?:was|did i get) )?(?:the |my )?(?:last|latest|newest|most recent) (?:email|message|mail) (?:from|by) (.{2,40})$/) || T2.match(/^(?:when was |what was )?(.{2,40}?)'s (?:last|latest) (?:email|message)(?: about)?$/);
+  if (m && !NOT.test(m[1])) return { do: 'mailq', ask: 'last', name: cleanName(m[1]), when };
+  // "what did Jane write about dinner", "what did Jane say about the rent", "what did Jane email me".
+  m = T2.match(/^what did (.{2,40}?) (?:write|send|email|say|wrote)(?: me| to me)?(?: about (.{2,40}))?$/);
+  if (m && !NOT.test(m[1])) return { do: 'mailq', ask: m[2] ? 'about' : 'last', name: cleanName(m[1]), about: m[2] ? cleanName(m[2]) : '', when };
+  // "did Jane email me (today)", "has Jane written", "did I get an email from Jane", "any emails from Jane this week".
+  m = T2.match(/^(?:did|has|have) (.{2,40}?) (?:email|emailed|write|written|wrote|send|sent|message|messaged)(?: me)?(?: (?:anything|an email|a message|any emails?))?$/);
+  if (m && !NOT.test(m[1])) return { do: 'mailq', ask: 'any', name: cleanName(m[1]), when };
+  m = T2.match(/^(?:did i (?:get|receive)|do i have|have i got(?:ten)?|are there|is there|any) (?:an |any |a )?(?:new )?(?:emails?|messages?|mail) from (.{2,40})$/);
+  if (m && !NOT.test(m[1])) return { do: 'mailq', ask: 'any', name: cleanName(m[1]), when };
+  return null;
+}
+
 // Returns { do: <intent>, ...details }.
 const CANT = [
   [/\b(voice ?mail|voice messages|missed calls?|who called( me)?|call log|call history)\b/, 'calls'],
@@ -81,6 +123,13 @@ function rules(speech) {
   // nearest thing it can do, never sent to the assistant to guess.
   const cant = CANT.find(([re]) => re.test(t));
   if (cant) return { do: 'cant', what: cant[1] };
+  // A question about the caller's own email (tester S5): answered, not a
+  // menu. "when did Avi send me an email", "did Avi reply to my latest
+  // email", "did Jane email me today", "what did Jane write about dinner".
+  // "my shopping list", "what's on my shopping list": the list is read (T3).
+  if (/^(?:(?:what(?:'?s| is) on |read |check |hear )?(?:my|the) )?(?:shopping|grocery) list$/.test(t)) return { do: 'list' };
+  const mq = mailQuestion(raw, t);
+  if (mq) return mq;
   // "Call my bank": Money, then call your bank (owner, R6).
   if (/^(?:please )?(?:call|phone|dial|connect me to|get me) (?:my|the) bank(?: please)?$/.test(t)) return { do: 'bankcall' };
   // Short words that mean a key (tester list 8): say it again (repeat),
@@ -392,7 +441,7 @@ function alertKind(t) {
   return null;
 }
 
-const KINDS = ['repeat', 'balance', 'sites', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['repeat', 'balance', 'sites', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'mailq', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {
@@ -403,7 +452,7 @@ async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutM
     const body = {
       model: 'claude-haiku-5-5', max_tokens: 120,
       thinking: { type: 'disabled' },
-      system: `A caller on a phone menu said one sentence. Pick what they want. Reply with JSON only: {"do": one of ${JSON.stringify(KINDS)}, "place": "...", "name": "...", "prayer": "s|m|a|n"}. "call" is a person or business to phone; "find" is looking up a phone number; "ask" is any question to answer from the web. "orders" is the caller's own shopping orders. "nearby" is a kind of store or place near the caller (put it in "name"). "help" is asking what the choices are. For "minyan", "name" is the shul's name if one was said (speech may hear "shul" as "school"). Leave out fields that do not apply.`,
+      system: `A caller on a phone menu said one sentence. Pick what they want. Reply with JSON only: {"do": one of ${JSON.stringify(KINDS)}, "place": "...", "name": "...", "prayer": "s|m|a|n", "ask": "last|reply|any|about", "about": "..."}. "mailq" is a question about the caller's own email from one person or company: "name" is who, "ask" is last (when did they write), reply (did they answer my email), any (did they write at all), about (what did they write about "about"). "call" is a person or business to phone; "find" is looking up a phone number; "ask" is any question to answer from the web. "orders" is the caller's own shopping orders. "nearby" is a kind of store or place near the caller (put it in "name"). "help" is asking what the choices are. For "minyan", "name" is the shul's name if one was said (speech may hear "shul" as "school"). Leave out fields that do not apply.`,
       messages: [{ role: 'user', content: String(speech).slice(0, 300) }],
     };
     const post = (b) => fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(b) });
@@ -414,7 +463,7 @@ async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutM
     const text = ((j.content || []).find((c) => c.type === 'text') || {}).text || '';
     const o = JSON.parse((text.match(/\{[\s\S]*\}/) || ['{}'])[0]);
     if (!KINDS.includes(o.do)) return null;
-    return { do: o.do, what: o.do === 'nearby' ? String(o.name || '').slice(0, 60) : undefined, place: String(o.place || '').slice(0, 60), name: String(o.name || '').slice(0, 60), prayer: /^[smna]$/.test(o.prayer) ? o.prayer : 'n' };
+    return { do: o.do, ask: /^(last|reply|any|about)$/.test(o.ask) ? o.ask : (o.do === 'mailq' ? 'last' : undefined), about: String(o.about || '').slice(0, 40), what: o.do === 'nearby' ? String(o.name || '').slice(0, 60) : undefined, place: String(o.place || '').slice(0, 60), name: String(o.name || '').slice(0, 60), prayer: /^[smna]$/.test(o.prayer) ? o.prayer : 'n' };
   } catch { return null; } finally { clearTimeout(timer); }
 }
 
@@ -436,4 +485,4 @@ async function understand(speech, opts = {}) {
   return { do: 'ask', q: r.q };
 }
 
-module.exports = { rules, understand, aiIntent, KINDS, shulName };
+module.exports = { rules, understand, aiIntent, KINDS, shulName, mailQuestion };

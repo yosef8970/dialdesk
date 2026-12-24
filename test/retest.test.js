@@ -74,11 +74,11 @@ test('R5: after a "no", the item is not offered again; a guess at 0.2 is not use
     assert.match(r.text, /^Sorry about that\. I will not use orange juice\./);
     r = await c.sayWords('orange juice');
     assert.doesNotMatch(r.text, /Add orange juice/);
-    assert.match(r.text, /spell it/);
+    assert.doesNotMatch(r.text, /spell/i);
     ({ c } = await call(srv, ['6']));
-    r = await c.sayWords('boro park', 0.2);
-    assert.match(r.text, /^Sorry, I didn't catch that\./);
-    r = await c.sayWords('boro park', 0.5);
+    r = await c.sayWords('boro park', 0.05);
+    assert.match(r.text, /^Sorry, say it again\./);
+    r = await c.sayWords('boro park', 0.15);
     assert.match(r.text, /^Did you say boro park\? Say yes or no, or press 1 for yes, 2 for no\./);
   } finally { await srv.close(); }
 });
@@ -89,7 +89,7 @@ test('R6, R7, R8: the welcome answers, says plainly what it cannot do, and says 
     const said = async (w) => { const { c } = await call(srv); return (await c.sayWords(w)).text; };
     assert.match(await said('whats on my shopping list'), /^Your list is empty\./);
     assert.match(await said('call my bank'), /^For Capital One, press 1\./);
-    assert.match(await said('what did Jane write'), /From Jane Doe/);
+    assert.match(await said('what did Jane write'), /^Jane's last email came .+, subject: Dinner Friday\./);
     assert.match(await said('dollar to shekel'), /^One U S dollar buys 3\.65 Israeli shekels\./);
     assert.match(await said('any bills in my email'), /^Bills in your email\./);
     for (const [w, re] of [['do I have voicemail', /voicemail/], ['any missed calls', /missed calls/], ['read my texts', /text messages/], ['text Rivka', /text messages/], ['set a reminder', /reminders/], ['wake me up at 6', /wake-up calls/], ['what is on my calendar', /calendar/]]) {

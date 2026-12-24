@@ -27,10 +27,10 @@ test('welcome: emails from someone, an answer and "none found"', { timeout: 1200
   const srv = await startServer(HOME, NOW);
   try {
     for (const [said, want] of [
-      ['any emails from Jane', /^Emails from Jane\. Messages from Jane\. 1 message\./],
-      ['any emails from Yakov', /^Emails from Yakov\. Messages from Yakov: no messages\./],
-      ['did Jane reply', /^Emails from Jane\. Messages from Jane\. 1 message\./],
-      ['did Mendy reply', /^Emails from Mendy\. Messages from Mendy: no messages\./],
+      ['any emails from Jane', /^Yes\. One email from Jane\. It came .+, subject: Dinner Friday\./],
+      ['any emails from Yakov', /^No\. I did not find an email from Yakov\./],
+      ['did Jane reply', /^I did not find an email you sent to Jane\./],
+      ['did Mendy reply', /^I did not find an email you sent to Mendy\./],
       ['Electric Co emails this week', /^Emails from Electric Co\. Messages from Electric Co\. 1 message\./],
       ['Target emails this week', /^Emails from Target\. Messages from Target: no messages\./],
       ['bank emails', /^Emails from banks: no messages\./],
@@ -141,14 +141,14 @@ test('welcome: Part B rules apply ("Did you say X?", asked again a different way
   const srv = await startServer(HOME, NOW);
   try {
     let c = await welcome(srv);
-    let r = await c.sayWords('the weather tomorrow', 0.55);
+    let r = await c.sayWords('the weather tomorrow', 0.15);
     assert.equal(r.text, 'Did you say the weather tomorrow? Say yes or no, or press 1 for yes, 2 for no.');
     r = await c.press('2');
-    assert.match(r.text, /^Sorry about that\. Please say what you need again, a different way, in a few words\./);
+    assert.match(r.text, /^Sorry about that\. Please say what you need again/);
     r = await c.sayWords('weather tomorrow', 0.95);
     assert.match(r.text, /Weather for Lakewood|Tomorrow/);
     c = await welcome(srv);
-    r = await c.sayWords('mumble', 0.2);
-    assert.match(r.text, /^Sorry, I didn't catch that\. Please say it again a different way, in a few words\./);
+    r = await c.sayWords('mumble', 0.05);
+    assert.match(r.text, /^Sorry, say it again\./);
   } finally { await srv.close(); }
 });

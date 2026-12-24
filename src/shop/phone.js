@@ -51,6 +51,9 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   const heardLib = require('../confirm');
   const base = (s) => ({ c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0, hm: s.hm, hn: s.hn });
   const practice = () => (shop && shop.practice ? 'Practice mode, nothing is really bought. ' : '');
+  const shipTo = shop ? require('./shipto').createShipTo({ shop, log }) : null;
+  // Back to "Place the order" after an address was chosen.
+  const withBack = (ctx) => ({ ...ctx, backToConfirm: (s, pre) => confirm({ ...s, s: 'shc' }, ctx, s.tot ?? null, pre) });
 
   // The way in is short and listens right away: say an item, like on a
   // smartphone search box. A pause, a wrong key or 0 gives all the keys.
@@ -340,18 +343,24 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   }
 
   // ---------- ordering ----------
-  async function confirm(s, ctx, tot) {
+  async function confirm(s, ctx, tot, pre = '') {
     const p = await shop.plan({ refresh: !!s.on && tot === null, only: s.on || '' });
     if (s.on && !p.count) return start(s, ctx, 'I could not get a price to order it right now. It is on your list. ', true);
     if (tot !== null && p.total !== tot) return best(s, ctx, 'Prices changed. ');
-    const ok = await shop.canOrder(p);
+    const to = shipTo ? await shipTo.current(s, ctx).catch(() => null) : null;
+    const ok = await shop.canOrder(p, to && to.once ? to : null);
+    // No delivery address yet: choose or say one by phone (tester S10).
+    if (!ok.ok && ok.why === 'no-address' && shipTo) return shipTo.pick({ ...base(s), tot: p.total, on: s.on }, withBack(ctx), 'Your delivery address is missing. ');
     if (!ok.ok) return ctx.menu({ ...base(s), s: 'sh' }, whyNot(ok) + ' ' + HOME);
     const where = p.groups.length > 1 ? ` in ${p.groups.length} orders` : '';
-    return ctx.menu({ ...base(s), s: 'shc', tot: p.total, on: s.on }, `${practice()}Place the order: ${p.count} item${p.count === 1 ? '' : 's'}${where}, total ${money(p.total)}. To confirm, press 1. To cancel, press star.`);
+    const goes = to ? ` It goes to ${to.label}, ${to.line1}. For another address, press 2.` : '';
+    return ctx.menu({ ...base(s), s: 'shc', tot: p.total, on: s.on }, `${pre}${practice()}Place the order: ${p.count} item${p.count === 1 ? '' : 's'}${where}, total ${money(p.total)}.${goes} To confirm, press 1. To cancel, press star.`);
   }
 
   async function place(s, ctx, tot) {
-    const r = await shop.placeOrder(tot, `${s.c}-${tot}${s.on ? '-' + s.on : ''}`, s.on || '');
+    const to = shipTo ? await shipTo.current(s, ctx).catch(() => null) : null;
+    const r = await shop.placeOrder(tot, `${s.c}-${tot}${s.on ? '-' + s.on : ''}`, s.on || '', to && to.once ? to : null);
+    if (r.ok && shipTo) await shipTo.clearOnce(s, ctx);
     if (!r.ok) {
       if (r.why === 'changed') return best(s, ctx, 'Prices changed, nothing was ordered. ');
       return ctx.menu({ ...base(s), s: 'sh' }, whyNot(r) + ' Nothing was ordered. ' + HOME);
@@ -620,7 +629,13 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       }
       case 'shc':
         if (k === '1') return place(s, ctx, s.tot);
+        if (k === '2' && shipTo) return shipTo.pick(s, withBack(ctx));
         return best(s, ctx, 'Not ordered. ');
+      case 'shad': return shipTo.pickKey(s, k, said, withBack(ctx), (x) => confirm({ ...x, s: 'shc' }, ctx, x.tot ?? null));
+      case 'shan': return k === '*' ? shipTo.pick(s, withBack(ctx)) : said ? shipTo.heard(s, withBack(ctx), said) : shipTo.ask(s, withBack(ctx), 'Please say the address. ');
+      case 'shab': return shipTo.backKey(s, k, said, withBack(ctx));
+      case 'shaf': return shipTo.fixKey(s, k, said, withBack(ctx));
+      case 'shap': return shipTo.pinKey(s, k, said, withBack(ctx));
       case 'shx': {
         if (k === '*') return start(s, ctx);
         if (k === '1' && s.pr) return place(s, ctx, s.pr);
@@ -702,6 +717,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shl': return listPage(s, ctx, s.pg || 0);
       case 'shm': return itemMenu(s, ctx, s.id);
       case 'shc': return confirm(s, ctx, s.tot);
+      case 'shad': case 'shan': case 'shab': case 'shaf': case 'shap': return shipTo.render(s, withBack(ctx));
       case 'shx': return listen(s, ctx, 'Go ahead, I am listening. To finish, press star.');
       case 'shv': return addPrompt(s, ctx);
       case 'shn': return brandMenu(s, ctx, s.id, '', s.bp || 0);

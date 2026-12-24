@@ -18,7 +18,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialjet\. How may I help you\? Just say what you need, like Mincha near home, or call ShopRite\. Or press a key\. Email, 1\./);
+  assert.match(r.text, /^Good (morning|afternoon|evening), and welcome to Dialjet\. (Our new name is Dialjet\. Nothing else changed\. )?How may I help\? Say what you need, or press a key\.$/);
   assert.match(r.xml, /input="dtmf speech"/);
   return c;
 }
@@ -110,7 +110,8 @@ test('flights: no key means a plain message, and a bad date is explained', () =>
   const c = await login(srv);
   await c.press('2');
   const r = await c.press('4');
-  assert.match(r.text, /^Flights are not turned on\. More features can be turned on from your website\./);
+  // Not said in the menu when off, so not an option (tester T1).
+  assert.match(r.text, /^That key is not an option\. Getting around\./);
 }, { DIALDESK_CONNECT: 'on' }));
 
 test('flights: round trip asks the return day and searches a round trip', () => withServer(async (srv) => {

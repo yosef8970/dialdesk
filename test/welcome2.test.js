@@ -62,7 +62,7 @@ test('C1: email questions, one rate, orders and packages, a person with no numbe
   const srv = await startServer(HOME, NOW);
   try {
     let { r } = await welcome(srv, 'what did Jane write');
-    assert.match(r.text, /Messages from Jane\. 1 message/);
+    assert.match(r.text, /^Jane's last email came .+, subject: Dinner Friday\. To hear emails from Jane, press 1\./);
     ({ r } = await welcome(srv, 'how many emails this week'));
     assert.match(r.text, /^You have \d+ emails? this week\. Most are from /);
     ({ r } = await welcome(srv, 'any bank emails'));

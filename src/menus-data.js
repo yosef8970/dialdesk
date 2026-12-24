@@ -5,7 +5,7 @@ module.exports = [
   "id": "main",
   "name": "Main menu",
   "path": [],
-  "says": "How may I help you? Just say what you need, like Mincha near home, or call ShopRite. Or press a key. Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. Money, 7. Help, 0.",
+  "says": "Good {morning}, and welcome to Dialjet. How may I help? Say what you need, or press a key.{after 3 seconds of quiet, or on 0: Here are your choices. Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. Money, 7. Help, 0. Or just say what you need, like Mincha near home, or when did Avi email me.}",
   "help": "",
   "needs": "",
   "keys": [

@@ -104,18 +104,20 @@ function say(text, opts = {}) {
   return parts.filter((p) => (p.he || p.en || '').trim()).map((p) => (p.he ? `<Say${attrs({ voice: heb, language: 'he-IL' })}>${esc(p.he)}</Say>` : en(p.en))).join('');
 }
 
-// Speech hints: the caller's own (names, stores) first, then the Hebrew
-// and Yiddish words. Twilio takes up to 500 entries of up to 100 letters.
-function speechHints(own) {
+// Speech hints (tester, Dec 23): only words that fit the screen, and a
+// short list. The Hebrew and Yiddish words go only to the minyan and zmanim
+// screens (opts.hebrew); a long list of unrelated words hurts recognition.
+const MAX_HINTS = 60;
+function speechHints(own, hebrew) {
   const mine = String(own || '').split(',').map((h) => h.trim().slice(0, 100)).filter(Boolean);
   const seen = new Set();
   const out = [];
-  for (const h of [...mine, ...HW.HINTS]) {
+  for (const h of [...mine, ...(hebrew ? HW.HINTS : [])]) {
     const k = h.toLowerCase();
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(h);
-    if (out.length >= 500) break;
+    if (out.length >= (hebrew ? 500 : MAX_HINTS)) break;
   }
   return out.join(',');
 }
@@ -125,30 +127,47 @@ function pause(seconds = 1) {
 }
 
 // Gather wraps prompts so any keypress interrupts playback (barge-in).
-// The speech model (owner, Dec 23: "yes 2.5"): Google's model made for
-// phone calls, 2.5 cents a spoken answer instead of 2. DIALDESK_SPEECH_MODEL
-// =default goes back to Twilio's own pick.
-function speechModel() {
-  const m = String(process.env.DIALDESK_SPEECH_MODEL || 'googlev2_telephony').trim();
+// The speech models (owner, Dec 23: "yes 2.5", 2.5 cents a spoken answer):
+// Deepgram Nova 3 for everything said in words, and Google's phone-call
+// model for spelling, which it reads letter by letter. Either can be
+// changed in Twilio: DIALDESK_SPEECH_MODEL (words), DIALDESK_SPELL_MODEL;
+// "default" goes back to Twilio's own pick.
+function pickModel(name, fallback) {
+  const m = String(process.env[name] || fallback).trim();
   return m && m !== 'default' ? m : undefined;
 }
+function speechModel(kind) {
+  return kind === 'spell' ? pickModel('DIALDESK_SPELL_MODEL', 'googlev2_telephony') : pickModel('DIALDESK_SPEECH_MODEL', 'deepgram_nova-3');
+}
 
+// Room to speak (tester S2): never "auto", which stops at the first breath.
+// Silence that ends an answer: 2 seconds; long answers (an address, an
+// email, a question) 3; spelling 4, so every letter is heard. 8 seconds to
+// start talking. Speaking during the prompt stops it (barge-in).
 function gather(inner, opts) {
   const speech = !!(opts.input && opts.input.includes('speech'));
-  const model = speech ? speechModel() : undefined;
+  const kind = opts.speechKind || '';
+  const model = speech ? speechModel(kind) : undefined;
+  const want = kind === 'spell' ? 4 : opts.long ? 3 : 2;
+  let st;
+  if (speech) {
+    const n = Number(opts.speechTimeout);
+    st = opts.speechTimeout === 'auto' || opts.speechTimeout === undefined || !Number.isFinite(n) ? want : Math.max(n, want);
+  }
+  const startWait = opts.quick ? 3 : 8;
   const a = {
     input: opts.input || 'dtmf',
     action: opts.action,
     method: 'POST',
     numDigits: opts.numDigits,
     finishOnKey: opts.finishOnKey,
-    timeout: opts.timeout ?? 6,
+    timeout: speech ? Math.max(opts.quick ? 0 : (opts.timeout ?? 6), startWait) : (opts.timeout ?? 6),
     actionOnEmptyResult: opts.actionOnEmptyResult ? 'true' : undefined,
-    // A chosen model does not take "auto": a 2 second pause ends an answer.
-    speechTimeout: model && (opts.speechTimeout === 'auto' || opts.speechTimeout === undefined) ? 2 : opts.speechTimeout,
+    speechTimeout: st,
     speechModel: model,
-    hints: opts.input && opts.input.includes('speech') ? speechHints(opts.hints) : undefined,
-    language: opts.input && opts.input.includes('speech') ? 'en-US' : undefined,
+    profanityFilter: speech ? 'false' : undefined,
+    hints: speech ? (kind === 'spell' ? ['$OOV_CLASS_ALPHANUMERIC_SEQUENCE', speechHints(opts.hints, false)].filter(Boolean).join(',') : speechHints(opts.hints, !!opts.hebrew)) || undefined : undefined,
+    language: speech ? 'en-US' : undefined,
   };
   return `<Gather${attrs(a)}>${inner}</Gather>`;
 }

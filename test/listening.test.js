@@ -66,13 +66,14 @@ test('a miss: only a short line, not the whole menu again; more time to speak af
   const srv = await startServer(HOME, NOW);
   try {
     const { c } = await at(srv, ['4', '3']);
-    let r = await c.sayWords('mumble', 0.1);
-    assert.match(r.text, /^Sorry, I didn't catch that\./);
+    let r = await c.sayWords('mumble', 0.05);
+    assert.match(r.text, /^Sorry, say it again\./);
     assert.doesNotMatch(r.text, /Say the company, like Verizon/);
-    assert.match(r.xml, /speechTimeout="3"/);
-    r = await c.sayWords('mumble', 0.1);
-    assert.match(r.text, /Spell it slowly, letter by letter/);
-    assert.match(r.xml, /speechTimeout="5"/, 'spelling gets 5 seconds between letters');
+    assert.match(r.xml, /speechTimeout="4"/, 'after a miss, room to spell: 4 seconds between letters');
+    assert.match(r.xml, /speechModel="googlev2_telephony"/);
+    r = await c.sayWords('mumble', 0.05);
+    assert.doesNotMatch(r.text, /spell/i, 'never asked to spell (tester S4)');
+    assert.match(r.xml, /speechTimeout="4"/, 'spelling gets 4 seconds between letters');
   } finally { await srv.close(); }
 });
 
@@ -80,7 +81,7 @@ test('"Did you say X?": saying yes works like 1', { timeout: 60000 }, async () =
   const srv = await startServer(HOME, NOW);
   try {
     const { c } = await at(srv, ['4', '2']);
-    let r = await c.sayWords('Verizon', 0.55);
+    let r = await c.sayWords('Verizon', 0.15);
     assert.match(r.text, /^Did you say Verizon\? Say yes or no/);
     assert.equal(r.gather.input, 'dtmf speech');
     r = await c.sayWords('yes', 0.9);

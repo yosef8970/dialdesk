@@ -177,7 +177,7 @@ test('main menu 6 opens the minyan finder', async () => {
     const c = new Call(srv);
     c.classic = false;
     await c.dial();
-    assert.match((await c.press(PIN)).text, /^Good (morning|afternoon|evening), and welcome to Dialjet\. How may I help you\?/);
+    assert.match((await c.press(PIN)).text, /^Good (morning|afternoon|evening), and welcome to Dialjet\. (Our new name is Dialjet\. Nothing else changed\. )?How may I help\?/);
     assert.match((await c.press('6')).text, /^Minyan and zmanim, near home\. For the next minyan, press 1/);
     assert.match((await c.press('5')).text, /Zmanim for Lakewood/);
   } finally { await srv.close(); }

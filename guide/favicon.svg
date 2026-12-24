@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe399"/><stop offset=".35" stop-color="#d49e40"/><stop offset=".55" stop-color="#ffedb3"/><stop offset="1" stop-color="#9e6b24"/></linearGradient><radialGradient id="r" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#fa5438"/><stop offset=".45" stop-color="#cc1221"/><stop offset="1" stop-color="#5c0212"/></radialGradient></defs><circle cx="32" cy="32" r="31.25" fill="url(#g)"/><circle cx="32" cy="32" r="26.9" fill="url(#r)"/><path d="M47.93,19.27 L19.52,29.81 L29.83,33.42Z" fill="#fff"/><path d="M47.93,19.27 L29.83,33.42 L30.83,44.29Z" fill="#e6ddd9"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe399"/><stop offset=".35" stop-color="#d49e40"/><stop offset=".55" stop-color="#ffedb3"/><stop offset="1" stop-color="#9e6b24"/></linearGradient>
+<radialGradient id="r" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#fa5438"/><stop offset=".45" stop-color="#cc1221"/><stop offset="1" stop-color="#5c0212"/></radialGradient>
+</defs>
+<circle cx="30" cy="34" r="29" fill="url(#g)"/>
+<circle cx="30" cy="34" r="25.5" fill="url(#r)"/>
+<circle cx="15.0" cy="30.0" r="2.6" fill="#fff" fill-opacity="0.55"/><circle cx="22.2" cy="30.0" r="2.6" fill="#fff" fill-opacity="0.78"/><circle cx="29.4" cy="30.0" r="2.6" fill="#fff" fill-opacity="1.00"/><circle cx="15.0" cy="37.2" r="2.6" fill="#fff" fill-opacity="0.55"/><circle cx="22.2" cy="37.2" r="2.6" fill="#fff" fill-opacity="0.78"/><circle cx="29.4" cy="37.2" r="2.6" fill="#fff" fill-opacity="1.00"/><circle cx="15.0" cy="44.4" r="2.6" fill="#fff" fill-opacity="0.55"/><circle cx="22.2" cy="44.4" r="2.6" fill="#fff" fill-opacity="0.78"/><circle cx="29.4" cy="44.4" r="2.6" fill="#fff" fill-opacity="1.00"/><circle cx="22.2" cy="51.6" r="2.6" fill="#fff" fill-opacity="0.78"/>
+<g transform="translate(44 20) rotate(-38) scale(0.72)">
+<path d="M27 0 L-22 -17 L-11 0 Z" fill="#ffffff"/>
+<path d="M27 0 L-11 0 L-22 17 Z" fill="#e3d6d4"/>
+</g>
+</svg>

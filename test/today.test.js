@@ -19,7 +19,7 @@ async function login(srv) {
   c.classic = false;
   await c.dial();
   const r = await c.press(PIN);
-  assert.match(r.text, /^Good (morning|afternoon|evening)(, and welcome to Dialjet\. (Our new name is Dialjet\. Nothing else changed\. )?(The menus are new: press 0 to hear them\. )?How may I help you\?|\. (Our new name is Dialjet\. Nothing else changed\. )?(The menus are new: press 0 to hear them\. )?How may I help\? Say what you need, or press a key\. Email, 1\..* Help, 0\.$)/);
+  assert.match(r.text, /^Good (morning|afternoon|evening)(, and welcome to Dialjet)?\. (Our new name is Dialjet\. Nothing else changed\. )?How may I help\? Say what you need, or press a key\.$/);
   return c;
 }
 const NOW = Date.parse('2026-12-17T15:00:00Z');
@@ -290,11 +290,12 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   let r = await c.sayWords('what is the Hebrew date');
   assert.match(r.text, /^Today is /);
   c = await login(srv);
-  assert.match(c.last.xml, /input="dtmf speech"[^>]*timeout="8"/, 'the start waits 8 seconds for speech');
-  // A pause: one more chance to speak, still listening.
+  // A short line first (tester S6); after 3 seconds of quiet the choices,
+  // still listening, with 8 seconds to start speaking.
+  assert.match(c.last.xml, /input="dtmf speech"[^>]*timeout="3"/, 'the keys come after 3 seconds of quiet');
   r = await c.silence();
-  assert.match(r.text, /^I am listening\. Tell me what you need/);
-  assert.match(r.xml, /input="dtmf speech"/);
+  assert.match(r.text, /^Here are your choices\. Email, 1\..*Or just say what you need/);
+  assert.match(r.xml, /input="dtmf speech"[^>]*timeout="8"/);
   r = await c.sayWords('the weather');
   assert.match(r.text, /^Weather/);
   c = await login(srv);

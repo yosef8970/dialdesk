@@ -95,15 +95,17 @@ function fakeGoogle(mailbox, calls) {
       const p = u.pathname.replace('/gmail/v1/users/me', '');
       if (p === '/messages') {
         const q = u.searchParams.get('q') || '';
-        let list = mailbox;
-        const from = q.match(/from:\(([^)]+)\)/);
+        let list = /(^|\s)in:sent\b/.test(q) ? (calls.sentbox || []) : mailbox;
+        const af = q.match(/after:(\d+)/);
+        if (af) list = list.filter((m) => Number(m.date || m.internalDate) / 1000 > Number(af[1]));
+        const from = q.match(/from:\(([^)]+)\)/) || q.match(/from:([^\s()]+@[^\s()]+)/);
         if (from && calls.searchFail) return json({ error: { code: 503 } }, 503);
-        if (from) list = mailbox.filter((m) => JSON.stringify(m.payload.headers).toLowerCase().includes(from[1].toLowerCase()));
+        if (from) list = list.filter((m) => JSON.stringify(m.payload.headers).toLowerCase().includes(from[1].toLowerCase()));
         if (/(^|\s)category:promotions/.test(q)) list = [];
         if (q.includes('bill')) list = mailbox.filter((m) => m.id === 'm0000002');
         return json({ messages: list.map((m) => ({ id: m.id })) });
       }
-      const m = mailbox.find((x) => `/messages/${x.id}` === p);
+      const m = mailbox.find((x) => `/messages/${x.id}` === p) || (calls.sentbox || []).map((x) => (x.date ? { ...x, internalDate: String(x.date) } : x)).find((x) => `/messages/${x.id}` === p);
       return m ? json(m) : json({}, 404);
     }
     if (u.host === 'api.weather.gov') {
@@ -146,12 +148,21 @@ function fakeGoogle(mailbox, calls) {
       const op = prm.get('op');
       const hdr = (m, n) => (m.payload.headers.find((h) => h.name === n) || {}).value || '';
       const atts = (m) => (m.payload.parts || []).filter((x) => x.filename).map((x) => x.filename);
-      if (op === 'list') { const q = prm.get('q') || ''; const list = q.includes('bill') ? mailbox.filter((m) => m.id === 'm0000002') : q.includes('in:sent') ? [] : mailbox; return json({ ids: list.map((m) => m.id), more: false }); }
+      if (op === 'list') {
+        const q = prm.get('q') || '';
+        let list = q.includes('bill') ? mailbox.filter((m) => m.id === 'm0000002') : q.includes('in:sent') ? (calls.sentbox || []) : mailbox;
+        // from:(name) or from:addr, and after: (seconds), as Gmail does.
+        const fr = q.match(/from:\(([^)]+)\)|from:(\S+)/);
+        if (fr) list = list.filter((m) => hdr(m, 'From').toLowerCase().includes((fr[1] || fr[2]).toLowerCase()));
+        const af = q.match(/after:(\d+)/);
+        if (af) list = list.filter((m) => (m.date || 1765700000000) / 1000 > Number(af[1]));
+        return json({ ids: list.map((m) => m.id), more: false });
+      }
       if (op === 'send2' && init.method === 'POST') { if (calls.oldScript) return json({ error: 'op' }); (calls.sends = calls.sends || []).push({ to: prm.get('to'), subject: prm.get('subject'), text: prm.get('text'), atts: JSON.parse(prm.get('atts') || '[]'), docs: JSON.parse(prm.get('docs') || '[]') }); return json({ ok: true }); }
       if (op === 'send' && init.method === 'POST') { (calls.sends = calls.sends || []).push({ to: prm.get('to'), subject: prm.get('subject'), text: prm.get('text') }); return json({ ok: true }); }
-      const m = mailbox.find((x) => x.id === prm.get('id'));
+      const m = mailbox.find((x) => x.id === prm.get('id')) || (calls.sentbox || []).find((x) => x.id === prm.get('id'));
       if (!m) return json({ error: 'failed' });
-      if (op === 'get') { const plain = (m.payload.parts || [m.payload]).find((x) => x.mimeType === 'text/plain'); return json({ id: m.id, from: hdr(m, 'From'), subject: hdr(m, 'Subject'), date: 1765700000000, unread: true, attachments: atts(m), plain: plain && plain.body && plain.body.data ? Buffer.from(plain.body.data.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString() : 'Hello.' }); }
+      if (op === 'get') { const plain = (m.payload.parts || [m.payload]).find((x) => x.mimeType === 'text/plain'); return json({ id: m.id, from: hdr(m, 'From'), subject: hdr(m, 'Subject'), date: m.date || 1765700000000, unread: true, attachments: atts(m), plain: plain && plain.body && plain.body.data ? Buffer.from(plain.body.data.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString() : 'Hello.' }); }
       if (op === 'att') return json({ name: atts(m)[0], type: 'application/pdf', size: 10, data: 'JVBERi0xLjQK' });
       if (op === 'fwd' && init.method === 'POST') { (calls.forwards = calls.forwards || []).push({ id: m.id, to: prm.get('to') }); return json({ ok: true }); }
       if (op === 'reply' && init.method === 'POST') { (calls.replies = calls.replies || []).push({ id: m.id, text: prm.get('text') }); return json({ ok: true }); }

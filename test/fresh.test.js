@@ -46,7 +46,8 @@ test('fresh install: every main-menu key answers, and what is not connected says
     // Connecting calls is on in a fresh install (tester list 6, item 1).
     [['2', '2'], /Places nearby need Google Maps, on your website, on the Connections page/],
     [['2', '3'], /^Call a car or taxi\. For taxis and car services near you/],
-    [['2', '4'], /^Flights are not turned on\. More features can be turned on from your website\./],
+    // Flights off: key 4 is not said, so it is not an option (tester T1).
+    [['2', '4'], /^That key is not an option\. Getting around\./],
     [['3'], /^Shopping\. /],
     [['4'], /^Calls and contacts\. /],
     [['4', '1'], /Finding a phone number by name needs Google Maps, on your website, on the Connections page/],
@@ -248,7 +249,7 @@ test('after the PIN, storage calls run together: the main menu comes in under 3 
     await c.dial();
     on = true;
     const r = await c.press(PIN);
-    assert.match(r.text, /How may I help you\?/);
+    assert.match(r.text, /How may I help\?/);
     assert.ok(n >= 6, 'the same work is still done');
     assert.ok(rounds < 3, `after the PIN took ${rounds} rounds of storage for ${n} calls (one after another would be ${n})`);
   } finally { await srv.close(); }

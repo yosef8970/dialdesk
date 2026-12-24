@@ -9,8 +9,12 @@
 // again. After 2 misses it offers the keypad; after 3, star or the main menu.
 // Nothing is done before an answer it is sure of, or a 1 for yes.
 
-const SURE = 0.7;
-const MAYBE = 0.25; // below this: asked again (owner, Dec 23: too many "didn't catch that")
+// Re-tuned for the new speech model (tester S4, Dec 23): real phone calls
+// often give 0.4 to 0.7 when the words are right, so an answer is used at
+// once unless the confidence is really low. Sending, paying, calling and
+// ordering always ask before they happen, on their own screens.
+const SURE = 0.2;
+const MAYBE = 0.08; // below this: asked again
 const LONG = 12; // words
 
 // What the caller was saying, by screen: the word used when saying it back.
@@ -65,23 +69,24 @@ function askYesNo(text, t = 'maybe') {
 function again(miss, kind = 'it', canType = false) {
   // At the welcome: a request is said in a few words, or a key is pressed.
   if (kind === 'request') {
-    if (miss <= 1) return 'Sorry, I didn\'t catch that. Please say it again a different way, in a few words.';
-    if (miss === 2) return 'Sorry, I still didn\'t get that. Say it in two or three words, like weather or Mincha, or press a key. To hear the menu, press 0.';
-    return 'I am having trouble understanding. To hear the menu, press 0. Or press a key, like 1 for email.';
+    if (miss <= 1) return 'Sorry, say it again.';
+    if (miss >= 3) return 'I am having trouble understanding. To hear the menu, press 0. Or press a key, like 1 for email.';
+    return 'Sorry, I still didn\'t get that. Press a key: email 1, getting around 2, shopping 3, calls 4, today 5, minyan 6, money 7. For help, press 0.';
   }
-  if (miss <= 1) return 'Sorry, I didn\'t catch that. Please say it again a different way, or spell it.';
-  if (miss === 2) return `Sorry, I still didn't get the ${kind}. Spell it slowly, letter by letter${canType ? ', or type it on the keypad' : ''}.`;
-  return 'I am having trouble understanding. To go back, press star. Or say main menu.';
+  // Never asked to spell (tester S4); a caller who spells is heard anyway.
+  if (miss <= 1) return 'Sorry, say it again.';
+  if (miss >= 3) return 'I am having trouble understanding. To go back, press star. To hear the keys, press 0.';
+  return `Sorry, I still didn't get the ${kind}.${canType ? ' You can also type it on the keypad.' : ''} To hear the keys, press 0. To go back, press star.`;
 }
 
 // After a "no": never the same word again.
 function afterNo(text, kind = 'it') {
   if (kind === 'request') return 'Sorry about that. Please say what you need again, a different way, in a few words.';
-  return `Sorry about that. I will not use ${String(text).trim().replace(/[.?!]+$/, '')}. Please say the ${kind} again a different way, or spell it.`;
+  return `Sorry about that. I will not use ${String(text).trim().replace(/[.?!]+$/, '')}. Please say the ${kind} again.`;
 }
 
 function sameAgain(text) {
-  return `I heard ${String(text).trim().replace(/[.?!]+$/, '')} again, and you said that is not right. Please spell it, letter by letter.`;
+  return `I heard ${String(text).trim().replace(/[.?!]+$/, '')} again, and you said that is not right. Please say it another way, or press star to go back.`;
 }
 
 // The word for what this screen listens for, or '' when it does not ask.

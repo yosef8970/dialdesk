@@ -122,7 +122,7 @@ test('crawl: after a miss, the same sentence is not said again word for word', {
     for (const keys of [[], ['3', '2', '2'], ['4', '1'], ['4', '2'], ['4', '3'], ['6'], ['2', '1'], ['2', '2'], ['1', '4']]) {
       const { c } = await open(srv, keys);
       const heard = [];
-      for (let i = 0; i < 3; i++) heard.push((await c.sayWords('blorf zindle quopp', 0.2)).text);
+      for (let i = 0; i < 3; i++) heard.push((await c.sayWords('blorf zindle quopp', 0.05)).text);
       const first = (t) => t.split(/(?<=[.?!])\s/)[0];
       if (first(heard[0]) === first(heard[1]) || first(heard[1]) === first(heard[2])) bad.push(`${keys.join(' ') || 'main'}: ${heard.map(first).join(' | ')}`);
       if (!/spell|press|type/i.test(heard[1] + heard[2])) bad.push(`${keys.join(' ') || 'main'}: no keypad offered after 2 misses: ${heard[1].slice(0, 100)}`);

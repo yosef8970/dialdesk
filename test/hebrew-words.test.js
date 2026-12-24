@@ -124,14 +124,18 @@ test('every Polly line stays under 3,000 characters', () => {
   assert.strictEqual(says.map((s) => s[1].replace(/<[^>]*>/g, '')).join('').replace(/\s/g, ''), long.replace(/\s/g, ''));
 });
 
-test('every speech Gather has the hints; keypad-only ones do not', () => {
-  const g = T.gather('x', { input: 'dtmf speech', hints: 'Main Street Pharmacy,Mincha' });
+test('minyan and zmanim speech Gathers have the Hebrew hints; others only their own; keypad-only ones none', () => {
+  const plain = T.gather('x', { input: 'dtmf speech', hints: 'Main Street Pharmacy' });
+  assert.doesNotMatch(plain, /Shabbos/, 'no Hebrew words on unrelated screens (tester S3)');
+  assert.match(plain, /speechModel="deepgram_nova-3"/);
+  assert.doesNotMatch(plain, /speechTimeout="auto"/);
+  const g = T.gather('x', { input: 'dtmf speech', hints: 'Main Street Pharmacy,Mincha', hebrew: true });
   const hints = g.match(/hints="([^"]*)"/)[1].split(',');
   assert.strictEqual(hints[0], 'Main Street Pharmacy');
   for (const w of ['Mincha', 'Shabbos', 'Yaakov', 'Yakov', 'Bobov', 'Karlin Stolin', 'Plag Hamincha', 'Rabbeinu Tam', 'Adar Rishon', 'Shloime']) assert.ok(hints.includes(w), w);
   assert.strictEqual(hints.filter((h) => h.toLowerCase() === 'mincha').length, 1);
   assert.ok(hints.length <= 500 && hints.every((h) => h.length <= 100 && !/'/.test(h)));
-  assert.ok(T.gather('x', { input: 'speech' }).includes('Shabbos'));
+  assert.ok(T.gather('x', { input: 'speech', hebrew: true }).includes('Shabbos'));
   assert.doesNotMatch(T.gather('x', { input: 'dtmf' }), /hints=/);
 });
 

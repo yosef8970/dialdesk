@@ -37,7 +37,7 @@ test('D2: word rules place everyday requests without the AI', () => {
     'I am confused': 'help', 'what are my choices': 'help',
     'I am done': 'hangup', 'end the call': 'hangup', "that's all, thank you": 'hangup',
     'when does Shabbos start': 'zmanim', 'chatzos today': 'zmanim', 'alos hashachar': 'zmanim',
-    'which day of the week is it': 'today', 'how much is a ticket to Florida': 'flights', 'did Jane write me': 'mailfrom',
+    'which day of the week is it': 'today', 'how much is a ticket to Florida': 'flights', 'did Jane write me': 'mailq',
   };
   for (const [said, kind] of Object.entries(want)) assert.equal(rules(said).do, kind, said);
   assert.deepEqual(rules('add milk to my list'), { do: 'shop', item: 'milk' });
@@ -59,7 +59,7 @@ test('D1: a question about the caller\'s own things gets the AI\'s second look; 
   let calls = 0;
   const fetchImpl = async () => { calls++; return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: '{"do":"packages"}' }] }) }; };
   const opts = { apiKey: 'sk-test', fetchImpl };
-  assert.deepEqual(await understand('when will the thing I bought get here', opts), { do: 'packages', what: undefined, place: '', name: '', prayer: 'n' });
+  assert.deepEqual(await understand('when will the thing I bought get here', opts), { do: 'packages', ask: undefined, about: '', what: undefined, place: '', name: '', prayer: 'n' });
   assert.equal(calls, 1);
   assert.equal((await understand('what is the capital of France', opts)).do, 'ask');
   assert.equal((await understand('how tall is Mount Everest', opts)).do, 'ask');

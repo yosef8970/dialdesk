@@ -34,7 +34,7 @@ Star twice, quickly, goes to the main menu (said in the main menu's help).
 ## main: Main menu
 
 Path: (after the PIN)
-Says: How may I help you? Just say what you need, like Mincha near home, or call ShopRite. Or press a key. Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. Money, 7. Help, 0.
+Says: Good {morning}, and welcome to Dialjet. How may I help? Say what you need, or press a key.{after 3 seconds of quiet, or on 0: Here are your choices. Email, 1. Getting around, 2. Shopping, 3. Calls and contacts, 4. Today, 5. Minyan and zmanim, 6. Money, 7. Help, 0. Or just say what you need, like Mincha near home, or when did Avi email me.}
 
 - 1: email, packages and letters
 - 2: getting around
@@ -45,7 +45,7 @@ Says: How may I help you? Just say what you need, like Mincha near home, or call
 - 7: money
 - 0: help
 
-Spoken at the welcome (Part C): a question is answered (emails from someone, the markets, a balance after the confirmation PIN, flights, Shabbos, the next Mincha, the list). An action is sent to its menu with the details filled in, after "I'm transferring you to Shopping" (or Car service, Company chat, Calls, Write an email); nothing is ordered, added, removed, sent or dialed from the welcome. Two requests in one sentence, or an unclear one, get a question. What was heard is said back, and a request it is not sure of is asked about first (Part B).
+Spoken at the welcome (Part C): a question is answered (emails from someone, when someone last wrote, whether they replied, what they wrote about, the markets, a balance after the confirmation PIN, flights, Shabbos, the next Mincha, the list). An action is sent to its menu with the details filled in, after "I'm transferring you to Shopping" (or Car service, Company chat, Calls, Write an email); nothing is ordered, added, removed, sent or dialed from the welcome. Two requests in one sentence, or an unclear one, get a question. What was heard is said back, and a request it is not sure of is asked about first (Part B).
 
 ## email: Email
 
@@ -64,6 +64,8 @@ The Email menu stays as it is (the owner's model for the other menus).
 - 6: send a letter by mail or fax
 - 7: continue where you left off (optional)
 - 8: account alerts (optional)
+
+An optional key is said only when it is turned on; until then it answers "That key is not an option" (`test/answers.test.js`).
 
 ## around: Getting around
 

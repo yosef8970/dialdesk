@@ -34,16 +34,16 @@ test('heard: not sure asks "Did you say X?"; 2 is remembered; the same word is n
   const srv = await startServer(HOME, NOW);
   try {
     const { c } = await at(srv, ['4', '2']);
-    let r = await c.sayWords('Verizon', 0.55);
+    let r = await c.sayWords('Verizon', 0.15);
     assert.equal(r.text, 'Did you say Verizon? Say yes or no, or press 1 for yes, 2 for no.');
     assert.equal(finds(srv), 0, 'nothing is looked up before yes');
     r = await c.press('2');
-    assert.match(r.text, /^Sorry about that\. I will not use Verizon\. Please say the name again a different way, or spell it\./);
+    assert.match(r.text, /^Sorry about that\. I will not use Verizon\. Please say the name again\./);
     assert.equal(finds(srv), 0);
     r = await c.sayWords('Verizon', 0.95);
-    assert.match(r.text, /^I heard Verizon again, and you said that is not right\. Please spell it, letter by letter\./);
+    assert.match(r.text, /^I heard Verizon again, and you said that is not right\. Please say it another way, or press star to go back\./);
     assert.equal(finds(srv), 0);
-    r = await c.sayWords('Horizon', 0.6);
+    r = await c.sayWords('Horizon', 0.15);
     assert.equal(r.text, 'Did you say Horizon? Say yes or no, or press 1 for yes, 2 for no.');
     r = await c.press('1');
     assert.equal(finds(srv), 1, 'looked up only after 1 for yes');
@@ -55,12 +55,12 @@ test('heard: not caught asks again a different way each time; after 3, star or t
   const srv = await startServer(HOME, NOW);
   try {
     const { c } = await at(srv, ['4', '2']);
-    let r = await c.sayWords('mmm hmm', 0.2);
-    assert.match(r.text, /^Sorry, I didn't catch that\. Please say it again a different way, or spell it\./);
-    r = await c.sayWords('blah', 0.1);
-    assert.match(r.text, /^Sorry, I still didn't get the name\. Spell it slowly, letter by letter\./);
-    r = await c.sayWords('eh', 0.15);
-    assert.match(r.text, /^I am having trouble understanding\. To go back, press star\. Or say main menu\./);
+    let r = await c.sayWords('mmm hmm', 0.05);
+    assert.match(r.text, /^Sorry, say it again\./);
+    r = await c.sayWords('blah', 0.05);
+    assert.match(r.text, /^Sorry, I still didn't get the name\./);
+    assert.doesNotMatch(r.text, /spell/i);
+    assert.match(r.text, /press star/);
     assert.equal(finds(srv), 0);
     r = await c.press('*');
     assert.match(r.text, /^Calls and contacts\./);
@@ -71,7 +71,7 @@ test('heard: a long sentence it is not sure of gets a short summary and the ques
   const srv = await startServer(HOME, NOW);
   try {
     const { c } = await at(srv, ['4', '2']);
-    const r = await c.sayWords('the pharmacy on Main Street near the bagel store across from the big shul in Monsey', 0.5);
+    const r = await c.sayWords('the pharmacy on Main Street near the bagel store across from the big shul in Monsey', 0.15);
     assert.equal(r.text, 'I heard: the pharmacy on Main Street near the bagel and so on. Is that right? Say yes or no, or press 1 for yes, 2 for no.');
     assert.equal(finds(srv), 0);
   } finally { await srv.close(); }
@@ -81,7 +81,7 @@ test('heard: shopping, an item it is not sure of is not priced before yes', { ti
   const srv = await startServer(HOME, NOW);
   try {
     const { c } = await at(srv, ['3']);
-    let r = await c.sayWords('paper towels', 0.5);
+    let r = await c.sayWords('paper towels', 0.15);
     assert.equal(r.text, 'Did you say paper towels? Say yes or no, or press 1 for yes, 2 for no.');
     r = await c.press('2');
     assert.match(r.text, /^Sorry about that\. I will not use paper towels\. Please say the item again/);
@@ -95,8 +95,8 @@ test('heard: minyan, a shul or city not caught is asked again, and star goes bac
   const srv = await startServer(HOME, NOW);
   try {
     const { c } = await at(srv, ['6']);
-    let r = await c.sayWords('la la', 0.2);
-    assert.match(r.text, /^Sorry, I didn't catch that\./);
+    let r = await c.sayWords('la la', 0.05);
+    assert.match(r.text, /^Sorry, say it again\./);
     assert.doesNotMatch(r.text, /Minyan and zmanim/);
     r = await c.press('*');
     assert.match(r.text, /^Main menu\.|How may I help/);
