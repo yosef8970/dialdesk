@@ -10,7 +10,7 @@ const { PAGES } = require('./pages');
 // The day guide/index.html (the homepage) last really changed. Change it
 // when you change the guide; each page in pages.js has its own `updated`.
 // sitemap.xml gives these as <lastmod>, so search engines see real dates.
-const HOME_UPDATED = '2026-12-23';
+const HOME_UPDATED = '2026-12-24';
 
 // /shop is the private website (and its sign-in page): kept out of search on
 // purpose. Its pages also say noindex,nofollow, and the public pages that the

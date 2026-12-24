@@ -9,7 +9,9 @@ function extraPages() {
 // moved: { 'old.host': 'new.host' }, only for the owner's own Worker
 // (scripts/deploy-worker.js, WORKER_MOVED); the copy on the Connections
 // page has none.
-function workerCode(twilioBase, visitorKey = '', { moved = {} } = {}) {
+// mcp: the setup help for Claude and ChatGPT at /mcp (src/mcp.js), as code;
+// also only for the owner's own Worker.
+function workerCode(twilioBase, visitorKey = '', { moved = {}, mcp = '' } = {}) {
   const MOVED_HOSTS = {};
   for (const [a, b] of Object.entries(moved || {})) if (/^[a-z0-9.-]+$/.test(a) && /^[a-z0-9.-]+$/.test(b)) MOVED_HOSTS[a] = b;
   const EXTRA = extraPages();
@@ -94,10 +96,10 @@ function movedTo(url, method) {
   if (!MOVE_PAGES.has(clean) && !EXTRA_PAGES.has(clean)) return null;
   return 'https://' + to + clean + url.search;
 }
-export default {
+${mcp}export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const m = request.method;
+${mcp ? "    if (url.pathname === '/mcp') return mcp(request);\n" : ''}    const m = request.method;
     if (m !== 'GET' && m !== 'HEAD' && m !== 'POST') return new Response('Method not allowed', { status: 405, headers: { ...TEXT, allow: 'GET, HEAD, POST' } });
     const moved = movedTo(url, m);
     if (moved) return new Response(null, { status: 301, headers: { location: moved, 'cache-control': 'public, max-age=86400', ...SAFE } });
