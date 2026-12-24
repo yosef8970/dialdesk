@@ -425,6 +425,44 @@ function billsSay(alertItems, txs, nowMs, { emailOn = true, sites = [] } = {}) {
   return parts.join(' ');
 }
 
+// "How much is my electric bill?" (owner, Dec 24, B2): one kind of bill,
+// from the login helper's amounts and due dates, then bill emails.
+const BILL_KINDS = {
+  electric: /electric|pse ?& ?g|pseg|jcp ?& ?l|jcpl|con ?ed|power|energy|edison|pg ?& ?e|duke|national grid|eversource|rockland|light/i,
+  gas: /\bgas\b|natural gas|nj natural|new jersey natural|spire|elizabethtown|national grid|south jersey/i,
+  phone: /verizon|at ?& ?t|t-?mobile|mobile|wireless|phone|cricket|boost|mint/i,
+  internet: /optimum|xfinity|comcast|spectrum|fios|cable|internet|altice|cox/i,
+  water: /water|suez|veolia|aqua/i,
+  insurance: /insurance|geico|state farm|allstate|progressive|liberty mutual|nationwide/i,
+  card: /card|amex|american express|chase|citi|discover|capital one|barclays|synchrony/i,
+};
+function billKind(said) {
+  const t = String(said || '').toLowerCase();
+  if (/electric|electricity|light bill|power bill/.test(t)) return 'electric';
+  if (/\bgas bill|\bgas\b/.test(t)) return 'gas';
+  if (/phone|cell|wireless|mobile/.test(t)) return 'phone';
+  if (/internet|cable|wifi|wi fi/.test(t)) return 'internet';
+  if (/water/.test(t)) return 'water';
+  if (/insurance/.test(t)) return 'insurance';
+  if (/credit card|card bill/.test(t)) return 'card';
+  return '';
+}
+function billAnswer(said, alertItems, nowMs, { emailOn = true, sites = [] } = {}) {
+  const today = todayIso(nowMs);
+  const kind = billKind(said);
+  const name = String(said || '').toLowerCase().replace(/^.*\bmy\s+/, '').replace(/\s*bills?\b.*$/, '').trim();
+  // A company said by name: "PSE&G", "p s e and g", "pse and g".
+  const nm = (x) => String(x || '').toLowerCase().replace(/\band\b/g, '').replace(/[^a-z0-9]/g, '');
+  const want = nm(name);
+  const re = kind ? BILL_KINDS[kind] : (want.length > 2 ? { test: (co) => nm(co).includes(want) || (want.length > 4 && want.includes(nm(co))) } : null);
+  const web = (sites || []).filter((b) => b && b.co && (!re || re.test(b.co)) && (!b.due || daysBetween(today, b.due) >= -10));
+  const mail = (emailOn ? emailBills(alertItems, nowMs) : []).filter((b) => !re || re.test(b.co));
+  const all = [...web, ...mail.filter((m) => !web.some((w) => squash(w.co) === squash(m.co)))];
+  if (!re) return { found: all.length, text: '' };
+  if (!all.length) return { found: 0, text: `I did not find ${kind ? `an ${kind === 'electric' || kind === 'insurance' || kind === 'internet' ? kind : kind} bill`.replace(/^an (?=[^aeiou])/, 'a ') : `a ${name.replace(/\b[a-z]/g, (c) => c.toUpperCase())} bill`} in your bill emails${sites && sites.length ? ' or on your saved websites' : ''}. ` };
+  const say = (b) => `Your ${b.co} bill is ${b.a ? dollars(b.a) : 'there, but I did not see the amount'}${b.paid ? ', and the company emailed that it is paid' : b.due ? `, ${daysBetween(today, b.due) < 0 ? 'and was due' : 'due'} ${daySay(b.due, today)}${b.auto ? ', on autopay' : ''}` : ''}.`;
+  return { found: all.length, text: all.slice(0, 3).map(say).join(' ') + ' ' };
+}
 
 // ---------- more money pages (7, 1 on the phone) ----------
 // One charge, said in full: "ShopRite, 45 dollars and 12 cents, yesterday,
@@ -608,6 +646,6 @@ function warnings(set, nums, txs, nowMs, alertItems = [], sites = []) {
 
 module.exports = { fitTx, TX_BYTES,
   prevMonthOf: prevMonth, monthNameOf: monthName, TX_KEY, SET_KEY, DEFAULTS, KIND_NAME, CATS, CAT_GROUP, kindOf, squash, storeName, compact, pack, unpack, loadTx, saveTx, mergeTx, dropBank,
-  todayIso, addDays, daySay, dollars, spendSay, storeSay, txSay, recentSay, moneyInSay, pendingSay, biggestSay, amountSay, flowSay, paceSay, monthsSay, weeksSay, byAccountSay, subsSay, cardsSay, savingsSay, settings, setOne, setFlag, budgetSay, emailBills, repeating, billsSay, warnings,
+  todayIso, addDays, daySay, dollars, spendSay, storeSay, txSay, recentSay, moneyInSay, pendingSay, biggestSay, amountSay, flowSay, paceSay, monthsSay, weeksSay, byAccountSay, subsSay, cardsSay, savingsSay, settings, setOne, setFlag, budgetSay, emailBills, repeating, billsSay, billAnswer, billKind, warnings,
 };
 module.exports.lastMonth = (nowMs) => prevMonth(todayIso(nowMs));

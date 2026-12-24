@@ -48,13 +48,16 @@ test('words on a keys-only menu: the key they name', () => {
   assert.equal(keyFromWords('How may I help? Email, 1. Getting around, 2. Shopping, 3.', 'shopping'), '3');
 });
 
-test('silence on a keys-only menu: it then listens for words too, and the words pick the key', { timeout: 60000 }, async () => {
+test('every one-key menu listens for words too (owner, Dec 24), and the words pick the key', { timeout: 60000 }, async () => {
   const srv = await startServer(HOME, NOW);
   try {
     const { c, r: r0 } = await at(srv, ['4']);
-    assert.equal(r0.gather.input, 'dtmf');
-    let r = await c.silence();
-    assert.match(r.text, /^I did not hear a key\. You can press a key, or say what you want\. /);
+    assert.equal(r0.gather.input, 'dtmf speech');
+    let r = await c.sayWords('address book', 0.9);
+    assert.match(r.text, /^Address book\./, 'words pick the key right away');
+    await c.press('*');
+    r = await c.silence();
+    assert.match(r.text, /Calls and contacts\./, 'silence: the menu again, still listening');
     assert.equal(r.gather.input, 'dtmf speech');
     r = await c.sayWords('address book', 0.9);
     assert.doesNotMatch(r.text, /^Calls and contacts\./);

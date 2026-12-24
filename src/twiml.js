@@ -107,7 +107,10 @@ function say(text, opts = {}) {
 // Speech hints (tester, Dec 23): only words that fit the screen, and a
 // short list. The Hebrew and Yiddish words go only to the minyan and zmanim
 // screens (opts.hebrew); a long list of unrelated words hurts recognition.
-const MAX_HINTS = 60;
+// Owner, Dec 24 (A4): at most 50 a screen. Minyan and zmanim screens get
+// the screen's own words first, then the Hebrew words (171 of them).
+const MAX_HINTS = 50;
+const MAX_HEBREW_HINTS = 200;
 function speechHints(own, hebrew) {
   const mine = String(own || '').split(',').map((h) => h.trim().slice(0, 100)).filter(Boolean);
   const seen = new Set();
@@ -117,7 +120,7 @@ function speechHints(own, hebrew) {
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(h);
-    if (out.length >= (hebrew ? 500 : MAX_HINTS)) break;
+    if (out.length >= (hebrew ? MAX_HEBREW_HINTS : MAX_HINTS)) break;
   }
   return out.join(',');
 }

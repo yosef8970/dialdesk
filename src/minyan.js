@@ -228,6 +228,13 @@ function createMinyanPhone(deps = {}) {
     if (/^\d{5}$/.test(k)) return zipPlace(s, ctx, k);
     if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return ctx.menu({ ...s, s: 'mnsay' }, 'I did not hear a place. Say it again, or press star.', SAYP);
+    // A whole request, not just a place ("when is mincha in Lakewood",
+    // "zmanim in Monsey"): handled as a request, so the place and the
+    // prayer are both used (owner, Dec 24, B1).
+    if (!s.hr && ctx.request && /\b(mincha|maariv|shacharis|minyan|zmanim|shkia|sunrise|sunset|candle|shabbos|when|what time)\b/i.test(speech)) {
+      const r = require('./intent').rules(speech);
+      if ((r.do === 'minyan' || r.do === 'zmanim') && r.place && r.place !== 'home') return ctx.request({ ...s, kq: undefined }, speech);
+    }
     if (!maps || !maps.findPlace) return start(s, ctx, 'Finding a place by name needs Google Maps, on your website, on the Connections page. You can type a ZIP code instead. ');
     // A shul's nickname (Scheiner's, Lutzk): straight to that shul.
     const nick = !s.hr && DB.nickname(speech, (home(ctx) || {}).label || '');

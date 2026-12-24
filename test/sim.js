@@ -492,7 +492,12 @@ class Call {
   }
   silence() { return this.post(this.next, {}); }
   // conf: the speech recognizer's confidence, 0 to 1 (left out: none sent).
-  async sayWords(text, conf) { this.lastSaid = true; try { return await this.post(this.next, conf === undefined ? { SpeechResult: text } : { SpeechResult: text, Confidence: String(conf) }); } finally { this.lastSaid = false; } }
+  async sayWords(text, conf) {
+    // Like Twilio: a screen that listens for keys only never hears speech.
+    // Saying words to one is a bug in Dialjet (owner, Dec 24, A1).
+    const g = this.last && this.last.gather;
+    if (g && !/speech/.test(g.input || '') && !this.allowKeysOnlySpeech) throw new Error(`Spoke to a keys-only screen: "${String(this.last.text || '').slice(0, 160)}"`);
+    this.lastSaid = true; try { return await this.post(this.next, conf === undefined ? { SpeechResult: text } : { SpeechResult: text, Confidence: String(conf) }); } finally { this.lastSaid = false; } }
 }
 
 function unesc(s) {

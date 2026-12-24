@@ -302,7 +302,7 @@ test('the way in: say what you want right after the PIN; silence or 0 gives the 
   await c.silence();
   r = await c.silence();
   assert.match(r.text, /^Here are your choices\. Email, 1\. Getting around, 2\. Shopping, 3\..*Calls and contacts, 4\..*Money, 7\. For help, press 0\./);
-  assert.doesNotMatch(r.xml, /input="dtmf speech"/, 'after two pauses, keys only');
+  assert.match(r.xml, /input="dtmf speech"/, 'the main menu always listens (owner, Dec 24)');
   c = await login(srv);
   r = await c.press('0');
   assert.match(r.text, /^Help\. Email, 1\./);

@@ -187,8 +187,9 @@ test('keypad-only callers can do it all by keys: press 1 for the list; only "wha
   await c.press('1');
   const r = await c.press('6');
   assert.match(r.text, /urgent care, pharmacies and essentials near ZIP code 1 1 2 3 0/);
-  // The place questions listen too, but nothing typed is ever sent as speech.
-  for (const h of c.history) if (!/What are you looking for|welcome to Dialjet|Say a town|Main menu/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
+  // Menus listen for words too (owner, Dec 24), but typed numbers (a ZIP)
+  // are keys only, and nothing typed is ever sent as speech.
+  for (const h of c.history) if (h.gather && Number(h.gather.numDigits) > 1 && !/Say a town|What are you looking for/.test(h.text)) assert.doesNotMatch(h.xml, /input="[^"]*speech/);
   assert.ok(!srv.logs.some((l) => l.includes('speech-used')));
 }));
 

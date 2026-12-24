@@ -31,6 +31,15 @@ const FIXES = [
   [/\b(shkiya|shkeeya|shkee ya|shkee ah|sh key ah|sh kee ah|shkiyah|shkeya)\b/gi, 'shkia'],
   [/\b(so from shema|sof from shema|sof zman shema|soff zman shema|so zman shema|sof zman krias shema)\b/gi, 'latest shema'],
   [/\b(shabbis|shabbas|shabes|shabis|shah bis|sha bos|shab bos)\b/gi, 'shabbos'],
+  // Owner, Dec 24 (A2): "male" for mail, "chopping" for shopping, "men
+  // cha" for mincha, "the man him" for zmanim.
+  [/\b(?:e[ -]?male|e[ -]?males)\b/gi, 'email'],
+  [/^(?:(?:check|read|hear|get|open)(?: my)?|my|any|new|any new|do i have(?: any)?(?: new)?) males?$/gi, (m) => m.replace(/males?$/i, 'mail')],
+  [/^males?$/gi, 'mail'],
+  [/\b(?:male|males) (?:from|today|box|please)\b/gi, (m) => m.replace(/^males?/i, 'mail')],
+  [/\b(?:chopping|shoping|shopping's|chopin|choppin|shop in) (list|lists)\b/gi, 'shopping $1'],
+  [/\b(?:men cha|men ha|men chah|men kah|mench a|mensch a)\b/gi, 'mincha'],
+  [/\b(?:the man him|the man in|the mon him|z man him|zman him|the mon eem|the man eem|the man im|zman im|z man im|semanim|ze manim)\b/gi, 'zmanim'],
   [/\bmy packets\b/gi, 'my packages'],
   [/\bpack ages\b/gi, 'packages'],
   [/\bpack age\b/gi, 'package'],

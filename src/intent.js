@@ -113,7 +113,31 @@ const CANT = [
   [/^(?:do|does|can|could|are|is|will)\s+(?:you|it|dialjet)\b.*\b(individuals?|individual|people'?s?|persons?'?s?|private|home|residential|cell)\b.*\b(phone )?numbers?\b|^(?:do|does|can|could)\s+(?:you|it|dialjet)\b.*\bonly\b.*\bbusiness(?:es)?\b/, 'people'],
 ];
 
+// Words Dialjet listens for, matched by sound when the exact sentence is
+// not understood (owner, Dec 24, A2): "packeges", "minchah", "zmonim".
+const VOCAB = ['email', 'mail', 'packages', 'package', 'shopping', 'mincha', 'maariv', 'shacharis', 'zmanim', 'minyan', 'weather', 'directions', 'flights', 'taxi', 'balance', 'balances', 'budget', 'contacts', 'shabbos', 'candle', 'lighting', 'havdalah', 'shkia', 'sunrise', 'sunset', 'davening', 'kaddish', 'forecast', 'groceries', 'grocery', 'address', 'emails', 'messages', 'inbox', 'tomorrow', 'today', 'tonight', 'yesterday', 'pharmacy', 'shul', 'delivery', 'tracking', 'order', 'orders', 'electric', 'bill', 'bills'];
+const COMMON = new Set(['should', 'would', 'could', 'there', 'their', 'where', 'other', 'about', 'after', 'again', 'below', 'being', 'think', 'thing', 'things', 'today', 'still', 'start', 'store', 'stores', 'please', 'place', 'places', 'phone', 'number', 'later', 'every', 'never', 'maybe', 'balanced', 'tell', 'call', 'mall', 'male', 'meal', 'mile', 'bell', 'ball', 'bull', 'pill', 'hill', 'will', 'well', 'wall', 'fill', 'full', 'shall', 'small', 'order', 'older', 'shoe', 'shoes', 'school', 'schools', 'show', 'shows', 'tax', 'taxes', 'text', 'texts', 'mine', 'minute', 'minutes', 'money', 'many', 'any', 'and', 'the', 'for', 'from', 'with', 'what', 'when', 'have']);
+function closeMatch(t) {
+  const { soundsLike } = require('./heard');
+  let changed = false;
+  const out = t.split(' ').map((w) => {
+    if (w.length < 4 || COMMON.has(w) || VOCAB.includes(w)) return w;
+    const v = VOCAB.find((x) => Math.abs(x.length - w.length) <= 2 && soundsLike(w, x));
+    if (v) { changed = true; return v; }
+    return w;
+  }).join(' ');
+  return changed ? out : '';
+}
 function rules(speech) {
+  const r = rules0(speech);
+  if (r.do !== 'ask' || !r.guess) return r;
+  const t = String(speech || '').toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ').trim();
+  const fixed = closeMatch(t);
+  if (!fixed) return r;
+  const r2 = rules0(fixed);
+  return r2.do === 'ask' ? r : { ...r2, near: 1 };
+}
+function rules0(speech) {
   const raw = String(speech || '').trim();
   // Misheard Jewish words first ("mint cha", "shabbis", "zemanim"), so they
   // work even when the AI is slow or down.
@@ -136,6 +160,12 @@ function rules(speech) {
   if (shulList && !/\b(me|home|here)$/.test(shulList[1])) return { do: 'minyan', prayer: 'n', place: shulList[1] };
   const mq = mailQuestion(raw, t);
   if (mq) return mq;
+  // A bill question ("how much is my electric bill", "when is my Verizon
+  // bill due"): the caller's own bills, never a store price (owner, B2).
+  const bill = t.match(/^(?:(?:how much|what) (?:is|was|are|do i owe on|do i owe for)|when is|when's|is|did i pay|what do i owe on|check|read|tell me)?\s*(?:my|the)\s+(.{2,40}?)\s+bills?(?:\s+(?:due|this month|amount|paid|come in|for this month))?$/)
+    || t.match(/^(?:how much do i owe|what do i owe)\s+(?:to\s+|on\s+|for\s+)?(?:the\s+)?(?!(?:my\s+)?(?:credit\s+)?cards?\b)(.{2,40}?)(?:\s+bill)?$/);
+  if (bill && !/^(shopping|grocery|phone number)$/.test(bill[1]) && !(/\bcards?$/.test(bill[1]) && !/\bbill\b/.test(t))) return { do: 'bill', which: bill[1].replace(/^(?:to|on|for) /, '') };
+  if (/^(?:what are |read |check |tell me |hear )?my bills(?: due| this month| coming up)?$/.test(t)) return { do: 'bill', which: '' };
   // "Call my bank": Money, then call your bank (owner, R6).
   if (/^(?:please )?(?:call|phone|dial|connect me to|get me) (?:my|the) bank(?: please)?$/.test(t)) return { do: 'bankcall' };
   // Short words that mean a key (tester list 8): say it again (repeat),
@@ -333,6 +363,10 @@ function rules(speech) {
   if (/\b(e ?mails?|e-mails?|mail|gmail|inbox|messages)\b/.test(t)) return /\b(do i have|any new|new|read|check|hear|unread)\b/.test(t) ? { do: 'email', read: 1 } : { do: 'email' };
   // "Find Greenbaum pharmacy in Monsey", "look up Moshe Klein": a phone
   // number (owner, Dec 24). "Find a bakery" is a kind of place: not here.
+  // A cut-off sentence ("when is", "how much did I", "add"): ask the
+  // caller to finish it, never guess (owner, Dec 24, A3).
+  const cut = t.match(/^(?:please |so |and |um |uh )*(when is|when are|when does|when do|when did|what time is|what time does|what time|how much did i|how much did|how much is|how much are|how much|how many|where is|where's|where are|what is|what's|who is|who's|add|call|phone|find|send|read|order|buy|check|tell me|give me|remind me|look up|search for|i want|i need|i want to|i need to|can you|could you|please|what about|did|do i have|is there)(?: (?:the|a|an|my|to|for|of|me|it|some|any|on))*$/);
+  if (cut) return { do: 'unfinished', head: cut[1] };
   const look = t.match(/^(?:please )?(?:can you )?(?:find|look up|lookup|search for)\s+(?:me\s+)?(?:the\s+)?(?:phone\s+)?(?:number\s+(?:for|of)\s+)?(.{2,80}?)(?: please)?$/);
   if (look && !/^(?:a|an|some|any|me|out|something|my)\b/.test(look[1])) return { do: 'find', name: look[1] };
   return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
@@ -451,7 +485,7 @@ function alertKind(t) {
   return null;
 }
 
-const KINDS = ['repeat', 'balance', 'sites', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'mailq', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
+const KINDS = ['repeat', 'balance', 'bill', 'sites', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'mailq', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
 async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {

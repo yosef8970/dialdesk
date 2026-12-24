@@ -153,17 +153,31 @@ function createIvr(deps) {
     }
     // A connected call that did not go through: say why first (tester list 8).
     if (dialNote) { text = `${dialNote} ${text}`; dialNote = ''; }
+    const retryLine = shortRetry && !!preNote;
     if (shortRetry && preNote) {
       text = preNote.trim() + (/^(main|say)$/.test(state.s || '') || /press (star|0)/.test(preNote) ? '' : ' Or press star to go back.');
       preNote = '';
     }
     shortRetry = false;
-    const keysOnly = !extra.input || extra.input === 'dtmf';
+    let keysOnly = !extra.input || extra.input === 'dtmf';
+    // "ls" (words pick a key) belongs to this screen only, never the next.
+    if (state.ls) state = { ...state, ls: undefined };
+    // A screen that asks the caller to say something listens for speech
+    // (owner, Dec 24, A1): "Please say what you need again" never waits
+    // for keys only. The main menu always listens.
+    if (keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su)$/.test(state.s || '')) {
+      if (state.s === 'main') { extra = { ...extra, input: 'dtmf speech', timeout: extra.timeout ?? 8, speechTimeout: 2, hints: extra.hints || SAY_HINTS }; keysOnly = false; }
+      // Every one-key menu also listens (owner, Dec 24: "as long as you
+      // talk it should listen"): "repeat", "go back", a key's name
+      // ("packages") or a whole request all work. Typed numbers (a PIN, a
+      // ZIP) stay keys only.
+      else if (!listenNext) { extra = { ...extra, input: 'dtmf speech', timeout: extra.timeout ?? 6, speechTimeout: 2 }; state = { ...state, ls: 1 }; keysOnly = false; if (retryLine) extra.timeout = Math.max(extra.timeout, 8); }
+    }
     if (listenNext && keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su|hc)$/.test(state.s || '')) {
       extra = { ...extra, input: 'dtmf speech', timeout: 10, speechTimeout: 2 };
       state = { ...state, ls: 1 };
       text = `I did not hear a key. You can press a key, or say what you want. ${text}`;
-    } else if (state.ls) state = { ...state, ls: undefined };
+    }
     listenNext = false;
     // Room to speak (tester S2, src/twiml.js): never "auto"; 2 seconds of
     // quiet ends an answer, 3 for long answers, 8 seconds to start.
@@ -484,7 +498,13 @@ function createIvr(deps) {
       const k = require('./menumap').keyFromWords(cap.text || '', speech);
       log('said-key', { found: !!k });
       if (k) { digits = k; speech = ''; s = { ...s, ls: undefined }; }
-      else return sayHeard(mainOf(s), speech, '');
+      else {
+        // One or two words that ask for nothing ("purple"): not caught,
+        // and this screen again, instead of a guess.
+        const r0 = intent.rules(speech);
+        if (r0.do === 'ask' && r0.guess && speech.trim().split(/\s+/).length <= 2) { preNote = 'I did not catch that. '; return render({ ...s, ls: undefined, fs: undefined }); }
+        return sayHeard(mainOf(s), speech, '');
+      }
     }
     // "Did you say X?" (src/confirm.js): 1 goes on with X, 2 asks again and
     // X is never offered again on this call. Anything said is a new answer.
@@ -925,6 +945,9 @@ function createIvr(deps) {
   // have an address, and the confirmation PIN to save a new one.
   ctx.book = async () => (await getBook()).filter((x) => x.line1 && x.city);
   ctx.checkPin = (d) => !!d && session.checkPin(d, stepUpHash);
+  // A whole request said inside a section ("when is mincha in Lakewood" in
+  // the minyan finder): handled like one said at the welcome.
+  ctx.request = (s, speech) => sayHeard(mainOf(s), speech, '');
   ctx.needsPay = needsPay;
 
   // ---------- connecting the caller to another number ----------
@@ -4229,6 +4252,9 @@ function createIvr(deps) {
       case 'directions': return it.place && !/^(home|there|here)$/i.test(it.place) && deps.directions && deps.directions.directionsSaid ? deps.directions.directionsSaid({ ...m }, ctx, it.place) : play(m, ['2', '1'], 'Directions.');
       case 'sites': return SITES_ON ? sitesMenu({ ...m, s: 'g3', sn: it.name ? String(it.name).slice(0, 30) : undefined }) : menu(m, 'The login helper is not set up. To set it up, open your website and go to Money, Bills on websites. ' + MAIN_KEYS);
       case 'balance':
+        // "What bills are due" with no bank linked: the bills from email
+        // and saved website logins (owner, Dec 24, B2).
+        if (it.part === 'bills' && !BAL_ON) return route(m, '', 'my bills', String(req.From || ''), String(req.To || ''));
         if (BAL_ON && it.part === 'ask' && it.ask && deps.store) await deps.store.set(`mq:${m.c || 'x'}`, { q: String(it.ask).slice(0, 300) }, 300).catch(() => {});
         if (BAL_ON) return balMenu({ ...m, s: 'g3', bw: it.part || undefined, bm: it.part === 'store' && it.store ? String(it.store).slice(0, 40) : it.part === 'bank' && it.bank ? String(it.bank).slice(0, 40) : it.part === 'amount' && it.amt ? String(it.amt).slice(0, 7) : (it.part === 'cat' || it.part === 'catbg') && it.cat ? String(it.cat).slice(0, 3) : it.part === 'move' && it.move ? String(it.move).slice(0, 20) : undefined });
         preNote = 'No bank is linked yet. To link one, open your Dialjet website, Money, Banks and budget, and click Link a bank. ';
@@ -4310,6 +4336,42 @@ function createIvr(deps) {
       }
       // "Call a company": the phone finder asks which one.
       case 'call': return /^(?:a |an |the |some )?(?:company|business|store|place|number|someone|somebody)$/.test(it.name || '') ? phoneSay({ ...m, s: 'ask' }) : callByName(m, it.name || '', true);
+      // "How much is my electric bill?" (owner, Dec 24, B2): from the login
+      // helper's amounts and bill emails. Card bills come from the bank,
+      // which asks for the confirmation PIN first.
+      case 'bill': {
+        if (/credit card|card/.test(String(it.which || '')) && BAL_ON) return balMenu({ ...m, s: 'g3', bw: 'cards' });
+        const d = await moneyData(null).catch(() => null);
+        if (!d) return menu(m, `I cannot read your bills right now. ${MAIN_KEYS}`, START_OPTS());
+        const how = !d.billsOn && !d.sites.length ? 'To have Dialjet find your bills, turn on Bills and autopay on your website, under Email and packages, Account alerts. Or save the company login under Money, Bills on websites. ' : '';
+        if (it.which) {
+          const a = moneyLib.billAnswer(it.which, d.alerts, now(), { emailOn: d.billsOn, sites: d.sites });
+          log('say', { do: 'bill', found: a.found });
+          return menu(m, `${a.text}${a.found ? '' : how}For all your bills, say my bills. Or say what you need.`, START_OPTS());
+        }
+        log('say', { do: 'bill', all: 1 });
+        const all = moneyLib.billsSay(d.alerts, [], now(), { emailOn: d.billsOn, sites: d.sites });
+        return menu(m, `${all} ${/turn on Bills and autopay/.test(all) ? '' : how}Or say what you need.`, START_OPTS());
+      }
+      // A cut-off sentence: ask the caller to finish it (owner, Dec 24, A3).
+      case 'unfinished': {
+        const h = String(it.head || '');
+        const ex = /^when/.test(h) ? 'When is what? For example, when is mincha, or when is my package coming.'
+          : /^what time/.test(h) ? 'What time is what? For example, what time is shkia today.'
+          : /^how much did/.test(h) ? 'How much did you what? For example, how much did I spend at ShopRite last week.'
+          : /^how (much|many)/.test(h) ? 'How much is what? For example, how much is my bank balance, or how much are paper towels.'
+          : /^where/.test(h) ? 'Where is what? For example, where is my package, or where is the nearest pharmacy.'
+          : /^(what|who)/.test(h) ? `${h.replace(/^./, (c) => c.toUpperCase())} what? For example, what is the weather tomorrow.`
+          : /^add/.test(h) ? 'Add what? For example, add milk to my list.'
+          : /^(call|phone)/.test(h) ? 'Call who? For example, call ShopRite, or call Avi.'
+          : /^(find|look up|search for)/.test(h) ? 'Find what? For example, find Main Street Pharmacy in Monsey.'
+          : /^send/.test(h) ? 'Send what? For example, send an email to Avi.'
+          : /^(read|check)/.test(h) ? 'Read what? For example, read my email, or check my packages.'
+          : /^(order|buy)/.test(h) ? 'Order what? For example, order paper towels.'
+          : 'Please finish the sentence. For example, when is mincha, read my email, or call ShopRite.';
+        log('say', { do: 'unfinished' });
+        return sayWhat(s, `${ex} `, true);
+      }
       case 'find': return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
       case 'chat': return it.name ? support.key({ ...m, s: 'sr' }, sctx, '', String(it.name).replace(/\b[a-z]/g, (c) => c.toUpperCase())) : play(m, ['4', '3']);
       case 'ask': return askHeard({ ...m, s: 'asksay' }, it.q || speech, '');
