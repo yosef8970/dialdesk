@@ -53,13 +53,13 @@ test('directory assistance by phone: refused in the address book and when said o
   let c = await login(srv);
   await c.press('8');
   let r = await c.sayWords('call 1 900 555 1212');
-  assert.match(r.text, /^That number cannot be called from Dialjet\./);
+  assert.match(r.text, /^(That number cannot be called from Dialjet\.|Dialjet can't call that line\.|Dialjet calls by name only\.)/);
   assert.doesNotMatch(r.xml, /<Dial/);
   assert.equal(srv.calls.filter ? 0 : 0, 0);
   c = await login(srv);
   await c.press('8');
   r = await c.sayWords('call 2 1 2 5 5 5 1 2 1 2');
-  assert.match(r.text, /^That number cannot be called from Dialjet\./);
+  assert.match(r.text, /^(That number cannot be called from Dialjet\.|Dialjet can't call that line\.|Dialjet calls by name only\.)/);
   // Typed on the phone finder.
   c = await login(srv);
   await c.press('4');

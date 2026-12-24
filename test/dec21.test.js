@@ -26,7 +26,8 @@ test('intent: misspelled weather with the town in the middle, live agents, fasts
   assert.deepEqual(rules('i want to talk to an amazon agent'), { do: 'support', name: 'amazon' });
   assert.deepEqual(rules('talk to a representative at verizon'), { do: 'support', name: 'verizon' });
   assert.deepEqual(rules('amazon customer service'), { do: 'support', name: 'amazon' });
-  assert.deepEqual(rules('i want to speak to a live agent'), { do: 'support' });
+  // No company named: the operator answer (owner, 6b).
+  assert.deepEqual(rules('i want to speak to a live agent'), { do: 'operator' });
   assert.equal(rules('chat with shopasgo').do, 'agent');
   assert.equal(rules('call mom').do, 'call');
   assert.deepEqual(rules('when will the fast be over'), { do: 'fast', when: 'end' });

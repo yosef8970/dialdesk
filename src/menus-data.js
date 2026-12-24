@@ -352,7 +352,7 @@ module.exports = [
    "4",
    "1"
   ],
-  "says": "Call someone. Say the name, like Main Street Pharmacy in Monsey, or type the phone number, 10 digits. To go back, press star.",
+  "says": "Call someone. Say the name of a person in your address book, or a business, like Main Street Pharmacy in Monsey. To go back, press star.",
   "help": "",
   "needs": "",
   "keys": []

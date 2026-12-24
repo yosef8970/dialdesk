@@ -149,7 +149,9 @@ function cleanCar(x) {
   if (!x || !x.name) return null;
   const name = clip(x.name, 30);
   const number = String(x.number || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-  if (!name || !/^[2-9]\d{9}$/.test(number) || require('./decency').badNumber(number)) return null;
+  const dec = require('./decency');
+  // Blocked lines (AI, chat, dating, adult, psychic, betting) can't be saved (Part 9).
+  if (!name || !/^[2-9]\d{9}$/.test(number) || dec.badNumber(number) || dec.badName(name)) return null;
   const website = /^https:\/\/[^\s<>"']+$/.test(String(x.website || '')) ? String(x.website).slice(0, 200) : '';
   return website ? { name, number, website } : { name, number };
 }

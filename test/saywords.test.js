@@ -53,7 +53,7 @@ test('repeat, cancel, stop, operator, shabbos time, a kosher restaurant and my f
     const want = [
       [['repeat', 'repeat that', 'say that again', 'what', 'huh'], /^Main menu\. (?:How may I help you\?|Say what you need, or press a key\.)/],
       [['cancel', 'stop'], /^Main menu\./],
-      [['operator'], /^Help\./],
+      [['operator'], /^This is your own Dialjet, so there's no operator here\./],
       [['what time is shabbos', 'shabbos time'], /^Shabbos/],
       [['find a kosher restaurant'], /ZIP code/],
       [['is my flight on time'], /^Flights/],

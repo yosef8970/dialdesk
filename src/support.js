@@ -181,7 +181,8 @@ function createSupport({ log = () => {} } = {}) {
   }
 
   // After the call to the company: did it work?
-  const FB = 'Did you reach a person? If yes, press 1. If no, press 2. To type a better number for them, press 3. To skip, press star.';
+  // No typed phone numbers are saved (owner, Part 9b), so no "better number" tip.
+  const FB = 'Did you reach a person? If yes, press 1. If no, press 2. To skip, press star.';
   function feedback(s, ctx, pre = '') {
     const c = byId(s.si);
     return ctx.menu({ ...s, s: 'srfb' }, `${pre}Back from ${c ? c.name : 'the call'}. ${FB}`, { timeout: 8 });
@@ -196,19 +197,13 @@ function createSupport({ log = () => {} } = {}) {
       log('support', { step: 'feedback', ok: k === '1' });
       return options(s, ctx, 'Thank you. ');
     }
-    if (k === '3') return ctx.menu({ ...s, s: 'srtip' }, `Type the better number for ${c.name}, 10 digits. To go back, press star.`, { numDigits: 10, timeout: 12 });
     return feedback(s, ctx, 'That key is not an option. ');
   }
   async function tipKey(s, ctx, k) {
     const c = byId(s.si);
     if (!c || k === '*') return c ? feedback(s, ctx) : ctx.back(s);
-    const d = String(k).replace(/^1(?=\d{10}$)/, '');
-    if (!/^[2-9]\d{9}$/.test(d)) return ctx.menu(s, 'That is not a full phone number. Type 10 digits, or press star.', { numDigits: 10, timeout: 12 });
-    const box = (await ctx.store.get('srtips').catch(() => null)) || {};
-    const tips = [...(box.tips || []), { id: c.id, name: c.name, number: d, at: ctx.today() }].slice(-30);
-    await ctx.store.set('srtips', { tips }, 365 * 86400).catch(() => {});
-    log('support', { step: 'tip' });
-    return options(s, ctx, 'Thank you. It is saved as a tip on your website, under Services. It is not used until it is checked. ');
+    // Old calls that were on this screen: nothing is saved.
+    return feedback(s, ctx);
   }
 
   function key(s, ctx, digits, speech) {
@@ -238,7 +233,7 @@ function createSupport({ log = () => {} } = {}) {
       case 'srfb': return feedback(s, ctx, pre);
       case 'srmok': return messageKey(s, ctx, '');
       case 'srmsg': return ctx.menu(s, pre + 'Say your message after the tone, or press star to cancel.', MSG);
-      case 'srtip': return ctx.menu(s, pre + 'Type the better number, 10 digits. To go back, press star.', { numDigits: 10, timeout: 12 });
+      case 'srtip': return feedback(s, ctx, pre);
       case 'srdm': return key(s, ctx, '', '');
       default: return ask(s, ctx, pre);
     }

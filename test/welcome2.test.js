@@ -81,7 +81,7 @@ test('C1: email questions, one rate, orders and packages, a person with no numbe
     assert.match(r.text, /^My orders and packages\./);
     assert.match(r.text, /packages from your email, press 3/);
     const x = await welcome(srv, 'call Jane');
-    assert.match(x.r.text, /I do not have a phone number for Jane\. To look it up, press 1\./);
+    assert.match(x.r.text, /^Dialjet can call businesses by name\. To call a person, please dial them from your own phone\./);
     assert.ok(!x.r.dial, 'nothing is dialed from the welcome');
   } finally { await srv.close(); }
 });

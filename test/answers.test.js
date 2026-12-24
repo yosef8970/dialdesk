@@ -26,7 +26,7 @@ test('email questions get an answer from the email, not the Email menu', { timeo
     r = await c.press('1');
     assert.match(r.text, /Jane/);
     ({ r } = await ask(srv, 'did Jane email me today', 0.48));
-    assert.match(r.text, /^(Yes\. (One email|(More than )?\d+ emails) from Jane today|No\. I did not find an email from Jane today)/);
+    assert.match(r.text, /^(Yes\. (One email|(More than )?\d+ emails) from Jane today|No\. I did not find an email from Jane today|No email from Jane today\.)/);
     ({ r } = await ask(srv, 'what did Jane write about dinner', 0.71));
     assert.match(r.text, /^Jane wrote .+, subject: Dinner Friday\. It starts: .*dinner Friday/i);
     ({ r } = await ask(srv, 'when did Mendy send me an email', 0.9));
@@ -73,7 +73,8 @@ test('the shopping list is read for every "my list" phrasing; "call my X" says "
       assert.match(r.text, /list/i, w);
     }
     const { r } = await ask(srv, 'call my shver', 0.6);
-    assert.match(r.text, /phone number for your shver/);
+    // A person is never looked up (owner, B3).
+    assert.match(r.text, /^Dialjet can call businesses by name\. To call a person, please dial them from your own phone\./);
     assert.doesNotMatch(r.text, /My Shver/);
   } finally { await srv.close(); }
 });

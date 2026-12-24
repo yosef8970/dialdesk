@@ -86,6 +86,14 @@ function fakeGoogle(mailbox, calls) {
   return async function fetchImpl(url, init = {}) {
     calls.push({ url: String(url), method: init.method || 'GET', body: init.body ? String(init.body) : '', headers: init.headers || {} });
     const u = new URL(url);
+    // "Flaky" mode (owner, 10a): outside services sometimes answer with
+    // junk or an error. calls.flaky is the share of answers spoiled (0 to 1).
+    if (calls.flaky && u.host !== 'oauth2.googleapis.com' && calls.rand() < calls.flaky) {
+      const pick = Math.floor(calls.rand() * 3);
+      if (pick === 0) return { ok: false, status: 502, headers: new Map(), json: async () => { throw new SyntaxError('junk'); }, text: async () => '<html>junk' };
+      if (pick === 1) return { ok: true, status: 200, headers: new Map(), json: async () => { throw new SyntaxError('junk'); }, text: async () => '<html>junk' };
+      throw new Error('network down');
+    }
     const maps = fakeMaps(u, init, calls);
     if (maps) return maps;
     const today = fakeToday(u, init);
@@ -360,6 +368,9 @@ function json(obj, status = 200) {
 // ---- simulated phone call ----
 async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, store, client, wrapFetch } = {}) {
   const calls = [];
+  // A repeatable random source for flaky mode.
+  let seed = 12345;
+  calls.rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
   const logs = [];
   const env = {
     DIALDESK_BASE_URL: BASE,
@@ -428,7 +439,10 @@ class Call {
     this.history.push(r);
     if (r.action) this.next = r.action;
     // Like Twilio: follow <Redirect> (after "One moment") and join what is said.
-    const red = xml.match(/<Redirect[^>]*>([^<]+)<\/Redirect>/);
+    // A Redirect after a Gather only runs if the Gather fails (owner, 8c).
+    const red = /<Gather[\s>]/.test(xml) ? null : xml.match(/<Redirect[^>]*>([^<]+)<\/Redirect>/);
+    const backupUrl = /<Gather[\s>]/.test(xml) && (xml.match(/<\/Gather><Redirect[^>]*>([^<]+)<\/Redirect>/) || [])[1];
+    if (backupUrl) this.backup = unesc(backupUrl); else this.backup = null;
     if (red) this.next = unesc(red[1]);
     if (red && (this.hops = (this.hops || 0) + 1) < 12) {
       const r2 = await this.post(unesc(red[1]), {});

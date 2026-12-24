@@ -12,7 +12,7 @@ async function say(srv, words, conf = 0.6) {
   await c.dial(); await c.press(PIN);
   return { c, r: await c.sayWords(words, conf) };
 }
-const PEOPLE = /cannot look up a person's home or cell phone number, because those are private\. To call a person, add them to your address book on your website/;
+const PEOPLE = /cannot look up a person's home or cell phone number, because those are private\. Dialjet can call businesses by name\. To call a person, please dial them from your own phone/;
 
 test('"a list of shuls in Lakewood", even heard as schools or shoes, is the shuls there, never the shopping list', async () => {
   for (const w of ['give me a list of shuls in lakewood', 'give me a list of schools in Lakewood', 'give me a list of shoes in lakewood', 'list of shuls in Monsey']) {
@@ -63,7 +63,7 @@ test('a question is answered, at the main menu and in the phone finder, never se
     await c.press('4'); await c.press('1');
     const r = await c.sayWords('do you only know businesses or also individual phone numbers', 0.7);
     assert.match(r.text, PEOPLE);
-    assert.match(r.text, /Now, say the name of a business, or type a phone number\./);
+    assert.match(r.text, /Now, say the name of a business\./);
   } finally { await srv.close(); }
 });
 

@@ -21,6 +21,7 @@ const net = require('./net');
 const { speakPeriod } = require('./weather');
 const { lookupZip, sayDigits, findTown, nearestZip } = require('./zips');
 const decency = require('./decency');
+const blocklist = require('./blocklist');
 const { createGuard, stepUpFresh } = require('./security');
 const { createAudit } = require('./connectors/audit');
 const alertsLib = require('./connectors/alerts');
@@ -195,7 +196,11 @@ function createIvr(deps) {
     // No screen is speech only (owner, Dec 23): keys always work too, so
     // star always goes back.
     if (extra.input === 'speech') extra = { ...extra, input: 'dtmf speech' };
-    return T.response(T.gather(speak(state, text), { action: url(keysOnly && (extra.input || 'dtmf') === 'dtmf' && (extra.numDigits ?? 1) === 1 && /press \d/i.test(text) && !NO_BACK.test(state.s || '') ? { ...state, gk: 1 } : state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints, speechKind: extra.speechKind, long: extra.long, hebrew: extra.hebrew, quick: extra.quick }));
+    if (noSpeechNow) { extra = { ...extra, input: 'dtmf', hints: undefined, speechTimeout: undefined, speechKind: undefined, long: undefined, hebrew: undefined }; state = { ...state, ls: undefined }; }
+    // If Twilio's speech listener fails, it goes on to the next verb: the
+    // same screen again, keys only (owner, 8c), never a dead call.
+    const backup = extra.input && extra.input.includes('speech') ? [T.redirect(url({ ...state, ko: 1 }))] : [];
+    return T.response(T.gather(speak(state, text), { action: url(keysOnly && (extra.input || 'dtmf') === 'dtmf' && (extra.numDigits ?? 1) === 1 && /press \d/i.test(text) && !NO_BACK.test(state.s || '') ? { ...state, gk: 1 } : state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints, speechKind: extra.speechKind, long: extra.long, hebrew: extra.hebrew, quick: extra.quick }), ...backup);
   }
 
   function goodbye(state, text = 'Goodbye.') {
@@ -212,6 +217,8 @@ function createIvr(deps) {
   // line to say before a screen asked again (src/confirm.js).
   let heardNote = '';
   let preNote = '';
+  // This request came from a failed speech listener: keys only now (8c).
+  let noSpeechNow = false;
   let helpCapture = null;
   // A missed answer: the short line only, not the whole screen again
   // (owner, Dec 23: "it restarts the list"). Silence on a keys-only menu:
@@ -267,12 +274,21 @@ function createIvr(deps) {
       if (!ctx.cur) return goodbye({}, 'Sorry, something is slow right now. Please call again in a minute. Goodbye.');
       const st = { ...ctx.cur, bs: undefined, kq: undefined, go: undefined, rt: undefined };
       return menu({ ...st, s: 'main' }, `${SLOW_SAY} Main menu. ${MAIN_KEYS}`);
-    }, (e) => { clearTimeout(timer); throw e; });
+    }, (e) => {
+      clearTimeout(timer);
+      // One screen failing never ends a signed-in call (owner, 10a): back to
+      // the main menu. Only the PIN step (configuration) may end the call.
+      if (!ctx.cur || (e && e.kind === 'config')) throw e;
+      const at = (/([\w.-]+\.js):(\d+)/.exec(String((e && e.stack) || '').split('\n').slice(1).join(' ')) || []).slice(1, 3).join(':');
+      log('screen-error', { step: ctx.cur.s || '', kind: (e && (e.kind || e.name)) || 'error', at });
+      const st = { ...ctx.cur, bs: undefined, kq: undefined, go: undefined, rt: undefined, sp: undefined };
+      return menu({ ...st, s: 'main' }, `Sorry, something went wrong with that. Main menu. ${MAIN_KEYS}`);
+    });
   }
   async function handleIn(req) {
     started = Date.now();
     saidHead = '';
-    heardNote = ''; preNote = ''; shortRetry = false; listenNext = false;
+    heardNote = ''; preNote = ''; shortRetry = false; listenNext = false; noSpeechNow = false;
     spokeNow = !String(req.Digits ?? '').trim() && !!String(req.SpeechResult || '').trim();
     dialNote = req.t ? DIAL_NOTE[String(req.DialCallStatus || '')] || '' : '';
     const callSid = String(req.CallSid || '');
@@ -314,6 +330,10 @@ function createIvr(deps) {
       return goodbye({}, d.reason.includes('expired') ? 'Your session has expired. Please call again. Goodbye.' : 'Goodbye.');
     }
     let st = d.state;
+    if (st.ko) {
+      st = { ...st, ko: undefined };
+      if (!digits && !speech) { noSpeechNow = true; log('gather-failed', { step: st.s || '', code: String(req.ErrorCode || '').slice(0, 6) }); }
+    }
     // A keys-only menu's own timeout (not a redirect after "One moment").
     const gk = !!st.gk;
     if (st.gk) st = { ...st, gk: undefined };
@@ -353,6 +373,7 @@ function createIvr(deps) {
         if (e.kind === 'api' && !retried) return goOn({ ...st, gr: 1 }, 'Still loading. One more moment.');
         if (e.kind === 'not-connected') return menu({ ...next, s: 'main' }, notConnected(next.s) + MAIN_KEYS);
         if (e.kind === 'slow' || net.wasSlow()) return menu({ ...next, s: 'main' }, slowText(next.s) + 'Back at the main menu. ' + MAIN_KEYS);
+        if (isMail(next.s, e)) return mailDown(next);
         return menu({ ...next, s: 'main' }, 'Sorry, that service is slow to answer right now. Please try again in a minute. Back at the main menu. ' + MAIN_KEYS);
       }
     }
@@ -381,12 +402,21 @@ function createIvr(deps) {
     // Silence handling for every authenticated menu.
     if (!digits && !speech) {
       const n = (st.n || 0) + 1;
+      // Owner, 6c: "Are you still there?" once before hanging up.
+      if (n >= MAX_SILENCE && !st.still) {
+        log('say', { step: 'still-there' });
+        return menu({ ...st, n, still: 1 }, 'Are you still there? To keep going, press any key or say yes.', { input: 'dtmf speech', numDigits: 1, timeout: 8, speechTimeout: 'auto', hints: 'yes, yeah, I am here' });
+      }
       if (n >= MAX_SILENCE) {
         log('hangup', { reason: 'silence' });
         return goodbye(st, 'I did not hear anything. Goodbye.');
       }
       if (n === 1 && gk) listenNext = true;
       return render({ ...st, n }, { reprompt: true });
+    }
+    if (st.still) {
+      st = { ...st, still: undefined, n: 0 };
+      if (!digits || /^(?:yes|yeah|yep|i'?m here|i am here|still here|here)\b/i.test(String(speech || '').trim()) || digits) return render(st, { reprompt: true });
     }
     // Star twice, quickly: the main menu, from anywhere.
     const star2 = Number(cfg.starTwiceMs) || 0;
@@ -576,6 +606,7 @@ function createIvr(deps) {
       if (e.kind === 'api' && !s.rtd && digits) return goOn({ ...s, rt: digits });
       if (e.kind === 'not-connected') return menu({ ...s, s: 'main', rtd: undefined }, notConnected(s.s, digits) + MAIN_KEYS);
       if (e.kind === 'slow' || net.wasSlow()) return menu({ ...s, s: 'main', rtd: undefined }, slowText(s.s) + 'Back at the main menu. ' + MAIN_KEYS);
+      if (isMail(s.s, e)) return mailDown({ ...s, rtd: undefined });
       return menu({ ...s, s: 'main', rtd: undefined }, (e.kind === 'api' ? 'Sorry, that service is slow to answer right now. Please try again in a minute. ' : 'Sorry, something went wrong reaching that service. ') + 'Back at the main menu. ' + MAIN_KEYS);
     }
   }
@@ -2230,19 +2261,22 @@ function createIvr(deps) {
   }
   // Add a car service by phone: say its name, type its number.
   function carAddAsk(s, pre = '') {
-    return menu({ ...s, s: 'caradd', cn: undefined }, pre + 'Say the name of the car service, like Lakeway.', { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto' });
+    // No numbers by phone (owner, Part 9): said at once, not after the name.
+    return carMenu({ ...s, cn: undefined }, pre + "Dialjet calls by name only, so a car service's number is added on your website, on the Getting around page. Then just say its name here. ");
   }
   async function carAddName(s, speech, k) {
     if (k === '*') return carMenu(s);
     const name = String(speech || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30);
     if (!name) return carAddAsk(s, 'I did not catch the name. ');
     if (decency.badName(name)) return carMenu(s, 'I am sorry, I cannot add that. ');
-    return menu({ ...s, s: 'carnum', cn: name }, `${name}. Type its 10 digit phone number.`, { numDigits: 10, timeout: 12 });
+    // No typed phone numbers (owner, Part 9): added on the website.
+    return carMenu({ ...s, cn: undefined }, `Dialjet calls by name only, so a car service's number is added on your website, on the Getting around page. Then just say ${name} here. `);
   }
   async function carAddNum(s, k) {
     if (k === '*') return carMenu({ ...s, cn: undefined });
+    // Old calls on this screen: typed numbers are no longer saved (Part 9).
+    if (k !== '__never__') return carMenu({ ...s, cn: undefined }, 'Dialjet calls by name only, so a car service is added on your website. ');
     const n = String(k || '').replace(/\D/g, '');
-    if (!/^\d{10}$/.test(n) || decency.badNumber(n)) return menu(s, 'That is not a phone number I can call. Type the 10 digit number again, or press star.', { numDigits: 10, timeout: 12 });
     if (!deps.store) return carMenu(s, 'Saving is not set up on this line. ');
     let mine = [];
     try { mine = (await deps.store.get('mycars')) || []; } catch { mine = []; }
@@ -2425,7 +2459,7 @@ function createIvr(deps) {
   async function agentKey(s, k) {
     if (k === '*') return errMenu(s);
     if (!AGENTS) return errMenu(s, NO_AGENTS);
-    if (k === '8') return menu({ ...s, s: 'agtadd', cn: undefined }, 'Say the name of the agent service, like Shopasgo.', { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto' });
+    if (k === '8') return agentMenu({ ...s, cn: undefined }, "Dialjet calls by name only, so an agent service's number is added on your website. Then just say its name here. ");
     const a = (await getAgents())[Number(k) - 1];
     if (!a) return agentMenu(s, 'That key is not an option. ');
     log('agent', { step: 'connect' });
@@ -2436,12 +2470,12 @@ function createIvr(deps) {
     const name = String(speech || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 30);
     if (!name) return menu({ ...s, s: 'agtadd' }, 'I did not catch the name. Say the name of the agent service.', { input: 'dtmf speech', timeout: 6, speechTimeout: 'auto' });
     if (decency.badName(name)) return agentMenu(s, 'I am sorry, I cannot add that. ');
-    return menu({ ...s, s: 'agtnum', cn: name }, `${name}. Type its 10 digit phone number.`, { numDigits: 10, timeout: 12 });
+    return agentMenu({ ...s, cn: undefined }, `Dialjet calls by name only, so an agent service's number is added on your website. Then just say ${name} here. `);
   }
   async function agentAddNum(s, k) {
     if (k === '*') return agentMenu({ ...s, cn: undefined });
+    if (k !== '__never__') return agentMenu({ ...s, cn: undefined }, 'Dialjet calls by name only, so an agent service is added on your website. ');
     const n = String(k || '').replace(/\D/g, '');
-    if (!/^\d{10}$/.test(n) || decency.badNumber(n)) return menu(s, 'That is not a phone number I can call. Type the 10 digit number again, or press star.', { numDigits: 10, timeout: 12 });
     if (!deps.store) return agentMenu(s, 'Saving is not set up on this line. ');
     let mine = [];
     try { mine = (await deps.store.get('myagents')) || []; } catch { mine = []; }
@@ -2927,6 +2961,12 @@ function createIvr(deps) {
     if (!FWD_TO.length) return emailHome(s, 'No one with an email address is in your address book yet. ');
     return deps.store ? putDraft(s, {}).then(() => letterSay({ ...s, ew: 1 })) : emailHome(s, 'Writing email is not set up yet. ');
   }
+  // The email script answered with junk or an error, even after a second
+  // try (owner, 10a): say so and stay on the Email menu; other keys work.
+  const isMail = (step, e) => !!(e && (e.name === 'GmailError' || /^gmail /.test(String(e.message || '')) || /^(e|mail|msg|pk|search)/.test(String(step || '')) || /\b(gmail|mailscript|scriptmail)\.js/.test(String(e.stack || ''))));
+  function mailDown(s) {
+    return menu({ ...s, s: 'emenu', ids: undefined, i: undefined, k: undefined }, `I can't reach your email right now. Please try again in a minute. ${EMAIL_KEYS} To go back, press star.`);
+  }
   async function emailHome(s, pre = '') {
     const [{ ids, more }, rp] = await Promise.all([deps.gmail.list(NEW_MAIL), resumePoint()]);
     const n = ids.length;
@@ -3009,6 +3049,28 @@ function createIvr(deps) {
         const about = niceSubject(sent.msg.subject);
         if (back) return done(`Yes. ${who} replied ${at(back.msg.date)}, subject: ${niceSubject(back.msg.subject)}.`);
         return done(`No, ${who} has not replied to your email from ${at(sent.msg.date)}, about ${about}.`);
+      }
+      // "Today" and "yesterday" are days in New York, not the last 24 hours
+      // (owner, C2): only emails from that day count.
+      if ((it.when === 'today' || it.when === 'yesterday') && it.ask !== 'about') {
+        const nyDay = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+        const want = nyDay(now() - (it.when === 'yesterday' ? 86400000 : 0));
+        const g = await deps.gmail.list(`${from} newer_than:3d`);
+        const msgs = [];
+        for (const id of g.ids.slice(0, 6)) msgs.push(await deps.gmail.get(id));
+        const day = msgs.filter((x) => x && x.date && nyDay(x.date) === want).sort((x, y) => y.date - x.date);
+        log('mailq', { ask: it.ask || 'last', found: day.length > 0, day: it.when });
+        if (!day.length) {
+          let last = msgs.filter((x) => x && x.date).sort((x, y) => y.date - x.date)[0];
+          if (!last) { const any = await first(from); last = any && any.msg; }
+          return done(`No email from ${who} ${it.when}.${last ? ` The last one came ${at(last.date)}.` : ''}`);
+        }
+        const sub0 = niceSubject(day[0].subject);
+        if (it.ask === 'what') {
+          const line = String(day[0].text || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s/).find((x) => x.trim().length > 15) || '';
+          return done(`${who} wrote ${at(day[0].date)}, subject: ${sub0}.${line ? ` It starts: ${line.slice(0, 200)}` : ''}`, `${from} ${when}`);
+        }
+        return done(`Yes. ${day.length > 1 ? `${day.length} emails from ${who} ${it.when}. The newest` : `One email from ${who} ${it.when}. It`} came ${at(day[0].date)}, subject: ${sub0}.`, `${from} ${when}`);
       }
       const q = [from, when, it.ask === 'about' && it.about ? gq(it.about) : ''].filter(Boolean).join(' ');
       const got = await first(q);
@@ -3428,11 +3490,11 @@ function createIvr(deps) {
   // store). What the caller said stays in Sync for this call only.
   const PF_KEY = (s) => 'pfq:' + s.c;
   function phoneSay(s, pre = '') {
-    if (!deps.directions || !deps.directions.lookup) return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Finding a phone number by name needs Google Maps, on your website, on the Connections page. To call a number you know, type it now, 10 digits. To go back, press star.', { numDigits: 10, timeout: 10 });
+    if (!deps.directions || !deps.directions.lookup) return menu({ ...s, s: 'pfsay', pn: undefined }, pre + 'Finding a phone number by name needs Google Maps, on your website, on the Connections page. To go back, press star.');
     const find = s.pk === 'f';
     return menu({ ...s, s: 'pfsay', pn: undefined }, pre + (find
       ? `Find a phone number. Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name.${deps.directions && deps.directions.startBiz ? ' To find who a phone number belongs to, press 1.' : ''} To go back, press star.`
-      : 'Call someone. Say the name, like Main Street Pharmacy in Monsey, or type the phone number, 10 digits. To go back, press star.'), { ...ASK_SAY, input: 'dtmf speech', numDigits: 10, hints: BUSINESS_HINTS });
+      : 'Call someone. Say the name of a person in your address book, or a business, like Main Street Pharmacy in Monsey. To go back, press star.'), { ...ASK_SAY, input: 'dtmf speech', numDigits: 1, hints: BUSINESS_HINTS });
   }
   // What was said to the phone finder, cleaned (owner, Dec 24): "first
   // name Moshe, last name Klein" is one person's name, and "find the
@@ -3444,25 +3506,22 @@ function createIvr(deps) {
   }
   // A question to Dialjet, not a name ("do you only know businesses?").
   const FINDER_Q = /^(?:do|does|can|could|are|is|will|would|what|which|how|why|who)\s+(?:you|it|dialjet|this|i)\b/i;
-  const PEOPLE_LINE = "I find phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. I cannot look up a person's home or cell phone number, because those are private. To call a person, add them to your address book on your website, then just say their name. ";
+  const PEOPLE_LINE = "I find phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. I cannot look up a person's home or cell phone number, because those are private. Dialjet can call businesses by name. To call a person, please dial them from your own phone. ";
   const BIZ_WORD = /\b(pharmacy|drug|store|shop|market|supermarket|bakery|pizza|restaurant|cafe|grill|deli|butcher|bank|school|yeshiva|shul|synagogue|office|clinic|doctor|dr|dentist|hospital|center|centre|inc|llc|corp|company|services?|cleaners|salon|repair|auto|motors|hardware|supply|supplies|plumbing|plumber|electric|electrician|insurance|realty|law|lawyer|attorney|hotel|travel|agency|club|gym|studio|library|airport|station|taxi|cab|car service|transportation|seforim|judaica|furniture|appliances?|optical|optician|vision|urgent care|lab|labs|fitness|camp|hall|catering|caterer|wigs?|sheitels?)\b/i;
   async function phoneHeard(s, speech, k) {
     if (k === '*') return askMenu(s);
     // Find a number, 1: who a phone number belongs to (Google Maps).
     if (k === '1' && s.pk === 'f' && deps.directions && deps.directions.startBiz) return deps.directions.startBiz({ ...s, pk: undefined }, ctx);
-    if (/^\d{10,11}$/.test(k)) {
-      const d = k.replace(/^1(?=\d{10}$)/, '');
-      if (!/^[2-9]\d{9}$/.test(d)) return phoneSay(s, 'That is not a full phone number. ');
-      if (!cfg.connect) return askMenu(s, 'Connecting calls is turned off on your website, in Settings. ');
-      log('phone-find', { step: 'typed' });
-      return connect({ ...s, s: 'ask' }, d, 'that number') || phoneSay(s, 'I cannot call that number from here. ');
-    }
+    // Calls by name only (owner, Part 9): typed digits are never dialed.
+    if (/^\d{2,}$/.test(k)) { log('phone-find', { step: 'digits' }); return phoneSay(s, NAME_ONLY); }
+    if (/^\d$/.test(k) && !(k === '1' && s.pk === 'f')) return phoneSay(s, 'That key is not an option. ');
     if (!deps.directions || !deps.directions.lookup) return askMenu(s);
     if (!speech) return phoneSay(s, 'I did not hear a name. ');
     if (is911(speech)) { log('phone-find', { step: 'emergency' }); return askMenu(s, EMERGENCY); }
+    if (blocklist.blockedName(speech)) { log('decency', { what: 'blocked-line' }); return askMenu(s, blocklist.SAY); }
     const saidNum = spokenNumber(speech);
-    if (saidNum && decency.badNumber(saidNum)) { log('decency', { what: 'dial-said' }); return askMenu(s, BLOCKED_SAID); }
-    if (decency.badText(speech) || decency.badName(speech)) { log('decency', { what: 'phone-find' }); return askMenu(s, 'I am sorry, I cannot help with that on this line. '); }
+    if (saidNum) { log('phone-find', { step: 'said-digits' }); return blocklist.blockedNumber(saidNum) || decency.badNumber(saidNum) ? askMenu(s, blocklist.SAY) : phoneSay(s, NAME_ONLY); }
+    if (decency.badText(speech) || decency.badName(speech)) { log('decency', { what: 'phone-find' }); return askMenu(s, s.pk === 'f' ? 'I am sorry, I cannot help with that on this line. ' : blocklist.SAY); }
     // "yes", "no", "thank you": not a business name. Ask again.
     if (/^(?:(?:yes|yeah|yep|yup|no|nope|nah|ok(?:ay)?|sure|thank you|thanks|hello|hi|um+|uh+|right|correct|great|good|fine)\b[ ,.!]*){1,3}(?:very much|so much)?$/i.test(speech.trim())) {
       log('phone-find', { step: 'filler' });
@@ -3472,7 +3531,7 @@ function createIvr(deps) {
     const cleaned = finderWords(speech);
     if (FINDER_Q.test(cleaned)) {
       log('phone-find', { step: 'question' });
-      return phoneSay(s, PEOPLE_LINE + 'Now, say the name of a business, or type a phone number. ');
+      return phoneSay(s, PEOPLE_LINE + 'Now, say the name of a business. ');
     }
     if (cleaned) speech = cleaned;
     // Someone in the address book ("call ShopRite"): call them, no search.
@@ -3545,11 +3604,17 @@ function createIvr(deps) {
     const m = String(r.text || '').replace(/\b1[-. ]?(?=\(?\d{3})/g, '').match(/\(?(\d{3})\)?[-. ]?(\d{3})[-. ]?(\d{4})\b/);
     log('phone-find', { step: 'web', found: !!m });
     if (m && (decency.badText(r.text) || decency.badName(d.q))) return askMenu(s, 'I am sorry, I cannot help with that on this line. ');
+    // AI, chatbot, chat and dating lines found on the web are never offered (Part 9d).
+    if (m && (blocklist.blockedNumber(m[1] + m[2] + m[3]) || decency.badNumber(m[1] + m[2] + m[3]) || /\b(chat ?bot|a\.?i\.? (assistant|chat|line)|chatgpt|artificial intelligence)\b/i.test(r.text))) { log('decency', { what: 'web-line' }); return askMenu(s, blocklist.SAY); }
     if (!m) return phoneSay(s, 'I could not find an official phone number for that on the web. Try saying it another way. ');
     const name = d.q.replace(/\b(phone|number|customer service|the)\b/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'That company';
     return phoneList({ ...s, s: 'pf', pn: [{ n: name, w: 'from the web, please check it', p: m[1] + m[2] + m[3] }] });
   }
   function phoneList(s, pre = '') {
+    // Every number offered is checked against the blocked lines (Part 9d).
+    const pn = (s.pn || []).filter((f) => !blocklist.blockedNumber(f.p) && !decency.badNumber(f.p) && !blocklist.blockedName(f.n));
+    if (!pn.length) return askMenu({ ...s, pn: undefined }, blocklist.SAY);
+    if (pn.length !== (s.pn || []).length) s = { ...s, pn };
     const say = (f, i) => `${i + 1}. ${f.n}, ${f.w}${f.m !== undefined ? `, ${f.m} miles away` : ''}. ${f.o === true ? 'Open now. ' : f.o === false ? 'Closed now. ' : ''}Phone: ${sayPhoneNum(f.p)}.`;
     const call = cfg.connect && s.pn.length > 1 ? 'Press a number anytime to call one. ' : cfg.connect ? 'To call it, press 1. ' : '';
     return menu(s, `${pre}I found ${s.pn.length}. ${call}${s.pn.map(say).join(' ')} To hear them again, press 9. To find another, press 8. To go back, press star.`);
@@ -4155,6 +4220,8 @@ function createIvr(deps) {
     const m = mainOf(s);
     if (k === '*') return render(m);
     if (!speech) return sayWhat(s, 'I did not hear you. Say it again, or press star. ');
+    // "Call a chat line", "call ChatGPT": the one short answer (owner, Part 9c).
+    if (CALL_WORD.test(speech) && (blocklist.blockedName(speech.replace(CALL_WORD, '')) || decency.badText(speech))) { log('decency', { what: 'blocked-line' }); return menu(m, blocklist.SAY + MAIN_KEYS); }
     if (decency.badText(speech)) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_KEYS); }
     if (is911(speech)) { log('say', { do: 'emergency' }); return menu(m, EMERGENCY + MAIN_KEYS); }
     // Too unclear to act on or look up ("the thing", "do it", "buy"): a
@@ -4198,6 +4265,9 @@ function createIvr(deps) {
     switch (it.do) {
       case 'hangup': log('hangup', { reason: 'caller' }); return goodbye(m);
       case 'help': return render(m, { help: true });
+      // Owner, 6b: no operator; the company contact feature, asked at once.
+      case 'operator': log('say', { step: 'operator' }); return menu({ ...m, s: 'sr', si: undefined, sq: undefined }, "This is your own Dialjet, so there's no operator here. I can connect you to a company's customer service: which company? Say the company, like Verizon or U P S. To go back, press star.", { input: 'dtmf speech', numDigits: 1, timeout: 6, speechTimeout: 'auto', hints: BUSINESS_HINTS });
+      case 'spanish': log('say', { step: 'spanish' }); return menu({ ...m, s: 'main' }, 'Dialjet speaks English for now. ' + MAIN_KEYS);
       case 'repeat': return render({ ...m, fs: undefined });
       case 'main': return render(m);
       // "Do I have new mail": straight to the new emails.
@@ -4298,7 +4368,7 @@ function createIvr(deps) {
           texts: 'Dialjet cannot send or read text messages yet. To send an email instead, press 1, then 2.',
           reminders: 'Dialjet cannot set reminders or wake-up calls yet. It can call you with account alerts you choose on your website.',
           calendar: 'Dialjet cannot read a calendar yet. For today\'s date and the Hebrew date, press 5.',
-          people: "Dialjet finds phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. It cannot look up a person's home or cell phone number, because those are private. To call a person, add them to your address book on your website, then just say, call, and their name.",
+          people: "Dialjet finds phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. It cannot look up a person's home or cell phone number, because those are private. Dialjet can call businesses by name. To call a person, please dial them from your own phone.",
         }[it.what] || 'Dialjet cannot do that yet.';
         return menu({ ...m, s: 'main' }, `${say} Or say what you need.`, START_OPTS());
       }
@@ -4358,6 +4428,12 @@ function createIvr(deps) {
           const r = oneZman(m, it.which);
           if (r) return r;
         }
+        // "Shkia in Lakewood": that one zman, in that town (owner, C1).
+        if (it.which && it.place && it.place !== 'home') {
+          const tw = require('./zips').findTown(it.place, 'NJ') || require('./zips').findTown(it.place, 'NY') || require('./zips').findTown(it.place);
+          const r = tw ? oneZman(m, it.which, { lat: tw.lat, lng: tw.lon, name: tw.name }) : null;
+          if (r) return r;
+        }
         const keys = await placeKeys(it.place, '5');
         return play(m, keys, keys.length > 1 ? `Zmanim, ${it.place === 'home' ? 'at home' : 'in ' + it.place}.` : 'Zmanim. First, where?');
       }
@@ -4415,7 +4491,8 @@ function createIvr(deps) {
     void book;
     for (const x of await getAgents().catch(() => [])) {
       const ph = String(x.phone || x.number || '');
-      if (x.name && /^\d{10}$/.test(ph) && !out.some((o) => o.phone === ph)) out.push({ name: x.name, phone: ph });
+      // Checked against the blocked lines before every call (owner, Part 9b).
+      if (x.name && /^\d{10}$/.test(ph) && !decency.badNumber(ph) && !decency.badName(x.name) && !out.some((o) => o.phone === ph)) out.push({ name: x.name, phone: ph });
     }
     return out.slice(0, 9);
   }
@@ -4424,6 +4501,9 @@ function createIvr(deps) {
   // 9 1 1 is never searched or dialed: the caller is told to dial it.
   const is911 = (t) => /^(9 ?1 ?1|nine one one)$/.test(String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(please|call|dial|phone|the|a|number|for|of|to|now)\b/g, ' ').replace(/\s+/g, ' ').trim());
   const EMERGENCY = 'For an emergency, hang up and dial 9 1 1. ';
+  const CALL_WORD = /^\s*(?:please\s+)?(?:call|dial|phone|ring|connect me (?:to|with)|get me)\s+/i;
+  const PERSON_LINE = 'Dialjet can call businesses by name. To call a person, please dial them from your own phone. ';
+  const NAME_ONLY = 'Dialjet calls by name only. Please say the name of the business. ';
   // A phone number said out loud ("1 900 555 1212", "nine hundred five five
   // five..."): its digits, or '' when the words are not a phone number.
   function spokenNumber(text) {
@@ -4442,11 +4522,16 @@ function createIvr(deps) {
     return /^\d{10}$/.test(d) ? d : '';
   }
   // A blocked number said out loud is refused at once, never searched.
-  const BLOCKED_SAID = 'That number cannot be called from Dialjet. ';
   async function callByName(m, name, welcome = false) {
     if (is911(name)) { log('say', { step: 'emergency' }); return menu({ ...m, s: 'main' }, EMERGENCY + MAIN_KEYS); }
+    // AI, chat, dating, adult, psychic and betting lines (owner, Part 9).
+    if (blocklist.blockedName(name)) { log('decency', { what: 'blocked-line' }); return menu({ ...m, s: 'main' }, blocklist.SAY + MAIN_KEYS); }
+    // Calls by name only: a number said is never dialed.
     const said = spokenNumber(name);
-    if (said && decency.badNumber(said)) { log('decency', { what: 'dial-said' }); return menu({ ...m, s: 'main' }, BLOCKED_SAID + MAIN_KEYS); }
+    if (said || /\d{3}/.test(String(name).replace(/\s+/g, ''))) {
+      log('say', { step: 'call-digits' });
+      return menu({ ...m, s: 'main' }, (said && (blocklist.blockedNumber(said) || decency.badNumber(said)) ? blocklist.SAY : NAME_ONLY) + MAIN_KEYS);
+    }
     const want = normName(name);
     if (!want) return phoneSay({ ...m, s: 'ask' });
     const list = await savedPhones();
@@ -4478,13 +4563,11 @@ function createIvr(deps) {
     }
     // A person's name with no saved number (the address book keeps no
     // phone numbers): said so, and the number is looked up only on 1.
-    if (welcome && deps.store && looksLikePerson(name)) {
-      await deps.store.set('cbn:' + m.c, { list: [], said: String(name).slice(0, 60) }, 600).catch(() => {});
-      // "call my shver": looked up as shver, said back as "your shver" (T4).
-      const mine = /^my\s+/i.test(String(name).trim());
-      const who = mine ? `your ${String(name).trim().replace(/^my\s+/i, '').slice(0, 50)}` : String(name).slice(0, 60).replace(/\b[a-z]/g, (c) => c.toUpperCase());
-      await deps.store.set('cbn:' + m.c, { list: [], said: who }, 600).catch(() => {});
-      return menu({ ...m, s: 'cbn' }, `I do not have a phone number for ${who}. To look it up, press 1. To go back, press star.`);
+    // A person (owner, B3): Dialjet keeps no people's numbers and never
+    // looks for them anywhere, so it says so plainly.
+    if (looksLikePerson(name) || /^my\s+/i.test(String(name).trim())) {
+      log('say', { step: 'call-person' });
+      return menu({ ...m, s: 'main' }, PERSON_LINE + MAIN_KEYS);
     }
     return phoneHeard({ ...m, s: 'pfsay' }, name, '');
   }
@@ -4497,7 +4580,7 @@ function createIvr(deps) {
   }
   async function callAsk(s, pre = '') {
     const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
-    if (d && Array.isArray(d.list) && !d.list.length && d.said) return menu({ ...s, s: 'cbn' }, `${pre}I do not have a phone number for ${d.said}. To look it up, press 1. To go back, press star.`);
+    if (d && Array.isArray(d.list) && !d.list.length && d.said) return menu({ ...s, s: 'main' }, pre + PERSON_LINE + MAIN_KEYS);
     if (!d || !Array.isArray(d.list) || !d.list.length) return render({ ...s, s: 'main' });
     if (d.list.length === 1) return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list[0].name}, from your address book? To call, press 1. If not, press 2 and I will look up ${d.said}. To go back, press star.`);
     return menu({ ...s, s: 'cbn' }, `${pre}Did you mean ${d.list.map((x, i) => (i === 0 ? `${x.name}? Press 1.` : `${x.name}, press ${i + 1}.`)).join(' ')} To go back, press star.`);
@@ -4506,7 +4589,7 @@ function createIvr(deps) {
     const d = deps.store ? await deps.store.get('cbn:' + s.c).catch(() => null) : null;
     if (!d || !Array.isArray(d.list) || digits === '*') return render({ ...s, s: 'main' });
     if (d.list.length === 1 && digits === '2') return phoneHeard({ ...s, s: 'pfsay' }, d.said, '');
-    if (!d.list.length) return digits === '1' ? phoneHeard({ ...s, s: 'pfsay' }, d.said, '') : menu(s, `${digits ? 'That key is not an option. ' : ''}To look up ${d.said}, press 1. To go back, press star.`);
+    if (!d.list.length) return menu({ ...s, s: 'main' }, PERSON_LINE + MAIN_KEYS);
     const hit = d.list[Number(digits) - 1];
     if (!hit) return callAsk(s, 'That key is not an option. ');
     if (!cfg.connect) return menu({ ...s, s: 'main' }, 'Connecting calls is turned off on your website, in Settings. ' + MAIN_KEYS);

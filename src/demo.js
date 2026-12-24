@@ -201,7 +201,8 @@ function readTwiml(xml) {
   const says = [...xml.matchAll(/<Say[^>]*>([\s\S]*?)<\/Say>/g)].map((m) => unesc(m[1].replace(/<[^>]+>/g, '')));
   const g = xml.match(/<Gather([^>]*)>/);
   const attr = (name) => (g ? (g[1].match(new RegExp(`\\b${name}="([^"]*)"`)) || [])[1] : undefined);
-  const red = xml.match(/<Redirect[^>]*>([^<]+)<\/Redirect>/);
+  // A Redirect after a Gather is only Twilio's backup if listening fails.
+  const red = g ? null : xml.match(/<Redirect[^>]*>([^<]+)<\/Redirect>/);
   return {
     // The page shows the written name; its browser voice says it.
     say: says.join(' ').replace(/\s+/g, ' ').replace(/\bDial jet\b/g, 'Dialjet').trim(),

@@ -14,7 +14,17 @@ first, then the code.
 - Keys and voice both work on every screen. No screen is voice only.
 - Star (`*`) goes back one step. Star twice, quickly, goes to the main menu.
 - 0 is help: it repeats where you are and explains the choices.
-- Pound (`#`) ends typing (a ZIP code, a barcode, a phone number).
+- Pound (`#`) ends typing (a ZIP code, a barcode, a PIN).
+- Calls by name only (owner, December 24). Dialjet never dials a phone
+  number that was typed or said, and never saves one from the phone. It
+  calls only: people and services saved on the website, said by name;
+  businesses found by name on Google Maps or the checked company list;
+  the bank's own line; Gelt; airlines. Digits where a name is expected:
+  "Dialjet calls by name only. Please say the name of the
+  business." AI, chatbot, chat, dating, adult, psychic, gambling, betting
+  and party lines (one list, `src/blocklist.js`, with the old blocks in
+  `src/decency.js`) are never called, saved or offered: "Dialjet can't
+  call that line." Checked by `test/callbyname.test.js`.
 - What you say is said back before anything happens ("ShopRite. If that is
   not right, press 2."). Nothing is ordered, sent, called or paid before you
   press a key to confirm.
@@ -189,7 +199,7 @@ Says: Calls and contacts. To call someone, press 1. To find a business phone num
 ### calls-call: Call someone
 
 Path: 4 1
-Says: Call someone. Say the name, like Main Street Pharmacy in Monsey, or type the phone number, 10 digits. To go back, press star.
+Says: Call someone. Say the name of a person in your address book, or a business, like Main Street Pharmacy in Monsey. To go back, press star.
 
 ### calls-find: Find a business phone number
 

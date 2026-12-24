@@ -144,14 +144,13 @@ test('flights: type the airport code on the keypad, and a misheard city is still
   assert.match(r.text, /^To Cleveland\./);
 }));
 
-test('phone finder: a number typed on the keypad is connected', () => withServer(async (srv) => {
+test('phone finder: a number typed on the keypad is never connected (owner, Part 9)', () => withServer(async (srv) => {
   const c = await login(srv);
   await c.press('4');
   let r = await c.press('1');
-  assert.match(r.text, /type it now, 10 digits/);
+  assert.doesNotMatch(r.text, /type it now, 10 digits/);
   r = await c.press('7325550100');
-  assert.match(r.xml, /\+17325550100/);
-  assert.match(r.text, /Connecting you to that number/);
+  assert.doesNotMatch(r.xml, /<Dial/);
 }));
 
 // Tester list 8: a connected call that was busy, unanswered or failed says
@@ -159,8 +158,9 @@ test('phone finder: a number typed on the keypad is connected', () => withServer
 test('phone finder: busy, no answer and failed calls say why, then the menu; never redialed', () => withServer(async (srv) => {
   const c = await login(srv);
   for (const [status, said] of [['busy', /^The line was busy\. /], ['no-answer', /^No one answered\. /], ['failed', /^The call did not go through\. /], ['completed', /^(?!The line|No one|The call did)/]]) {
-    await c.press('4'); await c.press('1');
-    let r = await c.press('7325550100');
+    await srv.store.set('myagents', [{ name: 'Avi Travel', number: '7325550100' }]);
+    let r = await c.sayWords('call Avi Travel', 0.9);
+    if (/press 1/.test(r.text)) r = await c.press('1');
     const act = (r.xml.match(/<Dial[^>]*action="([^"]+)"/) || [])[1];
     assert.ok(act, 'the Dial has a way back');
     r = await c.post(act.replace(/&amp;/g, '&'), { DialCallStatus: status });

@@ -345,3 +345,26 @@ with these fixes already in place.
 - Every picture a page points to must be in ASSETS in
   scripts/deploy-twilio.js (the deploy makes a new Twilio asset for a new
   file) and in the Worker's PICS list, or the address gets a 404.
+
+## Calls by name only (owner, December 24)
+
+- Dialjet never dials a number that was typed or said, and the phone never
+  saves one. A typed number could be a chat line, an AI line or a costly
+  number, and a caller can be talked into typing one. Names are checked;
+  numbers are not trusted.
+- One block list (`src/blocklist.js`) plus the old blocks in
+  `src/decency.js` is checked by every call (`connect`), every saved entry,
+  every search result and every website save. AI lines such as 1-800-CHATGPT
+  are blocked by number and by name.
+- The answer is short and the same everywhere: "Dialjet can't call that
+  line." It never says why, so it can't be argued with.
+- The company "type a better number" tip and adding a car service number by
+  phone were removed; those are added on the website, where they are checked.
+- A flaky outside service never ends a call (December 24): an error on a
+  screen goes to "Sorry, something went wrong with that. Main menu.", and the
+  email script failing twice says "I can't reach your email right now" and
+  stays on the Email menu. `test/flaky.test.js` runs calls while services
+  answer junk at random. Only the PIN step may end a call.
+- If listening fails on a screen (a speech error), Twilio follows a backup
+  link to the same screen with keys only.
+

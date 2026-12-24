@@ -107,7 +107,11 @@ test('three silences in a menu hang up politely', () => withServer(async (srv) =
   const c = await login(srv);
   await c.silence();
   await c.silence();
-  const r = await c.silence();
+  let r = await c.silence();
+  // "Are you still there?" first (owner, 6c).
+  assert.ok(!r.hangup);
+  assert.match(r.text, /^Are you still there\?/);
+  r = await c.silence();
   assert.ok(r.hangup);
   assert.match(r.text, /did not hear anything/);
 }));
@@ -542,7 +546,8 @@ test('a slow email script gets "One moment" and a second try, not an error', () 
   srv.calls.mailSlow = 2;
   r = await c.press('*');
   r = await c.press('1');
-  assert.match(r.text, /One moment\. Still loading\. One more moment\. Sorry, that service is slow to answer right now\. Please try again in a minute\. Back at the main menu\./);
+  // After the second try: say so, and stay on the Email menu (owner, 10a).
+  assert.match(r.text, /One moment\. Still loading\. One more moment\. I can't reach your email right now\. Please try again in a minute\. To write an email, press 2\./);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32) }));
 
 test('say a letter on the phone, hear it, then mail or fax it; write an email the same way; each only after pressing 1', () => withServer(async (srv) => {
@@ -607,16 +612,14 @@ test('say a letter on the phone, hear it, then mail or fax it; write an email th
   assert.match(srv.calls.faxMedia[0], /^%PDF-1\.4[\s\S]*Dear Doctor,[\s\S]*%%EOF\n$/);
 }, { GMAIL_CLIENT_ID: '', DIALDESK_MAIL_URL: 'https://script.google.com/macros/s/AKfycbTEST12345/exec', DIALDESK_MAIL_SECRET: 'f'.repeat(32), POSTGRID_API_KEY: 'live_sk_testtesttest', TELNYX_API_KEY: 'KEYtesttesttesttesttesttest', ANTHROPIC_API_KEY: '', DIALDESK_FAX_TO: JSON.stringify([{ name: 'Doctor', number: '7325550123' }]), DIALDESK_MAIL_TO: JSON.stringify([{ name: 'County Clerk', line1: '33 Washington St', city: 'Toms River', state: 'NJ', zip: '08753' }]) }));
 
-test('car services: add one by phone that is not on Google, it comes first', () => withServer(async (srv) => {
+test('car services: added on the website (no numbers by phone), then called by name', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await carMenu(c);
   assert.match(r.text, /To add a car service, press 4\./);
   r = await c.press('4');
-  assert.match(r.text, /Say the name of the car service/);
-  r = await c.sayWords('Lakeway');
-  assert.match(r.text, /Lakeway\. Type its 10 digit phone number\./);
-  r = await c.press('7325550188');
-  assert.match(r.text, /Saved Lakeway\. It is now on your list\. Call a car or taxi\. For taxis and car services near you, press 1\./);
+  assert.match(r.text, /calls by name only, so a car service's number is added on your website/);
+  assert.doesNotMatch(r.text, /Type its 10 digit phone number/);
+  await srv.store.set('mycars', [{ name: 'Lakeway', number: '7325550188' }]);
   r = await c.press('2');
   assert.match(r.text, /^Your saved car services\. For Lakeway, press 1\./);
   r = await c.press('1');

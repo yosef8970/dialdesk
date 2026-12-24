@@ -76,7 +76,9 @@ test('by phone: the email list never reads an indecent subject; phone finder ref
     await c.press('4');
     await c.press('1');
     r = await c.sayWords('strip club in Lakewood');
-    assert.match(r.text, /^I am sorry, I cannot help with that on this line\./);
+    // On the calling screen: the one short answer (owner, Part 9c).
+    assert.match(r.text, /^(I heard strip club in Lakewood\. )?Dialjet can't call that line\./);
+    assert.doesNotMatch(r.xml, /<Dial/);
   } finally { await srv.close(); }
 });
 

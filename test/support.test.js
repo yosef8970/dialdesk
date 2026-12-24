@@ -73,16 +73,16 @@ test('by phone: a checked company, its line slowly, the call with the gas-leak n
     assert.match(r.xml, /<Dial[^>]*><Number>\+18004367734<\/Number>/);
     c.next = afterDial(r);
     r = await c.silence();
-    assert.match(r.text, /Back from P S E and G\. Did you reach a person\? If yes, press 1\. If no, press 2\. To type a better number for them, press 3\./);
+    assert.match(r.text, /Back from P S E and G\. Did you reach a person\? If yes, press 1\. If no, press 2\. To skip, press star\./);
+    assert.doesNotMatch(r.text, /better number/);
     r = await c.press('2');
     assert.match(r.text, /^Thank you\./);
     assert.deepEqual({ ...(await srv.store.get('srstat:pseg')), at: 'x' }, { ok: 0, bad: 1, at: 'x' });
     c.next = afterDial(await c.press('2')); await c.silence();
+    // No typed numbers are saved (owner, Part 9b): key 3 is not a choice.
     r = await c.press('3');
-    assert.match(r.text, /Type the better number for P S E and G, 10 digits/);
-    r = await c.press('2015550123');
-    assert.match(r.text, /saved as a tip on your website, under Services\. It is not used until it is checked/);
-    assert.equal((await srv.store.get('srtips')).tips[0].number, '2015550123');
+    assert.doesNotMatch(r.text, /Type the better number/);
+    assert.equal(await srv.store.get('srtips'), null);
   } finally { await srv.close(); }
 });
 

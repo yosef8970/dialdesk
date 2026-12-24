@@ -218,6 +218,31 @@ function createMinyanPhone(deps = {}) {
     if (/^\d{5}$/.test(k)) return zipPlace(s, ctx, k);
     return start(s, ctx, 'That key is not an option. ');
   }
+  // "mincha", "when is maariv", "minion", "the man him" (heard for
+  // minyan), "shkia", "candle lighting", "zmanim": a prayer or zman.
+  const PRAYERS = [
+    [/\b(?:mincha|minchah|mincah|minha)\b/, 'Mincha', 'mincha'], [/\b(?:maariv|ma'?ariv|mariv|arvis)\b/, 'Maariv', 'maariv'],
+    [/\b(?:shacharis|shacharit|shachris)\b/, 'Shacharis', 'shacharis'], [/\b(?:minyan|minion|minyon|the man him)\b/, 'A minyan', 'minyan'],
+    [/\b(?:shkia|shkiah|shekia|sunset)\b/, 'Shkia', 'shkia'], [/\bcandle ?lighting\b/, 'Candle lighting', 'candle lighting'], [/\b(?:zmanim|zemanim)\b/, 'Zmanim', 'zmanim'],
+  ];
+  function prayerWord(t) {
+    const x = String(t || '').toLowerCase().replace(/[?.!,]/g, ' ').replace(/\s+/g, ' ').trim();
+    // Only when nothing else is said: no place ("mincha in Lakewood" is a request).
+    const bare = x.replace(/^(?:(?:please|um|uh)\s+)?(?:(?:when|what time) (?:is|does|do) |find (?:me )?(?:a )?|i need (?:a )?|looking for (?:a )?|for )?/, '').replace(/\s+(?:today|tonight|tomorrow|please|time|times|start|begin|near me|nearby)$/g, '').trim();
+    for (const [re, name, ask] of PRAYERS) if (re.test(bare) && bare.replace(re, '').replace(/\b(?:a|the|is|for)\b/g, '').trim() === '') return { name, ask };
+    return null;
+  }
+  function townNoMaps(t, ctx) {
+    const said = String(t || '').replace(/^(?:in|near|by|around)\s+/i, '').trim();
+    const z = String((ctx.cfg || {}).homeZip || '');
+    const hz = /^\d{5}$/.test(z) ? lookupZip(z) : null;
+    // The phone-finder towns: the state from home, else New Jersey, then New York.
+    for (const st of [hz && hz.state, 'NJ', 'NY', ''].filter((x, i, a) => x !== null && a.indexOf(x) === i)) {
+      const tw = findTown(said, st || '');
+      if (tw) return tw;
+    }
+    return null;
+  }
   function zipPlace(s, ctx, k) {
     const z = lookupZip(k);
     if (!z) return sayPrompt(s, ctx, `I could not find ZIP code ${sayDigits(k)}. `);
@@ -225,6 +250,7 @@ function createMinyanPhone(deps = {}) {
   }
   async function heard(s, speech, k, ctx) {
     if (k === '*') return start(s, ctx);
+    if (/^\d{5}$/.test(k) && s.pw && ctx.request && lookupZip(k)) return ctx.request({ ...s, pw: undefined, kq: undefined }, `${s.pw} in ${lookupZip(k).city}`);
     if (/^\d{5}$/.test(k)) return zipPlace(s, ctx, k);
     if (!s.hr) speech = fixHeard(speech, { shulContext: true });
     if (!speech) return ctx.menu({ ...s, s: 'mnsay' }, 'I did not hear a place. Say it again, or press star.', SAYP);
@@ -235,7 +261,27 @@ function createMinyanPhone(deps = {}) {
       const r = require('./intent').rules(speech);
       if ((r.do === 'minyan' || r.do === 'zmanim') && r.place && r.place !== 'home') return ctx.request({ ...s, kq: undefined }, speech);
     }
-    if (!maps || !maps.findPlace) return start(s, ctx, 'Finding a place by name needs Google Maps, on your website, on the Connections page. You can type a ZIP code instead. ');
+    // A prayer or zman word, not a place (owner, C1): "mincha", "when is
+    // maariv", "shkia", "candle lighting". Kept, then asked where.
+    const pw = !s.hr && prayerWord(speech);
+    if (pw) {
+      // A ZIP typed before is kept as home (tester 2b), in the saved settings.
+      const saved = store ? await store.get('settings').catch(() => null) : null;
+      const z = String((ctx.cfg || {}).homeZip || (saved && saved.homeZip) || '');
+      if (/^\d{5}$/.test(z) && lookupZip(z)) {
+        if (ctx.request) return ctx.request({ ...s, kq: undefined }, `${pw.ask} in ${lookupZip(z).city}`);
+        return zipPlace(s, ctx, z);
+      }
+      return ctx.menu({ ...s, s: 'mnsay', pw: pw.ask }, `${pw.name}. Where? Say a city, or type a ZIP code.`, CITYP);
+    }
+    // The prayer said before, now the place ("Lakewood"): one request.
+    if (s.pw && ctx.request) return ctx.request({ ...s, pw: undefined, kq: undefined }, `${s.pw} in ${speech}`);
+    if (!maps || !maps.findPlace) {
+      // A town on the built-in list works without Maps (owner, C1).
+      const tw = townNoMaps(speech, ctx);
+      if (tw) return place({ ...s, pw: undefined }, ctx, { lat: tw.lat, lng: tw.lon, label: tw.name });
+      return start(s, ctx, 'Finding a place by name needs Google Maps, on your website, on the Connections page. You can type a ZIP code instead. ');
+    }
     // A shul's nickname (Scheiner's, Lutzk): straight to that shul.
     const nick = !s.hr && DB.nickname(speech, (home(ctx) || {}).label || '');
     if (nick) return nickFound({ ...s, kq: undefined }, ctx, nick, speech);

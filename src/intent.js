@@ -175,7 +175,11 @@ function rules0(speech) {
   // cancel or stop (like star), operator (Help).
   if (/^(?:please )?(?:repeat(?: that| it| please)?|say (?:that|it) again|again|come again|what|what did you say|huh|pardon|pardon me|sorry what)(?: please)?$/.test(t)) return { do: 'repeat' };
   if (/^(?:please )?(?:cancel|stop|never ?mind)(?: (?:that|it))?(?: please)?$/.test(t)) return { do: 'main' };
-  if (/^(?:please )?(?:(?:i want |get me |give me |talk to |speak to |connect me to )?(?:an? |the )?operator)(?: please)?$/.test(t)) return { do: 'help' };
+  // "operator", "representative", "a person", "agent" alone (owner, 6b):
+  // there is no operator; offer a company's customer service.
+  if (/^(?:please )?(?:(?:i want(?: to (?:talk|speak) (?:to|with))? |i need |get me |give me |let me (?:talk|speak) to |talk to |speak to |speak with |connect me (?:to|with) |transfer me to )?(?:an? |the |some |a real |a live |a human )?(?:operator|representative|rep|agent|live agent|real person|human(?: being)?|person|somebody|someone|customer service)(?: please)?|representative|operator|agent)$/.test(t)) return { do: 'operator' };
+  // Spanish (owner, 6h): answered kindly.
+  if (/^(?:en )?(?:espa(?:n|ñ)ol|spanish|habla espa(?:n|ñ)ol|hablas espa(?:n|ñ)ol|in spanish|para espa(?:n|ñ)ol|do you speak spanish)(?: please| por favor)?$/.test(t)) return { do: 'spanish' };
   if (/^(?:what time is|when is|what time does|when does) shabbos(?: start| begin| come in)?(?: this week)?$|^shabbos times?$/.test(t)) return { do: 'zmanim', place: 'home', which: 'shabbos', sure: 1 };
   const kfood = t.match(/^(?:please )?(?:find|look for|search for|where is|where'?s|i need|i want|is there)(?: me)? (?:a |an |some |the )?(kosher (?:restaurants?|pizza(?: places?| stores?| shops?)?|bakery|bakeries|grocery|groceries|grocery stores?|supermarkets?|take ?out|food|places? to eat|butchers?|cafes?|dairy restaurants?|meat restaurants?))(?: near me| nearby| around here| close by)?$/);
   if (kfood) return { do: 'nearby', what: kfood[1], sure: 1 };

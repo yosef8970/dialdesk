@@ -32,9 +32,9 @@ const BAD_TEXT = new RegExp(`(^|[^a-z0-9])(${WORDS.filter((w) => !LOOSE.has(w)).
 const norm = (t) => String(t || '').replace(/[’`]/g, "'").replace(/[*_.-]+/g, ' ').replace(/\s+/g, ' ');
 
 // A business name, kind or company name.
-function badName(text) { return BAD.test(norm(text)); }
+function badName(text) { return BAD.test(norm(text)) || require('./blocklist').blockedName(text); }
 // A place from Google Maps (name and kind).
-function badPlace(d) { return !!d && (badName(d.name) || BAD_KIND.test(String(d.kind || '')) || badName(d.kind)); }
+function badPlace(d) { return !!d && (badName(d.name) || BAD_KIND.test(String(d.kind || '')) || badName(d.kind) || require('./blocklist').blockedListing(d)); }
 // Free text: something said on the phone, an answer, an email subject.
 function badText(text) { return BAD_TEXT.test(norm(text)); }
 
@@ -47,6 +47,7 @@ function badText(text) { return BAD_TEXT.test(norm(text)); }
 const NOT_US = /^(242|246|264|268|284|345|441|473|649|658|664|670|671|684|721|758|767|784|809|829|849|868|869|876)/;
 function badNumber(d10) {
   const d = String(d10 || '');
+  if (require('./blocklist').blockedNumber(d)) return true;
   return !/^[2-9]\d{2}[2-9]\d{6}$/.test(d) || /^(900|976|911|555)/.test(d) || /^\d{3}976/.test(d) || NOT_US.test(d) || /^[2-9]11/.test(d) || /5551212$/.test(d);
 }
 

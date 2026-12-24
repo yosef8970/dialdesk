@@ -101,11 +101,11 @@ test('by phone: find the chat, start it, form, hear the agent, answer, end', asy
     assert.match(r.text, /The chat said: Agent Dana: How can I help\?/);
     r = await c.press('9');
     assert.match(r.text, /The chat is ended\. Calls and contacts\./);
-    // Calling a number typed on the keypad, from the phone finder.
+    // A number typed on the keypad is never called (owner, Part 9).
     r = await c.press('1');
-    assert.match(r.text, /[Tt]o call a number you know, type it now, 10 digits/);
+    assert.doesNotMatch(r.text, /type it now, 10 digits/);
     r = await c.press('7325550100');
-    assert.match(r.text, /Connecting calls is turned off on your website, in Settings/);
+    assert.doesNotMatch(r.xml, /<Dial/);
     assert.strictEqual(await srv.store.get('chatend:' + id), 1);
   } finally { await srv.close(); }
 });
@@ -221,14 +221,13 @@ test('agents: add one by phone, then be connected (no recording, nothing kept)',
     assert.match(r.text, /For help from an agent, like Shopasgo, press 5\./);
     r = await c.press('5');
     assert.match(r.text, /Get help from an agent\. For Shopasgo, press 1\. To add an agent, press 8\./);
+    // A number is never typed by phone (owner, Part 9): added on the website.
     r = await c.press('8');
-    r = await c.sayWords('ProClick');
-    assert.match(r.text, /ProClick\. Type its 10 digit phone number\./);
-    r = await c.press('7325550122');
-    assert.match(r.text, /Saved ProClick\. Get help from an agent\. For Shopasgo, press 1\. For ProClick, press 2\./);
-    r = await c.press('2');
-    assert.match(r.text, /Dialjet does not record this call or keep anything you type\. Connecting you to ProClick\./);
-    assert.match(r.xml, /<Number>\+17325550122<\/Number>/);
+    assert.doesNotMatch(r.text, /Type its 10 digit phone number/);
+    assert.match(r.text, /calls by name only, so an agent service's number is added on your website/);
+    r = await c.press('1');
+    assert.match(r.text, /Dialjet does not record this call or keep anything you type\. Connecting you to Shopasgo\./);
+    assert.match(r.xml, /<Number>\+18485550111<\/Number>/);
     assert.doesNotMatch(r.xml.replace(/<Say[\s\S]*?<\/Say>/g, ""), /record/i, "the call is never recorded");
   } finally { await srv.close(); }
 });
