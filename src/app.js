@@ -120,7 +120,7 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     osmShuls: env.DIALDESK_NO_OSM ? null : (lat, lng, r, o) => require('./shuldb').osmShuls(lat, lng, r, { fetchImpl, ...o }),
     searchArea: env.SERPAPI_API_KEY ? (place, o) => require('./minyanweb').searchArea(place, { serpKey: env.SERPAPI_API_KEY, apiKey: env.ANTHROPIC_API_KEY || '', fetchImpl, ...o }) : null,
     scanPages: (urls, o) => require('./minyanweb').scanPages(urls, { fetchImpl, ...o }),
-    writeLetter: (said) => require('./letter').writeLetter(said, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
+    writeLetter: (said, o = {}) => require('./letter').writeLetter(said, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl, email: !!o.email, toName: o.toName || '' }),
     describe: (a) => require('./describe').describeAttachment(a, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
     // Money questions in your own words: Claude plans the search, Dialjet counts.
     planMoney: (q, ctx, o) => require('./connectors/plaid/askmoney').plan(q, ctx, { apiKey: env.ANTHROPIC_API_KEY || '', fetchImpl, model: env.DIALDESK_MONEY_MODEL || undefined, ...o }),

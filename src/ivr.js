@@ -1,6 +1,7 @@
 'use strict';
 const { AsyncLocalStorage } = require('async_hooks');
 const { sectionOf, sectionFix, sameSaid, soundsLike } = require('./heard');
+const heard = require('./heard');
 const { hasCard, hasSSN, luhn, CARD_SAY, SSN_SAY } = require('./cardcheck');
 // Dialjet call flow. One webhook, POST /voice?t=<signed session token>.
 // handle() turns one Twilio request into one TwiML document.
@@ -849,6 +850,8 @@ function createIvr(deps) {
       case 'abone': return bookOneKey(s, digits);
       case 'abdel': return bookDelKey(s, digits);
       case 'mlm': return mailMenuKey(s, digits);
+      case 'ewto': return ewToHeard(s, speech, digits);
+      case 'ewnew': return ewNewKey(s, digits);
       case 'mlsay': return letterHeard(s, speech, digits);
       case 'mlmore': return letterMoreKey(s, digits);
       case 'mlread': return letterReadKey(s, digits);
@@ -2549,32 +2552,33 @@ function createIvr(deps) {
   async function getDraft(s) { try { return (await deps.store.get(LETTER_KEY(s))) || {}; } catch { return {}; } }
   const putDraft = (s, d) => deps.store.set(LETTER_KEY(s), d, 3600);
   function letterSay(s, pre = '') {
-    return menu({ ...s, s: 'mlsay' }, pre + (s.ew ? 'Write an email. Say your email now, in your own words. When you stop talking, I will write it up neatly.' : 'Say your letter now, in your own words. When you stop talking, I will write it up neatly.'), SAY);
+    return menu({ ...s, s: 'mlsay' }, pre + (s.ew ? 'Say your message now, in your own words. When you stop talking, I will write it up neatly.' : 'Say your letter now, in your own words. When you stop talking, I will write it up neatly.'), SAY);
   }
   async function letterHeard(s, speech, k) {
     if (k === '*') return s.ew ? emailHome({ ...s, ew: undefined }) : mailMenu(s);
     if (!speech) return letterSay(s, 'I did not catch that. ');
     const d = await getDraft(s);
-    await putDraft(s, { said: ((d.said || '') + ' ' + speech).trim().slice(0, 6000), att: d.att });
+    await putDraft(s, { ...d, said: ((d.said || '') + ' ' + speech).trim().slice(0, 6000) });
     log('letter', { step: 'heard' });
+    if (s.ew) return letterMoreKey({ ...s, s: 'mlmore' }, '2');
     return menu({ ...s, s: 'mlmore' }, `Saved. To add more, press 1. To hear your ${s.ew ? 'email' : 'letter'}, press 2. To start over, press 3. To cancel, press star.`);
   }
   async function letterMoreKey(s, k) {
     if (k === '*') { await putDraft(s, {}); return s.ew ? emailHome({ ...s, ew: undefined }, 'Cancelled. ') : mailMenu(s, 'Cancelled. '); }
     if (k === '1') return letterSay(s, 'Go ahead. ');
-    if (k === '3') { const d0 = await getDraft(s); await putDraft(s, { att: d0.att }); return letterSay(s, 'Starting over. '); }
+    if (k === '3') { const d0 = await getDraft(s); await putDraft(s, { att: d0.att, to: d0.to, toName: d0.toName }); return letterSay(s, 'Starting over. '); }
     if (k !== '2') return menu(s, 'That key is not an option. To add more, press 1. To hear your letter, press 2. To start over, press 3.');
     const d = await getDraft(s);
     if (!d.said) return letterSay(s, `There is nothing in your ${s.ew ? 'email' : 'letter'} yet. `);
-    const w = deps.writeLetter ? await deps.writeLetter(d.said) : { text: require('./letter').tidy(d.said), ai: false };
-    await putDraft(s, { said: d.said, text: w.text, att: d.att });
+    const w = deps.writeLetter ? await deps.writeLetter(d.said, { email: !!s.ew, toName: d.toName }) : { text: require('./letter').tidy(d.said), ai: false };
+    await putDraft(s, { ...d, text: w.text });
     log('letter', { step: 'written', ai: w.ai });
     if (late()) return goOn({ ...s, s: 'mlread', go: 1 }, 'Your letter is ready.');
     return letterRead({ ...s, s: 'mlread' });
   }
   // A letter goes by mail or fax; an email (Email, then 2) by email.
   function sendChoices(s) {
-    if (s && s.ew) return 'To choose who gets it, press 1.';
+    if (s && s.ew) return s.toName ? `To send it to ${s.toName}, press 1. To add more, press 3.` : 'To choose who gets it, press 1.';
     return [canMailIt() ? 'To mail it by U S P S, press 1.' : '', canFaxIt() ? 'To fax it, press 2.' : ''].filter(Boolean).join(' ');
   }
   async function letterRead(s, pre = '') {
@@ -2583,7 +2587,7 @@ function createIvr(deps) {
     const att = s.ew ? attList(d) : [];
     const attSay = att.length ? ` It has ${att.length === 1 ? '1 attachment' : `${att.length} attachments`}: ${att.map((a) => a.name).join(', ')}.` : '';
     const attKeys = s.ew && canAttach() ? `${att.length < ATT_MAX ? ' To add an attachment, press 6.' : ''}${att.length ? ' To take the attachments off, press 7.' : ''}` : '';
-    return menu({ ...s, s: 'mlread', lm: undefined, mt: undefined }, `${pre}Here is your ${s.ew ? 'email' : 'letter'}. ${d.text}${attSay} ${sendChoices(s)}${attKeys} To hear it again, press 4. To change it, press 5. To cancel, press star.`, { timeout: 8 });
+    return menu({ ...s, s: 'mlread', lm: undefined, mt: undefined }, `${pre}Here is your ${s.ew ? `email${d.toName ? ` to ${d.toName}` : ''}` : 'letter'}. ${d.text}${attSay} ${sendChoices({ ...s, toName: s.ew && d.to ? d.toName : '' })}${attKeys} To hear it again, press 4. To change it, press 5. To cancel, press star.`, { timeout: 8 });
   }
   // ---------- attachments on an email written by phone ----------
   // A file from an email you got (copied inside your own Google account
@@ -2654,7 +2658,13 @@ function createIvr(deps) {
     if (k === '4') return letterRead(s);
     if (s.ew && canAttach() && k === '6') { const d = await getDraft(s); return attList(d).length >= ATT_MAX ? letterRead(s, `It already has ${ATT_MAX} attachments, the most. `) : attMenu(s); }
     if (s.ew && canAttach() && k === '7') { const d = await getDraft(s); await putDraft(s, { ...d, att: [] }); return letterRead(s, 'The attachments are off. '); }
-    if (k === '5') { const d0 = await getDraft(s); await putDraft(s, { att: d0.att }); return letterSay(s, `Say the whole ${s.ew ? 'email' : 'letter'} again. `); }
+    if (k === '5') { const d0 = await getDraft(s); await putDraft(s, { att: d0.att, to: d0.to, toName: d0.toName }); return letterSay(s, `Say the whole ${s.ew ? 'email' : 'letter'} again. `); }
+    if (s.ew && k === '3') return letterSay(s, 'Go ahead, say what to add. ');
+    if (s.ew && k === '1') {
+      const d1 = await getDraft(s);
+      const i = d1.to ? FWD_TO.findIndex((a) => a.email === d1.to) : -1;
+      if (i >= 0) return letterToKey({ ...s, lm: 'e' }, String(i + 1));
+    }
     if (k === '*') { await putDraft(s, {}); return s.ew ? emailHome({ ...s, ew: undefined }, 'Not sent. ') : mailMenu(s, 'Not sent. '); }
     const lm = s.ew ? (k === '1' ? 'e' : '') : k === '1' ? 'm' : k === '2' ? 'f' : '';
     const ok = lm === 'm' ? canMailIt() : lm === 'e' ? canEmailIt() : lm === 'f' ? canFaxIt() : false;
@@ -2825,6 +2835,13 @@ function createIvr(deps) {
     if (x.how === 'fwd') return FWD_TO.length ? forwardMenu(x.s, pre) : menu({ ...x.s, s: 'msg' }, pre + msgPrompt());
     if (x.how === 'mail') return canMailIt() || canFaxIt() ? mailMenu(x.s, pre) : lettersHome(x.s, pre);
     if (x.how === 'ew') return FWD_TO.length ? writeEmail(x.s) : emailHome({ ...x.s, ew: undefined }, pre);
+    if (x.how === 'ewn') {
+      const to = FWD_TO.find((a) => a.name.toLowerCase() === String(x.nw || '').toLowerCase());
+      if (!to) return ewTo(x.s, pre);
+      const d = await getDraft(x.s);
+      await putDraft(x.s, { ...d, to: to.email, toName: to.name });
+      return letterSay({ ...x.s, s: 'mlsay', ew: 1 }, `${pre}Now your email to ${to.name}. `);
+    }
     // Anywhere else: say it, then pick up that menu again.
     return goOn(x.s, (pre || 'OK.').trim());
   }
@@ -2844,13 +2861,21 @@ function createIvr(deps) {
   }
   async function bookName(s, speech, k) {
     if (k === '*') return s.abr ? backHere(s, 'Nothing was saved. ') : bookMenu(s);
-    const name = String(speech || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (!name) return menu(s, 'I did not catch the name. Say it again.', ASK_SAY);
+    const name = contactName(speech);
+    if (!name) return menu(s, 'I did not catch the name. Say just the name, like Mom, or Moshe Klein.', ASK_SAY);
     const book = await getBook();
-    const old = book.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    const old = book.find((x) => x.name.toLowerCase() === name.toLowerCase()) || heard.matchName(name, book, (x) => x.name);
+    const nm = old ? old.name : name;
     await deps.store.set(AB_NEW(s), old ? { ...old } : { name }, 900);
-    if (s.abk === '2') return menu({ ...s, s: 'abmail' }, `${name}. Say the email address, like john dot smith at gmail dot com.`, { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
-    return bookKind({ ...s, s: 'abkind' }, `${name}. `);
+    // The email said in the same breath: read it back to save.
+    const inMail = /\bat\b|@/.test(String(speech)) ? spokenEmail(String(speech).replace(/^.*?\b(?:e-?mail(?: address)? is|e-?mail)\b/i, '')) : '';
+    if (inMail) {
+      await deps.store.set(AB_NEW(s), { ...(old || { name }), pend: { email: inMail } }, 900);
+      return menu({ ...s, s: 'abok' }, `${nm}, email ${spellEmail(inMail)}. To save it, press 1. To say it again, press 2. To cancel, press star.`);
+    }
+    if (nm !== name) { /* a saved name said a little off */ }
+    if (s.abk === '2') return menu({ ...s, s: 'abmail' }, `${nm}. ${MAIL_ASK}`, MAIL_GATHER);
+    return bookKind({ ...s, s: 'abkind' }, `${nm}. `);
   }
   function bookKind(s, pre = '') {
     return menu({ ...s, s: 'abkind' }, pre + 'What do you want to save? For a mailing address, press 1. For an email address, press 2. For a fax number, press 3. To cancel, press star.');
@@ -2859,13 +2884,14 @@ function createIvr(deps) {
     if (k === '*' && s.abr) return backHere(s, s.sv ? '' : 'Nothing was saved. ');
     if (k === '*') return bookMenu({ ...s, sv: undefined }, s.sv ? 'Done. ' : 'Nothing was saved. ');
     if (k === '1') return menu({ ...s, s: 'abaddr' }, 'Say the full mailing address: the house number and street, the town, the state and the ZIP code.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
-    if (k === '2') return menu({ ...s, s: 'abmail' }, 'Say the email address, like john dot smith at gmail dot com.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
+    if (k === '2') return menu({ ...s, s: 'abmail' }, MAIL_ASK, MAIL_GATHER);
     if (k === '3') return menu({ ...s, s: 'abnum', ak: 'fax' }, 'Type the 10 digit fax number.', { numDigits: 10, timeout: 12 });
     return bookKind(s, 'That key is not an option. ');
   }
   async function bookAddr(s, speech, k) {
     if (k === '*') return bookKind(s);
     if (!speech) return menu(s, 'I did not catch that. Say the full address again.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
+    if (/\b(at|dot)\b.*\b(com|net|org|gmail|yahoo|aol|hotmail|outlook|icloud)\b|@/i.test(speech) && spokenEmail(speech)) return bookMail({ ...s, s: 'abmail' }, speech, '');
     let area = null;
     try { area = await taxiArea(); } catch { /* look up without it */ }
     const a = deps.directions && deps.directions.parseAddress ? await deps.directions.parseAddress(speech, area || {}).catch(() => null) : null;
@@ -2874,10 +2900,15 @@ function createIvr(deps) {
     await deps.store.set(AB_NEW(s), { ...d, pend: { line1: a.line1, city: a.city, state: a.state, zip: a.zip } }, 900);
     return menu({ ...s, s: 'abok' }, `I found ${a.line1}, ${a.city}, ${a.state}, ${sayDigits(a.zip)}. To save it, press 1. To say it again, press 2. To cancel, press star.`);
   }
+  const MAIL_ASK = 'Say the email address, like moshe dot klein at gmail dot com. You can also spell it, letter by letter.';
+  const MAIL_GATHER = { input: 'dtmf speech', timeout: 8, speechTimeout: 4, hints: 'at, dot, gmail, yahoo, hotmail, aol, outlook, icloud, dot com, dot net, underscore, dash' };
   async function bookMail(s, speech, k) {
     if (k === '*') return s.abk === '2' ? backHere(s, 'Nothing was saved. ') : bookKind(s);
     const e = spokenEmail(speech);
-    if (!e) return menu(s, 'That did not sound like an email address. Say it again, like john dot smith at gmail dot com.', { input: 'dtmf speech', timeout: 8, speechTimeout: 3 });
+    if (!e) {
+      log('book', { step: 'mail-miss' });
+      return menu({ ...s, mm: 1 }, `I did not get the email address. ${s.mm ? 'Spell the part before the at, letter by letter, then say at, and the rest, like m o s h e at gmail dot com. You can also add it on your website, in the Address book.' : 'Say it slowly, like moshe dot klein at gmail dot com. You can spell it letter by letter.'} To cancel, press star.`, MAIL_GATHER);
+    }
     const d = (await deps.store.get(AB_NEW(s)).catch(() => null)) || {};
     await deps.store.set(AB_NEW(s), { ...d, pend: { email: e } }, 900);
     return menu({ ...s, s: 'abok' }, `I heard ${spellEmail(e)}. To save it, press 1. To say it again, press 2. To cancel, press star.`);
@@ -2959,7 +2990,51 @@ function createIvr(deps) {
     if (!(deps.gmail && deps.gmail.send)) return emailHome(s, 'Sending email needs the email script from your website, on the Connections page. ');
     if (!FWD_TO.length && deps.store) return addHere({ ...s, ew: 1 }, '2', 'To write an email, first add someone with an email address. ', 'ew');
     if (!FWD_TO.length) return emailHome(s, 'No one with an email address is in your address book yet. ');
-    return deps.store ? putDraft(s, {}).then(() => letterSay({ ...s, ew: 1 })) : emailHome(s, 'Writing email is not set up yet. ');
+    return deps.store ? putDraft(s, {}).then(() => ewTo({ ...s, ew: 1 })) : emailHome(s, 'Writing email is not set up yet. ');
+  }
+  // Who it goes to comes first (owner, Dec 24: saying "Jane" became the
+  // email). "Email Jane that I am running late" fills both at once.
+  function ewTo(s, pre = '') {
+    const keys = FWD_TO.slice(0, 5).map((a, i) => `For ${a.name}, press ${i + 1}.`).join(' ');
+    return menu({ ...s, s: 'ewto', ew: 1 }, `${pre}${pre ? '' : 'Write an email. '}Who is it to? Say the name, or press: ${keys} To add someone new, press 0. To go back, press star.`, { input: 'dtmf speech', timeout: 8, speechTimeout: 'auto', hints: FWD_TO.map((a) => a.name).join(', ') });
+  }
+  function splitTo(said) {
+    let t = String(said || '').toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+    t = t.replace(/^(?:please\s+)?(?:i want to\s+|i'd like to\s+)?(?:write|send|email|e-mail|compose)?\s*(?:an?\s+)?(?:email|e-mail|message|note)?\s*(?:to\s+)?/, '').trim();
+    const words = t.split(' ').filter(Boolean);
+    for (let n = Math.min(4, words.length); n >= 1; n--) {
+      const who = words.slice(0, n).join(' ');
+      const hit = FWD_TO.find((a) => a.name.toLowerCase() === who) || heard.matchName(who, FWD_TO, (a) => a.name);
+      if (hit) {
+        const body = words.slice(n).join(' ').replace(/^(?:saying|that says|that|and say|and tell (?:him|her|them)|tell (?:him|her|them)|to say|say)\s+/, '').trim();
+        return { to: hit, body: body.split(' ').length >= 3 ? body : '' };
+      }
+    }
+    return { to: null, name: contactName(words.slice(0, 3).join(' ')) };
+  }
+  async function ewToHeard(s, speech, k) {
+    if (k === '*') return emailHome({ ...s, ew: undefined });
+    if (k === '0') return addHere({ ...s, ew: 1 }, '2', '', 'ew');
+    let to = /^[1-9]$/.test(k || '') ? FWD_TO[Number(k) - 1] : null;
+    let body = '';
+    if (!to && speech) { const r = splitTo(speech); to = r.to; body = r.body; if (!to && r.name) return menu({ ...s, s: 'ewnew', nw: r.name }, `I do not have an email address for ${r.name}. To add it now, press 1. To pick someone else, press 2. To go back, press star.`); }
+    if (!to) return ewTo(s, k ? 'That key is not an option. ' : 'I did not catch the name. ');
+    const d = await getDraft(s);
+    await putDraft(s, { ...d, to: to.email, toName: to.name, said: body || d.said || '' });
+    log('letter', { step: 'to', said: !!body });
+    if (body) return letterMoreKey({ ...s, s: 'mlmore' }, '2');
+    return letterSay({ ...s, s: 'mlsay' }, `To ${to.name}. `);
+  }
+  async function ewNewKey(s, k) {
+    if (k === '1' && s.nw) {
+      await deps.store.set(AB_RET(s), { s: { ...s, s: 'ewto', nw: undefined }, how: 'ewn', nw: s.nw }, 900);
+      const base = { c: s.c, st: s.st, auth: s.auth, n: s.n, r: s.r };
+      await deps.store.set(AB_NEW(base), { name: s.nw }, 900);
+      return menu({ ...base, s: 'abmail', abr: 1, abk: '2' }, `${s.nw}. ${MAIL_ASK}`, MAIL_GATHER);
+    }
+    if (k === '2') return ewTo({ ...s, nw: undefined });
+    if (k === '*') return emailHome({ ...s, ew: undefined, nw: undefined });
+    return menu(s, `That key is not an option. To add an email address for ${s.nw}, press 1. To pick someone else, press 2. To go back, press star.`);
   }
   // The email script answered with junk or an error, even after a second
   // try (owner, 10a): say so and stay on the Email menu; other keys work.
@@ -4791,6 +4866,8 @@ function createIvr(deps) {
         return servicesMenu(s, opt.help ? 'Help. Call a car service, a well rated local taxi, or Uber. Or mail a P D F from your email as a real letter. ' : '');
       case 'mlm':
         return mailMenu(s, opt.help ? 'Help. Nothing is sent until you press 1. ' : '');
+      case 'ewto': return ewTo(s, opt.help ? 'Help. Say who the email is for, or press their number. Only people with an email address in your address book are listed. ' : '');
+      case 'ewnew': return ewNewKey(s, 'x');
       case 'mlsay':
         return letterSay(s, opt.help ? 'Help. Just talk, the way you would tell someone what to write. ' : '');
       case 'mlmore':
@@ -4907,11 +4984,35 @@ function spellPhone(d) {
 }
 // "jane.doe@gmail.com" -> "j a n e dot d o e, at gmail dot com"
 // "john dot smith at gmail dot com" -> "john.smith@gmail.com"
+// Said many ways (owner, Dec 24: "it doesn't understand anything"):
+// "m o s h e k at gmail", "moshe period klein at sign yahoo dot com",
+// "moshe one two at aol". A bare common domain gets its ".com".
+const NUM_WORDS = { zero: '0', oh: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' };
+const MAIL_HOSTS = { gmail: 'gmail.com', yahoo: 'yahoo.com', hotmail: 'hotmail.com', aol: 'aol.com', outlook: 'outlook.com', icloud: 'icloud.com', live: 'live.com', msn: 'msn.com', verizon: 'verizon.net', optonline: 'optonline.net', comcast: 'comcast.net', protonmail: 'protonmail.com', proton: 'proton.me' };
 function spokenEmail(said) {
-  let t = ' ' + String(said || '').toLowerCase() + ' ';
-  t = t.replace(/\s+at\s+/g, '@').replace(/\s+dot\s+/g, '.').replace(/\s+(dash|hyphen)\s+/g, '-').replace(/\s+underscore\s+/g, '_').replace(/\s+/g, '');
-  t = t.replace(/\.+$/, '');
+  let t = ' ' + String(said || '').toLowerCase().replace(/[,;!?]/g, ' ') + ' ';
+  t = t.replace(/\b(?:my|his|her|their|the)?\s*e-?mail(?: address)? is\b/g, ' ').replace(/\b(all )?(lower ?case|one word|small letters?)\b/g, ' ');
+  t = t.replace(/\s(at sign|at the rate of|at the rate|at symbol|at)\s/g, ' @ ').replace(/\s(dot|period|point)\s/g, ' . ').replace(/\s(dash|hyphen|minus)\s/g, ' - ').replace(/\s(underscore|under score)\s/g, ' _ ');
+  t = t.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine)\b/g, (w) => NUM_WORDS[w]).replace(/\bdouble (\w)\b/g, '$1$1');
+  t = t.replace(/\s+/g, '').replace(/\.+$/, '').replace(/^\.+/, '');
+  const at = t.lastIndexOf('@');
+  if (at > 0) {
+    let host = t.slice(at + 1);
+    if (MAIL_HOSTS[host]) host = MAIL_HOSTS[host];
+    else if (!host.includes('.')) { const m = host.match(/^([a-z0-9-]+?)(com|net|org|edu|gov|us)$/); if (m) host = `${m[1]}.${m[2]}`; }
+    t = t.slice(0, at).replace(/@/g, '') + '@' + host;
+  }
   return /^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(t) ? t : '';
+}
+// The name in "add my brother Moshe, his email is ..." (owner, Dec 24).
+const RELATION = 'brother|sister|son|daughter|father|mother|dad|mom|friend|uncle|aunt|cousin|neighbor|neighbour|wife|husband|boss|doctor|rabbi|grandson|granddaughter|son in law|daughter in law|nephew|niece';
+function contactName(said) {
+  let t = String(said || '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^(?:please\s+)?(?:add|save|put in|new contact|a new contact|i want to add|add a contact)\s+/i, '').replace(/^(?:the\s+)?name\s+is\s+/i, '').replace(/^(?:it'?s|this is)\s+/i, '');
+  t = t.split(/\s+(?:his|her|their|whose|and his|and her|email|e-mail|address|phone|number|lives|at\s+\S+\s+dot)\b/i)[0];
+  const rel = t.match(new RegExp(`^(?:my|our)\\s+(?:${RELATION})\\s+(.+)$`, 'i'));
+  if (rel) t = rel[1];
+  return t.replace(/[^\p{L}\p{N} .'&-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
 }
 
 function spellEmail(e) {

@@ -77,6 +77,8 @@ The Email menu stays as it is (the owner's model for the other menus).
 
 An optional key is said only when it is turned on; until then it answers "That key is not an option" (`test/answers.test.js`).
 
+Writing an email (2) asks who it is to first, then the message (owner, December 24): "Who is it to? Say the name, or press: For Jane, press 1. To add someone new, press 0." A whole sentence like "email Jane that I will be late" fills in both. A name with no email address offers to add one right there; it can be spelled letter by letter. After the message it is written up and read back at once: "To send it to Jane, press 1. To add more, press 3." (`test/emailwrite.test.js`)
+
 ## around: Getting around
 
 Path: 2
