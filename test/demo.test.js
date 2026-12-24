@@ -154,3 +154,17 @@ test('the demo never says "One moment" (it answers at once)', async () => {
   const said = all.join(' | ');
   assert.doesNotMatch(said, /One moment/, said.slice(0, 400));
 });
+
+test('C5: the try-it phone has made-up prices, so shopping choices can be tried; nothing is bought', async () => {
+  const d = demoLib.createDemo();
+  let r = await steps(d, ['123456#', '3']);
+  assert.match(r.say, /Practice mode, nothing is really bought/);
+  r = await steps(d, ['123456#', '3', { speech: 'paper towels' }]);
+  assert.match(r.say, /^Paper towels: I found 3 choices\. Best value first\. For Sunny Day Paper Towels 6 rolls, 8 dollars and 99 cents at Walmart, press 1\./);
+  r = await steps(d, ['123456#', '3', { speech: 'paper towels' }, { speech: 'the most popular' }]);
+  assert.match(r.say, /The most popular first\. For Big Roll Paper Towels 12 rolls, .*9000 reviews, press 1\./);
+  r = await steps(d, ['123456#', '3', { speech: 'paper towels' }, { speech: 'the cheapest' }]);
+  assert.match(r.say, /The cheapest first, by the price of each piece\. For Sunny Day Paper Towels/);
+  r = await steps(d, ['123456#', '3', { speech: 'aa batteries' }, { speech: 'good quality but not too expensive' }]);
+  assert.match(r.say, /Good quality at a good price first/);
+});

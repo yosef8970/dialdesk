@@ -502,6 +502,24 @@ function createIvr(deps) {
       }
     }
     // Plain words that work on every screen that listens: "go back",
+    if (speech && !/^(asksay|askans|wcs|wcw|wcsay|say|reply|mlsay|ltsay|lsay|read|mread)$/.test(s.s || '')) {
+      // "Speak slower" / "faster" / "louder", on any screen, remembered
+      // for the next call (owner, 6g). Twilio has no volume setting for
+      // speech, so "louder" says that and slows down a little instead.
+      const w = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
+      const pc = /^(?:(?:can you |could you |please )?(?:speak|talk|go|say (?:it|that))? ?(?:a (?:little|bit) )?(slower|more slowly|slow down|faster|quicker|speed up|louder)(?: please)?|(slow down|speed up)(?: please)?)$/.exec(w);
+      if (pc) {
+        const k = pc[1] || pc[2];
+        const loud = k === 'louder';
+        const slow = loud || /slow/.test(k);
+        const r0 = s.r ?? cfg.defaultRate ?? 2;
+        const r1 = slow ? Math.max(0, r0 - 1) : Math.min(3, r0 + 1);
+        if (deps.store) deps.store.set('speech-pace', { r: r1 }).catch(() => {});
+        const said = r1 === r0 ? (slow ? 'This is already the slowest. ' : 'This is already the fastest. ') : loud ? 'I cannot make my voice louder, so I will speak a little slower. ' : slow ? 'OK, slower. ' : 'OK, faster. ';
+        preNote = said;
+        try { return await render({ ...s, r: r1, n: 0 }); } catch { preNote = ''; return menu({ ...s, r: r1, n: 0 }, said + 'To go back, press star.'); }
+      }
+    }
     // "main menu", "hang up". A chat or a question to the AI keeps its words.
     if (speech && !/^(asksay|askans|wcs|wcw|wcsay|say|main)$/.test(s.s || '')) {
       let w = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
@@ -770,13 +788,16 @@ function createIvr(deps) {
       // Everything after the PIN at once (the lock reset, a saved trip, the
       // call count and the names for speech), not one after another.
       // Twilio Sync keeps objects, not bare numbers.
-      const [, trip, calls, opts, heardName] = await Promise.all([
+      const [, trip, calls, opts, heardName, pace] = await Promise.all([
         guard.succeeded(from).catch(() => {}),
         deps.directions && deps.directions.tripStart && deps.store ? deps.directions.tripStart(home, ctx).catch(() => null) : null,
         deps.store ? deps.store.get('call-count').then((c) => Number((c || {}).n) || 0, () => 0) : 0,
         startOpts(),
         deps.store ? deps.store.get('renamed-heard').then((c) => Number((c || {}).n) || 0, () => 0) : 0,
+        deps.store ? deps.store.get('speech-pace').catch(() => null) : null,
       ]);
+      // The speed he chose on an earlier call (owner, 6g).
+      if (pace && Number.isInteger(pace.r) && pace.r >= 0 && pace.r <= 3) home.r = pace.r;
       // The count is saved without waiting (it only picks the short greeting).
       if (deps.store) deps.store.set('call-count', { n: calls + 1 }).catch(() => {});
       // A saved trip: start with the next direction.
@@ -2024,12 +2045,21 @@ function createIvr(deps) {
   async function siteActs(store) {
     const [v, f] = await Promise.all([sitesLib.load(store), sitesLib.facts(store)]);
     const out = [];
-    for (const x of v.list.slice(0, 8)) for (const a of ((f[x.id] && f[x.id].st === 'ok' && f[x.id].acts) || [])) if (out.length < 8) out.push({ id: x.id, name: x.name, l: a.l, c: a.c });
+    out.banks = [];
+    for (const x of v.list.slice(0, 8)) {
+      for (const a of ((f[x.id] && f[x.id].st === 'ok' && f[x.id].acts) || [])) {
+        // A bank's offers are never clicked (owner, A3): said once instead.
+        if (sitesLib.offerAct(a.l) && sitesLib.bankSite(x)) { if (!out.banks.includes(x.name)) out.banks.push(x.name); continue; }
+        if (out.length < 8) out.push({ id: x.id, name: x.name, l: a.l, c: a.c });
+      }
+    }
     return out;
   }
   async function actsMenu(s, pre = '') {
     const acts = await siteActs(deps.store);
-    if (!acts.length) return sitesShow({ ...s, s: 'sites' }, `${pre}No offers or call-back buttons were found on your accounts. `);
+    const bankNote = acts.banks.length ? `${acts.banks.join(', ')}: ${sitesLib.BANK_OFFERS_SAY} ` : '';
+    if (!acts.length) return sitesShow({ ...s, s: 'sites' }, `${pre}${bankNote || 'No offers or call-back buttons were found on your accounts. '}`);
+    pre += bankNote;
     const lines = acts.map((a, i) => `${i + 1}: ${a.name}, ${a.l}${a.c ? `: ${a.c}` : ''}.`).join(' ');
     return menu({ ...s, s: 'sitac' }, `${pre}Offers and call-back buttons. ${lines} To have Dialjet click one, press its number. It only turns on offers and asks for call backs; it never pays, buys or moves money. To go back, press star.`);
   }
@@ -3781,7 +3811,7 @@ function createIvr(deps) {
     await deps.store.set(PF_KEY(s), { q }, 600).catch(() => {});
     return goOn({ ...s, s: 'pfweb', go: 1 }, 'One moment, I am finding their customer service number.');
   }
-  const WHY = { card: 'That website wants a card number, and I never type card numbers.', noform: 'I could not find a booking form on that website that works without logging in.', nochat: 'I could not find a chat box on that page.', login: 'That chat asked for a sign-in, which I do not do.', dead: 'I tried every choice the chat offered, and none of them opened a chat.', robot: 'That website wants to check that I am not a robot, so I cannot use it.', error: 'The chat page did not work.', time: 'The chat page took too long to open.' };
+  const WHY = { card: 'That website wants a card number, and I never type card numbers.', noform: 'I could not find a booking form on that website that works without logging in.', nochat: "I could not find a chat on this company's website that works without signing in.", login: "This company's chat only works after you sign in, and Dialjet does not sign in to chats.", dead: 'I tried every choice the chat offered, and none of them opened a chat.', robot: 'That website wants to check that I am not a robot, so I cannot use it.', error: 'The chat page did not work.', time: 'The chat page took too long to open.' };
   // Waiting for the chat to open or for the agent; reads new messages.
   async function chatWait(s) {
     if (!s.wi) return askMenu(s);

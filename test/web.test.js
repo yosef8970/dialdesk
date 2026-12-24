@@ -624,3 +624,26 @@ test('a store typed by name finds its own website through Google, never a review
   assert.equal(nameFits('amazon.com', 'Bombas'), false);
   assert.equal(nameFits('homedepot.com', 'The Home Depot'), true);
 });
+
+test('7a: the fallback line is a kind TwiML message, uploaded and set by the deploy only on Dialjet numbers', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const xml = fs.readFileSync(path.join(__dirname, '..', 'guide', 'fallback.xml'), 'utf8');
+  assert.match(xml, /^<\?xml[^>]+\?>\s*<Response>\s*<Say [^>]*>Dial jet is having a problem right now[^<]*<\/Say>\s*<Hangup\/>\s*<\/Response>\s*$/);
+  const dep = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'deploy-twilio.js'), 'utf8');
+  assert.ok(dep.includes("['/fallback.xml', 'public', 'guide/fallback.xml', 'text/xml']"));
+  assert.match(dep, /VoiceFallbackUrl: want, VoiceFallbackMethod: 'GET'/);
+  // Only numbers that ring Dialjet's /voice; never the other projects' numbers.
+  assert.match(dep, /\/\^\\\/voice\\b\/\.test\(u\.pathname\)/);
+  // No phone number or account id is printed.
+  assert.doesNotMatch(dep, /console\.log\([^)]*phone_number/);
+  assert.match(dep, /AC\|PN\)\[0-9a-f\]\{32\}/);
+});
+
+test('7b: a daily health check runs the live check, changes nothing, and prints no keys', () => {
+  const y = require('fs').readFileSync(require('path').join(__dirname, '..', '.github', 'workflows', 'health.yml'), 'utf8');
+  assert.match(y, /schedule:\s*\n\s*- cron: '\d+ \d+ \* \* \*'/);
+  assert.match(y, /node scripts\/check-live\.js "\$TW_DOMAIN"/);
+  assert.doesNotMatch(y, /rollback|deploy-worker|node scripts\/deploy-twilio\.js\s*$/m);
+  assert.match(y, /permissions:\s*\n\s*contents: read/);
+});

@@ -61,6 +61,29 @@ function bankCharges(todayIso, addDays) {
 const json = (obj, status = 200) => ({ ok: status < 300, status, headers: { get: () => 'application/json' }, json: async () => obj, text: async () => JSON.stringify(obj) });
 
 // Answers every outside request of a demo copy. Anything not listed is refused.
+// Made-up store prices (owner, C5/8d), so "the cheapest", "the most
+// popular" and "good quality" can be tried. Names end in "demo"; prices are
+// not real; nothing is ordered (practice key, and no request leaves).
+const DEMO_SHOP = [
+  { retailer: 'walmart', title: 'Sunny Day Paper Towels 6 rolls, demo', price: 899, q: 'paper towels', reviews: 1200 },
+  { retailer: 'target', title: 'Cloud Soft Paper Towels 6 rolls, demo', price: 949, q: 'paper towels', reviews: 300 },
+  { retailer: 'amazon', title: 'Big Roll Paper Towels 12 rolls, demo', price: 2499, q: 'paper towels', reviews: 9000 },
+  { retailer: 'walmart', title: 'Spark AA Batteries 8 pack, demo', price: 799, q: 'aa batteries', reviews: 4000 },
+  { retailer: 'amazon', title: 'Thrifty AA Batteries 8 pack, demo', price: 599, q: 'aa batteries', reviews: 800 },
+  { retailer: 'target', title: 'Long Life AA Batteries 8 pack, demo', price: 899, q: 'aa batteries', reviews: 6000 },
+];
+function demoZinc(u, init) {
+  if (u.pathname === '/wallet/me') return json({ id: 'demo', balance: 0, spendable_balance: 0, pending_deposits: 0, order_fee_cents: 100, billed_by_invoice: false });
+  if (u.pathname === '/search') {
+    const q = (u.searchParams.get('q') || '').toLowerCase();
+    const stores = u.searchParams.getAll('retailer');
+    const rows = DEMO_SHOP.filter((r) => (q === r.q || q.includes(r.q)) && (!stores.length || stores.includes(r.retailer)))
+      .map((r, i) => ({ url: `https://www.${r.retailer}.com/p/dialjet-demo/${i}`, retailer: r.retailer, title: r.title, price: r.price, available: true, num_reviews: r.reviews }));
+    return json({ status: 'completed', results: rows });
+  }
+  if (u.pathname === '/orders' && init.method === 'POST') return json({ id: 'demo-order', status: 'pending' });
+  return json({ error: { code: 'not_available_in_demo' } }, 400);
+}
 function fakeFetch(box, now, money) {
   return async (url, init = {}) => {
     let u;
@@ -81,6 +104,7 @@ function fakeFetch(box, now, money) {
       const m = box.find((x) => p.startsWith(`/messages/${x.id}`));
       return m ? json(m) : json({}, 404);
     }
+    if (u.host === 'api.zinc.com') return demoZinc(u, init);
     if (u.host === 'api.weather.gov') {
       if (u.pathname.startsWith('/points/')) return json({ properties: { forecast: 'https://api.weather.gov/gridpoints/OKX/1,1/forecast', relativeLocation: { properties: { city: 'Lakewood', state: 'NJ' } } } });
       if (u.pathname.endsWith('/forecast')) return json({ properties: { periods: WX } });
@@ -114,6 +138,8 @@ function demoEnv() {
     DIALDESK_NO_OSM: '1',
     DIALDESK_TIER2: 'off',
     DIALDESK_SHOP_SPEECH: 'on',
+    // A practice key: made-up prices above, never a real order.
+    ZINC_API_KEY: 'zn_test_demo',
   };
 }
 

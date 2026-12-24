@@ -27,7 +27,7 @@ async function call(method, url, body) {
   else if (body) { init.body = new URLSearchParams(body); }
   const r = await fetch(url, init);
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`Twilio said ${r.status} for ${method} ${url.replace(/\/(ZS|ZE|ZH|ZN|ZB|ZV)[0-9a-f]{32}/g, '/$1…')}: ${j.message || ''}`);
+  if (!r.ok) throw new Error(`Twilio said ${r.status} for ${method} ${url.replace(/\/(ZS|ZE|ZH|ZN|ZB|ZV|AC|PN)[0-9a-f]{32}/g, '/$1…')}: ${j.message || ''}`);
   return j;
 }
 const output = (k, v) => { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
@@ -45,7 +45,30 @@ const ASSETS = [
   ['/logo-32.png', 'public', 'guide/logo-32.png', 'image/png'],
   ['/logo-16.png', 'public', 'guide/logo-16.png', 'image/png'],
   ['/site.webmanifest', 'public', 'guide/site.webmanifest', 'application/manifest+json'],
+  // Played by Twilio when Dialjet itself fails (owner, 7a): a kind line, not Twilio's error.
+  ['/fallback.xml', 'public', 'guide/fallback.xml', 'text/xml'],
 ];
+
+// The number that rings Dialjet gets the fallback line (owner, 7a, C4).
+// Only numbers whose voice address is this service's /voice are touched,
+// and only their fallback. Never prints a phone number.
+const CORE = 'https://api.twilio.com/2010-04-01';
+async function setFallback(domain) {
+  const want = `https://${domain}/fallback.xml`;
+  const list = (await call('GET', `${CORE}/Accounts/${AC}/IncomingPhoneNumbers.json?PageSize=50`)).incoming_phone_numbers || [];
+  const ours = (n) => { try { const u = new URL(String(n.voice_url || '')); return [domain, 'godialjet.com', 'www.godialjet.com', 'mydialdesk.com', 'www.mydialdesk.com'].includes(u.hostname) && /^\/voice\b/.test(u.pathname); } catch { return false; } };
+  const mine = list.filter(ours);
+  let changed = 0;
+  for (const n of mine) {
+    if (n.voice_fallback_url === want && String(n.voice_fallback_method).toUpperCase() === 'GET') continue;
+    await call('POST', `${CORE}/Accounts/${AC}/IncomingPhoneNumbers/${n.sid}.json`, { VoiceFallbackUrl: want, VoiceFallbackMethod: 'GET' });
+    changed++;
+  }
+  // Checked again after the change.
+  const again = ((await call('GET', `${CORE}/Accounts/${AC}/IncomingPhoneNumbers.json?PageSize=50`)).incoming_phone_numbers || []).filter(ours);
+  const ok = again.length > 0 && again.every((n) => n.voice_fallback_url === want);
+  console.log(`fallback: ${ok ? 'ok' : 'not set'} (${again.length} number${again.length === 1 ? '' : 's'}, ${changed} changed)`);
+}
 
 async function find() {
   const svc = (await call('GET', `${API}/Services?PageSize=50`)).services.find((s) => s.unique_name === SERVICE);
@@ -117,6 +140,8 @@ async function deploy() {
   await live(svc, env, b.sid);
   output('build', b.sid);
   console.log('deployed:', b.sid);
+  // The fallback never stops a deploy: a warning only.
+  try { await setFallback(env.domain_name); } catch (e) { console.log('fallback: not set (' + String(e.message || e).replace(/\+?\d{10,}/g, '…').slice(0, 120) + ')'); }
 }
 
 async function rollback(build) {
@@ -127,4 +152,6 @@ async function rollback(build) {
 }
 
 if (!AC || !KEY || !SECRET) { console.error('TWILIO_ACCOUNT_SID, TWILIO_API_KEY and TWILIO_API_SECRET are needed'); process.exit(1); }
-(process.argv[2] === 'rollback' ? rollback(process.argv[3]) : deploy()).catch((e) => { console.error(String(e.message || e)); process.exit(1); });
+// "domain": only tells the daily health check where the line is (7b).
+async function domainOnly() { const { env } = await find(); output('domain', env.domain_name); console.log('domain: found'); }
+(process.argv[2] === 'rollback' ? rollback(process.argv[3]) : process.argv[2] === 'domain' ? domainOnly() : deploy()).catch((e) => { console.error(String(e.message || e)); process.exit(1); });

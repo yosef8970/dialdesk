@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Say voice="Polly.Joanna-Neural">Dial jet is having a problem right now, and it is being fixed. Please try again in a few minutes. Goodbye.</Say>
+  <Hangup/>
+</Response>

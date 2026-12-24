@@ -214,20 +214,26 @@ test('safe clicks: offers and call-back buttons only; the owner picks one by pho
     assert.match(r.text, /2 offers or call-back buttons on the page\./);
     assert.match(r.text, /For offers and call-back buttons, press 0\./);
     r = await c.press('0');
-    assert.match(r.text, /^Offers and call-back buttons\. 1: Chase, Activate offer: 5% back at Target, up to \$10\. 2: Chase, Request a call back: Talk to a banker\./);
+    // A bank's offers are never clicked (owner, A3); its call-back button is.
+    assert.match(r.text, /^Chase: Your bank doesn't allow Dialjet to add offers\. You can add them in the bank's app\. Offers and call-back buttons\. 1: Chase, Request a call back: Talk to a banker\./);
+    assert.doesNotMatch(r.text, /Activate offer/);
     assert.match(r.text, /it never pays, buys or moves money/);
+    assert.equal(await sites.chooseClick(srv.store, id, { l: 'Activate offer', c: '' }), false, 'refused even if asked directly');
     r = await c.press('1');
-    assert.match(r.text, /^Chase: Activate offer, 5% back at Target, up to \$10\. To have Dialjet click it now, press 1\./);
+    assert.match(r.text, /^Chase: Request a call back, Talk to a banker\. To have Dialjet click it now, press 1\./);
     r = await c.press('1');
-    assert.match(r.text, /Signing in to Chase to click Activate offer\./);
+    assert.match(r.text, /Signing in to Chase to click Request a call back\./);
     const jid = srv.calls.github[0].body.inputs.jid;
     // The helper is told which button, and only that one.
     const job = JSON.parse((await sites.runnerRequest(signed(keys, 'sitejob', jid), { store: srv.store })).body);
-    assert.deepEqual(job.sites[0].click, { l: 'Activate offer', c: '5% back at Target, up to $10' });
-    const after = JSON.stringify({ a: [{ l: 'Request a call back', c: 'Talk to a banker' }], done: 'Activate offer' });
+    assert.deepEqual(job.sites[0].click, { l: 'Request a call back', c: 'Talk to a banker' });
+    const after = JSON.stringify({ a: [{ l: 'Activate offer', c: '5% back at Target, up to $10' }], done: 'Request a call back' });
     await sites.runnerRequest(signed(keys, 'siteres', jid, { id, st: 'ok', facts, acts: after }, `${id}|ok|${facts}|${after}`), { store: srv.store });
     if (!/Done:/.test(r.text)) r = await c.post(c.next, {});
-    assert.match(r.text, /Chase, checked just now\. Done: Activate offer, 5% back at Target, up to \$10\./);
+    assert.match(r.text, /Chase, checked just now\. Done: Request a call back, Talk to a banker\./);
+    // A store's offer (not a bank) can still be turned on.
+    assert.equal(sites.bankSite({ name: 'Kohls', url: 'https://www.kohls.com' }), false);
+    assert.equal(sites.bankSite({ name: 'Citi Cards', url: 'https://online.citi.com' }), true);
     assert.equal(await srv.store.get(sites.CLICK_KEY(id)), null, 'a choice is used once');
     assert.doesNotMatch(JSON.stringify(srv.logs), /Correct-Horse|Target|Chase/);
   } finally { await srv.close(); }

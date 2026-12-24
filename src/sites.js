@@ -178,6 +178,21 @@ function cleanFacts(raw) {
 const SAFE_ACT = /^\s*(activate(?: offer| now)?|add (?:offer|to card)|save (?:offer|to card)|enroll(?: now)?|request (?:a )?call(?: ?back)?|call me(?: back)?|schedule (?:a )?call(?: ?back)?|get a call ?back)\s*$/i;
 const NEVER_ACT = /\b(pay|transfer|send|withdraw|zelle|wire|buy|order|purchase|checkout|delete|close account|cancel)\b/i;
 const safeAct = (l) => SAFE_ACT.test(String(l || '')) && !NEVER_ACT.test(String(l || ''));
+// Card offers (owner, Dec 24, A3): only for banks whose terms allow a tool
+// to add them. None of the 15 checked does (Chase, Amex, Citi, Truist and
+// TD forbid it; the rest restrict it or could not be confirmed), so offer
+// buttons on a bank or card site are never clicked. Call-back buttons stay.
+const OFFER_ACT = /^\s*(activate(?: offer| now)?|add (?:offer|to card)|save (?:offer|to card)|enroll(?: now)?)\s*$/i;
+const BANK_HOST = /(^|\.)(chase|americanexpress|amex|bankofamerica|bofa|citi|citibank|citicards|capitalone|wellsfargo|usbank|discover|discovercard|barclays|barclaycardus|barclaycard|pnc|truist|td|tdbank|synchrony|mysynchrony|navyfederal|usaa|ally|schwab|fidelity|santander|citizensbank|keybank|mtb|huntington|regions|fifththird|53|bmo|bmoharris|key|sofi|marcus|goldmansachs|applecard|robinhood|penfed|firsttechfed|valley|tdameritrade|hsbc|us\.hsbc)\.(com|net|org)$/i;
+const BANK_WORD = /\b(bank|banking|card|cards|credit union|federal credit|amex|american express|chase|citi|capital one|wells fargo|discover|barclays|synchrony|navy federal|usaa|truist|pnc)\b/i;
+function bankSite(site) {
+  if (!site) return false;
+  let host = '';
+  try { host = new URL(String(site.url || '')).hostname.replace(/^www\./, ''); } catch { host = ''; }
+  return BANK_HOST.test(host) || BANK_WORD.test(String(site.name || ''));
+}
+const offerAct = (l) => OFFER_ACT.test(String(l || ''));
+const BANK_OFFERS_SAY = "Your bank doesn't allow Dialjet to add offers. You can add them in the bank's app.";
 function cleanActs(raw) {
   let a = null;
   try { a = JSON.parse(raw || 'null'); } catch { a = null; }
@@ -193,6 +208,7 @@ const CLICK_KEY = (id) => 'siteclick:' + id;
 // The owner chose a button by phone: the next check of that site clicks it.
 async function chooseClick(store, id, act) {
   if (!act || !safeAct(act.l)) return false;
+  if (offerAct(act.l)) { const v = await load(store); if (bankSite(v.list.find((x) => x.id === id))) return false; }
   await store.set(CLICK_KEY(id), { l: act.l, c: act.c || '' }, 6 * 3600);
   return true;
 }
@@ -359,4 +375,4 @@ function billsFromSites(v, f, nowMs) {
   return out;
 }
 
-module.exports = { niceName, bigStore, bigStoreSay, BIG_STORES, ASKED, STREAK_MAX, streakStopped, safeAct, cleanActs, chooseClick, CLICK_KEY, PAUSE, paused, wrongPw, centsOf, factSay, SITES_KEY, FACTS_KEY, MAX_SITES, load, facts, setKeys, addSite, removeSite, setOn, checkPub, cleanUrl, cleanLocked, cleanFacts, verify, runnerRequest, startCheck, siteSay, billsFromSites, dueOf, WHY };
+module.exports = { bankSite, offerAct, BANK_OFFERS_SAY, niceName, bigStore, bigStoreSay, BIG_STORES, ASKED, STREAK_MAX, streakStopped, safeAct, cleanActs, chooseClick, CLICK_KEY, PAUSE, paused, wrongPw, centsOf, factSay, SITES_KEY, FACTS_KEY, MAX_SITES, load, facts, setKeys, addSite, removeSite, setOn, checkPub, cleanUrl, cleanLocked, cleanFacts, verify, runnerRequest, startCheck, siteSay, billsFromSites, dueOf, WHY };

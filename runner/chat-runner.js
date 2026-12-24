@@ -40,6 +40,15 @@ async function talk(params) {
 
 // Every frame of the page, the page itself first.
 const frames = (page) => page.frames();
+// A pop-up that stays empty (about:blank) is not the chat (owner, Dec 24,
+// Snapfish): wait a moment for it to load, else close it and stay put.
+async function realWindow(win) {
+  if (!win) return null;
+  await win.waitForLoadState('domcontentloaded', { timeout: 20000 }).catch(() => {});
+  for (let i = 0; i < 5 && /^(about:blank|)$/.test(win.url()); i++) await sleep(1000);
+  if (/^(about:blank|)$/.test(win.url())) { log('blank-window'); await win.close().catch(() => {}); return null; }
+  return win;
+}
 
 async function visible(loc) {
   try { return await loc.isVisible({ timeout: 300 }); } catch { return false; }
@@ -503,9 +512,8 @@ async function main() {
     // Many chats open in a new window: follow it.
     const popup = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null);
     await pick.el.click({ timeout: 4000 }).catch(() => {});
-    const win = await popup;
+    const win = await realWindow(await popup);
     if (win) {
-      await win.waitForLoadState('domcontentloaded', { timeout: 20000 }).catch(() => {});
       log('new-window', { host: (() => { try { return new URL(win.url()).hostname; } catch { return ''; } })() });
       page = win;
     }
@@ -577,9 +585,8 @@ async function main() {
     const loginBefore = await loginShown(page);
     const popup = page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null);
     await btn.click({ timeout: 4000 }).catch(() => {});
-    const win = await popup;
+    const win = await realWindow(await popup);
     if (win) {
-      await win.waitForLoadState('domcontentloaded', { timeout: 20000 }).catch(() => {});
       log('new-window', { host: (() => { try { return new URL(win.url()).hostname; } catch { return ''; } })() });
       if (await isLogin(win.mainFrame())) { await win.close().catch(() => {}); } else page = win;
     }
