@@ -1,12 +1,12 @@
-DIALDESK TWILIO &lt;Gather hints=&quot;...&quot;&gt; SPEECH HINT PACKS
+DIALDESK TWILIO <Gather hints="..."> SPEECH HINT PACKS
 ==============================================================================
 Twilio Technical Limits (Error 13330 documentation):
   - Source: https://www.twilio.com/docs/api/errors/13330
-  - Maximum entries per &lt;Gather hints=&quot;...&quot;&gt; attribute: 500 comma-separated entries
+  - Maximum entries per <Gather hints="..."> attribute: 500 comma-separated entries
   - Maximum length per individual hint entry: 100 characters
   - Words inside multi-word phrases must be separated by spaces
 
-Usage Tip: Start with the P0 Master Top-500 pack for a single general &lt;Gather&gt;,
+Usage Tip: Start with the P0 Master Top-500 pack for a single general <Gather>,
 or swap in intent/region-specific packs dynamically (e.g., P1 + P2 for Lakewood callers).
 ==============================================================================
 
