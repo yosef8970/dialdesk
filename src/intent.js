@@ -109,6 +109,8 @@ const CANT = [
   [/\b(text messages?|my texts|read (my )?texts?|sms)\b|^(send a |a )?text (to )?[a-z]+( [a-z]+)?$|^text message\b/, 'texts'],
   [/\b(remind me|reminders?|wake me( up)?|alarm|set a timer|timer for)\b/, 'reminders'],
   [/\b(my calendar|on my calendar|my schedule|appointments? (today|tomorrow)|what do i have (today|tomorrow))\b/, 'calendar'],
+  // "Do you only know businesses, or also people's numbers?" (owner, Dec 24).
+  [/^(?:do|does|can|could|are|is|will)\s+(?:you|it|dialjet)\b.*\b(individuals?|individual|people'?s?|persons?'?s?|private|home|residential|cell)\b.*\b(phone )?numbers?\b|^(?:do|does|can|could)\s+(?:you|it|dialjet)\b.*\bonly\b.*\bbusiness(?:es)?\b/, 'people'],
 ];
 
 function rules(speech) {
@@ -128,6 +130,10 @@ function rules(speech) {
   // email", "did Jane email me today", "what did Jane write about dinner".
   // "my shopping list", "what's on my shopping list": the list is read (T3).
   if (/^(?:(?:what(?:'?s| is) on |read |check |hear )?(?:my|the) )?(?:shopping|grocery) list$/.test(t)) return { do: 'list' };
+  // "Give me a list of shuls in Lakewood", with "shul" heard as schools,
+  // shoes or shoals: the shuls there, never the shopping list (owner, Dec 24).
+  const shulList = t.match(/^(?:(?:please )?(?:give me|get me|tell me|read me|i want|i need|can i have|can you give me|what are|find)\s+)?(?:a |the )?(?:list of |all (?:the )?)?(?:shuls?|schools?|shoals?|shoes|shuls|shules|synagogues?|minyanim)\s+(?:in|near|around)\s+(.{2,40}?)(?: please)?$/);
+  if (shulList && !/\b(me|home|here)$/.test(shulList[1])) return { do: 'minyan', prayer: 'n', place: shulList[1] };
   const mq = mailQuestion(raw, t);
   if (mq) return mq;
   // "Call my bank": Money, then call your bank (owner, R6).
@@ -325,6 +331,10 @@ function rules(speech) {
   if (add && !/^(a |an |the )?(taxi|cab|car|uber|ride|something|stuff|things)$/.test(add[1])) return { do: 'shop', item: add[1] };
   if (/\b(?:my|the) (?:shopping |grocery )?list\b/.test(t)) return { do: 'list' };
   if (/\b(e ?mails?|e-mails?|mail|gmail|inbox|messages)\b/.test(t)) return /\b(do i have|any new|new|read|check|hear|unread)\b/.test(t) ? { do: 'email', read: 1 } : { do: 'email' };
+  // "Find Greenbaum pharmacy in Monsey", "look up Moshe Klein": a phone
+  // number (owner, Dec 24). "Find a bakery" is a kind of place: not here.
+  const look = t.match(/^(?:please )?(?:can you )?(?:find|look up|lookup|search for)\s+(?:me\s+)?(?:the\s+)?(?:phone\s+)?(?:number\s+(?:for|of)\s+)?(.{2,80}?)(?: please)?$/);
+  if (look && !/^(?:a|an|some|any|me|out|something|my)\b/.test(look[1])) return { do: 'find', name: look[1] };
   return { do: 'ask', q: raw.slice(0, 300), guess: 1 };
 }
 
@@ -480,6 +490,9 @@ async function understand(speech, opts = {}) {
   if (ai && ai.do !== 'ask') {
     if (ai.do === 'minyan' || ai.do === 'zmanim') ai.place = ai.place && !HOME.test(ai.place.toLowerCase()) ? ai.place : 'home';
     if (ai.do === 'minyan' && ai.name) ai.shul = ai.name;
+    // The shopping list only when the sentence is about it ("a list of
+    // shuls" is not the shopping list).
+    if (ai.do === 'list' && !/\b(?:my|the) (?:shopping |grocery )?list\b|\b(?:shopping|grocery) list\b/i.test(said)) return { do: 'ask', q: r.q };
     return ai;
   }
   return { do: 'ask', q: r.q };

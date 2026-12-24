@@ -345,7 +345,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // ---------- ordering ----------
   async function confirm(s, ctx, tot, pre = '') {
     const p = await shop.plan({ refresh: !!s.on && tot === null, only: s.on || '' });
-    if (s.on && !p.count) return start(s, ctx, 'I could not get a price to order it right now. It is on your list. ', true);
+    if (s.on && !p.count) { const gone = shop.dropOnce ? await shop.dropOnce(s.on).catch(() => false) : false; return start(s, ctx, `I could not get a price to order it right now. ${gone ? '' : 'It is on your list. '}`, true); }
     if (tot !== null && p.total !== tot) return best(s, ctx, 'Prices changed. ');
     const to = shipTo ? await shipTo.current(s, ctx).catch(() => null) : null;
     const ok = await shop.canOrder(p, to && to.once ? to : null);
@@ -630,6 +630,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shc':
         if (k === '1') return place(s, ctx, s.tot);
         if (k === '2' && shipTo) return shipTo.pick(s, withBack(ctx));
+        if (s.on && shop.dropOnce && await shop.dropOnce(s.on).catch(() => false)) return start(s, ctx, 'Not ordered, and nothing was added to your list. ', true);
         return best(s, ctx, 'Not ordered. ');
       case 'shad': return shipTo.pickKey(s, k, said, withBack(ctx), (x) => confirm({ ...x, s: 'shc' }, ctx, x.tot ?? null));
       case 'shan': return k === '*' ? shipTo.pick(s, withBack(ctx)) : said ? shipTo.heard(s, withBack(ctx), said) : shipTo.ask(s, withBack(ctx), 'Please say the address. ');
@@ -665,9 +666,10 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         }
         if (k === '5') return lookOne(s, ctx);
         if (k === '2' && !s.pu) {
-          // Order just this item now: it goes on the list with the prices
-          // just heard, then the total, and nothing is ordered until 1.
-          const r = await shop.addItem(s.pn, 1, { brand: s.pb || '', details: s.pz || '' });
+          // Order just this item now: with the prices just heard, then the
+          // total, and nothing is ordered until 1. It is not put on the list
+          // (owner, Dec 24); if the order is cancelled it is gone.
+          const r = await shop.addItem(s.pn, 1, { brand: s.pb || '', details: s.pz || '', once: true });
           if (!r.ok) return start(s, ctx, (r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
           log('shop-order-now', {});
           return confirm({ ...base(s), on: r.item.id }, ctx, null);

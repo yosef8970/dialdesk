@@ -298,6 +298,7 @@ function fakeMaps(u, init, calls) {
   if (u.host === 'places.googleapis.com' && u.pathname === '/v1/places:searchText') {
     const b = JSON.parse(init.body);
     const q = b.textQuery.toLowerCase();
+    (calls.placeQueries = calls.placeQueries || []).push({ q, near: b.locationBias ? b.locationBias.circle.center : null });
     let ids = [];
     if (q === '+17185551234') ids = ['PLACE_cvs_00001'];
     else if (q.includes('pharmacy')) ids = ['PLACE_cvs_00001', 'PLACE_rite_0002', 'PLACE_wal_00003'];

@@ -3411,6 +3411,18 @@ function createIvr(deps) {
       ? `Find a phone number. Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name.${deps.directions && deps.directions.startBiz ? ' To find who a phone number belongs to, press 1.' : ''} To go back, press star.`
       : 'Call someone. Say the name, like Main Street Pharmacy in Monsey, or type the phone number, 10 digits. To go back, press star.'), { ...ASK_SAY, input: 'dtmf speech', numDigits: 10, hints: BUSINESS_HINTS });
   }
+  // What was said to the phone finder, cleaned (owner, Dec 24): "first
+  // name Moshe, last name Klein" is one person's name, and "find the
+  // number for" is not part of the name.
+  function finderWords(t) {
+    return String(t || '').replace(/\bfirst name\s+(?:is\s+)?/i, '').replace(/[,.]?\s*\b(?:and\s+)?(?:the\s+|his\s+|her\s+)?last name\s+(?:is\s+)?/i, ' ')
+      .replace(/^(?:please\s+)?(?:can you\s+)?(?:find|look up|lookup|search for|i(?:'m| am) looking for)\s+(?:me\s+)?(?:the\s+)?(?:phone\s+)?(?:number\s+(?:for|of)\s+)?/i, '')
+      .replace(/^(?:the\s+)?(?:phone\s+)?number\s+(?:for|of)\s+/i, '').replace(/[?.!]+$/, '').replace(/\s+/g, ' ').trim();
+  }
+  // A question to Dialjet, not a name ("do you only know businesses?").
+  const FINDER_Q = /^(?:do|does|can|could|are|is|will|would|what|which|how|why|who)\s+(?:you|it|dialjet|this|i)\b/i;
+  const PEOPLE_LINE = "I find phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. I cannot look up a person's home or cell phone number, because those are private. To call a person, add them to your address book on your website, then just say their name. ";
+  const BIZ_WORD = /\b(pharmacy|drug|store|shop|market|supermarket|bakery|pizza|restaurant|cafe|grill|deli|butcher|bank|school|yeshiva|shul|synagogue|office|clinic|doctor|dr|dentist|hospital|center|centre|inc|llc|corp|company|services?|cleaners|salon|repair|auto|motors|hardware|supply|supplies|plumbing|plumber|electric|electrician|insurance|realty|law|lawyer|attorney|hotel|travel|agency|club|gym|studio|library|airport|station|taxi|cab|car service|transportation|seforim|judaica|furniture|appliances?|optical|optician|vision|urgent care|lab|labs|fitness|camp|hall|catering|caterer|wigs?|sheitels?)\b/i;
   async function phoneHeard(s, speech, k) {
     if (k === '*') return askMenu(s);
     // Find a number, 1: who a phone number belongs to (Google Maps).
@@ -3433,6 +3445,13 @@ function createIvr(deps) {
       log('phone-find', { step: 'filler' });
       return phoneSay(s, 'Please say the name of the business or person you want to call. ');
     }
+    // A question about Dialjet is answered, not searched for.
+    const cleaned = finderWords(speech);
+    if (FINDER_Q.test(cleaned)) {
+      log('phone-find', { step: 'question' });
+      return phoneSay(s, PEOPLE_LINE + 'Now, say the name of a business, or type a phone number. ');
+    }
+    if (cleaned) speech = cleaned;
     // Someone in the address book ("call ShopRite"): call them, no search.
     const who = speech.replace(/^(?:please )?(?:call|phone|dial|ring|get me|connect me (?:to|with))\s+/i, '');
     const want = normName(who);
@@ -3449,20 +3468,40 @@ function createIvr(deps) {
     // official number is on the web.
     const org = PF_ORG.test(speech) && !/\b(in|near)\s+[a-z]/i.test(speech);
     let found = [];
+    // "Greenbaum Pharmacy in Monsey": the name, and the town to search
+    // near (owner, Dec 24). The town is not part of the name.
+    let name = speech; let town = null;
+    const tw = speech.match(/^(.{2,70}?)\s+(?:in|near|by|on)\s+([a-z][a-z .'-]{2,50})$/i);
+    if (tw) {
+      let home = null;
+      try { home = await taxiArea(); } catch { /* no home */ }
+      const hz = home ? nearestZip(home.lat, home.lng) : null;
+      town = findTown(tw[2], hz ? hz.state : '');
+      if (town) name = tw[1].trim();
+    }
     if (!org || !deps.ask || !deps.store) {
+      // The town goes in the search words; distances stay from home.
       let area = null;
       try { area = await taxiArea(); } catch { /* search without it */ }
-      found = (await deps.directions.lookup(speech, area || {})).filter((f) => /^\d{10}$/.test(f.number)).slice(0, 5);
+      found = (await deps.directions.lookup(town ? `${name} ${town.city} ${town.state}` : speech, area || {})).filter((f) => /^\d{10}$/.test(f.number)).slice(0, 5);
       // Only places whose name shares a word with what was said: a random
       // store near home is not the answer.
-      const said = normName(speech.replace(/\b(?:in|near|on|at)\s+.*$/i, '')).split(' ').filter((w) => w.length > 2 && !PF_STOP.has(w));
+      const said = normName(name.replace(/\b(?:in|near|on|at)\s+.*$/i, '')).split(' ').filter((w) => w.length > 2 && !PF_STOP.has(w));
       if (said.length && deps.ask && deps.store) found = found.filter((f) => said.some((w) => normName(f.name).includes(w)));
     }
     log('phone-find', { found: found.length, org });
     // A big company said without a town (like Google or Verizon) gives
     // offices far away; its customer service number is on the web.
     const far = found.length && found.every((f) => f.miles === null || f.miles === undefined || f.miles > 40);
-    if (far && !/\b(in|on|at|near)\b/i.test(speech) && deps.ask && deps.store) found.length = 0;
+    if (far && !town && !/\b(in|on|at|near)\b/i.test(speech) && deps.ask && deps.store) found.length = 0;
+    // Not on the map, and it sounds like a person's name (two or three
+    // words, no business word): say plainly that private numbers are not
+    // looked up, instead of searching the web for a company by that name.
+    const words = name.split(/\s+/).filter(Boolean);
+    if (!found.length && !org && words.length >= 2 && words.length <= 3 && !/\d/.test(name) && !BIZ_WORD.test(name)) {
+      log('phone-find', { step: 'person' });
+      return phoneSay(s, `I did not find a business called ${name.slice(0, 60).replace(/\b[a-z]/g, (c) => c.toUpperCase())}${town ? ` in ${town.city}` : ''}. If that is a person, ${PEOPLE_LINE.replace(/^I find[^.]*\. /, '').replace(/^I cannot/, 'I cannot')}If it is a business, say its name and the town again. `);
+    }
     if (!found.length) {
       if (deps.ask && deps.store) {
         await deps.store.set(PF_KEY(s), { q: speech.slice(0, 200) }, 600).catch(() => {});
@@ -4207,6 +4246,7 @@ function createIvr(deps) {
           texts: 'Dialjet cannot send or read text messages yet. To send an email instead, press 1, then 2.',
           reminders: 'Dialjet cannot set reminders or wake-up calls yet. It can call you with account alerts you choose on your website.',
           calendar: 'Dialjet cannot read a calendar yet. For today\'s date and the Hebrew date, press 5.',
+          people: "Dialjet finds phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. It cannot look up a person's home or cell phone number, because those are private. To call a person, add them to your address book on your website, then just say, call, and their name.",
         }[it.what] || 'Dialjet cannot do that yet.';
         return menu({ ...m, s: 'main' }, `${say} Or say what you need.`, START_OPTS());
       }

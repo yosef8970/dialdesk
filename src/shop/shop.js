@@ -32,9 +32,14 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     let l; let failed = false;
     try { l = (await store.get('list')) || {}; } catch { l = {}; failed = true; log('shop-list-read-failed'); }
     if (!l || typeof l !== 'object') l = {};
+    // "Order it now" items (once) are not on the list: they wait for that
+    // one order, for an hour at most (owner, Dec 24: a price check never
+    // puts anything on the list).
+    const all = Array.isArray(l.items) ? l.items : [];
     return {
       ...(failed ? { readFailed: true } : {}),
-      items: Array.isArray(l.items) ? l.items : [],
+      items: all.filter((i) => !i.once),
+      once: all.filter((i) => i.once && now() - Number(i.once) < 3600 * 1000),
       stores: Array.isArray(l.stores) && l.stores.length ? l.stores.filter(isStore) : DEFAULT_STORES.slice(),
       avoid: Array.isArray(l.avoid) ? l.avoid : [],
       extraStores: Array.isArray(l.extraStores) ? l.extraStores.filter(isStore).slice(0, 3) : [],
@@ -47,8 +52,8 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
   }
   const saveList = async (l) => {
     if (l && l.readFailed) throw new Error('list-unreadable');
-    const { readFailed, ...keep } = l || {};
-    return store.set('list', { ...keep, updated: now() });
+    const { readFailed, once, ...keep } = l || {};
+    return store.set('list', { ...keep, items: [...(keep.items || []), ...(once || [])], updated: now() });
   };
 
   function cleanName(name) {
@@ -67,12 +72,12 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     if (blocked(n) || blocked(brand) || blocked(details)) return { ok: false, why: 'blocked' };
     const upc = /^\d{8,13}$/.test(String(extra.upc || '')) ? String(extra.upc) : '';
     const l = await getList();
-    const same = l.items.find((i) => (upc && i.upc === upc) || (!upc && !i.upc && i.name.toLowerCase() === n.toLowerCase() && (i.brand || '') === brand && (i.details || '') === details));
+    const same = (extra.once ? [...l.items, ...l.once] : l.items).find((i) => (upc && i.upc === upc) || (!upc && !i.upc && i.name.toLowerCase() === n.toLowerCase() && (i.brand || '') === brand && (i.details || '') === details));
     const q = Math.max(1, Math.min(99, Math.round(Number(qty) || 1)));
     if (same) { same.qty = q; same.skip = false; await saveList(l); return { ok: true, item: same, updated: true }; }
     if (l.items.length >= MAX_ITEMS) return { ok: false, why: 'full' };
     const item = { id: newId(), name: n, qty: q, skip: false, store: null, brand, details, upc };
-    l.items.push(item);
+    if (extra.once) { item.once = now(); l.once.push(item); } else l.items.push(item);
     await saveList(l);
     // The prices just heard for it ("say an item") are kept, so ordering
     // it right away needs no second search.
@@ -172,7 +177,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
   // only: one item's id, to order just that item ("order it now").
   async function plan({ refresh = true, force = false, only = '' } = {}) {
     const l = await getList();
-    const items = only ? l.items.filter((i) => i.id === only).map((i) => ({ ...i, skip: false })) : l.items;
+    const items = only ? [...l.items, ...l.once].filter((i) => i.id === only).map((i) => ({ ...i, skip: false })) : l.items;
     const offers = await loadOffers(items, { refresh, force });
     const p = makePlan(items, offers, { stores: l.stores, avoid: l.avoid, taxRate: l.taxRate });
     return { ...p, list: l, offers };
@@ -294,6 +299,15 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     return keep;
   }
 
+  // An "order it now" item that was not ordered: gone, never on the list.
+  async function dropOnce(id) {
+    const l = await getList();
+    if (!l.once.some((i) => i.id === id)) return false;
+    l.once = l.once.filter((i) => i.id !== id);
+    await saveList(l);
+    return true;
+  }
+
   async function canOrder(p, to = null) {
     if (!zinc) return { ok: false, why: 'not-connected' };
     if (!p.count) return { ok: false, why: 'empty' };
@@ -344,6 +358,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
       const done = new Set(placed.flatMap((o) => o.ids));
       const l = await getList();
       l.items = l.items.filter((i) => !done.has(i.id)).map((i) => ({ ...i, skip: false }));
+      l.once = (l.once || []).filter((i) => !done.has(i.id));
       await saveList(l);
     }
     log('order', { placed: placed.length, failed: failed.length, practice: !!zinc.practice });
@@ -363,7 +378,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     }));
   }
 
-  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, itemProducts, priceOne, spent, addAiCost, canOrder, placeOrder, saveAddress, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
+  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, itemProducts, priceOne, spent, addAiCost, canOrder, placeOrder, saveAddress, dropOnce, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
 }
 
 // What to search for: brand, item and details (size, flavor, count).
