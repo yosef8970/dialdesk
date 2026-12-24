@@ -171,7 +171,7 @@ test('packages: one list of everything found, choose one, not delivered first', 
   const c = await login(srv);
   let r = await c.press('7');
   assert.match(r.text, /^One moment, I am checking your email for packages\. I found 3 packages on the way and 1 delivered/);
-  assert.match(r.text, /On the way\. Press a number anytime to hear one\. 1\. From .*out for delivery, expected today\. 2\. .*3\. .*For delivered packages, press 8\./);
+  assert.match(r.text, /On the way\. You can press a number anytime\. For .*out for delivery, expected today, press 1\. For .*press 2\. For .*press 3\. For delivered packages, press 8\./);
   assert.equal((r.text.match(/out for delivery/g) || []).length, 1, 'the lamp appears once, with its newest status');
   r = await c.press('1');
   assert.match(r.text, /Package 1 of 3\. .*Out for delivery\. Expected today\. Carrier U P S, tracking number ending in 6 7 8 4/);
@@ -184,9 +184,9 @@ test('packages: one list of everything found, choose one, not delivered first', 
   r = await c.press('3');
   assert.match(r.text, /That was the last package/);
   r = await c.press('9');
-  assert.match(r.text, /On the way\. Press a number anytime to hear one\. 1\./);
+  assert.match(r.text, /On the way\. You can press a number anytime\. For .*press 1\./);
   r = await c.press('8');
-  assert.match(r.text, /Delivered\. Press a number anytime to hear one\. 1\. From Target, delivered, delivered Monday, December 14\./);
+  assert.match(r.text, /Delivered\. You can press a number anytime\. For the package from Target, delivered Monday, December 14, press 1\./);
   r = await c.press('1');
   assert.match(r.text, /Package 1 of 1\. From Target\. Delivered\. Delivered Monday, December 14\. Carrier U S P S, tracking number ending in 1 2 3 4/);
   assert.doesNotMatch(r.xml, /<Dial>/);
@@ -196,7 +196,7 @@ test('packages: one list of everything found, choose one, not delivered first', 
   r = await c.press('*');
   assert.match(r.text, /Package 1 of 1\./);
   r = await c.press('*');
-  assert.match(r.text, /Delivered\. Press a number anytime to hear one\. 1\./);
+  assert.match(r.text, /Delivered\. You can press a number anytime\. For .*press 1\./);
   r = await c.press('*');
   assert.match(r.text, /Main menu|welcome to Dialjet|How may I help\?|You have 9 new emails/);
   const logs = srv.logs.join('\n');

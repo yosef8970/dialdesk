@@ -76,7 +76,7 @@ test('A4: at most 50 speech hints a screen; minyan and zmanim screens add only t
       const { c } = await at(srv, keys);
       for (const h of c.history) {
         const m = h.xml.match(/hints="([^"]*)"/);
-        if (m) assert.ok(m[1].split(',').length <= (/zmanim|minyan|Mincha|shul/i.test(h.text) ? 200 : 50), `${keys}: ${m[1].split(',').length} hints: ${h.text.slice(0, 60)}`);
+        if (m) assert.ok(m[1].split(',').length <= (/zmanim|minyan|Mincha|shul/i.test(h.text) ? 60 : 50), `${keys}: ${m[1].split(',').length} hints: ${h.text.slice(0, 60)}`);
       }
     }
   } finally { await srv.close(); }
@@ -123,4 +123,69 @@ test('B4: questions on any menu are answered, at real-sounding confidence (0.3 t
       assert.doesNotMatch(r.text, /That key is not an option/);
     }
   } finally { await srv.close(); }
+});
+
+// ---- Owner, Dec 24 (second message) ----
+
+test('email: "did <company> send me an email today?" is answered, in every usual wording, never the Email menu', { timeout: 120000 }, async () => {
+  const NOT_A_MENU = /^Email\.|You have (more than )?\d+ new email|To write an email, press 2/;
+  for (const w of ['did American Express send me an email today?', 'Did American Express send me email today', 'did american express send me a mail today', 'did american express send me something today', 'did american express write to me today', 'any american express emails today', 'when was the last time american express emailed me']) {
+    const r = rules(w);
+    assert.ok(r.do === 'mailq' || r.do === 'mailfrom', `${w}: ${JSON.stringify(r)}`);
+    if (r.do === 'mailq') assert.match(r.name, /^american express$/i, w);
+  }
+  const srv = await startServer(HOME, NOW);
+  try {
+    for (const w of ['did Jane send me an email today?', 'any Jane emails today', 'did Jane send me something today']) {
+      const { c } = await at(srv, []);
+      const r = await c.sayWords(w, 0.55);
+      assert.match(r.text, /^(Yes\. (One email|(More than )?\d+ emails) from Jane today|No\. I did not find an email from Jane today)/, `${w}: ${r.text.slice(0, 120)}`);
+      assert.doesNotMatch(r.text, NOT_A_MENU);
+    }
+  } finally { await srv.close(); }
+});
+
+test('packages: the list says what each package is and its key; a package says all its choices, none hidden behind 0', () => {
+  const pk = require('../src/packages');
+  const p = { from: 'Amazon', item: 'Desk lamp', status: 'Out for delivery', rank: 4, when: 'today' };
+  assert.equal(pk.shortPackage(p, 1), 'For Desk lamp, from Amazon, out for delivery, expected today, press 1.');
+  assert.equal(pk.shortPackage({ from: 'Target', status: 'Delivered', rank: 5, when: 'Monday' }, 2), 'For the package from Target, delivered Monday, press 2.');
+  const d = pk.detect({ id: 'x', from: 'Amazon', subject: 'Your Amazon order of "Kids winter boots" has shipped', text: 'Arriving Tuesday. Track: 1Z999AA10123456784', links: [] });
+  assert.equal(d.item, 'Kids winter boots');
+});
+
+test('shopping: an item gives choices, never one brand picked; "the cheapest", "most popular", "good quality but not too expensive" sort them', { timeout: 120000 }, async () => {
+  const srv = await startServer({ ...HOME, ZINC_API_KEY: 'zn_test_fake', ACCOUNT_SID: 'ACfake' }, NOW);
+  try {
+    const { c } = await at(srv, ['3']);
+    let r = await c.sayWords('paper towels', 0.8);
+    assert.match(r.text, /Paper towels: I found 3 choices\. Best value first\. For Great Value Paper Towels 6 rolls, .* press 1\. For .* press 2\. For .* press 3\./);
+    assert.doesNotMatch(r.text, /holder/i, 'a paper towel holder is not paper towels');
+    assert.match(r.text, /the cheapest, the most popular, the best rated, or good quality but not too expensive/);
+    r = await c.sayWords('the most popular', 0.7);
+    assert.match(r.text, /The most popular first\. For Bounty Paper Towels 12 rolls, .*9000 reviews, press 1\./);
+    r = await c.sayWords('the cheapest', 0.7);
+    assert.match(r.text, /The cheapest first, by the price of each piece\. For Great Value Paper Towels 6 rolls, 8 dollars and 99 cents at Walmart, press 1\./);
+    r = await c.press('3');
+    assert.match(r.text, /^Bounty Paper Towels 12 rolls: .*To add it to your list, press 1\. To order it now, press 2\. To hear the other choices, press 9\./);
+    r = await c.press('1');
+    assert.match(r.text, /^Added Bounty Paper Towels 12 rolls to your list\./);
+    const list = (await srv.store.get('list')) || { items: [] };
+    assert.ok(list.items.some((i) => /paper towels/i.test(i.name) && /bounty/i.test(`${i.brand} ${i.details}`)), 'the choice picked is what is added');
+    // Said with the item at once.
+    const { c: c2 } = await at(srv, ['3']);
+    r = await c2.sayWords('good quality but not too expensive paper towels', 0.6);
+    assert.match(r.text, /Good quality at a good price first/);
+    assert.doesNotMatch(r.text, /checking prices for good quality/);
+  } finally { await srv.close(); }
+});
+
+test('speech hints: no screen ever sends more than 60 (Deepgram nova-3 takes a short list); minyan screens keep the prayer words', () => {
+  const T = require('../src/twiml');
+  const names = Array.from({ length: 120 }, (_, i) => 'Congregation ' + i).join(',');
+  const heb = T.gather('x', { input: 'dtmf speech', hints: names, hebrew: true }).match(/hints="([^"]*)"/)[1].split(',');
+  assert.ok(heb.length <= 60, String(heb.length));
+  for (const w of ['Shacharis', 'Mincha', 'Maariv', 'Zmanim', 'Shkia']) assert.ok(heb.includes(w), w);
+  const plain = T.gather('x', { input: 'dtmf speech', hints: names }).match(/hints="([^"]*)"/)[1].split(',');
+  assert.ok(plain.length <= 50);
 });

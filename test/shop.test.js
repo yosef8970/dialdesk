@@ -510,6 +510,10 @@ test('phone: say an item, then 2 orders just that item after hearing its total; 
   let r = await c.press('3');
   r = await c.sayWords('paper towels');
   if (!r.gather) r = await c.post(c.next, {});
+  // The choices first (owner, Dec 24); a number picks one.
+  assert.match(r.text, /I found \d+ choices\. .*press 1\./);
+  assert.match(r.text, /the cheapest, the most popular, the best rated, or good quality but not too expensive/);
+  r = await c.press('1');
   assert.match(r.text, /To order it now, press 2\./);
   r = await c.press('2');
   assert.match(r.text, /Place the order: 1 item, total .*To confirm, press 1\./);

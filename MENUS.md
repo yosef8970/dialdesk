@@ -118,6 +118,15 @@ Help: Nothing is ordered until you hear the total and confirm it.
 - 3: my orders and packages
 - 4: stores and settings
 
+An item said with no brand gives choices, never one brand picked for the
+caller: up to 4 at a time, each with its price and stores, "For {product},
+{price} at {store}, press 1." 8 hears more. Saying what matters re-sorts
+them: "the cheapest" (price of each piece), "the most popular" (most
+reviews), "the best rated", or "good quality but not too expensive" (well
+rated, then the lowest price). A number opens that product: 1 adds it to
+the list, 2 orders it now, 9 goes back to the choices. Holders, cases and
+other add-ons are left out unless asked for (`test/combined.test.js`).
+
 ### shop-new: Place a new order
 
 Path: 3 1
@@ -142,6 +151,12 @@ Says: My list, {count}. To hear it, press 1. To add an item, press 2. To remove 
 Path: 3 3
 Says: My orders and packages. {orders}To hear where an order is, press 1. To cancel an order, press 2. {packages}To go back, press star.
 Help: Nothing is ordered or canceled until you confirm it.
+
+The packages list says each package and its key: "For the desk lamp, from
+Amazon, out for delivery, expected today, press 1." A package says every
+key that works for it at once (2 where it is now, 6 call the carrier, 7
+the tracking number, 1 the email, 3 next, 4 the one before, 9 the list),
+none hidden behind 0.
 
 Packages and orders have one home: this screen. Key 3 reads the packages
 found in your email (it is there when email is connected). Email, 3 opens

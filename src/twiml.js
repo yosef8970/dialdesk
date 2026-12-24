@@ -107,15 +107,20 @@ function say(text, opts = {}) {
 // Speech hints (tester, Dec 23): only words that fit the screen, and a
 // short list. The Hebrew and Yiddish words go only to the minyan and zmanim
 // screens (opts.hebrew); a long list of unrelated words hurts recognition.
-// Owner, Dec 24 (A4): at most 50 a screen. Minyan and zmanim screens get
-// the screen's own words first, then the Hebrew words (171 of them).
+// Owner, Dec 24 (A4): at most 50 a screen. Minyan and zmanim screens: up
+// to 25 of the screen's own words, then the most useful Hebrew words, 60 in
+// all. Deepgram's nova-3 takes a short list of "keyterms"; a long list can
+// make the speech step fail, so no screen ever sends more than 60.
 const MAX_HINTS = 50;
-const MAX_HEBREW_HINTS = 200;
+const MAX_HEBREW_HINTS = 60;
+const MAX_OWN_ON_HEBREW = 25;
+const HEBREW_FIRST = ['Shacharis', 'Mincha', 'Maariv', 'Minyan', 'Minyanim', 'Zmanim', 'Shul', 'Shuls', 'Shkia', 'Netz', 'Alos', 'Chatzos', 'Tzeis', 'Plag Hamincha', 'Sof Zman', 'Krias Shema', 'Mincha Gedola', 'Mincha Ketana', 'Vasikin', 'Rabbeinu Tam', 'Shabbos', 'Motzei', 'Erev', 'Havdalah', 'Rosh Chodesh', 'Mussaf', 'Selichos', 'Daven', 'Davening', 'Bais', 'Beis', 'Medrash', 'Kollel', 'Shtiebel', 'Yeshiva', 'Sefard', 'Ashkenaz', 'Chabad', 'Satmar', 'Bobov', 'Belz', 'Vizhnitz', 'Skver', 'Karlin Stolin', 'Agudas', 'Kehillas', 'Tiferes', 'Ahavas', 'Anshei', 'Bnei', 'Ohr', 'Khal', 'Toras', 'Shaarei', 'Yisroel', 'Chaim', 'Breslov', 'Spinka', 'Munkatch', 'Klausenburg'];
 function speechHints(own, hebrew) {
-  const mine = String(own || '').split(',').map((h) => h.trim().slice(0, 100)).filter(Boolean);
+  let mine = String(own || '').split(',').map((h) => h.trim().slice(0, 100)).filter(Boolean);
+  if (hebrew) mine = mine.slice(0, MAX_OWN_ON_HEBREW);
   const seen = new Set();
   const out = [];
-  for (const h of [...mine, ...(hebrew ? HW.HINTS : [])]) {
+  for (const h of [...mine, ...(hebrew ? HEBREW_FIRST : [])]) {
     const k = h.toLowerCase();
     if (seen.has(k)) continue;
     seen.add(k);

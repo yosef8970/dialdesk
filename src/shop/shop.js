@@ -153,7 +153,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
         const rows = (picked && picked[k]) || heuristic(it, found[k]);
         const list = compareOffers(rows);
         offers[it.id] = list;
-        const all = rows.slice(0, 15).map(({ r, p, t, u, b }) => ({ r, p, t, u, b }));
+        const all = rows.slice(0, 15).map(({ r, p, t, u, b, s: st, n }) => ({ r, p, t, u, b, ...(st ? { s: Math.round(st * 10) / 10 } : {}), ...(n ? { n } : {}) }));
         await store.set('price:' + it.id, { name: sig(it), ks, at: now(), offers: list, all, brands: topBrands(found[k]) }, 3 * 24 * 3600);
       }));
       log('price-search', { items: need.length });
@@ -238,6 +238,34 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     const item = { id: 'look', name: n, qty: 1, skip: false, store: null, brand, details, upc: '' };
     const offers = await loadOffers([item]);
     return { name: label(item), alts: alternatives('look', offers, { stores: l.stores }), products: await productsFor(item, l) };
+  }
+
+  // Choices for an item said with no brand (owner, Dec 24): up to 12
+  // different products, each with the stores that sell it, sorted the way
+  // the caller asked: '' best value, 'cheap' lowest price a piece, 'pop'
+  // most reviews, 'rated' best stars, 'value' good quality (4+ stars,
+  // enough reviews) at the lowest price.
+  async function priceChoices(name, extra = {}, pref = '') {
+    const one = await priceOne(name, extra);
+    if (!one) return null;
+    const c = await store.get('price:look');
+    const l = await getList();
+    const ok = l.stores && l.stores.length ? l.stores : DEFAULT_STORES;
+    // Holders, cases and other add-ons are not the item itself, unless the
+    // caller asked for one ("paper towels" is not a paper towel holder).
+    const ACC = /\b(holders?|stands?|dispensers?|cases?|covers?|mounts?|racks?|organizers?|replacement parts?|chargers?)\b/i;
+    const askedAcc = ACC.test(String(name));
+    const rows = c && Array.isArray(c.all) ? c.all.filter((x) => ok.includes(x.r) && !blocked(x.t) && (askedAcc || !ACC.test(x.t))) : [];
+    let list = productChoices(rows, 12).map((g) => ({
+      t: g.t, offers: g.offers, b: (g.offers.find((o) => o.b) || {}).b || '',
+      s: Math.max(0, ...g.offers.map((o) => o.s || 0)), n: Math.max(0, ...g.offers.map((o) => o.n || 0)),
+      each: g.offers[0].p / (g.offers[0].q || 1),
+    }));
+    if (pref === 'cheap') list.sort((a, b) => a.each - b.each);
+    else if (pref === 'pop') list.sort((a, b) => b.n - a.n || a.each - b.each);
+    else if (pref === 'rated') { const rated = list.filter((x) => x.s && x.n >= 10); list = (rated.length ? rated : list).sort((a, b) => b.s - a.s || b.n - a.n); }
+    else if (pref === 'value') { const good = list.filter((x) => x.s >= 4.2 && x.n >= 20); list = (good.length ? good : list).sort((a, b) => a.each - b.each); }
+    return { name: one.name, choices: list, alts: one.alts };
   }
 
   // The best price for a barcode at the connected stores (tester list 8):
@@ -378,7 +406,7 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     }));
   }
 
-  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, itemProducts, priceOne, spent, addAiCost, canOrder, placeOrder, saveAddress, dropOnce, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
+  return { getList, saveList, addItem, addBarcode, priceBarcode, itemBrands, itemChoices, suggest, changeItem, restoreItem, setAvoid, plan, itemAlternatives, itemProducts, priceOne, priceChoices, spent, addAiCost, canOrder, placeOrder, saveAddress, dropOnce, orders, practice: !!(zinc && zinc.practice), connected: !!zinc, limits: { perOrder, perMonth } };
 }
 
 // What to search for: brand, item and details (size, flavor, count).
@@ -452,10 +480,10 @@ function sizesFor(choices, brand) {
 // the words of the item (and the brand, when one is chosen).
 function heuristic(item, rows) {
   if (item.brand) { const b = item.brand.toLowerCase(); const withBrand = rows.filter((r) => r.t.toLowerCase().includes(b) || (r.b || '').toLowerCase() === b); if (withBrand.length) rows = withBrand; }
-  if (item.upc && /^barcode /.test(item.name)) return rows.map(({ r, p, t, u, b }) => ({ r, p, t, u, b }));
+  if (item.upc && /^barcode /.test(item.name)) return rows.map(({ r, p, t, u, b, s: st, n }) => ({ r, p, t, u, b, s: st, n }));
   const words = String(item.name).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^\d+$/.test(w));
   const score = (t) => { const tl = t.toLowerCase(); return words.length ? words.filter((w) => tl.includes(w.replace(/s$/, ''))).length / words.length : 1; };
-  return rows.filter((r) => score(r.t) >= 0.5).map(({ r, p, t, u, b }) => ({ r, p, t, u, b }));
+  return rows.filter((r) => score(r.t) >= 0.5).map(({ r, p, t, u, b, s: st, n }) => ({ r, p, t, u, b, s: st, n }));
 }
 
 function validAddress(a) {

@@ -103,7 +103,13 @@ function detect(m) {
   if (!subjFirst && !tracking) return null; // not a package email
   if (!tracking && NOT_PACKAGE.test(`${m.from} ${m.subject}`)) return null;
   const w = hay.match(WHEN);
+  // What is in it, from the subject when it says so ("Your order of Hanes
+  // socks has shipped", or a name in quotes).
+  const subj = String(m.subject || '');
+  const im = subj.match(/["“]([^"”]{3,60})["”]/) || subj.match(/\b(?:order of|your)\s+(.{3,50}?)\s+(?:has shipped|have shipped|shipped|is on its way|are on (?:their|the) way|is out for delivery|was delivered|were delivered|has been delivered|has arrived)\b/i);
+  const item = im && !/^(?:order|package|shipment|items?|amazon(?:\.com)? order|purchase|delivery)$/i.test(im[1].trim()) ? im[1].replace(/\s+/g, ' ').replace(/\.{3}|…/g, '').trim().slice(0, 50) : '';
   return {
+    item,
     id: m.id,
     from: m.from,
     date: m.date,
@@ -153,16 +159,20 @@ async function findPackages(gmail, { max = MAX_SCAN, parallel = 8, deadline = In
 }
 
 // One short line for the list: "From Amazon, out for delivery, expected today."
-function shortPackage(p) {
+// One line of the list: what it is and where it stands, then its key
+// (owner, Dec 24: "For the Amazon package, out for delivery, press 1").
+function shortPackage(p, key) {
   const when = p.when ? `, ${p.rank === 5 ? 'delivered' : 'expected'} ${p.when}` : '';
-  return `From ${p.from}, ${p.status.charAt(0).toLowerCase() + p.status.slice(1)}${when}.`;
+  const what = p.item ? `${p.item}, from ${p.from}` : `the package from ${p.from}`;
+  const st = p.rank === 5 && p.when ? `delivered ${p.when}` : `${p.status.charAt(0).toLowerCase() + p.status.slice(1)}${when}`;
+  return key ? `For ${what}, ${st}, press ${key}.` : `${what.charAt(0).toUpperCase() + what.slice(1)}, ${st}.`;
 }
 
 function speakPackage(p) {
   const when = p.when ? ` ${p.rank === 5 ? 'Delivered' : 'Expected'} ${p.when}.` : '';
   const at = p.where ? ` The email says it was last in ${p.where}.` : '';
   const trk = p.carrier ? ` Carrier ${p.carrier}${p.last4 ? `, tracking number ending in ${p.last4}` : ''}.` : '';
-  return `From ${p.from}. ${p.status}.${when}${at}${trk}`;
+  return `${p.item ? `${p.item}, from ${p.from}` : `From ${p.from}`}. ${p.status}.${when}${at}${trk}`;
 }
 
 module.exports = { trackLinks, findPackages, detect, speakPackage, shortPackage, carrierOf, whereFrom, CARRIER_PHONES, CARRIERS, QUERY };

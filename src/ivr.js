@@ -3810,22 +3810,18 @@ function createIvr(deps) {
   // Every shipping email from the last 30 days is checked at once, then the
   // caller hears a short list and picks one. The list is kept for this call
   // only (10 minutes), so moving around it does not read the emails again.
-  const PKG_PROMPT = 'For the next package, press 3. For the previous one, press 4. To repeat, press 5. To hear where it is right now, press 2. ' + (DESK ? 'To call the carrier, press 6. ' : '') + 'For the full tracking number, press 7. To hear the email, press 1. To go back to the list, press 9. To go back, press star.';
   const CARRIER_SAY = { ups: 'U P S', usps: 'the post office', fedex: 'FedEx', dhl: 'D H L', amazon: 'Amazon', ontrac: 'OnTrac' };
   const tracker = deps.tracker || null;
   const PKQ = (s) => 'pkq:' + s.c;
-  // The keys that apply to this package only.
-  // The most used are said (at most 5); 0 gives all of them.
-  function pkgPrompt(p, all = false) {
+  // Every key that works for this package is said right away (owner,
+  // Dec 24: the choices were hidden behind 0). Short wording, most used first.
+  function pkgPrompt(p) {
     const a = [];
     if (p && p.trk) a.push('To hear where it is right now, press 2.');
     if (p && CARRIER_PHONES[p.cid] && cfg.connect && DESK) a.push(`To call ${CARRIER_SAY[p.cid]}, press 6.`);
-    a.push('For the next package, press 3.');
-    if (!all) return [...a, 'For more choices, press 0. To go back, press star.'].join(' ');
-    a.push('For the previous one, press 4. To repeat, press 5.');
-    if (p && p.trk) a.push('For the full tracking number, press 7.');
-    a.push('To hear the email, press 1. To go back to the list, press 9. To go back, press star.');
-    return 'All choices. ' + a.join(' ');
+    if (p && p.trk) a.push('For the tracking number, press 7.');
+    a.push('To hear the email, press 1. For the next package, press 3. For the one before, press 4. To hear the list again, press 9. To go back, press star.');
+    return a.join(' ');
   }
   // "1 Z 9 9, 9 A A 1, ..." in groups of 4, so it can be typed.
   const spellTrk = (n) => String(n).match(/.{1,4}/g).map((g) => g.split('').join(' ')).join(', ');
@@ -3917,7 +3913,7 @@ function createIvr(deps) {
     let text = pre;
     if (!pre) text += `I found ${open.length} package${open.length === 1 ? '' : 's'} on the way and ${done.length} delivered, in the last 30 days. `;
     if (!show.length) text += s.dl ? 'No delivered packages. ' : 'Nothing is on the way right now. ';
-    else text += (s.dl ? 'Delivered. ' : 'On the way. ') + 'Press a number anytime to hear one. ' + show.map((p, i) => `${i + 1}. ${shortPackage(p)}`).join(' ') + ' ';
+    else text += (s.dl ? 'Delivered. ' : 'On the way. ') + 'You can press a number anytime. ' + show.map((p, i) => shortPackage(p, i + 1)).join(' ') + ' ';
     text += s.dl ? (open.length ? 'For packages on the way, press 8. ' : '') : (done.length ? 'For delivered packages, press 8. ' : '');
     text += 'To check any tracking number, press 7. ';
     return menu({ ...s, s: 'pkgl', ids: show.map((p) => p.id), i: undefined }, text + 'To go back, press star.');
@@ -3926,7 +3922,7 @@ function createIvr(deps) {
   async function pkgListKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main', ids: undefined, i: undefined, dl: undefined, nf: undefined });
     if (k === '7') return pkgTypeAsk(s);
-    if (!deps.gmail || s.nf) return render({ ...s, s: 'pkgl', nf: s.nf }, { reprompt: true });
+    if (!deps.gmail || s.nf) return menu({ ...s, s: 'pkgl' }, `That key is not an option. No packages were found in your email. For orders you placed with Dialjet shopping, ${menumap.pressFrom('orders')}. To check a tracking number you have, press 7. To go back, press star.`);
     if (k === '8') return pkgList({ ...s, dl: s.dl ? 0 : 1 }, null, ' ');
     const i = Number(k) - 1;
     if (!(s.ids || [])[i]) return pkgList(s, null, 'That key is not an option. ');
@@ -3942,8 +3938,9 @@ function createIvr(deps) {
 
   async function packageKey(s, k) {
     switch (k) {
-      case '3': return s.i + 1 < s.ids.length ? packageSay({ ...s, i: s.i + 1 }) : menu(s, 'That was the last package. ' + PKG_PROMPT);
-      case '4': return s.i > 0 ? packageSay({ ...s, i: s.i - 1 }) : menu(s, 'This is the first package. ' + PKG_PROMPT);
+      case '3': return s.i + 1 < s.ids.length ? packageSay({ ...s, i: s.i + 1 }) : menu(s, 'That was the last package. ' + pkgPrompt(await pkgNow(s)));
+      case '4': return s.i > 0 ? packageSay({ ...s, i: s.i - 1 }) : menu(s, 'This is the first package. ' + pkgPrompt(await pkgNow(s)));
+      case '0': return packageSay(s);
       case '5': return packageSay(s);
       case '1': return messageHeader({ ...s, s: 'msg', ids: [s.ids[s.i]], i: 0, nm: 'Package email', q: undefined });
       case '9': return pkgList({ ...s, s: 'pkgl' }, null, ' ');
@@ -3958,7 +3955,7 @@ function createIvr(deps) {
         return connect({ ...s }, CARRIER_PHONES[p.cid], CARRIER_SAY[p.cid], `When they ask, type the tracking number: ${spellTrk(p.trk)}. `) || menu(s, 'I cannot call that number from here. ' + pkgPrompt(p));
       }
       case '*': return render({ ...s, s: 'main', ids: undefined, i: undefined, dl: undefined });
-      default: return menu(s, 'That key is not an option. ' + PKG_PROMPT);
+      default: return menu(s, 'That key is not an option. ' + pkgPrompt(await pkgNow(s)));
     }
   }
 
@@ -4185,6 +4182,14 @@ function createIvr(deps) {
       // "Do I have new mail": straight to the new emails.
       case 'email': return play(m, it.read ? ['1', '1'] : ['1']);
       case 'mailfrom': {
+        // A question about someone's email is answered, not sent to a list
+        // (owner, Dec 24: "did American Express send me an email today?").
+        const said = String(speech || '').trim();
+        if (it.name && deps.gmail && /^(?:did|has|have|had|any|are there|is there|do i have|did i get|have i got|when|what)\b/i.test(said)) {
+          const wd = (said.toLowerCase().match(/\b(today|yesterday|this week|this month|lately|recently)\b/) || [])[1] || '';
+          const nm = it.name.replace(/\b(?:today|yesterday|this week|this month|lately|recently)\b/gi, '').replace(/\s+/g, ' ').trim();
+          return mailAnswer(m, { ask: /^what\b/i.test(said) ? 'what' : /^when\b/i.test(said) ? 'last' : 'any', name: nm, when: wd });
+        }
         if (!it.name || !deps.store) return play(m, ['1', '4'], 'Emails from someone.');
         await deps.store.set(SAY_KEY(m), { t: it.name.slice(0, 60) }, 300).catch(() => {});
         return play(m, ['1', '4', '~'], `Emails from ${it.name}.`);
@@ -4665,7 +4670,7 @@ function createIvr(deps) {
         if (!deps.gmail || s.nf) return menu(s, (opt.help ? 'Help. ' : '') + 'To check a tracking number you have, press 7. To go back, press star.');
         return opt.help ? pkgList(s, null, 'Help. Press a number to hear that package. I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. ') : pkgList(s, null, ' ');
       case 'pkg':
-        if (opt.help) return menu(s, pkgPrompt(await pkgNow(s).catch(() => null), true) + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.');
+        if (opt.help) return menu(s, pkgPrompt(await pkgNow(s).catch(() => null)) + ' I find your packages in your order and shipping emails, from Amazon, U P S, FedEx, the post office and others. You do not need to do anything.');
         return packageSay(s);
       case 'pay':
         return payMenu(s, opt.help ? 'Help. ' : '');

@@ -38,6 +38,29 @@ function pricesSay(what, alts, products, q = 1) {
 
 const PAGE = 7;
 
+// What matters to the caller, said with the item (owner, Dec 24): "the
+// cheapest paper towels", "the most popular", "good quality but not too
+// expensive". Returns the preference and the item without those words.
+const PREFS = [
+  ['value', /\b(?:(?:good|high|nice|decent|best) quality(?: but| and| that is| that's|,)? (?:not (?:too |very |that )?(?:expensive|pricey|costly)|affordable|reasonable|cheap|well priced|a good price)|best value|good value|best bang for (?:the|my) buck|not too expensive|not too pricey|reasonably priced|affordable)\b/],
+  ['cheap', /\b(?:cheapest|least expensive|lowest price[ds]?|lowest cost|cheap(?:est)? one|cheap|inexpensive|budget)\b/],
+  ['pop', /\b(?:most popular|popular|best ?sell(?:er|ers|ing)|most people buy|what most people (?:buy|get)|most bought|most common)\b/],
+  ['rated', /\b(?:best rated|highest rated|top rated|best reviews?|best reviewed|highest reviews?|best quality|highest quality|top quality|premium|the best one|the best)\b/],
+];
+function prefOf(said) {
+  const t = String(said || '').toLowerCase();
+  for (const [k, re] of PREFS) {
+    if (re.test(t)) {
+      const rest = t.replace(re, ' ').replace(/\b(?:i want|i need|give me|find me|show me|what (?:is|are)|which (?:is|are)|the|a|an|one|ones|of|for|some|please|brand|kind|type|that is|that's|but|and)\b/g, ' ').replace(/[^a-z0-9 &'-]/g, ' ').replace(/\s+/g, ' ').trim();
+      return { pref: k, rest };
+    }
+  }
+  return { pref: '', rest: '' };
+}
+const PREF_SAY = { '': 'Best value first', cheap: 'The cheapest first, by the price of each piece', pop: 'The most popular first', rated: 'The best rated first', value: 'Good quality at a good price first: well rated, then the lowest price' };
+const PREF_ASK = 'Or tell me what matters most, like the cheapest, the most popular, the best rated, or good quality but not too expensive.';
+const CH_PAGE = 4;
+
 // "What time is sunset in Lakewood" said where an item is expected: a
 // question, not an item, so no spelling fix is offered. "Can" counts only
 // before a person ("can you", not "can of tuna").
@@ -72,13 +95,63 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (/\b(?:my list|on the list|what(?:'s| is) on)\b/.test(t)) return listPage({ ...base(s), s: 'shl' }, ctx, 0);
     if (/\b(?:my orders?|order status|where is my order)\b/.test(t)) return orderStatus(s, ctx);
     if (/\b(?:assistant|help me shop)\b/.test(t)) return assistantStart(s, ctx);
-    const p = parseSpoken(said.replace(/^(?:(?:what(?:'s| is) )?the )?(?:best |cheapest )?price (?:of |for )?|^how much (?:is|are|does|do) (?:a |an |the )?|\s+cost$/gi, ''));
+    const pf = prefOf(said);
+    if (pf.pref && s.pn && (!pf.rest || pf.rest.length < 3)) return choicesStart({ ...s, pf: pf.pref }, ctx);
+    const p = parseSpoken((pf.pref && pf.rest ? pf.rest : said).replace(/^(?:(?:what(?:'s| is) )?the )?(?:best |cheapest )?price (?:of |for )?|^how much (?:is|are|does|do) (?:a |an |the )?|\s+cost$/gi, ''));
     if (!p.name || isFiller(p.name) || !shop.priceOne) return start(s, ctx, 'I did not catch the item. ');
     // Looking it up can take a few seconds: "One moment" first. The brand
     // and size said ride along, so the price is for that one.
     const full = label({ name: p.name, brand: p.brand, details: p.size });
-    const w = { ...base(s), s: 'shpl', pn: p.name.slice(0, 50), pb: p.brand ? p.brand.slice(0, 30) : undefined, pz: p.size ? p.size.slice(0, 30) : undefined };
+    const w = { ...base(s), s: 'shpl', pn: p.name.slice(0, 50), pb: p.brand ? p.brand.slice(0, 30) : undefined, pz: p.size ? p.size.slice(0, 30) : undefined, pf: pf.pref || undefined };
     return T.response(ctx.speak(w, `One moment, I am checking prices for ${full}.`), T.redirect(ctx.url(w)));
+  }
+  // A new order of the same item (same words): "One moment", then choices.
+  function choicesStart(s, ctx) {
+    const w = { ...base(s), s: 'shpl', pn: s.pn, pf: s.pf || undefined };
+    return T.response(ctx.speak(w, 'One moment.'), T.redirect(ctx.url(w)));
+  }
+  // The choices for an item, a few at a time, never a brand picked for the
+  // caller (owner, Dec 24). A number picks one; 8 hears more.
+  async function choicesSay(s, ctx, r, pre = '') {
+    const pg = s.pg || 0;
+    const list = r.choices.slice(pg * CH_PAGE, pg * CH_PAGE + CH_PAGE);
+    const showStars = s.pf === 'pop' || s.pf === 'rated' || s.pf === 'value';
+    const line = (c, i) => {
+      const o = c.offers[0];
+      const mixed = mixedSizes(c.offers);
+      const more = c.offers.length > 1 ? `, also at ${c.offers.slice(1, 3).map((x) => storeName(x.r)).join(' and ')}` : '';
+      const stars = showStars && (c.s || c.n) ? `${c.s ? `, ${c.s} stars` : ''}${c.n ? `${c.s ? ' from' : ','} ${c.n} reviews` : ''}` : '';
+      return `For ${shortTitle(c.t)}, ${priceWords(o, money, mixed)} at ${storeName(o.r)}${more}${stars}, press ${i + 1}.`;
+    };
+    const head = pg === 0 ? `${r.name.charAt(0).toUpperCase() + r.name.slice(1)}: I found ${r.choices.length} choices. ${PREF_SAY[s.pf || '']}. ` : '';
+    const more = (pg + 1) * CH_PAGE < r.choices.length ? ' For more choices, press 8.' : pg > 0 ? ' To start the choices again, press 8.' : '';
+    const text = `${pre}${head}${list.map(line).join(' ')}${more} ${PREF_ASK} Prices are before shipping and tax. To go back, press star.`;
+    return ctx.menu({ ...base(s), s: 'shpc', pn: s.pn, pf: s.pf || undefined, pg }, text, SAY);
+  }
+  async function choicesKey(s, ctx, k, said) {
+    if (k === '*') return start(s, ctx);
+    const r = await shop.priceChoices(s.pn, {}, s.pf || '').catch(() => null);
+    if (!r || !r.choices.length) return start(s, ctx, 'I could not look that up again. ');
+    if (k === '8') return choicesSay({ ...s, pg: (( s.pg || 0) + 1) * CH_PAGE < r.choices.length ? (s.pg || 0) + 1 : 0 }, ctx, r);
+    const i = Number(k) - 1;
+    const c = Number.isInteger(i) && i >= 0 && i < CH_PAGE ? r.choices[(s.pg || 0) * CH_PAGE + i] : null;
+    if (c) {
+      const o = c.offers[0];
+      const mixed = mixedSizes(c.offers);
+      const others = c.offers.length > 1 ? ` The same item is ${c.offers.slice(1, 3).map((x) => `${priceWords(x, money, mixed)} at ${storeName(x.r)}`).join(', and ')}.` : '';
+      log('shop-choice', { pref: s.pf || '-', n: i + 1 });
+      const st = { ...base(s), s: 'shpo', pn: s.pn, pb: (c.b || '').slice(0, 30) || undefined, pz: shortTitle(c.t).slice(0, 50) || undefined };
+      return ctx.menu(st, `${shortTitle(c.t)}: ${priceWords(o, money, mixed)} at ${storeName(o.r)}, before shipping and tax.${others} To add it to your list, press 1. To order it now, press 2. To hear the other choices, press 9. Or say another item. To go back, press star.`, SAY);
+    }
+    if (!k && said) {
+      const pf = prefOf(said);
+      if (pf.pref && (!pf.rest || pf.rest.length < 3 || s.pn.toLowerCase().includes(pf.rest))) {
+        const r2 = await shop.priceChoices(s.pn, {}, pf.pref).catch(() => null);
+        if (r2 && r2.choices.length) return choicesSay({ ...s, pf: pf.pref, pg: 0 }, ctx, r2);
+      }
+      return shopSaid(s, ctx, said);
+    }
+    return choicesSay(s, ctx, r, 'That key is not an option. ');
   }
   async function lookOne(s, ctx, pre = '') {
     const r = await Promise.race([shop.priceOne(s.pn, { brand: s.pb || '', details: s.pz || '' }).catch(() => null), new Promise((res) => setTimeout(() => res('slow'), 7000))]);
@@ -86,6 +159,11 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const st = { ...base(s), s: 'shpo', pn: s.pn };
     if (r === 'slow') return ctx.menu(st, `${pre}Checking prices is taking too long right now. ${keys}`, SAY);
     if (!r) return start(s, ctx, `${pre}I could not look that up. `);
+    // No brand said: the choices, not one product picked for the caller.
+    if (!s.pb && !s.pz && shop.priceChoices) {
+      const rc = await shop.priceChoices(s.pn, {}, s.pf || '').catch(() => null);
+      if (rc && rc.choices.length > 1) { log('shop-price', { found: rc.choices.length, look: 1, choices: 1 }); return choicesSay({ ...s, pg: 0 }, ctx, rc, pre); }
+    }
     const alts = (r.alts || []).slice(0, 3);
     log('shop-price', { found: alts.length, look: 1 });
     const text = alts.length
@@ -654,8 +732,10 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (!k && said) return key({ ...s, s: 'shv' }, '', said, ctx);
         return askAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az }, k ? 'That key is not an option. ' : 'I did not catch that. ');
       }
+      case 'shpc': return choicesKey(s, ctx, k, said);
       case 'shpo': {
         if (k === '*') return start(s, ctx);
+        if (k === '9' && !s.pu && s.pz) return choicesStart({ ...s, pb: undefined, pz: undefined }, ctx);
         if (s.pu && k === '5') return lookBarcode(s, ctx);
         if (s.pu && k === '7') return ctx.menu({ ...base(s), s: 'shbc' }, BARCODE_ASK, { numDigits: 14, finishOnKey: '#', timeout: 15 });
         if (s.pu && k === '1') {
@@ -678,6 +758,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
           const r = await shop.addItem(s.pn, 1, { brand: s.pb || '', details: s.pz || '' });
           if (!r.ok) return start(s, ctx, (r.why === 'full' ? 'Your list is full.' : 'I could not add that.') + ' ');
           log('shop-add', { look: 1 });
+          if (s.pz) return addPrompt({ ...base(s), s: 'shv', id: r.item.id }, ctx, `Added ${s.pz} to your list. Say the next item, or press star when done. `);
           return addPrompt({ ...base(s), s: 'shv', id: r.item.id }, ctx, `Added ${r.item.name} to your list. To pick its brand and size, press 1. Or say the next item, or press star when done. `);
         }
         if (!k && said) return shopSaid(s, ctx, said);
@@ -712,6 +793,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shst': return ctx.menu(s, SET_KEYS);
       case 'shbl': return lookBarcode(s, ctx);
       case 'shbc': return ctx.menu(s, BARCODE_ASK, { numDigits: 14, finishOnKey: '#', timeout: 15 });
+      case 'shpc': return lookOne({ ...s, pb: undefined, pz: undefined }, ctx);
       case 'shpo': if (s.pu) return lookBarcode(s, ctx); return lookOne(s, ctx);
       case 'shpl': return lookOne(s, ctx);
       case 'shs': return stores(s, ctx);

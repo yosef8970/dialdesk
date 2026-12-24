@@ -132,9 +132,12 @@ test('minyan and zmanim speech Gathers have the Hebrew hints; others only their 
   const g = T.gather('x', { input: 'dtmf speech', hints: 'Main Street Pharmacy,Mincha', hebrew: true });
   const hints = g.match(/hints="([^"]*)"/)[1].split(',');
   assert.strictEqual(hints[0], 'Main Street Pharmacy');
-  for (const w of ['Mincha', 'Shabbos', 'Yaakov', 'Yakov', 'Bobov', 'Karlin Stolin', 'Plag Hamincha', 'Rabbeinu Tam', 'Adar Rishon', 'Shloime']) assert.ok(hints.includes(w), w);
+  for (const w of ['Mincha', 'Shabbos', 'Bobov', 'Karlin Stolin', 'Plag Hamincha', 'Rabbeinu Tam', 'Shkia', 'Chatzos']) assert.ok(hints.includes(w), w);
   assert.strictEqual(hints.filter((h) => h.toLowerCase() === 'mincha').length, 1);
-  assert.ok(hints.length <= 500 && hints.every((h) => h.length <= 100 && !/'/.test(h)));
+  // Deepgram nova-3 takes a short keyterm list: never more than 60.
+  assert.ok(hints.length <= 60 && hints.every((h) => h.length <= 100 && !/'/.test(h)), hints.length);
+  const many = T.gather('x', { input: 'dtmf speech', hints: Array.from({ length: 90 }, (_, i) => 'Shul number ' + i).join(','), hebrew: true }).match(/hints="([^"]*)"/)[1].split(',');
+  assert.ok(many.length <= 60 && many.includes('Mincha'), 'a long list of shul names still leaves room for the prayer words');
   assert.ok(T.gather('x', { input: 'speech', hebrew: true }).includes('Shabbos'));
   assert.doesNotMatch(T.gather('x', { input: 'dtmf' }), /hints=/);
 });

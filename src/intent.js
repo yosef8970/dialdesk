@@ -87,7 +87,8 @@ function mailQuestion0(raw, t) {
   m = T2.match(/^(?:did|has|have) (.{2,40}?) (?:ever )?(?:reply|replied|answer|answered|respond|responded|write back|written back|wrote back|get back to me|gotten back to me|got back to me)(?: (?:to )?(?:me|my (?:last |latest |recent )?(?:email|message|mail)|yet|already|back))*$/);
   if (m && !NOT.test(m[1])) return { do: 'mailq', ask: 'reply', name: cleanName(m[1]), when };
   // "when did Avi send me an email", "when did Avi email me", "when did Avi last write".
-  m = T2.match(/^when did (.{2,40}?) (?:last )?(?:send|sent|email|emailed|write|wrote)(?: me)?(?: (?:an |a |the |his |her )?(?:last |latest )?(?:email|message|mail))?(?: last)?$/);
+  m = T2.match(/^when did (.{2,40}?) (?:last )?(?:send|sent|email|emailed|write|wrote|mail|mailed|message|messaged)(?: (?:to )?me)?(?: (?:an |a |the |his |her |their |its )?(?:last |latest )?(?:email|message|mail))?(?: last)?$/)
+    || T2.match(/^when (?:was|is) the last time (?:that )?(.{2,40}?) (?:sent|send|emailed|email|wrote|write|mailed|messaged)(?: (?:to )?me)?(?: (?:an |a )?(?:email|message|mail))?$/);
   if (m && !NOT.test(m[1])) return { do: 'mailq', ask: 'last', name: cleanName(m[1]), when };
   // "when was the last email from Avi", "Avi's last email", "last email from Avi".
   m = T2.match(/^(?:when (?:was|did i get) )?(?:the |my )?(?:last|latest|newest|most recent) (?:email|message|mail) (?:from|by) (.{2,40})$/) || T2.match(/^(?:when was |what was )?(.{2,40}?)'s (?:last|latest) (?:email|message)(?: about)?$/);
@@ -96,7 +97,9 @@ function mailQuestion0(raw, t) {
   m = T2.match(/^what did (.{2,40}?) (?:write|send|email|say|wrote)(?: me| to me)?(?: about (.{2,40}))?$/);
   if (m && !NOT.test(m[1])) return { do: 'mailq', ask: m[2] ? 'about' : 'last', name: cleanName(m[1]), about: m[2] ? cleanName(m[2]) : '', when };
   // "did Jane email me (today)", "has Jane written", "did I get an email from Jane", "any emails from Jane this week".
-  m = T2.match(/^(?:did|has|have) (.{2,40}?) (?:email|emailed|write|written|wrote|send|sent|message|messaged)(?: me)?(?: (?:anything|an email|a message|any emails?))?$/);
+  // Owner, Dec 24: "did American Express send me email today", "... send me
+  // a mail", "... send me something", "... write to me".
+  m = T2.match(/^(?:did|has|have) (.{2,40}?) (?:ever )?(?:email|emailed|e-?mailed|write|written|wrote|send|sent|message|messaged|mail|mailed)(?: (?:to )?me)?(?: (?:(?:an?|any|some|the) )?(?:emails?|messages?|mails?|letters?|notes?|anything|something))?$/);
   if (m && !NOT.test(m[1])) return { do: 'mailq', ask: 'any', name: cleanName(m[1]), when };
   m = T2.match(/^(?:did i (?:get|receive)|do i have|have i got(?:ten)?|are there|is there|any) (?:an |any |a )?(?:new )?(?:emails?|messages?|mail) from (.{2,40})$/);
   if (m && !NOT.test(m[1])) return { do: 'mailq', ask: 'any', name: cleanName(m[1]), when };

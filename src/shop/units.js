@@ -122,7 +122,7 @@ function compareOffers(rows) {
     if (x !== anchor && !sameProduct(anchor, x)) continue;
     if (!best[x.r] || per(x) < per(best[x.r])) best[x.r] = x;
   }
-  return Object.values(best).sort((a, b) => per(a) - per(b)).map(({ r, p, t, u, q, un }) => ({ r, p, t, u, q, un }));
+  return Object.values(best).sort((a, b) => per(a) - per(b)).map(({ r, p, t, u, q, un, b, s, n }) => ({ r, p, t, u, q, un, ...(b ? { b } : {}), ...(s ? { s } : {}), ...(n ? { n } : {}) }));
 }
 
 // The different products found for one item, best value first, each with
