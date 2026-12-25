@@ -10,6 +10,7 @@
 //     puts the saved Worker back (when the live check fails afterwards).
 const fs = require('fs');
 const { workerCode } = require('../src/worker-code');
+const { mcpCode } = require('../src/mcp');
 
 const API = (account, name) => `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/${encodeURIComponent(name)}`;
 
@@ -82,7 +83,7 @@ async function main(argv, env, fetchImpl = globalThis.fetch) {
   const moved = {};
   const [olds, to] = String(env.WORKER_MOVED || '').split('>');
   if (to) for (const h of olds.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) moved[h] = to.trim().toLowerCase();
-  await put({ fetchImpl, token, account, name, code: workerCode(base, vk, { moved }) });
+  await put({ fetchImpl, token, account, name, code: workerCode(base, vk, { moved, mcp: mcpCode(require('../src/shop/guide'), require('../src/shop/host').HOST) }) });
   const notes = await attachDomains({ fetchImpl, token, account, name, hosts: String(env.WORKER_DOMAINS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean) });
   return ['worker updated', ...notes].join('\n');
 }
