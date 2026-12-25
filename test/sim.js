@@ -366,7 +366,7 @@ function json(obj, status = 200) {
 }
 
 // ---- simulated phone call ----
-async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, store, client, wrapFetch } = {}) {
+async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, store, client, wrapFetch, prep } = {}) {
   const calls = [];
   // A repeatable random source for flaky mode.
   let seed = 12345;
@@ -389,7 +389,7 @@ async function startServer(extraEnv = {}, { mailbox = defaultMailbox(), now, sto
     ...extraEnv,
   };
   const shopStore = store || createMemoryStore();
-  const server = createServer(env, { fetchImpl: wrapFetch ? wrapFetch(fakeGoogle(mailbox, calls)) : fakeGoogle(mailbox, calls), log: (e, f) => logs.push(JSON.stringify({ e, ...f })), now, store: shopStore, client: client || quietClaude() });
+  const server = createServer(env, { fetchImpl: wrapFetch ? wrapFetch(fakeGoogle(mailbox, calls)) : fakeGoogle(mailbox, calls), log: (e, f) => logs.push(JSON.stringify({ e, ...f })), now, prep, store: shopStore, client: client || quietClaude() });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   return { server, port, calls, logs, env, store: shopStore, claude: client, close: () => new Promise((r) => server.close(r)) };

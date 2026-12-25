@@ -238,3 +238,56 @@ test('safe clicks: offers and call-back buttons only; the owner picks one by pho
     assert.doesNotMatch(JSON.stringify(srv.logs), /Correct-Horse|Target|Chase/);
   } finally { await srv.close(); }
 });
+
+test('R1 call back: offered after the wait, never just done; one per job; only the saved number; never at night', async () => {
+  const srv = await startServer(GH);
+  const cb = require('../src/callback');
+  const alertcalls = require('../src/alertcalls');
+  try {
+    const keys = await makeKeys();
+    await sites.setKeys(srv.store, keys.enc, keys.sig);
+    const { id } = await sites.addSite(srv.store, { name: 'PSE&G', url: 'https://www.pseg.com/login', ct: await lock(keys.enc, 'u', PASSWORD, 'www.pseg.com') });
+    const go = async () => {
+      const c = new Call(srv); c.classic = false; c.autoStepUp = false;
+      await c.dial(); await c.press(PIN); await c.press('7'); await c.press('3'); await c.press(PIN);
+      await c.press('1');
+      return c;
+    };
+    // No number saved for alert calls: no offer.
+    let c = await go();
+    let r = await c.press('*');
+    assert.match(r.text, /^The answer will be here when you call back\./);
+    // A saved number: offered, and only key 1 asks for it.
+    await alertcalls.save(srv.store, { on: false, to: '+12015550123', from: '+12015550100', kinds: [] });
+    c = await go();
+    r = await c.press('*');
+    assert.match(r.text, /^To have Dialjet call you back when the answer is ready, press 1\./);
+    assert.equal(r.gather.input, 'dtmf');
+    r = await c.press('1');
+    assert.match(r.text, /^OK\. Dialjet will call your phone once when the answer is ready\./);
+    let jobs = await cb.list(srv.store);
+    assert.equal(jobs.length, 1);
+    const calls = [];
+    const place = async (o) => { calls.push(o); return true; };
+    const env = { ACCOUNT_SID: 'AC' + '0'.repeat(32), AUTH_TOKEN: 'x' };
+    const day = () => Date.parse('2026-12-21T17:00:00Z'); // Monday noon in New Jersey
+    // Not ready yet: no call.
+    assert.equal(await cb.due({ env, store: srv.store, now: day, place }), 'waiting');
+    const jid = srv.calls.github[srv.calls.github.length - 1].body.inputs.jid;
+    const facts = JSON.stringify([{ l: 'Amount Due', v: '$80.00' }]);
+    await sites.runnerRequest(signed(keys, 'siteres', jid, { id, st: 'ok', facts }, `${id}|ok|${facts}`), { store: srv.store });
+    // Ready, but 11:30 at night: it waits.
+    assert.equal(await cb.due({ env, store: srv.store, now: () => Date.parse('2026-12-22T04:30:00Z'), place }), 'late');
+    assert.equal(calls.length, 0);
+    jobs = await cb.list(srv.store);
+    jobs[0].at = day() - 3600e3; await srv.store.set(cb.KEY, { jobs });
+    assert.equal(await cb.due({ env, store: srv.store, now: day, place }), 'called');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].to, '+12015550123', 'only the saved number');
+    assert.doesNotMatch(calls[0].text, /80/, 'no amounts said');
+    // One per job.
+    assert.equal(await cb.due({ env, store: srv.store, now: day, place }), 'none');
+    assert.equal(calls.length, 1);
+    assert.doesNotMatch(JSON.stringify(srv.logs), /2015550123/);
+  } finally { await srv.close(); }
+});

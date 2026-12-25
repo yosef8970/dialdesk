@@ -191,17 +191,17 @@ Stores near you are in Getting around, places nearby (one home for each thing). 
 ## calls: Calls and contacts
 
 Path: 4
-Says: Calls and contacts. To call someone, press 1. To find a business phone number, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. To go back, press star.
+Says: Calls and contacts. To call a business, press 1. To find a business phone number, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. To go back, press star.
 
-- 1: call someone
+- 1: call a business
 - 2: find a business phone number
 - 3: reach a company without logging in
 - 4: your address book
 
-### calls-call: Call someone
+### calls-call: Call a business
 
 Path: 4 1
-Says: Call someone. Say the name of a person in your address book, or a business, like Main Street Pharmacy in Monsey. To go back, press star.
+Says: Call a business. Say its name, like Main Street Pharmacy in Monsey. To go back, press star.
 
 ### calls-find: Find a business phone number
 

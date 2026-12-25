@@ -91,6 +91,9 @@ function movedTo(url, method) {
   // Every page visit moves, with its path and query (owner, Part 8), but
   // robots.txt stays so search engines can still read the old site's.
   if (url.pathname.toLowerCase() === '/robots.txt') return null;
+  // Machine pages (the timer, the chat and login helpers) are served where
+  // they are, so a helper or timer still set to the old address keeps working.
+  if (/^(tick|chatjob|chatsync|sitejob|siteres)$/.test(url.searchParams.get('p') || '')) return null;
   return 'https://' + to + url.pathname + url.search;
 }
 export default {

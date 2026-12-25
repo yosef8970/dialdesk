@@ -89,7 +89,7 @@ test('welcome: an action is sent to its menu, told where, with the details fille
       ['call a taxi', /^One moment, I am finding taxis/],
       ['chat with Acme', /^(One moment, I am finding their chat page\.|I do not have checked routes for Acme yet\.)/],
       ['send an email', /^(Write an email|Who is it to|Sending email needs the email script)/],
-      ['call Main Street Pharmacy', /^(I found|Main Street Pharmacy|Call someone|One moment)/],
+      ['call Main Street Pharmacy', /^(I found|Main Street Pharmacy|Call a business|One moment)/],
     ]) {
       const c = await welcome(srv);
       const r = await c.sayWords(said);

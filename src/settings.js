@@ -64,7 +64,7 @@ const AREAS = [
   { key: '1', id: 'mail', name: 'Email', say: 'For email, packages and letters' },
   { key: '2', id: 'travel', name: 'Getting around', say: 'For directions, a taxi, flights or trips' },
   { key: '3', id: 'shop', name: 'Shopping', say: 'For shopping' },
-  { key: '4', id: 'calls', name: 'Calls and contacts', say: 'To find a phone number, reach a company or call someone' },
+  { key: '4', id: 'calls', name: 'Calls and contacts', say: 'To find a phone number, reach a company or call a business' },
   { key: '5', id: 'today', name: 'Today', say: 'For the weather and markets today' },
   { key: '6', id: 'minyan', name: 'Minyan and zmanim', say: 'For minyanim and zmanim' },
   { key: '7', id: 'money', name: 'Money', say: 'For bank balances and paying someone', sayNoPay: 'For bank balances' },

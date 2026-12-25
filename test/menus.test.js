@@ -70,10 +70,10 @@ test('Email by voice: "send an email to my mother" starts writing one; "new emai
 test('Calls and contacts: 1 call someone, 2 find a number, 3 reach a company, 4 address book; star goes back one step', () => withServer(HOME, async (srv) => {
   const c = await signIn(srv);
   let r = await c.press('4');
-  assert.match(r.text, /^Calls and contacts\. To call someone, press 1\. To find a business phone number, press 2\. To reach a company by chat, phone or email, without logging in, press 3\. For your address book, press 4\. To go back, press star\.$/);
+  assert.match(r.text, /^Calls and contacts\. To call a business, press 1\. To find a business phone number, press 2\. To reach a company by chat, phone or email, without logging in, press 3\. For your address book, press 4\. To go back, press star\.$/);
   assert.doesNotMatch(r.text, /ask a question/i, 'questions are for the assistant, on 8');
   r = await c.press('1');
-  assert.match(r.text, /^Call someone\. Say the name/);
+  assert.match(r.text, /^Call a business\. Say its name/);
   r = await c.press('*');
   assert.match(r.text, /^Calls and contacts\./);
   r = await c.press('2');

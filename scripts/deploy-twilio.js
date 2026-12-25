@@ -49,6 +49,7 @@ const ASSETS = [
   ['/fallback.xml', 'public', 'guide/fallback.xml', 'text/xml'],
   // Dialjet's own two-note sound at the start of each call (owner, 6d).
   ['/chime.wav', 'public', 'guide/chime.wav', 'audio/wav'],
+  ['/wait.wav', 'public', 'guide/wait.wav', 'audio/wav'],
 ];
 
 // The number that rings Dialjet gets the fallback line (owner, 7a, C4).

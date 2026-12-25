@@ -40,7 +40,7 @@ const PAGES = {
 <li><b>1</b> Email, packages and letters: hear new emails and reply by voice, hear where your deliveries are, and send a letter by mail or fax.</li>
 <li><b>2</b> Getting around: directions by car, bus or walking with live traffic, places nearby and trips, a taxi or car service, and flights.</li>
 <li><b>3</b> Shopping: the best price across stores, a new order, your list, your orders, and your stores.</li>
-<li><b>4</b> Calls and contacts: call someone, find a business phone number, reach a company, and your address book.</li>
+<li><b>4</b> Calls and contacts: call a business, find a business phone number, reach a company, and your address book.</li>
 <li><b>5</b> Today: the date and Hebrew date, the weather for any ZIP code, and the markets.</li>
 <li><b>6</b> Minyan and zmanim.</li>
 <li><b>7</b> Money: balances, spending, bills and budget (read-only, once you link your bank), and paying someone through Gelt or your bank's own phone line.</li>

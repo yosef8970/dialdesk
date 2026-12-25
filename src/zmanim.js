@@ -238,4 +238,41 @@ function parshaOf(nowMs, tz = 'America/New_York', il = false) {
   // A double parsha is said as one name: Parshas Chukas-Balak.
   return `This week's parsha is Parshas ${r.parsha.map(parshaName).join('-')}.`;
 }
-module.exports = { PARSHA_ASHK, parshaName, nextFast, parshaOf, holidayName, sayMonths, dayInfo, sayZmanim, sayNext, upcoming, sayDayNote, sayClock, atClock, localDay, tzOf, window };
+// "When is Chanukah": the next one, from the same calendar (owner, T13).
+const WHEN = [
+  [/\b(chanuka|chanukah|hanuka|hanukkah|chanike)\b/, /^Chanukah: 1 Candle$/, 'night'],
+  [/\bshushan purim\b/, /^Shushan Purim$/],
+  [/\bpurim\b/, /^Purim$/],
+  [/\brosh chodesh\b/, /^Rosh Chodesh /],
+  [/\b(pesach|passover|peisach)\b/, /^Pesach I$/, 'eve'],
+  [/\b(shavuos|shavuot|shavuous)\b/, /^Shavuos I$/, 'eve'],
+  [/\b(rosh hashana|rosh hashanah|rosh hashono)\b/, /^Rosh Hashana \d/, 'eve'],
+  [/\b(yom kippur|yom kipur)\b/, /^Yom Kippur$/, 'eve'],
+  [/\b(simchas torah|simchat torah)\b/, /^Simchas Torah$/, 'eve'],
+  [/\b(sukkos|sukkot|succos|sukkoth)\b/, /^Sukkos I$/, 'eve'],
+  [/\b(tu bishvat|tu b shvat|tu beshvat)\b/, /^Tu BiShvat$/],
+  [/\b(lag baomer|lag b omer)\b/, /^Lag BaOmer$/],
+  [/\b(tisha b ?av|tisha bav|tishabav)\b/, /^Tish.a B.Av$/, 'fast'],
+];
+function whenIs(q, nowMs, tz = 'America/New_York', il = false) {
+  const t = String(q || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ');
+  const w = WHEN.find(([re]) => re.test(t));
+  if (!w) return '';
+  const today = localDay(nowMs, tz);
+  const start = new Date(Date.UTC(today.y, today.m - 1, today.d));
+  const evs = HebrewCalendar.calendar({ start, end: new Date(start.getTime() + 400 * 864e5), il, locale: 'ashkenazi' });
+  const hits = evs.filter((e) => w[1].test(e.render('ashkenazi')));
+  if (!hits.length) return '';
+  const first = hits[0].getDate().greg();
+  const days = [first];
+  // Rosh Chodesh is sometimes two days.
+  if (/Rosh Chodesh/.test(hits[0].render('ashkenazi')) && hits[1] && hits[1].render('ashkenazi') === hits[0].render('ashkenazi')) days.push(hits[1].getDate().greg());
+  const fmt = (d) => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', ...(d.getUTCFullYear() !== today.y ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+  const isToday = first.getTime() === start.getTime();
+  const name = sayMonths(holidayName(hits[0].render('ashkenazi')));
+  if (w[2] === 'night') return `${isToday ? 'Tonight' : 'On the night of ' + fmt(first)}, the first Chanukah candle is lit.`;
+  const when = isToday ? 'today' : days.length > 1 ? `${fmt(days[0])} and ${fmt(days[1])}` : fmt(first);
+  return `${name.charAt(0).toUpperCase() + name.slice(1)} is ${when}.${w[2] === 'eve' && !isToday ? ' It begins the night before, at candle lighting.' : w[2] === 'fast' && !isToday ? ' The fast begins at sunset the night before.' : ''}`;
+}
+
+module.exports = { whenIs, PARSHA_ASHK, parshaName, nextFast, parshaOf, holidayName, sayMonths, dayInfo, sayZmanim, sayNext, upcoming, sayDayNote, sayClock, atClock, localDay, tzOf, window };

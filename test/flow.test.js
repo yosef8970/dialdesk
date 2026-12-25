@@ -105,7 +105,7 @@ test('spoken requests answer right away: new mail, the shopping list, trips, a c
   assert.match(r.text, /^Family activities and outings near Lakewood\./);
   c = await login(srv);
   r = await c.sayWords('call a company');
-  assert.match(r.text, /^Call someone\. Say the name/);
+  assert.match(r.text, /^Call a business\. Say its name/);
 }));
 
 test('word rules: the day, the zman, the list and new mail are kept', () => {

@@ -435,8 +435,14 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (funds.known && !funds.ok) return ctx.menu({ ...base(s), s: 'sh' }, `${pre}${whyNot({ why: 'low-balance', funds })} Nothing was ordered. ` + HOME);
     const bal = funds.known && !funds.practice ? `Your Zinc balance is ${money(funds.balance)}. ` : '';
     const where = p.groups.length > 1 ? ` in ${p.groups.length} orders` : '';
+    // The total, broken down (owner, C7): items, shipping, tax and Zinc's
+    // fee, and a plain word when shipping costs more than the items.
+    const sum = (k) => p.groups.reduce((a, g) => a + (g[k] || 0), 0);
+    const items = sum('subtotal'), ship = sum('ship'), tax = sum('tax'), fee = sum('fee');
+    const parts = [`items ${money(items)}`, ship ? `shipping ${money(ship)}` : 'free shipping', tax ? `tax about ${money(tax)}` : '', fee ? `Zinc's fee ${money(fee)}` : ''].filter(Boolean);
+    const breakdown = items ? ` That is ${parts.join(', ')}.${ship > items ? ' Shipping costs more than the items.' : ''}` : '';
     const goes = to ? ` It goes to ${to.label}, ${to.line1}. For another address, press 2.` : '';
-    return ctx.menu({ ...base(s), s: 'shc', tot: p.total, on: s.on }, `${pre}${practice()}${bal}Place the order: ${p.count} item${p.count === 1 ? '' : 's'}${where}, total ${money(p.total)}.${goes} To confirm, press 1. To cancel, press star.`);
+    return ctx.menu({ ...base(s), s: 'shc', tot: p.total, on: s.on }, `${pre}${practice()}${bal}Place the order: ${p.count} item${p.count === 1 ? '' : 's'}${where}, total ${money(p.total)}.${breakdown}${goes} To confirm, press 1. To cancel, press star.`);
   }
 
   async function place(s, ctx, tot) {

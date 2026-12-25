@@ -323,13 +323,13 @@ module.exports = [
   "path": [
    "4"
   ],
-  "says": "Calls and contacts. To call someone, press 1. To find a business phone number, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. To go back, press star.",
+  "says": "Calls and contacts. To call a business, press 1. To find a business phone number, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. To go back, press star.",
   "help": "",
   "needs": "",
   "keys": [
    {
     "key": "1",
-    "what": "call someone"
+    "what": "call a business"
    },
    {
     "key": "2",
@@ -347,12 +347,12 @@ module.exports = [
  },
  {
   "id": "calls-call",
-  "name": "Call someone",
+  "name": "Call a business",
   "path": [
    "4",
    "1"
   ],
-  "says": "Call someone. Say the name of a person in your address book, or a business, like Main Street Pharmacy in Monsey. To go back, press star.",
+  "says": "Call a business. Say its name, like Main Street Pharmacy in Monsey. To go back, press star.",
   "help": "",
   "needs": "",
   "keys": []

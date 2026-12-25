@@ -104,6 +104,7 @@ test('old address: every page visit moves to the same address on godialjet.com (
   }
   assert.equal(asked.length, 0, 'a moved page is not fetched');
   assert.notEqual((await w.fetch(new Request('https://mydialdesk.com/robots.txt'), {}, ctx)).status, 301, 'robots.txt is left alone');
+  for (const q of ['tick', 'chatjob', 'sitejob']) assert.notEqual((await w.fetch(new Request(`https://mydialdesk.com/shop?p=${q}`), {}, ctx)).status, 301, q);
   // HEAD moves too; the new address itself is served, not moved.
   assert.equal((await w.fetch(new Request('https://mydialdesk.com/landline', { method: 'HEAD' }), {}, ctx)).status, 301);
   const r = await w.fetch(new Request('https://godialjet.com/landline'), {}, ctx);

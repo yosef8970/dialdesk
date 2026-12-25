@@ -78,7 +78,7 @@ test('say what you want: words go straight to the right place', () => {
   const more = { 'check my mail': 'email', 'emails from Jane': 'mailfrom', 'did my Amazon order ship': 'packages', 'what is the best price for paper towels': 'bestprice', 'what is today': 'today', 'what is the Hebrew date': 'today', 'go back': 'main', 'main menu': 'main' };
   for (const [said, want] of Object.entries(more)) assert.equal(rules(said).do, want, said);
   assert.equal(rules('emails from Jane').name, 'Jane');
-  assert.equal(rules('what is the date of Purim').do, 'ask');
+  assert.equal(rules('what is the date of Purim').do, 'holiday');
   assert.equal(rules('help').do, 'help');
 });
 

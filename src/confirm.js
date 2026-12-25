@@ -21,7 +21,7 @@ const LONG = 12; // words
 const KIND = {
   // The welcome ("How may I help") and "say what you want".
   main: 'request', say: 'request',
-  pfsay: 'name', // Calls: call someone / find a number
+  pfsay: 'name', // Calls: call a business / find a number
   sr: 'company', // reach a company
   wc: 'company', // a company's chat
   balbk: 'bank',

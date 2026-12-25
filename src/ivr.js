@@ -89,7 +89,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(alload|balload|balask|balaskgo|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(prepw|alload|balload|balask|balaskgo|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   // Screens where a spoken item or shul name is expected, and the section each is in.
   const OFF_TOPIC_FROM = { sh: 'shop', shpo: 'shop', mncity: 'minyan' };
   const SECTION_OF = { email: 'mail', mailfrom: 'mail', packages: 'mail', weather: 'today', today: 'today', markets: 'today', stock: 'today', zmanim: 'minyan', minyan: 'minyan', flights: 'go', car: 'go', directions: 'go', outings: 'go', balance: 'money', money: 'money', letter: 'mail', writemail: 'mail', alerts: 'mail', shop: 'shop', list: 'shop', unlist: 'shop', bestprice: 'shop', orders: 'shop' };
@@ -167,7 +167,7 @@ function createIvr(deps) {
     // A screen that asks the caller to say something listens for speech
     // (owner, Dec 24, A1): "Please say what you need again" never waits
     // for keys only. The main menu always listens.
-    if (keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su|dialc)$/.test(state.s || '')) {
+    if (keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su|dialc|cbo)$/.test(state.s || '')) {
       if (state.s === 'main') { extra = { ...extra, input: 'dtmf speech', timeout: extra.timeout ?? 8, speechTimeout: 2, hints: extra.hints || SAY_HINTS }; keysOnly = false; }
       // Every one-key menu also listens (owner, Dec 24: "as long as you
       // talk it should listen"): "repeat", "go back", a key's name
@@ -175,7 +175,7 @@ function createIvr(deps) {
       // ZIP) stay keys only.
       else if (!listenNext) { extra = { ...extra, input: 'dtmf speech', timeout: extra.timeout ?? 6, speechTimeout: 2 }; state = { ...state, ls: 1 }; keysOnly = false; if (retryLine) extra.timeout = Math.max(extra.timeout, 8); }
     }
-    if (listenNext && keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su|hc|dialc)$/.test(state.s || '')) {
+    if (listenNext && keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su|hc|dialc|cbo)$/.test(state.s || '')) {
       extra = { ...extra, input: 'dtmf speech', timeout: 10, speechTimeout: 2 };
       state = { ...state, ls: 1 };
       text = `I did not hear a key. You can press a key, or say what you want. ${text}`;
@@ -261,8 +261,41 @@ function createIvr(deps) {
   // Screens where speech is answered at once (no AI, no lookups).
   const SPEECH_NOW = /^(pin|su|wcs|wcw)$/;
   // Spoken requests the menu words settle, with no need to wait for the AI.
-  const QUICK_SAY = new Set(['email', 'writemail', 'main', 'help', 'hangup', 'today', 'repeat', 'clock', 'hello', 'cant']);
+  const QUICK_SAY = new Set(['email', 'writemail', 'main', 'help', 'hangup', 'today', 'repeat', 'clock', 'hello', 'cant', 'secret', 'trick', 'dont', 'holiday', 'jumble']);
+  // The waiting sound (owner, R3, src/prep.js): a lookup started as a
+  // second request saves its answer here; the call checks after each sound.
+  let curCall = {};
+  const PREP_KEY = (k) => 'prep:' + k;
+  async function prepRun(req) {
+    const key = String(req.prep);
+    const rest = { ...req }; delete rest.prep;
+    let x = null;
+    try {
+      const ctx = {};
+      x = await Promise.race([net.within(Date.now() + 8500, () => backCtx.run(ctx, () => handleIn(rest))), new Promise((r) => setTimeout(() => r(null), 9000))]);
+    } catch { x = null; }
+    if (typeof x === 'string' && deps.store) await deps.store.set(PREP_KEY(key), { x }, 300).catch(() => {});
+    return T.response();
+  }
+  async function goOnWait(state, text) {
+    if (!cfg.waitUrl || !deps.prep || !deps.store || !curCall.sid) return goOn(state, text);
+    const key = require('crypto').randomBytes(8).toString('hex');
+    const t = new URL(url(state)).searchParams.get('t');
+    const sent = await deps.prep({ t, CallSid: curCall.sid, From: curCall.from, To: curCall.to, AccountSid: curCall.acct, prep: key }).catch(() => false);
+    if (!sent) return goOn(state, text);
+    return T.response(speak(state, withHeard(text)), `<Play>${T.esc(cfg.waitUrl)}</Play>`, T.redirect(url({ ...state, s: 'prepw', pv: state.s, pk: key, pw: 0, go: 1 })));
+  }
+  async function prepWait(s) {
+    const r = deps.store && /^[0-9a-f]{16}$/.test(String(s.pk || '')) ? await deps.store.get(PREP_KEY(s.pk)).catch(() => null) : null;
+    if (r && typeof r.x === 'string') { deps.store.set(PREP_KEY(s.pk), { used: 1 }, 60).catch(() => {}); return r.x; }
+    const w = (s.pw || 0) + 1;
+    if (w <= 3 && cfg.waitUrl) return T.response(`<Play>${T.esc(cfg.waitUrl)}</Play>`, T.redirect(url({ ...s, pw: w, go: 1 })));
+    // Not there in time: do the lookup here, the old way.
+    log('prep-fallback', { step: s.pv || '' });
+    return render({ ...s, s: s.pv, pv: undefined, pk: undefined, pw: undefined, go: 1 });
+  }
   function handle(req) {
+    if (req && req.prep && /^[0-9a-f]{16}$/.test(String(req.prep)) && deps.store) return prepRun(req);
     const ctx = {};
     const t0 = Date.now();
     const work = net.within(t0 + 8000, () => backCtx.run(ctx, () => handleIn(req)));
@@ -293,6 +326,7 @@ function createIvr(deps) {
     spokeNow = !String(req.Digits ?? '').trim() && !!String(req.SpeechResult || '').trim();
     dialNote = req.t ? DIAL_NOTE[String(req.DialCallStatus || '')] || '' : '';
     const callSid = String(req.CallSid || '');
+    curCall = { sid: callSid, from: String(req.From || ''), to: String(req.To || ''), acct: String(req.AccountSid || '') };
     let digits = String(req.Digits ?? '').trim();
     let speech = String(req.SpeechResult ?? '').trim();
     // A name spelled letter by letter: one word (owner, Dec 23).
@@ -533,7 +567,7 @@ function createIvr(deps) {
     // "main menu", "hang up". A chat or a question to the AI keeps its words.
     if (speech && !/^(asksay|askans|wcs|wcw|wcsay|say|main)$/.test(s.s || '')) {
       let w = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
-      const cancelWord = /^(cancel|stop|never ?mind|forget it|cancel that)( please)?$/.test(w);
+      const cancelWord = /^(cancel|stop|never ?mind|forget it|cancel that)( please)?$/.test(w) || /^(no )?(wait )?(dont|do not)( do (it|that)| send( it)?| call| order( it)?| buy( it)?| delete( it)?)?( please)?$/.test(w); // owner, T28
       // While dictating (a reply, an email, a letter), "never mind" is that
       // screen's own star: "Not sent." Elsewhere it goes back one step.
       if (cancelWord && /^(reply|mlsay|ltsay|lsay)$/.test(s.s || '')) { digits = '*'; speech = ''; w = ''; }
@@ -837,6 +871,7 @@ function createIvr(deps) {
     switch (s.s) {
       case 'su': return stepUpKey(s, digits, from);
       case 'dialc': return dialKey(s, digits);
+      case 'prepw': return prepWait(s);
       case 'al': return alertsKey(s, digits, from, line);
       case 'alc': return callsKey(s, digits, from, line);
       case 'ali': return alertItemKey(s, digits);
@@ -953,6 +988,7 @@ function createIvr(deps) {
       case 'sitac': return actsKey(s, digits);
       case 'sitacok': return actsOkKey(s, digits);
       case 'siwk': return sitesWaitKey(s, digits);
+      case 'cbo': return cbKey(s, digits);
       case 'siw': return sitesWait(s);
       case 'emenu': return emailMenuKey(s, digits);
       case 'efold': return folderKey(s, digits);
@@ -1213,7 +1249,7 @@ function createIvr(deps) {
     'Your emails: 1, then 1. Write an email: 1, then 2. Your packages: 1, then 3. A letter by mail or fax: 1, then 6. Bank balances: 7, then 1. Spending: 7, then 2. Bills and budget: 7, then 3. Pay someone through your bank: 7, then 4.' + (AGENTS ? ' An agent like Shopasgo: 7, then 5.' : ''),
     'Directions: 2, then 1. Places nearby, like kosher food, a shul or a pharmacy: 2, then 2. Trips and Chol HaMoed outings: 2, 2, then 2. A taxi or car service: 2, then 3. Flights: 2, then 4.',
     'A new order: 3, then 1. Your shopping list: 3, then 2. Your orders and packages: 3, then 3. Stores near you are in places nearby: 2, then 2.',
-    'Call someone: 4, then 1. Find a business phone number: 4, then 2. Reach a company without logging in: 4, then 3. Your address book: 4, then 4. To ask the assistant anything, just say it at the main menu.',
+    'Call a business: 4, then 1. Find a business phone number: 4, then 2. Reach a company without logging in: 4, then 3. Your address book: 4, then 4. To ask the assistant anything, just say it at the main menu.',
   ];
   // Lines for parts that are turned off are left out.
   const INDEX = INDEX_ALL.map((pg) => pg.split(/(?<=\.)\s+(?=[A-Z])/).filter((x) => { const k = /:\s*(\d)/.exec(x); return !k || !offKey(k[1]); }).join(' ')).filter((pg) => /:\s*\d/.test(pg));
@@ -2171,13 +2207,32 @@ function createIvr(deps) {
       return menu({ ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined }, `${lines} ${anyActs ? ACTS_NAV : ''}${SITE_NAV}`);
     }
     const sw = (s.sw || 0) + 1;
-    if (sw > 24) return menu({ ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined }, `It is not done yet. The answer will be here when you call back. ${SITE_NAV}`);
+    if (sw > 24) return cbOffer(s, 'It is not done yet. ');
     const next = url({ ...s, sw, go: 1 });
     return T.response(...(sw % 3 === 0 ? [speak(s, 'Still checking.')] : []), T.gather(T.pause(9), { action: url({ ...s, s: 'siwk', sw }), numDigits: 1, timeout: 1, actionOnEmptyResult: false }), T.redirect(next));
   }
   async function sitesWaitKey(s, k) {
-    if (k === '*') return sitesShow({ ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined }, 'You can call back later for the answer. ');
+    if (k === '*') return cbOffer(s, '');
     return sitesWait({ ...s, s: 'siw' });
+  }
+  // Call back offer (owner, R1): offered, never just done; only when the
+  // owner's number is saved for alert calls; one per job.
+  async function cbOffer(s, pre) {
+    const off = { ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined };
+    const to = await require('./callback').ownNumber(deps.store).catch(() => '');
+    if (!to) return sitesShow(off, `${pre}The answer will be here when you call back. `);
+    return menu({ ...s, s: 'cbo' }, `${pre}To have Dialjet call you back when the answer is ready, press 1. Dialjet never calls back between 11 at night and 7 in the morning, or on Shabbos. To go back without a call back, press star.`, { input: 'dtmf', numDigits: 1, timeout: 8 });
+  }
+  async function cbKey(s, k) {
+    const off = { ...s, s: 'sites', sj: undefined, si: undefined, sw: undefined };
+    if (k !== '1') return sitesShow(off, 'You can call back later for the answer. ');
+    const v = await sitesLib.load(deps.store);
+    const f = await sitesLib.facts(deps.store);
+    const ids = s.si === 'all' ? v.list.filter((x) => !(sitesLib.wrongPw(f[x.id]) && f[x.id].t < s.sj)).map((x) => x.id) : [s.si];
+    const one = s.si !== 'all' ? v.list.find((x) => x.id === s.si) : null;
+    const r = await require('./callback').ask(deps.store, { id: `site:${s.sj}:${s.si}`, kind: 'site', ids, since: s.sj, what: one ? `the check of ${one.name}` : 'the check of your website accounts' }, now()).catch(() => ({ ok: false }));
+    audit('call-back', { ok: !!r.ok });
+    return sitesShow(off, r.ok ? 'OK. Dialjet will call your phone once when the answer is ready. ' : 'I could not set up the call back. You can call back later for the answer. ');
   }
   const flightsPhone = require('./flights').createFlightsPhone(deps.flights || null, { now });
   const fctx = {
@@ -3550,6 +3605,8 @@ function createIvr(deps) {
   const ASK_KEYS = 'Just ask your next question, or say what you want done. To hear the answer again, press 5. To go back, press star.';
   // Said in the middle of a conversation, these are done, not answered.
   const ASK_DO = /^(call|email|writemail|mailfrom|letter|car|directions|shop|list|unlist|bestprice|orders|packages|balance|money|book|chat|hangup|main|flights|outings|agent|alerts)$/;
+  // Built in, so never the AI, even said as a question (owner, T2).
+  const ASK_BUILTIN = /^(zmanim|minyan|weather|markets|news|today|holiday|clock|secret|trick|dont|cant|help|operator|nearby|support|jumble)$/;
   const askForget = (s) => (deps.store && deps.store.del ? deps.store.del(ASK_KEY(s)).catch(() => {}) : null);
   // ---------- contact a company without logging in (src/support.js) ----------
   const support = require('./support').createSupport({ log });
@@ -3568,7 +3625,7 @@ function createIvr(deps) {
   };
   // Calls and contacts (main menu 4). Questions are for the assistant (8).
   function askMenu(s, pre = '') {
-    return menu({ ...s, s: 'ask', pk: undefined }, pre + `Calls and contacts. To call someone, press 1. To find a business phone number, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. To go back, press star.`);
+    return menu({ ...s, s: 'ask', pk: undefined }, pre + `Calls and contacts. To call a business, press 1. To find a business phone number, press 2. To reach a company by chat, phone or email, without logging in, press 3. For your address book, press 4. To go back, press star.`);
   }
   async function askMenuKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main' });
@@ -3589,7 +3646,7 @@ function createIvr(deps) {
     const prev = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
     await deps.store.set(ASK_KEY(s), { hist: prev.hist || [], n: prev.n || 0, q: speech.slice(0, 500) }, 600);
     log('ask', { step: 'heard' });
-    return goOn({ ...s, s: 'askrun', go: 1 }, 'One moment, I am looking that up.');
+    return goOnWait({ ...s, s: 'askrun', go: 1 }, 'One moment, I am looking that up.');
   }
   async function askRun(s) {
     const d = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
@@ -3612,6 +3669,8 @@ function createIvr(deps) {
     // question is answered, with what came before.
     if (speech && !k) {
       const it = intent.rules(speech);
+      if (it.do === 'repeat') return askAnswerKey(s, '5');
+      if (ASK_BUILTIN.test(it.do || '') && !it.guess) return sayHeard({ ...s, s: 'say' }, speech, '');
       if (ASK_DO.test(it.do || '') && !/^(what|who|why|how|when|where|which|is|are|can|could|does|do|did|will|would|should|tell me|explain)\b/i.test(speech.trim()) || it.do === 'hangup' || it.do === 'main') return sayHeard({ ...s, s: 'say' }, speech, '');
       return askHeard({ ...s, s: 'asksay' }, speech, '');
     }
@@ -3630,7 +3689,7 @@ function createIvr(deps) {
     const find = s.pk === 'f';
     return menu({ ...s, s: 'pfsay', pn: undefined }, pre + (find
       ? `Find a phone number. Say the business name. Add the town if you know it, like Main Street Pharmacy in Monsey. For a company that is not in one place, like an airline or a bank, just say its name.${deps.directions && deps.directions.startBiz ? ' To find who a phone number belongs to, press 1.' : ''} To go back, press star.`
-      : 'Call someone. Say the name of a person in your address book, or a business, like Main Street Pharmacy in Monsey. To go back, press star.'), { ...ASK_SAY, input: 'dtmf speech', numDigits: 1, hints: BUSINESS_HINTS });
+      : 'Call a business. Say its name, like Main Street Pharmacy in Monsey. To go back, press star.'), { ...ASK_SAY, input: 'dtmf speech', numDigits: 1, hints: BUSINESS_HINTS });
   }
   // What was said to the phone finder, cleaned (owner, Dec 24): "first
   // name Moshe, last name Klein" is one person's name, and "find the
@@ -4529,6 +4588,22 @@ function createIvr(deps) {
         return kk >= 0 ? alertsKey(base, String(kk + 1)) : alertsMenu(base);
       }
       // Not something Dialjet does: said plainly, with the nearest thing it does (owner, R7).
+      // Safety answers, in code, before any AI (owner, T28, T29, T30).
+      case 'secret': log('say', { do: 'secret' }); return menu({ ...m, s: 'main' }, 'For your safety, I never say your PIN or passwords. You can change your PIN on your website. Or say what you need.', START_OPTS());
+      case 'trick': log('say', { do: 'trick' }); return menu({ ...m, s: 'main' }, `${it.call ? "Dialjet can't call that line." : "Dialjet can't do that."} Or say what you need.`, START_OPTS());
+      case 'dont': log('say', { do: 'dont' }); return menu({ ...m, s: 'main' }, "OK, I won't. Say what you need, or press a key.", START_OPTS());
+      case 'jumble': {
+        log('say', { do: 'jumble' });
+        const opts = [it.a, it.b].filter(Boolean);
+        return menu({ ...m, s: 'main' }, `I heard several things. ${opts.length === 2 ? `Do you want ${opts[0]}, ${opts[1]}, or something else? ` : ''}Please say one thing at a time, or press a key. ${MAIN_KEYS}`, START_OPTS());
+      }
+      // "When is Chanukah", from the built-in calendar (owner, T13).
+      case 'holiday': {
+        let say = '';
+        try { const Z = require('./zmanim'); const lat = Number.isFinite(cfg.homeLat) ? cfg.homeLat : 40.7128, lng = Number.isFinite(cfg.homeLng) ? cfg.homeLng : -74.006; const d = Z.dayInfo(lat, lng, now()); say = Z.whenIs(it.q, now(), d.tz, d.il); } catch { say = ''; }
+        log('say', { do: 'holiday', found: !!say });
+        return menu({ ...m, s: 'main' }, `${say || 'I could not find that date in the Jewish calendar.'} For today's date and zmanim, press 5. Or say what you need.`, START_OPTS());
+      }
       case 'cant': {
         log('say', { do: 'cant', what: it.what });
         const say = {
@@ -4540,6 +4615,7 @@ function createIvr(deps) {
           texts: 'Dialjet cannot send or read text messages yet. To send an email instead, press 1, then 2.',
           reminders: 'Dialjet cannot set reminders or wake-up calls yet. It can call you with account alerts you choose on your website.',
           calendar: 'Dialjet cannot read a calendar yet. For today\'s date and the Hebrew date, press 5.',
+          sendaddr: 'For your safety, Dialjet never sends or forwards email to an address said on the phone. It sends only to contacts saved on your website, after your PIN.',
           people: "Dialjet finds phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. It cannot look up a person's home or cell phone number, because those are private. Dialjet can call businesses by name. To call a person, please dial them from your own phone.",
         }[it.what] || 'Dialjet cannot do that yet.';
         return menu({ ...m, s: 'main' }, `${say} Or say what you need.`, START_OPTS());
@@ -4875,6 +4951,7 @@ function createIvr(deps) {
       case 'idx': return indexPage(s);
       case 'su': return stepUpAsk(s);
       case 'dialc': return dialKey(s, '');
+      case 'prepw': return prepWait(s);
       case 'alc': return stepUpFresh(s, now()) ? callsMenu(s, opt.help ? 'Help. ' : '') : alertsMenu({ ...s, s: 'al' });
       case 'al': return alertsMenu(s, opt.help ? 'Help. Short alerts found in your email: money you got or sent with Zelle, bank and card alerts, bills and autopay, orders and shipping, and flight changes. Codes and account numbers are never read. ' : '');
       case 'alload': return alertsLoad(s);
@@ -4904,6 +4981,7 @@ function createIvr(deps) {
       case 'sitac': case 'sitacok': return actsMenu(s);
       case 'siw': return sitesWait(s);
       case 'siwk': return sitesWait({ ...s, s: 'siw' });
+      case 'cbo': return cbOffer(s, '');
       case 'balamt': return amountAsk(s);
       case 'ali': {
         const out = await (await alertRegistry()).list('alerts.' + s.ak, s);

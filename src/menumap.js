@@ -21,7 +21,7 @@ const PATHS = {
   list: [['3', '2'], 'my list'],
   orders: [['3', '3'], 'my orders and packages'],
   calls: [['4'], 'Calls and contacts'],
-  call: [['4', '1'], 'call someone'],
+  call: [['4', '1'], 'call a business'],
   findnumber: [['4', '2'], 'find a business phone number'],
   company: [['4', '3'], 'reach a company without logging in'],
   book: [['4', '4'], 'your address book'],

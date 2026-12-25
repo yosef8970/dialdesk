@@ -517,6 +517,8 @@ test('phone: say an item, then 2 orders just that item after hearing its total; 
   assert.match(r.text, /To order it now, press 2\./);
   r = await c.press('2');
   assert.match(r.text, /Place the order: 1 item, total .*To confirm, press 1\./);
+  // C7: the total is broken down, items, shipping, tax and Zinc's fee.
+  assert.match(r.text, /That is items [^,]+, (shipping [^,]+|free shipping), (tax about [^,]+, )?Zinc's fee [^.]+\./);
   r = await c.press('1');
   assert.match(r.text, /Done\. Your order was sent\./);
   const left = (await srv.store.get('list')).items.map((i) => i.name);

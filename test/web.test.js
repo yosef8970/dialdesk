@@ -350,7 +350,7 @@ test('two short public pages: Gmail on a kosher phone and the landline page, in 
   assert.match(hw.body, /<meta name="description" content="How one phone number, a PIN and a keypad give a landline email, maps, weather and shopping, and why the design keeps it private\.">/);
   assert.match(hw.body, /<link rel="canonical" href="https:\/\/godialjet\.com\/how-it-works">/);
   assert.match(hw.body, /<a href="\/">Dialjet home<\/a><a href="\/gmail-on-a-kosher-phone">/);
-  assert.match(MAIN_PROMPT, /call someone, press 4\..*To ask the assistant anything, or say what you want, press 8\. To end the call, press 9\. For help, press 0\./);
+  assert.match(MAIN_PROMPT, /call a business, press 4\..*To ask the assistant anything, or say what you want, press 8\. To end the call, press 9\. For help, press 0\./);
   const ivrSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'ivr.js'), 'utf8');
   assert.match(ivrSrc, /const MAX_PIN_TRIES = 3;/);
   const sess = require('../src/session');

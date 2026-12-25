@@ -32,7 +32,7 @@ const CASES = [
   ['hello', /^Hello! I'm Dial jet|^Hello! I'm Dialjet/],
   ['what time is it', /^It is 2:00/],
   ['what is the parsha', /parsha is/],
-  ['I want to make a phone call', /^Call someone\./],
+  ['I want to make a phone call', /^Call a business\./],
   ['speak slower', /^OK, slower\./],
 ];
 

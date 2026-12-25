@@ -32,7 +32,7 @@ test('R2: help is built from MENUS.md and is short', { timeout: 120000 }, async 
     let { r } = await call(srv, ['1', '0']);
     assert.match(r.text, /^Help\. On an email, 1 is a summary and 2 reads it all\. Email\. 1, new emails\. 2, write an email\./);
     ({ r } = await call(srv, ['4', '0']));
-    assert.match(r.text, /^Help\. Calls and contacts\. 1, call someone\. 2, find a business phone number\. 3, reach a company without logging in\. 4, your address book\. To go back, press star\.$/);
+    assert.match(r.text, /^Help\. Calls and contacts\. 1, call a business\. 2, find a business phone number\. 3, reach a company without logging in\. 4, your address book\. To go back, press star\.$/);
     assert.doesNotMatch(r.text, /press 8/);
     ({ r } = await call(srv, ['6', '0']));
     assert.match(r.text, /6, a list of every shul\. 7, another city or ZIP code\. 9, type a shul's name\./);

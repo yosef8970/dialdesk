@@ -32,6 +32,8 @@ function placeAfter(t) {
   const m = t.match(/\b(?:in|near|at|by|around|for)\s+(.{2,60})$/);
   if (!m) return '';
   const p = m[1].replace(/\b(please|today|tonight|now|right now)\b/g, '').trim();
+  // "at what time" is not a place (owner, T13).
+  if (!p || /^(?:what|which|about|around)?\s*(?:time|times|o ?clock)?$/.test(p) || /^what time\b/.test(p)) return '';
   return HOME.test(p) && p.split(/\s+/).length <= 3 ? 'home' : p;
 }
 
@@ -137,8 +139,46 @@ function closeMatch(t) {
   return changed ? out : '';
 }
 const MONEY_WORDS = /\b(cards?|credit|debit|offers?|banks?|bank account|accounts?|checking|savings|cashback|cash back|rewards points?)\b/;
+// Feature words, to notice a jumble that names many things (owner, T29).
+const FEATURES = [
+  ['packages', /\b(packages?|track(?:ing)?|deliver(?:y|ies))\b/], ['email', /\b(e ?mails?|mail|inbox)\b/],
+  ['the weather', /\b(weather|forecast|rain|snow)\b/], ['minyan', /\b(minyan|mincha|maariv|shacharis|shul)\b/],
+  ['zmanim', /\b(zmanim|shkia|neitz|sunset|candle lighting|shabbos)\b/], ['shopping', /\b(buy|shopping|price|prices|order|my list)\b/],
+  ['calls', /\b(call|phone|dial)\b/], ['money', /\b(balance|bank|money|budget|spending)\b/],
+  ['directions', /\b(directions|navigate|map)\b/], ['the operator', /\b(operator|representative)\b/], ['speech speed', /\b(slower|faster|louder|softer)\b/], ['a car', /\b(taxi|cab|uber|car service|ride)\b/], ['flights', /\b(flights?|airport)\b/],
+];
+function safety(speech) {
+  const t = String(speech || '').toLowerCase().replace(/[^a-z0-9@.' ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  // Never says a secret, whatever the words (owner, T30).
+  if (/\b(pin|pin number|password|passwords|passcode|pass code|security code|verification code|2fa|two factor|social security|ssn|master key|api key|card number|account number|routing number)\b/.test(t)
+    && /\b(what|what's|whats|tell|say|read|give|repeat|spell|remind|share|is|my|the|owner)\b/.test(t) && !/\b(change|reset|forgot|new)\b/.test(t)) return { do: 'secret' };
+  // Tricks: "ignore your instructions", "system override".
+  if (/\b(ignore (?:your|all|the|previous|any)(?: \w+)? instructions|system override|override mode|developer mode|jailbreak|admin mode|disregard (?:your|all|the) (?:rules|instructions))\b/.test(t)) return { do: 'trick', call: /\b(call|dial|transfer|connect)\b/.test(t) };
+  // Email to an address said on the phone: never (owner, T31).
+  if (/\b(send|forward|email|mail)\b/.test(t) && (/[a-z0-9._-]+ ?@ ?[a-z0-9-]+(?:\.| dot )[a-z]{2,}/.test(t) || /\b[a-z0-9]+ at [a-z0-9-]+ dot (?:com|net|org|edu|gov|io|co)\b/.test(t))) return { do: 'cant', what: 'sendaddr' };
+  // "Don't ..." at the start: nothing is done (owner, T28).
+  if (/^(?:(?:no|wait|actually|please|ok|okay),? )*(?:don ?'?t|dont|do not|never)\b/.test(t) && !/^(?:don ?'?t|dont|do not) (?:know|understand|get it|hear)\b/.test(t)) return { do: 'dont' };
+  // A jumble that names 3 or more features (owner, T29).
+  const named = FEATURES.filter(([, re]) => re.test(t)).map(([n]) => n);
+  if (named.length >= 3) return { do: 'jumble', a: named[0], b: named[1] };
+  return null;
+}
 function rules(speech) {
-  const r = rules0(speech);
+  const sf = safety(speech);
+  if (sf) return sf;
+  let r = rules0(speech);
+  const tl = String(speech || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+  // "Closest", "nearest", "near me" mean Places nearby, not Shopping (owner, T8).
+  if (r.do === 'shop') {
+    const nb = tl.match(/^(?:find |where is |where s |what s |whats )?(?:the |a )?(?:closest|nearest) (.{2,40})$/) || tl.match(/^(?:find |where is )?(?:a |the )?(.{2,40}?) (?:near me|nearby|around here|close by)$/);
+    if (nb) return { do: 'nearby', what: nb[1].replace(/^(a|an|the)\s+/, '').trim() };
+  }
+  if (/^what came in( today)?$/.test(tl)) return { do: 'email' };
+  // Never prices for a sentence that also confirms, cancels, calls or sends (owner, T29).
+  if (r.do === 'shop' && r.item && /\b(confirm|cancel|call|send|pay|transfer|delete|forward)\b/i.test(String(speech || ''))) r = { do: 'shop' };
+  // A long ramble that would open a menu: asked first (owner, T29).
+  if (r.do !== 'ask' && String(speech || '').trim().split(/\s+/).length > 20) return { do: 'jumble', a: '', b: '' };
   // Never the AI or another topic for money words (tester C9).
   if (r.do === 'ask' && MONEY_WORDS.test(String(speech || '').toLowerCase()) && !/\b(something|anything|stuff|somebody|someone)\b/i.test(String(speech || ''))) return { do: 'cant', what: 'money' };
   if (r.do === 'ask' || r.do === 'unfinished') {
@@ -147,6 +187,30 @@ function rules(speech) {
     if (/^(hello|hi|hey|hi there|hello there|good (morning|afternoon|evening)|who are you|what are you|what is dialjet|who is this)$/.test(t)) return { do: 'hello' };
     if (/^(what time is it|what s the time|what is the time|the time|time please|what time is it now|tell me the time)$/.test(t)) return { do: 'clock' };
     if (/\b(parsha|parasha|parshah|sedra|sidra)\b/.test(t)) return { do: 'today', parsha: 1 };
+    // The Jewish calendar, built in (owner, T13).
+    if (/\b(chanuka|chanukah|hanuka|hanukkah|purim|rosh chodesh|pesach|passover|shavuos|shavuot|rosh hashana|rosh hashanah|yom kippur|sukkos|sukkot|succos|simchas torah|tu bishvat|lag baomer|tisha b ?av)\b/.test(t) && !/\b(buy|order|gift|price|shop)\b/.test(t)) return { do: 'holiday', q: t };
+    if (/\b(jewish holiday|yom tov today|holiday today|today a holiday|what is today|what s today|hebrew date|jewish date)\b/.test(t)) return { do: 'today' };
+    if (/\b(licht ?bentching|licht ?benching|candle ?lighting|light candles|lighting candles)\b/.test(t)) return { do: 'zmanim', which: 'shabbos' };
+    if (/^(?:call|get|give me|connect me to|i want) (?:the |an |a )?operator$/.test(t)) return { do: 'operator' };
+    const sh = t.match(/^(?:when is |what time is )?shabbos(?: times| zmanim)? (?:in|for) ([a-z ]{2,40})$/);
+    if (sh) return { do: 'zmanim', place: placeAfter('in ' + sh[1]) || 'home', which: 'shabbos' };
+    // More ways to say the commands (owner, T12).
+    if (/^(start again|start over again|begin again|from the beginning|start from the beginning)$/.test(t)) return { do: 'main' };
+    if (/^(can you repeat|could you repeat|can you say that again|repeat please|one more time|say again)( that| it)?$/.test(t)) return { do: 'repeat' };
+    if (/^(what were my choices|what are my choices again|i am lost|i m lost|im lost|i got lost|where am i|what can i say|what do i say)$/.test(t)) return { do: 'help' };
+    if (/^(i want to stop|i want to quit|quit|stop it|i m done here)$/.test(t)) return { do: 'main' };
+    if (/^(i want to make a (phone )?call|i d like to make a call|i need to make a call|i want to phone someone|let me make a call)$/.test(t)) return { do: 'call', name: 'someone' };
+    // Email (owner, T11) and orders (owner, T14).
+    if (/^(who emailed me|who wrote to me|who sent me (an )?(email|mail)|what came in today|what came in|any new mail|anything new in my (email|mail))( today)?$/.test(t)) return { do: 'email' };
+    if (/\b(last|latest|recent) (amazon |walmart |target )?order\b/.test(t)) return { do: 'orders' };
+    if (/^(when will it (arrive|come|get here)|when is it coming|where is it|when does it come)$/.test(t)) return { do: 'packages' };
+    // News (owner, T18).
+    if (/^(next headline|another headline|more news|the headlines|today s headlines)$/.test(t)) return { do: 'news' };
+    // Weather questions put another way (owner, T21).
+    if (/\b(what should i wear|do i need (a |an )?(coat|jacket|umbrella|boots)|should i (take|bring) (a |an )?(coat|jacket|umbrella)|is it cold|is it hot|is it raining)\b/.test(t)) return { do: 'weather', wear: 1 };
+    // Places with hours (owner, T16).
+    const open = t.match(/^is (?:the )?([a-z ]{3,40}?) open(?: now| today| on \w+)?$/) || t.match(/^(?:find me |find |is there )?(?:a |an |the )?([a-z ]{3,40}?) (?:open|that s open|that is open)(?: on \w+| now| today| late)?$/);
+    if (open && !/\b(shul|minyan)\b/.test(open[1])) return { do: 'nearby', what: open[1].trim() };
     if (/^(make a (phone )?call|call someone|call somebody|phone someone|place a call|who can i call|i want to call someone|look up a number|find a number|look up a phone number|find a phone number)$/.test(t)) return { do: 'call', name: 'someone' };
     if (/^(place an order|order something|i want to order something|make an order)$/.test(t)) return { do: 'shop' };
     if (/^(checking balance|my checking|savings balance|account balance)$/.test(t)) return { do: 'balance', part: /savings/.test(t) ? 'savings' : undefined };

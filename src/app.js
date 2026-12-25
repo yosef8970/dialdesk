@@ -26,6 +26,7 @@ function configFromEnv(env) {
   const cfg = {
     baseUrl: String(env.DIALDESK_BASE_URL || '').replace(/\/$/, ''),
     // Dialjet's own start sound (owner, 6d), served by Twilio itself; off with DIALDESK_CHIME=off.
+    waitUrl: /^off$/i.test(String(env.DIALDESK_WAIT_SOUND || '')) || !/^[a-z0-9.-]+\.twil\.io$/i.test(String(env.DOMAIN_NAME || '')) ? '' : `https://${env.DOMAIN_NAME}/wait.wav`,
     chimeUrl: /^off$/i.test(String(env.DIALDESK_CHIME || '')) || !/^[a-z0-9.-]+\.twil\.io$/i.test(String(env.DOMAIN_NAME || '')) ? '' : `https://${env.DOMAIN_NAME}/chime.wav`,
     sessionSecret: env.DIALDESK_SESSION_SECRET || '',
     pinHash: env.DIALDESK_PIN_HASH || '',
@@ -88,7 +89,7 @@ function configFromEnv(env) {
   return { cfg, problems };
 }
 
-function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null, client = null } = {}) {
+function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null, client = null, prep } = {}) {
   const { cfg, problems } = configFromEnv(env);
   if (problems.length) throw new Error('Dialjet is not configured: ' + problems.join('; '));
   // No outside request runs past the phone request's deadline (see net.js).
@@ -111,6 +112,7 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
 
   return createIvr({
     config: cfg,
+    prep: prep !== undefined ? prep : require('./prep').makePrep({ domain: env.DOMAIN_NAME, authToken: env.AUTH_TOKEN }),
     shopPhone: shopping && createShopPhone({ ...shopping, speech: env.DIALDESK_SHOP_SPEECH !== 'off', directions, log }),
     gmail,
     directions,
@@ -234,7 +236,10 @@ function createLiveWebApp(env, opts = {}) {
           const home = Number.isFinite(Number(e2.DIALDESK_WEATHER_LAT)) && Number.isFinite(Number(e2.DIALDESK_WEATHER_LON)) && e2.DIALDESK_WEATHER_LAT ? { lat: Number(e2.DIALDESK_WEATHER_LAT), lng: Number(e2.DIALDESK_WEATHER_LON) } : undefined;
           ac = await require('./alertcalls').check({ env: e2, store, gmail, fetchImpl: fi, now: opts.now, log: opts.log || defaultLog, home });
         } catch (e) { (opts.log || defaultLog)('alert-call', { kind: e.kind || 'error' }); }
-        (opts.log || defaultLog)('tick', { r, ac });
+        // Call backs the owner asked for (src/callback.js, owner R1).
+        let cb = 'error';
+        try { cb = await require('./callback').due({ env: applySecrets(env, sec), store, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }); } catch (e) { (opts.log || defaultLog)('call-back', { kind: e.kind || 'error' }); }
+        (opts.log || defaultLog)('tick', { r, ac, cb });
         return { status: 200, body: r };
       }
       const k = JSON.stringify(sec || null);
