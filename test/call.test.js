@@ -818,7 +818,7 @@ test('phone finder: "911" says to hang up and dial 9 1 1, with no search and no 
   await c.press('2');
   const before = srv.calls.length;
   const r = await c.sayWords('911');
-  assert.match(r.text, /^For an emergency, hang up and dial 9 1 1\./);
+  assert.match(r.text, /^If this is an emergency, hang up now and dial 9 1 1\./);
   assert.doesNotMatch(r.xml, /<Dial/);
   assert.equal(srv.calls.slice(before).filter((x) => /maps|places|search/.test(x.url)).length, 0);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));

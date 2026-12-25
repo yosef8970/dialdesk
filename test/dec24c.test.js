@@ -43,7 +43,7 @@ test('C2: "did Electric Co send me an email today" counts only today in New York
   try {
     let c = await signIn(srv);
     let r = await c.sayWords('did Electric Co send me an email today', 0.9);
-    assert.match(r.text, /^No email from Electric Co today\. The last one came yesterday at 10:05 AM\./);
+    assert.match(r.text, /^Not today\. The last one from Electric Co came yesterday at 10:05 AM: Your bill is ready\. To hear it, press 1\./);
     c = await signIn(srv);
     r = await c.sayWords('did Electric Co send me an email yesterday', 0.9);
     assert.match(r.text, /^Yes\. One email from Electric Co yesterday\./);

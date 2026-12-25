@@ -372,6 +372,9 @@ function createIvr(deps) {
     // A keys-only menu's own timeout (not a redirect after "One moment").
     const gk = !!st.gk;
     if (st.gk) st = { ...st, gk: undefined };
+    // The call key screen takes only a real key press: never words, a
+    // remembered key or a key from an earlier screen (owner, V1).
+    if (st.s === 'dialc') { speech = ''; digits = /^[0-9*#]$/.test(String(req.Digits ?? '').trim()) ? String(req.Digits).trim() : ''; st = { ...st, rt: undefined, go: undefined, sp: undefined, ls: undefined }; }
     saidHead = st.sd || '';
     const bctx = backCtx.getStore();
     if (bctx) bctx.inBs = Array.isArray(st.bs) ? st.bs : undefined;
@@ -502,6 +505,11 @@ function createIvr(deps) {
     // quick", "thanks") comes off first (tester T1, T24, T25), except while
     // dictating a message or typing to a company's chat.
     if (speech && !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody)$/.test(s.s || '')) speech = heard.stripFillers(speech);
+    // Emergencies first, on every screen, before anything else (owner, T32).
+    if (speech && s.s !== 'emerg') {
+      const em = require('./emergency').detect(speech, { dictating: /^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') });
+      if (em) return emergencyAnswer(s, em);
+    }
     // Each section's own words (src/heard.js): the first time, a word the
     // phone often mishears becomes that section's word ("school" is "shul"
     // in the minyan section). Said the same way again, the caller is asked.
@@ -1069,6 +1077,22 @@ function createIvr(deps) {
       return menu({ ...back, s: 'dialc', n: 0, kq: undefined }, `To call ${ask}, press 1. To go back, press star.`, { input: 'dtmf', numDigits: 1, timeout: 8 });
     })();
   }
+  // "Call Hatzalah", "ambulance", "911": hang up and dial 9 1 1; a saved,
+  // checked local line is offered with key 1 (owner, T32).
+  async function emergencyAnswer(s, em) {
+    const E = require('./emergency');
+    log('emergency', { line: em.line || 'other' });
+    const saved = await E.lines(deps.store);
+    const pick = em.line && saved[em.line] ? em.line : (!em.line && Object.keys(saved).length === 1 ? Object.keys(saved)[0] : '');
+    const back = { ...mainOf(s), n: 0 };
+    if (pick && cfg.connect) {
+      const name = E.LINES.find(([k]) => k === pick)[1];
+      if (deps.store) await deps.store.set(DIALC_KEY(back), { back, d: saved[pick].n.slice(2), name, before: '', cost: '', cid: '' }, 600).catch(() => {});
+      return menu({ ...back, s: 'dialc', n: 0, kq: undefined }, `${E.SAY} To be connected to ${name}, the number you saved, press 1. To go back, press star.`, { input: 'dtmf', numDigits: 1, timeout: 8 });
+    }
+    const how = em.line ? ` Dialjet does not have a ${em.name} number. You can save your local ${em.name} number on your website, on the Alerts page.` : '';
+    return menu({ ...back, s: 'main' }, `${E.SAY}${how} To go back, press star.`, START_OPTS());
+  }
   const DIALC_KEY = (s) => 'dialc:' + s.c;
   async function dialKey(s, digits) {
     const p = deps.store ? await deps.store.get(DIALC_KEY(s)).catch(() => null) : null;
@@ -1081,7 +1105,7 @@ function createIvr(deps) {
     if (decency.badNumber(p.d) || decency.badName(p.name)) { log('decency', { what: 'dial' }); return render({ ...p.back, n: 0 }); }
     if (deps.store) await deps.store.set(DIALC_KEY(s), {}, 60).catch(() => {});
     log('connect', { kind: p.back.s });
-    const text = `${p.before}Connecting you to ${p.name}. ${p.cost} When they hang up, you come back here.`;
+    const text = `${p.before}Connecting you to ${p.name}. ${p.cost ? p.cost + ' ' : ''}When they hang up, you come back here.`;
     return T.response(speak(p.back, text), T.dial('+1' + p.d, { action: url({ ...p.back, n: 0, kq: undefined }), timeLimit: 1800, callerId: p.cid || cfg.callerId }));
   }
 
@@ -3224,7 +3248,19 @@ function createIvr(deps) {
       const c = (FWD_TO || []).find((x) => String(x.name || '').toLowerCase() === low) || (FWD_TO || []).find((x) => String(x.name || '').toLowerCase().split(/\s+/).includes(low));
       if (c && /@/.test(c.email || '')) addr = c.email;
     } catch { addr = ''; }
-    const from = addr ? `from:${addr}` : `from:(${name})`;
+    // The sender by display name, singular or plural, and by the address
+    // with the spaces taken out ("Trump Account" finds "Trump Accounts" and
+    // trumpaccount.com) (owner, V4).
+    const fromAny = (nm) => {
+      const w = String(nm).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+      if (!w.length) return `from:(${nm})`;
+      const flip = (x) => (/s$/.test(x) && x.length > 3 ? x.slice(0, -1) : x + 's');
+      const forms = new Set([w.join(' '), [...w.slice(0, -1), flip(w[w.length - 1])].join(' ')]);
+      const out = [];
+      for (const f of forms) { out.push(f.includes(' ') ? `"${f}"` : f); if (f.includes(' ') && f.replace(/ /g, '').length >= 6) out.push(f.replace(/ /g, '')); }
+      return `from:(${out.join(' OR ')})`;
+    };
+    const from = addr ? `from:${addr}` : fromAny(name);
     const to = addr ? `to:${addr}` : `to:(${name})`;
     const when = MQ_WHEN[it.when] || '';
     const done = (text, q) => menu({ ...m, s: 'mqa', mq: (q || from).slice(0, 160), mn: who.slice(0, 40) }, `${text} To hear ${q ? 'them' : `emails from ${who}`}, press 1. Or say what you need. To go back, press star.`, START_OPTS());
@@ -3254,7 +3290,14 @@ function createIvr(deps) {
         if (!day.length) {
           let last = msgs.filter((x) => x && x.date).sort((x, y) => y.date - x.date)[0];
           if (!last) { const any = await first(from); last = any && any.msg; }
-          return done(`No email from ${who} ${it.when}.${last ? ` The last one came ${at(last.date)}.` : ''}`);
+          if (!last) return done(`No email from ${who} ${it.when}, and I did not find any earlier one.`);
+          const sender = String(last.from || '').replace(/<[^>]*>/g, '').replace(/"/g, '').trim() || who;
+          const hh = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date(last.date))) % 24;
+          const nyDay2 = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+          const lastNight = it.when === 'today' && nyDay2(last.date) === nyDay2(now() - 86400000) && hh >= 18;
+          const clock = new Date(last.date).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+          const whenSaid = lastNight ? `last night at ${clock}` : at(last.date);
+          return menu({ ...m, s: 'mqa', mq: from.slice(0, 160), mn: who.slice(0, 40) }, `Not ${it.when}. The last one from ${sender} came ${whenSaid}: ${niceSubject(last.subject)}. To hear it, press 1. Or say what you need. To go back, press star.`, START_OPTS());
         }
         const sub0 = niceSubject(day[0].subject);
         if (it.ask === 'what') {
@@ -3637,7 +3680,7 @@ function createIvr(deps) {
   }
   function askSay(s, pre = '') {
     if (!deps.ask || !deps.store) return render(mainOf(s));
-    return menu({ ...s, s: 'asksay' }, pre + 'Go ahead, I am listening.', { ...ASK_SAY, hints: ASK_HINTS });
+    return menu({ ...s, s: 'asksay' }, pre + 'Go ahead, I am listening.', { ...ASK_SAY, hints: hintsOf(ASK_HINTS, require('./speech-hints').P2, require('./speech-hints').P3) });
   }
   async function askHeard(s, speech, k) {
     if (k === '*') { await askForget(s); return backOne(s); }
@@ -4748,7 +4791,7 @@ function createIvr(deps) {
   const normName = (t) => String(t || '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\b(my|the|please|doctor)\b/g, (w) => (w === 'doctor' ? 'dr' : '')).replace(/[^a-z0-9 ]/g, '').split(/\s+/).filter(Boolean).map((w) => KIN[w] || w).join(' ');
   // 9 1 1 is never searched or dialed: the caller is told to dial it.
   const is911 = (t) => /^(9 ?1 ?1|nine one one)$/.test(String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(please|call|dial|phone|the|a|number|for|of|to|now)\b/g, ' ').replace(/\s+/g, ' ').trim());
-  const EMERGENCY = 'For an emergency, hang up and dial 9 1 1. ';
+  const EMERGENCY = 'If this is an emergency, hang up now and dial 9 1 1. ';
   const CALL_WORD = /^\s*(?:please\s+)?(?:call|dial|phone|ring|connect me (?:to|with)|get me)\s+/i;
   const PERSON_LINE = 'Dialjet can call businesses by name. To call a person, please dial them from your own phone. ';
   const NAME_ONLY = 'Dialjet calls by name only. Please say the name of the business. ';

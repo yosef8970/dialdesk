@@ -26,7 +26,7 @@ test('email questions get an answer from the email, not the Email menu', { timeo
     r = await c.press('1');
     assert.match(r.text, /Jane/);
     ({ r } = await ask(srv, 'did Jane email me today', 0.48));
-    assert.match(r.text, /^(Yes\. (One email|(More than )?\d+ emails) from Jane today|No\. I did not find an email from Jane today|No email from Jane today\.)/);
+    assert.match(r.text, /^(Yes\. (One email|(More than )?\d+ emails) from Jane today|No\. I did not find an email from Jane today|No email from Jane today\.|Not today\. The last one from Jane)/);
     ({ r } = await ask(srv, 'what did Jane write about dinner', 0.71));
     assert.match(r.text, /^Jane wrote .+, subject: Dinner Friday\. It starts: .*dinner Friday/i);
     ({ r } = await ask(srv, 'when did Mendy send me an email', 0.9));

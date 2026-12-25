@@ -278,11 +278,11 @@ test('911: key 8 and the phone finder say to hang up and dial 9 1 1, with no sea
   const c = await login(srv);
   await c.press('8');
   let r = await c.sayWords('call 911');
-  assert.match(r.text, /^For an emergency, hang up and dial 9 1 1\./);
+  assert.match(r.text, /^If this is an emergency, hang up now and dial 9 1 1\./);
   assert.doesNotMatch(r.xml, /<Dial/);
   await c.press('8');
   r = await c.sayWords('911');
-  assert.match(r.text, /^For an emergency, hang up and dial 9 1 1\./);
+  assert.match(r.text, /^If this is an emergency, hang up now and dial 9 1 1\./);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
 
 test('the way in: say what you want right after the PIN; silence or 0 gives the choices; keys still work', () => withServer(async (srv) => {

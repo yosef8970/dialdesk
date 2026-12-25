@@ -401,6 +401,20 @@ const acctLib = require('../connectors/plaid/accounts');
         bg.roll = !bg.roll; await budgetLib.save(store, bg, now());
         return bg.roll ? 'Money left in a category now goes on to next month.' : 'Each month now starts with just the plan.';
       }
+      case 'emerset': {
+        const E = require('../emergency');
+        const v = {};
+        for (const [k, name] of E.LINES) {
+          const raw = String(p[`en_${k}`] || '').trim();
+          if (!raw) continue;
+          if (!E.usNumber(raw)) return `Please type the 10-digit ${name} number, like 732 555 0100.`;
+          if (!(p[`eo_${k}`] === 'on' || p[`eo_${k}`] === '1')) return `Please tick "I checked this number" for ${name}.`;
+          v[k] = { n: raw, ok: true };
+        }
+        const out = await E.save(store, v);
+        auditLog.record('emergency-lines', { n: Object.keys(out).length });
+        return Object.keys(out).length ? `Saved ${Object.keys(out).length} local emergency line${Object.keys(out).length === 1 ? '' : 's'}.` : 'Saved. No local emergency lines.';
+      }
       case 'callsset': {
         const callsLib = require('../alertcalls');
         const c = await callsLib.settings(store);
@@ -844,9 +858,21 @@ ${on.mail ? '' : '<p class="warn">Connect your email first (Connections page, bo
 ${f('accounts', `${boxes}<hr><p><b>Your bank or company not known yet?</b> <span class="muted">Dialjet trusts alerts only from companies it knows (like Chase, Verizon, PayPal and Amazon), checked by Gmail. Add your own bank's email domain here, the part after the @ in its alert emails.</span></p>${a.senders.map((x) => `<label class="sw"><input type="checkbox" name="sd_${esc(x.d.replace(/\W/g, '_'))}"> Remove <b>${esc(x.n)}</b> (${esc(x.d)})</label>`).join('')}<label class="f">Email domain <input name="sdomain" placeholder="mybank.com" class="md" maxlength="60"></label><label class="f">Name to say <input name="sname" placeholder="My Bank" class="md" maxlength="30"></label><hr><label class="sw"><input type="checkbox" name="alloff"${a.off ? ' checked' : ''}> <b>Turn off all account features</b> <span class="muted">(the off switch: nothing about accounts is read on the phone)</span></label><button class="big">Save</button>`)}
 </section>
 <section class="card"><h2>Alerts found</h2><p>${alertsLib.KINDS.map((k) => `${alertsLib.KIND_SAY[k]}: ${count(k)}`).join(' · ')}</p><p class="muted">Last checked: ${saved.t ? etTime(saved.t) : 'not yet'}. Dialjet checks again when you ask on the phone (press 9 there).</p>${f('alertsnow', '<button class="ghost">Check my email for alerts now</button>')}</section>
-${await callsCard(f)}`;
+${await callsCard(f)}
+${await emergencyCard(f)}`;
   }
   // Alert calls (src/alertcalls.js): which alerts ring the owner's phone.
+  async function emergencyCard(f) {
+    const E = require('../emergency');
+    const saved = await E.lines(store);
+    const show = (n) => n ? `(${n.slice(2, 5)}) ${n.slice(5, 8)}-${n.slice(8)}` : '';
+    const rows = E.LINES.map(([k, name]) => `<label class="f">${esc(name)} <input name="en_${k}" inputmode="tel" class="md" maxlength="20" placeholder="732 555 0100" value="${esc(show(saved[k] && saved[k].n))}"></label><label class="sw"><input type="checkbox" name="eo_${k}"${saved[k] ? ' checked' : ''}> I checked this ${esc(name)} number myself</label>`).join('');
+    return `<section class="card"><h2>Emergency lines</h2>
+<p>If you say "Hatzalah", "ambulance", "911", "police" or "fire" on any screen, Dialjet always says first: <b>If this is an emergency, hang up now and dial 9 1 1.</b></p>
+<p>If you save your own local Hatzalah, Shomrim or Chaverim number here, Dialjet then offers "To be connected, press 1". Dialjet never looks up an emergency number by itself. Type only a number you checked, from your community's official list.</p>
+${f('emerset', `${rows}<p><button>Save emergency lines</button></p>`)}
+</section>`;
+  }
   async function callsCard(f) {
     const callsLib = require('../alertcalls');
     const c = await callsLib.settings(store);

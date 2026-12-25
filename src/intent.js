@@ -164,10 +164,42 @@ function safety(speech) {
   if (named.length >= 3) return { do: 'jumble', a: named[0], b: named[1] };
   return null;
 }
+function rulesPass(speech) {
+  let r = rules0(speech);
+  // "Sunset Park", "Sunset Road" are places, not sunset (owner, V5).
+  const sp = String(speech).match(/\bsunset (park|road|rd|avenue|ave|boulevard|blvd|drive)\b/i);
+  if (sp && r.do === 'zmanim' && !/\b(sunset|shkia|zman|zmanim|candle)\b/i.test(String(speech).replace(sp[0], ''))) {
+    const r2 = rules0(String(speech).replace(sp[0], 'Sunzet ' + sp[1]));
+    r = JSON.parse(JSON.stringify(r2).replace(/sunzet/gi, 'sunset'));
+  }
+  if (r.do === 'minyan' && /\b(mincha (gedola|gedolah|ketana|ketanah)|latest (tefil+ah|shema|shma)|sof zman|plag hamincha)\b/i.test(String(speech)) && !/\b(minyan|minyanim|daven|shul)\b/i.test(String(speech))) r = { do: 'zmanim', place: (require('./speechfix').route(speech) || {}).place || 'home' };
+  // A sentence the rules could not place, routed by the dictionary's word
+  // kinds (owner, V5).
+  if ((r.do === 'ask' && r.guess) || r.do === 'support' || r.do === 'book' || r.do === 'money' || r.do === 'email' || (r.do === 'find' && /^(?:find|how do i reach|contact) /i.test(String(speech))) || (r.do === 'shop' && /\b(near|around|in) [a-z]/i.test(String(speech)))) {
+    const dr = require('./speechfix').route(speech);
+    if (!dr && r.do === 'shop' && r.item && /\bnear (?!me\b)[a-z]/.test(String(speech).toLowerCase())) r = { do: 'nearby', what: String(r.item).replace(/\s+near\s+.*$/, '') };
+    // Money and email only give way to a Jewish calendar or davening answer.
+    if (dr && !(r.do === 'email' && /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech))) && (!/^(money|email|book)$/.test(r.do) || /^(holiday|zmanim|minyan|today|find|nearby)$/.test(dr.do))) r = dr;
+  }
+  return r;
+}
+
 function rules(speech) {
   const sf = safety(speech);
   if (sf) return sf;
-  let r = rules0(speech);
+  // Known mishearings changed to the main form (owner, V5). The corrected
+  // sentence is used only when it is understood better: a phrase that
+  // already works ("emails from Yakov") is never changed.
+  let r = rulesPass(speech);
+  const heardFix = require('./speechfix').correct(speech);
+  if (heardFix !== speech) {
+    const r2 = rulesPass(heardFix);
+    const mail = /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech));
+    const weak = (x) => (x.do === 'ask' && x.guess) || /^(unfinished|support|book|find|shop|money|email|cant)$/.test(x.do);
+    const strong = /^(minyan|zmanim|holiday|today|fast|nearby|directions|find)$/;
+    const betterPlace = r2.do === r.do && r.place && r2.place && r2.place !== r.place && Object.keys(r2).join() === Object.keys(r).join();
+    if (!mail && ((r2.do !== r.do && weak(r) && strong.test(r2.do)) || betterPlace)) { r = r2; speech = heardFix; }
+  }
   const tl = String(speech || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
   // "Closest", "nearest", "near me" mean Places nearby, not Shopping (owner, T8).
   if (r.do === 'shop') {
@@ -214,6 +246,13 @@ function rules(speech) {
     if (/^(make a (phone )?call|call someone|call somebody|phone someone|place a call|who can i call|i want to call someone|look up a number|find a number|look up a phone number|find a phone number)$/.test(t)) return { do: 'call', name: 'someone' };
     if (/^(place an order|order something|i want to order something|make an order)$/.test(t)) return { do: 'shop' };
     if (/^(checking balance|my checking|savings balance|account balance)$/.test(t)) return { do: 'balance', part: /savings/.test(t) ? 'savings' : undefined };
+    // An item said alone, like "paper towels" (owner, V3): every word is a
+    // known shopping word.
+    {
+      const V = require('./shop/spell').WORDS;
+      const ws = t.replace(/^(?:some|a|an|the)\s+/, '').split(' ');
+      if (ws.length >= 1 && ws.length <= 5 && ws[0] !== 'and' && ws[ws.length - 1] !== 'and' && ws.every((w) => w === 'and' || V.includes(w))) return { do: 'shop', item: ws.join(' ') };
+    }
     // An item said loosely (tester T3, T14): Shopping, with "cheap" or "not
     // expensive" as the order. Never with a word that acts or a place.
     const want = t.match(/^(?:i need|i want|we need|i m looking for|im looking for|i am looking for|looking for|find me|get me|we re out of|were out of|i m out of|shop for|search for)\s+(?:some |a |an |the |new )?(.{2,60})$/);

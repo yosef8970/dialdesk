@@ -139,7 +139,7 @@ test('email: "did <company> send me an email today?" is answered, in every usual
     for (const w of ['did Jane send me an email today?', 'any Jane emails today', 'did Jane send me something today']) {
       const { c } = await at(srv, []);
       const r = await c.sayWords(w, 0.55);
-      assert.match(r.text, /^(Yes\. (One email|(More than )?\d+ emails) from Jane today|No\. I did not find an email from Jane today|No email from Jane today\.)/, `${w}: ${r.text.slice(0, 120)}`);
+      assert.match(r.text, /^(Yes\. (One email|(More than )?\d+ emails) from Jane today|No\. I did not find an email from Jane today|No email from Jane today\.|Not today\. The last one from Jane)/, `${w}: ${r.text.slice(0, 120)}`);
       assert.doesNotMatch(r.text, NOT_A_MENU);
     }
   } finally { await srv.close(); }

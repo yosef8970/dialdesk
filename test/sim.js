@@ -108,7 +108,9 @@ function fakeGoogle(mailbox, calls) {
         if (af) list = list.filter((m) => Number(m.date || m.internalDate) / 1000 > Number(af[1]));
         const from = q.match(/from:\(([^)]+)\)/) || q.match(/from:([^\s()]+@[^\s()]+)/);
         if (from && calls.searchFail) return json({ error: { code: 503 } }, 503);
-        if (from) list = list.filter((m) => JSON.stringify(m.payload.headers).toLowerCase().includes(from[1].toLowerCase()));
+        // Like Gmail: several forms joined by OR, phrases in quotes.
+        const anyOf = (v) => String(v).toLowerCase().split(/\s+or\s+/).map((x) => x.replace(/"/g, '').trim()).filter(Boolean);
+        if (from) list = list.filter((m) => anyOf(from[1]).some((f) => JSON.stringify(m.payload.headers).toLowerCase().includes(f)));
         if (/(^|\s)category:promotions/.test(q)) list = [];
         if (q.includes('bill')) list = mailbox.filter((m) => m.id === 'm0000002');
         return json({ messages: list.map((m) => ({ id: m.id })) });
@@ -161,7 +163,7 @@ function fakeGoogle(mailbox, calls) {
         let list = q.includes('bill') ? mailbox.filter((m) => m.id === 'm0000002') : q.includes('in:sent') ? (calls.sentbox || []) : mailbox;
         // from:(name) or from:addr, and after: (seconds), as Gmail does.
         const fr = q.match(/from:\(([^)]+)\)|from:(\S+)/);
-        if (fr) list = list.filter((m) => hdr(m, 'From').toLowerCase().includes((fr[1] || fr[2]).toLowerCase()));
+        if (fr) list = list.filter((m) => String(fr[1] || fr[2]).toLowerCase().split(/\s+or\s+/).map((x) => x.replace(/"/g, '').trim()).filter(Boolean).some((f) => hdr(m, 'From').toLowerCase().includes(f)));
         const af = q.match(/after:(\d+)/);
         if (af) list = list.filter((m) => (m.date || 1765700000000) / 1000 > Number(af[1]));
         return json({ ids: list.map((m) => m.id), more: false });
