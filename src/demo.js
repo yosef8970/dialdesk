@@ -27,7 +27,11 @@ const MAX_VISITORS = 5000;
 const b64u = (s) => Buffer.from(s).toString('base64url');
 function mailbox(now) {
   const msg = (id, from, subject, body, hoursAgo) => {
-    const t = now - hoursAgo * 3600e3;
+    // Always "today" in New York, even just after midnight: never earlier
+    // than one minute past this day's start there.
+    const ny = new Date(now).toLocaleString('en-US', { timeZone: 'America/New_York', hour12: false, hour: 'numeric', minute: 'numeric' }).split(':').map(Number);
+    const sinceMidnight = ((ny[0] % 24) * 60 + ny[1]) * 60e3;
+    const t = hoursAgo < 12 ? Math.max(now - hoursAgo * 3600e3, now - Math.max(0, sinceMidnight - 60e3)) : now - hoursAgo * 3600e3;
     return { id, threadId: id, labelIds: ['INBOX', 'UNREAD'], internalDate: String(t), snippet: body.slice(0, 80),
       payload: { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: from }, { name: 'Subject', value: subject }, { name: 'Date', value: new Date(t).toUTCString() }], parts: [{ mimeType: 'text/plain', body: { data: b64u(body) } }] } };
   };
