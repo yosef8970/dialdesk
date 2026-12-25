@@ -14,4 +14,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: curl -fsS --max-time 30 "https://mydialdesk.com/shop?p=tick" || true
+      - run: curl -fsSL --max-time 30 "https://godialjet.com/shop?p=tick" || true
