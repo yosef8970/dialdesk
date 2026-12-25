@@ -1,4 +1,4 @@
-﻿canonical_place,city_or_metro,state_or_country,region_group,aliases_and_spellings,pronunciation_guide,common_stt_mishearings,twilio_hint_phrase,example_query
+﻿canonical_place,city_or_metro,state_or_country,region,aliases_and_variants,pronunciation_guide,common_stt_mishearings,twilio_hint_phrase,example_utterance
 Westgate,Lakewood,NJ,"Lakewood / Ocean County, NJ",West Gate|Westgate Community,WEST-gayt,west gate|worst gate|best gate|west get,Westgate,mincha in Westgate
 Sunset Road,Lakewood,NJ,"Lakewood / Ocean County, NJ",Sunset|Sunset Rd,SUN-set rohd,sun set road|sunset wrote,Sunset Road,shacharis near Sunset Road
 Pine River,Lakewood,NJ,"Lakewood / Ocean County, NJ",Pine River Village|Pineriver,pyn RIV-er,pie ner|pine liver|pine ever|pi river,Pine River,mincha in Pine River
@@ -23,7 +23,7 @@ The Fairways,Lakewood,NJ,"Lakewood / Ocean County, NJ",Fairways,the FAYR-wayz,fa
 Somerset,Lakewood,NJ,"Lakewood / Ocean County, NJ",Somerset Walk|Somerset Run,SUM-er-set,summer set|some are set,Somerset,shul near Somerset
 The Enclave,Lakewood,NJ,"Lakewood / Ocean County, NJ",Enclave,the EN-klayv,in clave|end clave,The Enclave,minyan in The Enclave
 Pine Acres,Lakewood,NJ,"Lakewood / Ocean County, NJ",Pine Acres Estates,pyn AY-kerz,fine acres|pine takers,Pine Acres,maariv in Pine Acres
-A Country Place,Lakewood,NJ,"Lakewood / Ocean County, NJ",Country Place,ah KUN-tree plays,a country plays,Country Place,mincha in Country Place
+A Country Place,Lakewood,NJ,"Lakewood / Ocean County, NJ",Country Place|ACP,ah KUN-tree plays,a country plays,Country Place,mincha in Country Place
 Spruce Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",Spruce St|Spruce,sproos street,bruce street|loose street,Spruce Street,shul near Spruce Street
 East End,Lakewood,NJ,"Lakewood / Ocean County, NJ",East End Lakewood|East Lakewood,eest end,east in|east ant,East End,mincha in East End
 Downtown Lakewood,Lakewood,NJ,"Lakewood / Ocean County, NJ",Downtown|Lakewood Center,DOWN-town LAYK-wood,down town lake wood,Downtown Lakewood,shacharis in Downtown Lakewood
@@ -170,7 +170,7 @@ Bayswater,Queens,NY,Queens / LI / Manhattan / Bronx,Bayswater Far Rockaway,BAYZ-
 Belle Harbor,Queens,NY,Queens / LI / Manhattan / Bronx,Rockaway Park,bel HAHR-ber,bell harbor,Belle Harbor,shul in Belle Harbor
 Jamaica Estates,Queens,NY,Queens / LI / Manhattan / Bronx,Jamaica Estates Queens,jah-MAY-kah eh-STAYTS,jamaica stage,Jamaica Estates,minyan in Jamaica Estates
 Hillcrest,Queens,NY,Queens / LI / Manhattan / Bronx,Hillcrest Queens,HIL-krest,hill rest,Hillcrest,shul in Hillcrest
-Fresh Meadows,Queens,NY,Queens / LI / Manhattan / Bronx,Fresh Meadows Queens,fresh MED-ohz,fresh metals,Fresh Meadows,mincha in Fresh Meadows
+Fresh Meadows,Queens,NY,Queens / LI / Manhattan / Bronx,Fresh Meadows Queens|Fresh Meadows,fresh MED-ohz,fresh metals,Fresh Meadows,mincha in Fresh Meadows
 Briarwood,Queens,NY,Queens / LI / Manhattan / Bronx,Briarwood Queens,BRY-er-wood,prior wood,Briarwood,shul in Briarwood
 Woodmere,Long Island,NY,Queens / LI / Manhattan / Bronx,Five Towns|Woodmere NY,WOOD-meer,would mere|wood mirror,Woodmere,mincha in Woodmere
 Cedarhurst,Long Island,NY,Queens / LI / Manhattan / Bronx,Five Towns|Cedarhurst NY,SEE-der-herst,seeder hearst|cider first,Cedarhurst,shacharis in Cedarhurst
@@ -395,3 +395,628 @@ Petah Tikva,Central District,Israel,Israel,Petach Tikva,PEH-tahkh TEEK-vah,pet a
 Kiryat Sanz,Netanya,Israel,Israel,Kiryat Tzanz,keer-YAHT sahnz,key yet sands,Kiryat Sanz,shacharis in Kiryat Sanz
 Tiberias,Northern District,Israel,Israel,Teverya,ty-BEER-ee-us,to beer e us,Tiberias,minyan in Tiberias
 Meron,Northern District,Israel,Israel,Har Meron,meh-ROHN,more own|maron,Meron,Lag BaOmer in Meron
+River Avenue,Lakewood,NJ,"Lakewood / Ocean County, NJ",River Ave|Route 9 South,RIV-er AV-eh-noo,liver avenue,River Avenue,mincha on River Avenue
+Forest Drive,Lakewood,NJ,"Lakewood / Ocean County, NJ",Forest Dr,FOR-est dryv,florist drive,Forest Drive,shul on Forest Drive
+County Line Road,Lakewood,NJ,"Lakewood / Ocean County, NJ",East County Line|West County Line|CL,KOWN-tee lyn rohd,county lying road,County Line Road,mincha on County Line Road
+Brook Road,Lakewood,NJ,"Lakewood / Ocean County, NJ",Brook Rd,brook rohd,book road,Brook Road,shacharis near Brook Road
+Read Place,Lakewood,NJ,"Lakewood / Ocean County, NJ",Read Pl,reed plays,red place,Read Place,minyan on Read Place
+James Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",James St,jaymz street,jane street,James Street,mincha on James Street
+Williams Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",Williams St,WIL-yumz street,william street,Williams Street,shul near Williams Street
+Center Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",Center St,SEN-ter street,sender street,Center Street,maariv on Center Street
+First Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",1st St|1st Street,ferst street,forced street,First Street,mincha on First Street
+Third Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",3rd St|3rd Street,therd street,bird street,Third Street,shul on Third Street
+Eighth Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",8th St|8th Street,aytth street,aid street,Eighth Street,minyan on Eighth Street
+Tenth Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",10th St|10th Street,tenth street,tent street,Tenth Street,shacharis on Tenth Street
+Eleventh Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",11th St|11th Street,ee-LEV-enth street,eleven street,Eleventh Street,mincha on Eleventh Street
+Twelfth Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",12th St|12th Street,twelfth street,twelve street,Twelfth Street,shul near Twelfth Street
+Thirteenth Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",13th St|13th Street,ther-TEENTH street,thirty street,Thirteenth Street,maariv on Thirteenth Street
+Vine Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",Vine Ave|Vine St,vyn street,fine street|wine street,Vine Street,mincha near Vine Street
+Carey Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",Carey St,KAYR-ee street,carry street|gary street,Carey Street,shul on Carey Street
+Caranetta,Lakewood,NJ,"Lakewood / Ocean County, NJ",Caranetta Dr|Caranetta Estates,kayr-ah-NET-ah,car a net ah|coronetta,Caranetta,mincha in Caranetta
+Whispering Pines East,Lakewood,NJ,"Lakewood / Ocean County, NJ",WP East,WIS-per-ing pynz eest,whispering times east,Whispering Pines East,shacharis in Whispering Pines East
+Westgate Hillside,Lakewood,NJ,"Lakewood / Ocean County, NJ",Hillside Blvd|Westgate,WEST-gayt HIL-syd,west gate hill site,Westgate Hillside,minyan in Westgate Hillside
+Oak and Vine Estates,Lakewood,NJ,"Lakewood / Ocean County, NJ",Oak & Vine,ohk and vyn eh-STAYTS,oak and fine estates,Oak and Vine Estates,shul in Oak and Vine Estates
+Lakewood Industrial Park,Lakewood,NJ,"Lakewood / Ocean County, NJ",Industrial Park|Swarthmore,LAYK-wood in-DUS-tree-ul,lakewood industrial bark,Industrial Park,mincha in the Industrial Park
+Swarthmore Avenue,Lakewood,NJ,"Lakewood / Ocean County, NJ",Swarthmore Ave,SWORTH-mor AV-eh-noo,smart more avenue,Swarthmore Avenue,minyan near Swarthmore Avenue
+Oberlin Avenue,Lakewood,NJ,"Lakewood / Ocean County, NJ",Oberlin Ave,OH-ber-lin AV-eh-noo,over lean avenue,Oberlin Avenue,shul near Oberlin Avenue
+Rutgers University Blvd,Lakewood,NJ,"Lakewood / Ocean County, NJ",Rutgers Blvd,RUT-gerz BOO-leh-vahrd,ruckers boulevard,Rutgers Blvd,mincha off Rutgers Blvd
+Cedarbridge Business Park,Lakewood,NJ,"Lakewood / Ocean County, NJ",Cedarbridge Corporate,SEE-der-brij BIZ-nes,seeder bridge business,Cedarbridge Corporate,mincha at Cedarbridge Corporate
+Betsy Ross,Lakewood,NJ,"Lakewood / Ocean County, NJ",Betsy Ross Ct,BET-see raws,best see ross,Betsy Ross,minyan near Betsy Ross
+Newport,Lakewood,NJ,"Lakewood / Ocean County, NJ",Newport Estates,NOO-port,new pork,Newport Lakewood,mincha in Newport
+Emerald,Lakewood,NJ,"Lakewood / Ocean County, NJ",Emerald Terrace,EM-er-uld,emerald terrace,Emerald Terrace,shul near Emerald Terrace
+Sterling,Lakewood,NJ,"Lakewood / Ocean County, NJ",Sterling Forest,STER-ling,starting forest,Sterling Forest,mincha near Sterling Forest
+Clearstream,Lakewood,NJ,"Lakewood / Ocean County, NJ",Clearstream Rd,KLEER-streem,clear scream,Clearstream,shacharis near Clearstream
+Joe Parker,Lakewood,NJ,"Lakewood / Ocean County, NJ",Joe Parker Rd,joh PAHR-ker,joe park her,Joe Parker,mincha on Joe Parker
+New Hampshire Avenue,Lakewood,NJ,"Lakewood / Ocean County, NJ",New Hampshire Ave,noo HAMP-sher,new ham sure,New Hampshire Avenue,minyan on New Hampshire Avenue
+Rhode Island Avenue,Lakewood,NJ,"Lakewood / Ocean County, NJ",Rhode Island Ave,rohd EYE-land,road island,Rhode Island Avenue,shul on Rhode Island Avenue
+North Toms River,Ocean County,NJ,"Lakewood / Ocean County, NJ",North TR|Whitesville TR,north tahmz RIV-er,north tom's liver,North Toms River,mincha in North Toms River
+North Dover,Ocean County,NJ,"Lakewood / Ocean County, NJ",North Dover TR,north DOH-ver,north door over,North Dover,shul in North Dover
+Silverton,Ocean County,NJ,"Lakewood / Ocean County, NJ",Silverton TR,SIL-ver-tun,silver town,Silverton,minyan in Silverton
+Whiting,Ocean County,NJ,"Lakewood / Ocean County, NJ",Whiting NJ,WY-ting,writing|fighting,Whiting,shul near Whiting
+Lakehurst,Ocean County,NJ,"Lakewood / Ocean County, NJ",Lakehurst NJ,LAYK-herst,lake first,Lakehurst,minyan near Lakehurst
+West Creek,Ocean County,NJ,"Lakewood / Ocean County, NJ",West Creek NJ,west kreek,worst creek,West Creek,minyan near West Creek
+Barnegat,Ocean County,NJ,"Lakewood / Ocean County, NJ",Barnegat NJ,BAHR-neh-gat,barn a cat,Barnegat,shul in Barnegat
+Lacey,Ocean County,NJ,"Lakewood / Ocean County, NJ",Lacey Township,LAY-see,lazy township,Lacey,minyan near Lacey
+Manalapan,Monmouth County,NJ,"Lakewood / Ocean County, NJ",Manalapan NJ,mah-NAL-ah-pan,man a lap pan,Manalapan,mincha in Manalapan
+Marlboro,Monmouth County,NJ,"Lakewood / Ocean County, NJ",Marlboro NJ,MAHRL-bor-oh,marble row,Marlboro,shul in Marlboro
+Morganville,Monmouth County,NJ,"Lakewood / Ocean County, NJ",Morganville NJ,MOR-gan-vil,morgan bell,Morganville,shacharis in Morganville
+Colts Neck,Monmouth County,NJ,"Lakewood / Ocean County, NJ",Colts Neck NJ,kohlts nek,coats neck,Colts Neck,minyan near Colts Neck
+Wall Township,Monmouth County,NJ,"Lakewood / Ocean County, NJ",Wall NJ,wawl TOWN-ship,ball township,Wall Township,kosher food near Wall
+Neptune,Monmouth County,NJ,"Lakewood / Ocean County, NJ",Neptune NJ,NEP-toon,nap tune,Neptune,shul near Neptune
+Spring Lake,Monmouth County,NJ,"Lakewood / Ocean County, NJ",Spring Lake NJ,spring layk,string lake,Spring Lake,eruv in Spring Lake
+West Belmar,Monmouth County,NJ,"Lakewood / Ocean County, NJ",West Belmar,west BEL-mahr,west bell more,West Belmar,minyan near West Belmar
+Harrogate,Lakewood,NJ,"Lakewood / Ocean County, NJ",Harrogate Lakewood,HAYR-oh-gayt,harrow gate,Harrogate,minyan near Harrogate
+Original Leisure Village,Lakewood,NJ,"Lakewood / Ocean County, NJ",OLV,LEE-zher VIL-ij,ledger village,Original Leisure Village,shul near OLV
+Princeton Avenue,Lakewood,NJ,"Lakewood / Ocean County, NJ",Princeton Ave,PRINS-tun AV-eh-noo,prince ton avenue,Princeton Avenue,mincha on Princeton Avenue
+Manetta Avenue,Lakewood,NJ,"Lakewood / Ocean County, NJ",Manetta Ave,mah-NET-ah,my net ah,Manetta Avenue,shul on Manetta Avenue
+Read Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",Read St,reed street,red street,Read Street,minyan on Read Street
+East Fifth Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",East 5th St,eest fifth street,east fit street,East Fifth Street,mincha on East Fifth Street
+East Fourth Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",East 4th St,eest forth street,east force street,East Fourth Street,shul on East Fourth Street
+East Seventh Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",East 7th St,eest SEV-enth street,east seven street,East Seventh Street,maariv on East Seventh Street
+West Seventh Street,Lakewood,NJ,"Lakewood / Ocean County, NJ",West 7th St,west SEV-enth street,west seven street,West Seventh Street,shacharis on West Seventh Street
+West Spruce,Lakewood,NJ,"Lakewood / Ocean County, NJ",West Spruce St,west sproos,west bruce,West Spruce,mincha on West Spruce
+East Spruce,Lakewood,NJ,"Lakewood / Ocean County, NJ",East Spruce St,eest sproos,east bruce,East Spruce,minyan on East Spruce
+Forest Park Terrace,Lakewood,NJ,"Lakewood / Ocean County, NJ",Forest Park,FOR-est pahrk,florist park terrace,Forest Park Terrace,shul in Forest Park Terrace
+Vinewood,Lakewood,NJ,"Lakewood / Ocean County, NJ",Vinewood Development,VYN-wood,fine wood,Vinewood,mincha in Vinewood
+Cedar Row,Lakewood,NJ,"Lakewood / Ocean County, NJ",Cedar Row,SEE-der roh,seeder row,Cedar Row,minyan in Cedar Row
+Pinehurst,Lakewood,NJ,"Lakewood / Ocean County, NJ",Pinehurst Lakewood,PYN-herst,fine first,Pinehurst,shul in Pinehurst
+Westwood,Lakewood,NJ,"Lakewood / Ocean County, NJ",Westwood Lakewood,WEST-wood,worst would,Westwood Lakewood,mincha in Westwood
+South Lakewood,Lakewood,NJ,"Lakewood / Ocean County, NJ",South End,sowth LAYK-wood,south lake wood,South Lakewood,shacharis in South Lakewood
+North Lakewood,Lakewood,NJ,"Lakewood / Ocean County, NJ",North End,north LAYK-wood,north lake wood,North Lakewood,mincha in North Lakewood
+Prospect Corners,Lakewood,NJ,"Lakewood / Ocean County, NJ",Prospect,PRAHS-pekt KOR-nerz,prosper corners,Prospect Corners,shul near Prospect Corners
+Kings Highway,Brooklyn,NY,"Brooklyn, NY",Kings Hwy,kingz HY-way,king's high way,Kings Highway,mincha near Kings Highway
+Coney Island Avenue,Brooklyn,NY,"Brooklyn, NY",CIA|Coney Island Ave,KOH-nee EYE-land,coney island have,Coney Island Avenue,kosher food on Coney Island Avenue
+Eastern Parkway,Brooklyn,NY,"Brooklyn, NY",Eastern Pkwy|770,EES-tern PAHRK-way,eastern park way,Eastern Parkway,mincha on Eastern Parkway
+Nostrand Avenue,Brooklyn,NY,"Brooklyn, NY",Nostrand Ave,NAHS-trand AV-eh-noo,no strand avenue,Nostrand Avenue,shul near Nostrand Avenue
+Flatbush Avenue,Brooklyn,NY,"Brooklyn, NY",Flatbush Ave,FLAT-boosh AV-eh-noo,flat brush avenue,Flatbush Avenue,minyan on Flatbush Avenue
+Bedford-Stuyvesant,Brooklyn,NY,"Brooklyn, NY",Bed-Stuy,BED-ferd STY-veh-sant,bad sty,Bed-Stuy,shul near Bed-Stuy
+Avenue I,Brooklyn,NY,"Brooklyn, NY",Ave I,AV-eh-noo eye,avenue i,Avenue I,shul near Avenue I
+Avenue K,Brooklyn,NY,"Brooklyn, NY",Ave K,AV-eh-noo kay,avenue k,Avenue K,mincha near Avenue K
+Avenue L,Brooklyn,NY,"Brooklyn, NY",Ave L,AV-eh-noo el,avenue l,Avenue L,shacharis near Avenue L
+Avenue N,Brooklyn,NY,"Brooklyn, NY",Ave N,AV-eh-noo en,avenue n,Avenue N,minyan near Avenue N
+Avenue O,Brooklyn,NY,"Brooklyn, NY",Ave O,AV-eh-noo oh,avenue o,Avenue O,shul near Avenue O
+Avenue P,Brooklyn,NY,"Brooklyn, NY",Ave P,AV-eh-noo pee,avenue p,Avenue P,maariv near Avenue P
+Avenue R,Brooklyn,NY,"Brooklyn, NY",Ave R,AV-eh-noo ahr,avenue are,Avenue R,mincha near Avenue R
+Avenue S,Brooklyn,NY,"Brooklyn, NY",Ave S,AV-eh-noo es,avenue s,Avenue S,shul near Avenue S
+Avenue T,Brooklyn,NY,"Brooklyn, NY",Ave T,AV-eh-noo tee,avenue tea,Avenue T,minyan near Avenue T
+Avenue X,Brooklyn,NY,"Brooklyn, NY",Ave X,AV-eh-noo eks,avenue x,Avenue X,kosher food near Avenue X
+12th Avenue Brooklyn,Brooklyn,NY,"Brooklyn, NY",12th Ave BP,twelfth AV-eh-noo,twelve avenue,12th Avenue,shul near 12th Avenue
+14th Avenue Brooklyn,Brooklyn,NY,"Brooklyn, NY",14th Ave BP,for-TEENTH AV-eh-noo,forty avenue,14th Avenue,mincha on 14th Avenue
+15th Avenue Brooklyn,Brooklyn,NY,"Brooklyn, NY",15th Ave BP,fif-TEENTH AV-eh-noo,fifty avenue,15th Avenue,shacharis on 15th Avenue
+17th Avenue Brooklyn,Brooklyn,NY,"Brooklyn, NY",17th Ave BP,sev-en-TEENTH AV-eh-noo,seventy avenue,17th Avenue,minyan near 17th Avenue
+19th Avenue Brooklyn,Brooklyn,NY,"Brooklyn, NY",19th Ave BP,nyn-TEENTH AV-eh-noo,ninety avenue,19th Avenue,shul near 19th Avenue
+20th Avenue Brooklyn,Brooklyn,NY,"Brooklyn, NY",20th Ave BP,TWEN-tee-eth AV-eh-noo,twenty avenue,20th Avenue,mincha near 20th Avenue
+New Utrecht Avenue,Brooklyn,NY,"Brooklyn, NY",New Utrecht Ave,noo YOO-trekt,new you track,New Utrecht Avenue,minyan near New Utrecht Avenue
+McDonald Avenue,Brooklyn,NY,"Brooklyn, NY",McDonald Ave,mak-DAH-nuld,mcdonald have,McDonald Avenue,shul near McDonald Avenue
+Fort Hamilton Parkway,Brooklyn,NY,"Brooklyn, NY",Fort Hamilton Pkwy,fort HAM-il-tun,four hamilton,Fort Hamilton Parkway,mincha on Fort Hamilton Parkway
+Dahill Road,Brooklyn,NY,"Brooklyn, NY",Dahill Rd,DAY-hil rohd,the hill road,Dahill Road,shacharis on Dahill Road
+Bay Parkway,Brooklyn,NY,"Brooklyn, NY",Bay Pkwy,bay PAHRK-way,pay parkway,Bay Parkway,mincha on Bay Parkway
+Quentin Road,Brooklyn,NY,"Brooklyn, NY",Quentin Rd,KWEN-tin rohd,question road,Quentin Road,shul near Quentin Road
+Gerritsen Avenue,Brooklyn,NY,"Brooklyn, NY",Gerritsen Ave,GAIR-it-sun,garrison avenue,Gerritsen Avenue,minyan near Gerritsen Avenue
+Utica Avenue,Brooklyn,NY,"Brooklyn, NY",Utica Ave,YOO-tih-kah,you ticker avenue,Utica Avenue,shul near Utica Avenue
+Troy Avenue,Brooklyn,NY,"Brooklyn, NY",Troy Ave,troy AV-eh-noo,toy avenue,Troy Avenue,mincha near Troy Avenue
+Albany Avenue,Brooklyn,NY,"Brooklyn, NY",Albany Ave,AWL-bah-nee,all bunny avenue,Albany Avenue,shul on Albany Avenue
+Empire Boulevard,Brooklyn,NY,"Brooklyn, NY",Empire Blvd,EM-pyr BOO-leh-vahrd,empire bull,Empire Boulevard,mincha near Empire Boulevard
+Flushing Avenue,Brooklyn,NY,"Brooklyn, NY",Flushing Ave,FLUSH-ing AV-eh-noo,flushing have,Flushing Avenue,kosher food near Flushing Avenue
+Wythe Avenue,Brooklyn,NY,"Brooklyn, NY",Wythe Ave,wyth AV-eh-noo,with avenue,Wythe Avenue,shul near Wythe Avenue
+Marcy Avenue,Brooklyn,NY,"Brooklyn, NY",Marcy Ave,MAHR-see,mercy avenue,Marcy Avenue,mincha near Marcy Avenue
+Division Avenue,Brooklyn,NY,"Brooklyn, NY",Division Ave,dih-VIZH-un,the vision avenue,Division Avenue,shul near Division Avenue
+Roebling Street,Brooklyn,NY,"Brooklyn, NY",Roebling St,ROH-bling,rolling street,Roebling Street,minyan near Roebling Street
+Kent Avenue,Brooklyn,NY,"Brooklyn, NY",Kent Ave,kent AV-eh-noo,can't avenue,Kent Avenue,shul near Kent Avenue
+Borough Park East,Brooklyn,NY,"Brooklyn, NY",BP East,BUR-oh pahrk eest,borah park east,Boro Park East,mincha in Boro Park East
+Borough Park West,Brooklyn,NY,"Brooklyn, NY",BP West,BUR-oh pahrk west,borah park west,Boro Park West,shul in Boro Park West
+Cortelyou Road,Brooklyn,NY,"Brooklyn, NY",Cortelyou Rd,kor-TEL-yoo,court tell you,Cortelyou Road,mincha near Cortelyou Road
+Church Avenue,Brooklyn,NY,"Brooklyn, NY",Church Ave,cherch AV-eh-noo,birch avenue,Church Avenue,shul near Church Avenue
+Caton Avenue,Brooklyn,NY,"Brooklyn, NY",Caton Ave,KAY-tun,kittens avenue,Caton Avenue,minyan near Caton Avenue
+Albemarle Road,Brooklyn,NY,"Brooklyn, NY",Albemarle Rd,AL-beh-mahrl,alpha marl,Albemarle Road,shul near Albemarle Road
+Beverly Road,Brooklyn,NY,"Brooklyn, NY",Beverly Rd,BEV-er-lee,beverage road,Beverly Road,mincha near Beverly Road
+Ditmas Avenue,Brooklyn,NY,"Brooklyn, NY",Ditmas Ave,DIT-mas,did miss avenue,Ditmas Avenue,shul on Ditmas Avenue
+Foster Avenue,Brooklyn,NY,"Brooklyn, NY",Foster Ave,FAWS-ter,faster avenue,Foster Avenue,minyan near Foster Avenue
+Newkirk Avenue,Brooklyn,NY,"Brooklyn, NY",Newkirk Ave,NOO-kerk,new quirk,Newkirk Avenue,shul near Newkirk Avenue
+Farragut Road,Brooklyn,NY,"Brooklyn, NY",Farragut Rd,FAR-ah-gut,fair a good road,Farragut Road,mincha near Farragut Road
+Linden Boulevard,Brooklyn,NY,"Brooklyn, NY",Linden Blvd,LIN-den BOO-leh-vahrd,london boulevard,Linden Boulevard,shul near Linden Boulevard
+Emmons Avenue,Brooklyn,NY,"Brooklyn, NY",Emmons Ave,EM-unz,almonds avenue,Emmons Avenue,kosher food near Emmons Avenue
+Shore Parkway,Brooklyn,NY,"Brooklyn, NY",Belt Parkway,shor PAHRK-way,sure parkway,Shore Parkway,shul near Shore Parkway
+Nostrand Midwood,Brooklyn,NY,"Brooklyn, NY",Midwood,NAHS-trand MID-wood,no strand mid would,Midwood,mincha in Midwood
+Bay Ridge,Brooklyn,NY,"Brooklyn, NY",Bay Ridge Brooklyn,bay rij,pay ridge,Bay Ridge,shul in Bay Ridge
+Dyker Heights,Brooklyn,NY,"Brooklyn, NY",Dyker Heights,DY-ker hyts,biker heights,Dyker Heights,minyan near Dyker Heights
+Bath Beach,Brooklyn,NY,"Brooklyn, NY",Bath Beach,bath beech,pass beach,Bath Beach,shul in Bath Beach
+Madison Marine Park,Brooklyn,NY,"Brooklyn, NY",Madison Brooklyn,MAD-ih-sun,medicine,Madison Marine Park,shacharis in Madison
+Georgetown,Brooklyn,NY,"Brooklyn, NY",Georgetown Brooklyn,JORJ-town,george down,Georgetown,mincha near Georgetown
+Old Mill Basin,Brooklyn,NY,"Brooklyn, NY",Old Mill Basin,ohld mil BAY-sun,old meal basin,Old Mill Basin,shul in Old Mill Basin
+Starrett City,Brooklyn,NY,"Brooklyn, NY",Spring Creek,STAIR-et SIT-ee,spirit city,Starrett City,shul near Starrett City
+Crown Heights North,Brooklyn,NY,"Brooklyn, NY",CH North,krown hyts north,clown heights north,Crown Heights North,mincha in Crown Heights North
+Crown Heights South,Brooklyn,NY,"Brooklyn, NY",CH South,krown hyts sowth,clown heights south,Crown Heights South,shul in Crown Heights South
+Lefferts Gardens,Brooklyn,NY,"Brooklyn, NY",PLG|Prospect Lefferts,LEF-erts GAHR-denz,left for gardens,Lefferts Gardens,minyan near Lefferts Gardens
+Windsor Terrace,Brooklyn,NY,"Brooklyn, NY",Windsor Terrace,WIN-zer TEH-res,win sir terrace,Windsor Terrace,shul near Windsor Terrace
+Greenpoint,Brooklyn,NY,"Brooklyn, NY",Greenpoint Brooklyn,GREEN-poynt,green point,Greenpoint,Chabad in Greenpoint
+DUMBO,Brooklyn,NY,"Brooklyn, NY",Dumbo Brooklyn,DUM-boh,dumb o,DUMBO,Chabad in DUMBO
+Downtown Brooklyn,Brooklyn,NY,"Brooklyn, NY",DTBK,DOWN-town BROOK-lin,down town brooklyn,Downtown Brooklyn,mincha in Downtown Brooklyn
+Boerum Hill,Brooklyn,NY,"Brooklyn, NY",Boerum Hill,BOR-um hil,forum hill,Boerum Hill,shul in Boerum Hill
+Cobble Hill,Brooklyn,NY,"Brooklyn, NY",Cobble Hill,KAH-bul hil,gobble hill,Cobble Hill,shul in Cobble Hill
+Carroll Gardens,Brooklyn,NY,"Brooklyn, NY",Carroll Gardens,KAIR-ul GAHR-denz,carol garden,Carroll Gardens,shul in Carroll Gardens
+Boro Park 45th Street,Brooklyn,NY,"Brooklyn, NY",45th St BP,FOR-tee fifth street,forty fifth,45th Street Boro Park,Bobov on 45th Street
+Boro Park 48th Street,Brooklyn,NY,"Brooklyn, NY",48th St BP,FOR-tee aytth street,forty eighth,48th Street Boro Park,shul on 48th Street
+Boro Park 50th Street,Brooklyn,NY,"Brooklyn, NY",50th St BP,FIF-tee-eth street,fifty street,50th Street Boro Park,mincha on 50th Street
+Boro Park 53rd Street,Brooklyn,NY,"Brooklyn, NY",53rd St BP,FIF-tee therd street,fifty third,53rd Street Boro Park,shul on 53rd Street
+Route 59,Rockland County,NY,Rockland / Upstate NY,Rte 59|NY-59,root FIF-tee nyn,route fifty nine,Route 59,kosher food on Route 59
+Route 306,Rockland County,NY,Rockland / Upstate NY,Rte 306|NY-306,root three oh siks,route three o six,Route 306,mincha off Route 306
+Saddle River Road,Monsey,NY,Rockland / Upstate NY,Saddle River Rd,SAD-ul RIV-er,saddle liver road,Saddle River Road,shul on Saddle River Road
+Maple Avenue Monsey,Monsey,NY,Rockland / Upstate NY,Maple Ave|East Maple,MAY-pul AV-eh-noo,maypole avenue,Maple Avenue Monsey,minyan on Maple Avenue
+College Road,Monsey,NY,Rockland / Upstate NY,College Rd,KAH-lij rohd,collar road,College Road,shacharis on College Road
+Main Street Monsey,Monsey,NY,Rockland / Upstate NY,Main St Monsey,mayn street,man street,Main Street Monsey,mincha on Main Street
+North Main Street,Spring Valley,NY,Rockland / Upstate NY,N Main St,north mayn street,north man street,North Main Street,kosher food on North Main Street
+Francis Avenue,Spring Valley,NY,Rockland / Upstate NY,Francis Ave,FRAN-sis,france is avenue,Francis Avenue,shul near Francis Avenue
+Twin Avenue,Spring Valley,NY,Rockland / Upstate NY,Twin Ave,twin AV-eh-noo,win avenue,Twin Avenue,minyan near Twin Avenue
+Ellish Parkway,Spring Valley,NY,Rockland / Upstate NY,Ellish Pkwy,EL-ish,relishes parkway,Ellish Parkway,shul on Ellish Parkway
+Grove Street Monsey,Monsey,NY,Rockland / Upstate NY,Grove St,grohv street,grow street,Grove Street,mincha on Grove Street
+Highview Road,Suffern,NY,Rockland / Upstate NY,Highview Rd,HY-vyoo rohd,high few road,Highview Road,shul on Highview Road
+Lime Kiln Road,Suffern,NY,Rockland / Upstate NY,Lime Kiln Rd,lym kiln rohd,line kill road,Lime Kiln Road,minyan near Lime Kiln Road
+Grandview Avenue,Spring Valley,NY,Rockland / Upstate NY,Grandview Ave,GRAND-vyoo,grand few,Grandview Avenue,shul on Grandview Avenue
+Forshay,Monsey,NY,Rockland / Upstate NY,Forshay Rd,FOR-shay,for say|four day,Forshay,mincha at Forshay
+Viola Road,Monsey,NY,Rockland / Upstate NY,Viola Rd,vy-OH-lah,by ola road,Viola Road,shul near Viola Road
+New Hempstead Road,New Hempstead,NY,Rockland / Upstate NY,New Hempstead Rd,noo HEMP-sted,new ham stead road,New Hempstead Road,mincha on New Hempstead Road
+Stony Point,Rockland County,NY,Rockland / Upstate NY,Stony Point NY,STOH-nee poynt,sony point,Stony Point,shul near Stony Point
+Hillburn,Rockland County,NY,Rockland / Upstate NY,Hillburn NY,HIL-bern,hill burn,Hillburn,minyan near Hillburn
+Sloatsburg,Rockland County,NY,Rockland / Upstate NY,Sloatsburg NY,SLOHTS-berg,slopes berg,Sloatsburg,shul near Sloatsburg
+Tuxedo,Orange County,NY,Rockland / Upstate NY,Tuxedo Park,tuk-SEE-doh,talk see dough,Tuxedo,minyan near Tuxedo
+Blooming Grove,Orange County,NY,Rockland / Upstate NY,Blooming Grove NY,BLOO-ming grohv,blooming grow,Blooming Grove,mincha in Blooming Grove
+Washingtonville,Orange County,NY,Rockland / Upstate NY,Washingtonville NY,WAH-shing-tun-vil,washington bell,Washingtonville,shul in Washingtonville
+Goshen,Orange County,NY,Rockland / Upstate NY,Goshen NY,GOH-shen,ocean|go shin,Goshen,minyan near Goshen
+Warwick,Orange County,NY,Rockland / Upstate NY,Warwick NY,WOR-wik,war week,Warwick,shul in Warwick
+Newburgh,Orange County,NY,Rockland / Upstate NY,Newburgh NY,NOO-berg,new bird,Newburgh,minyan in Newburgh
+Kiryas Joel Forest Rd,Orange County,NY,Rockland / Upstate NY,Forest Rd KJ,FOR-est rohd,florist road,Forest Road KJ,mincha on Forest Road in KJ
+Bakertown,Orange County,NY,Rockland / Upstate NY,Bakertown Rd KJ,BAY-ker-town,baker down,Bakertown,shul near Bakertown
+Mountainville,Orange County,NY,Rockland / Upstate NY,Mountainville NY,MOWN-tun-vil,mountain bill,Mountainville,minyan near Mountainville
+Fallsburg,Sullivan County,NY,Rockland / Upstate NY,Fallsburgh|Town of Fallsburg,FAHLZ-berg,false berg|balls berg,Fallsburg,mincha in Fallsburg
+Mountaindale,Sullivan County,NY,Rockland / Upstate NY,Mountaindale NY,MOWN-tun-dayl,mountain bell,Mountaindale,shacharis in Mountaindale
+Hurleyville,Sullivan County,NY,Rockland / Upstate NY,Hurleyville NY,HER-lee-vil,early bill,Hurleyville,minyan in Hurleyville
+Thompsonville,Sullivan County,NY,Rockland / Upstate NY,Thompsonville NY,TAHMP-sun-vil,tom's on bill,Thompsonville,shul in Thompsonville
+Greenfield Park,Ulster County,NY,Rockland / Upstate NY,Greenfield Park NY,GREEN-feeld,green filled park,Greenfield Park,mincha in Greenfield Park
+Wawarsing,Ulster County,NY,Rockland / Upstate NY,Wawarsing NY,wah-WAHR-sing,war horse ing,Wawarsing,shul near Wawarsing
+Kerhonkson,Ulster County,NY,Rockland / Upstate NY,Kerhonkson NY,ker-HAHN-ksun,care honk son,Kerhonkson,bungalow colony in Kerhonkson
+Wurtsboro,Sullivan County,NY,Rockland / Upstate NY,Wurtsboro NY,WERTS-bur-oh,words borough,Wurtsboro,shul near Wurtsboro
+Harris,Sullivan County,NY,Rockland / Upstate NY,Harris NY,HAYR-is,harass|paris,Harris,hospital in Harris
+Rock Hill,Sullivan County,NY,Rockland / Upstate NY,Rock Hill NY,rahk hil,rock hell,Rock Hill,shul in Rock Hill
+Parksville,Sullivan County,NY,Rockland / Upstate NY,Parksville NY,PAHRKS-vil,bark's bill,Parksville,minyan in Parksville
+Livingston Manor,Sullivan County,NY,Rockland / Upstate NY,Livingston Manor NY,LIV-ing-stun MAN-er,living stone manner,Livingston Manor,shul near Livingston Manor
+Jeffersonville,Sullivan County,NY,Rockland / Upstate NY,Jeffersonville NY,JEF-er-sun-vil,jefferson bill,Jeffersonville,minyan in Jeffersonville
+Bethel,Sullivan County,NY,Rockland / Upstate NY,Bethel NY,BETH-ul,bath bell,Bethel,shul near Bethel
+Smallwood,Sullivan County,NY,Rockland / Upstate NY,Smallwood NY,SMAHL-wood,small would,Smallwood,mincha in Smallwood
+Mongaup Valley,Sullivan County,NY,Rockland / Upstate NY,Mongaup Valley NY,MAHN-gawp,man got valley,Mongaup Valley,shul in Mongaup Valley
+Grahamsville,Sullivan County,NY,Rockland / Upstate NY,Grahamsville NY,GRAY-umz-vil,gram's bill,Grahamsville,minyan near Grahamsville
+Cragsmoor,Ulster County,NY,Rockland / Upstate NY,Cragsmoor NY,KRAGZ-mor,craig's more,Cragsmoor,shul near Cragsmoor
+Napanoch,Ulster County,NY,Rockland / Upstate NY,Napanoch NY,NAP-ah-nahk,nap a knock,Napanoch,minyan near Napanoch
+Catskills,Sullivan County,NY,Rockland / Upstate NY,The Mountains|Catskill Mountains,KATS-kilz,cat skills|cat's kills,Catskills,zmanim for the Catskills
+Bungalow Colony,Sullivan County,NY,Rockland / Upstate NY,Mountains|Summer Colony,BUNG-ah-loh KAH-loh-nee,bung a low colony,bungalow colony,minyan at the bungalow colony
+Yonkers,Westchester,NY,Rockland / Upstate NY,Yonkers NY,YAHN-kerz,honkers|yawn kers,Yonkers,shul in Yonkers
+Mount Vernon,Westchester,NY,Rockland / Upstate NY,Mt Vernon NY,mownt VER-nun,mount burn in,Mount Vernon,shul in Mount Vernon
+Mamaroneck,Westchester,NY,Rockland / Upstate NY,Mamaroneck NY,mah-MAR-oh-nek,mama row neck,Mamaroneck,shul in Mamaroneck
+Larchmont,Westchester,NY,Rockland / Upstate NY,Larchmont NY,LAHRCH-mahnt,large month,Larchmont,shul in Larchmont
+Rye,Westchester,NY,Rockland / Upstate NY,Rye NY,ry,wry|right,Rye,shul in Rye
+Harrison,Westchester,NY,Rockland / Upstate NY,Harrison NY,HAYR-ih-sun,hair is on,Harrison,shul in Harrison
+Purchase,Westchester,NY,Rockland / Upstate NY,Purchase NY,PER-ches,perches,Purchase,Chabad in Purchase
+Chappaqua,Westchester,NY,Rockland / Upstate NY,Chappaqua NY,CHAP-ah-kwah,chop a kwah,Chappaqua,shul in Chappaqua
+Bedford Hills,Westchester,NY,Rockland / Upstate NY,Bedford Hills NY|Kashau,BED-ferd hilz,bad ford hills,Bedford Hills,Kashau in Bedford Hills
+Peekskill,Westchester,NY,Rockland / Upstate NY,Peekskill NY,PEEKS-kil,peak skill,Peekskill,shul in Peekskill
+Albany,Albany,NY,Rockland / Upstate NY,Albany NY,AWL-bah-nee,all bunny,Albany,mincha in Albany
+Buffalo,Buffalo,NY,Rockland / Upstate NY,Buffalo NY|Williamsville,BUF-ah-loh,buff a low,Buffalo,shul in Buffalo
+Rochester,Rochester,NY,Rockland / Upstate NY,Rochester NY|Brighton NY,RAH-ches-ter,rock chester,Rochester,mincha in Rochester
+Syracuse,Syracuse,NY,Rockland / Upstate NY,Syracuse NY,SIR-ah-kyooz,sarah cues,Syracuse,shul in Syracuse
+Binghamton,Binghamton,NY,Rockland / Upstate NY,Binghamton NY,BING-um-tun,bring em town,Binghamton,Chabad in Binghamton
+Ithaca,Ithaca,NY,Rockland / Upstate NY,Ithaca NY,ITH-ah-kah,is a car,Ithaca,Chabad in Ithaca
+Poughkeepsie,Dutchess County,NY,Rockland / Upstate NY,Poughkeepsie NY,poh-KIP-see,poke hip see,Poughkeepsie,shul in Poughkeepsie
+Kingston NY,Ulster County,NY,Rockland / Upstate NY,Kingston NY,KING-stun,king's ton,Kingston NY,shul in Kingston NY
+Airmont Road,Rockland County,NY,Rockland / Upstate NY,Airmont Rd,AYR-mahnt rohd,air month road,Airmont Road,mincha on Airmont Road
+Route 45 Rockland,Rockland County,NY,Rockland / Upstate NY,Rte 45|NY-45,root FOR-tee fyv,route forty five,Route 45,shul off Route 45
+Main Street Flushing,Queens,NY,Queens / LI / Manhattan / Bronx,Main St KGH,mayn street,man street,Main Street KGH,kosher food on Main Street
+Jewel Avenue,Queens,NY,Queens / LI / Manhattan / Bronx,Jewel Ave,joo-ul AV-eh-noo,jewel have,Jewel Avenue,mincha near Jewel Avenue
+Union Turnpike,Queens,NY,Queens / LI / Manhattan / Bronx,Union Tpke,YOON-yun TERN-pyk,onion turn pike,Union Turnpike,shul off Union Turnpike
+108th Street Queens,Queens,NY,Queens / LI / Manhattan / Bronx,108th St Forest Hills,wun oh aytth street,one o eight,108th Street,kosher food on 108th Street
+Queens Boulevard,Queens,NY,Queens / LI / Manhattan / Bronx,Queens Blvd,kweenz BOO-leh-vahrd,queen's boulevard,Queens Boulevard,mincha near Queens Blvd
+Central Avenue Five Towns,Long Island,NY,Queens / LI / Manhattan / Bronx,Central Ave Cedarhurst,SEN-trul AV-eh-noo,send troll avenue,Central Avenue Cedarhurst,kosher food on Central Ave
+Rockaway Turnpike,Long Island,NY,Queens / LI / Manhattan / Bronx,Rockaway Tpke,RAHK-ah-way TERN-pyk,rock away turn pike,Rockaway Turnpike,mincha near Rockaway Turnpike
+Lido Beach,Long Island,NY,Queens / LI / Manhattan / Bronx,Lido Beach NY,LY-doh beech,lead o beach,Lido Beach,shul in Lido Beach
+Point Lookout,Long Island,NY,Queens / LI / Manhattan / Bronx,Point Lookout NY,poynt LOOK-out,point look out,Point Lookout,minyan in Point Lookout
+East Meadow,Long Island,NY,Queens / LI / Manhattan / Bronx,East Meadow NY,eest MED-oh,east metal,East Meadow,shul in East Meadow
+Baldwin,Long Island,NY,Queens / LI / Manhattan / Bronx,Baldwin NY,BAWLD-win,ball win,Baldwin,shul in Baldwin
+Valley Stream,Long Island,NY,Queens / LI / Manhattan / Bronx,Valley Stream NY,VAL-ee streem,bally stream,Valley Stream,mincha in Valley Stream
+Lynbrook,Long Island,NY,Queens / LI / Manhattan / Bronx,Lynbrook NY,LIN-brook,line brook,Lynbrook,shul in Lynbrook
+Malverne,Long Island,NY,Queens / LI / Manhattan / Bronx,Malverne NY,MAL-vern,malvern,Malverne,shacharis in Malverne
+Rockville Centre,Long Island,NY,Queens / LI / Manhattan / Bronx,RVC,RAHK-vil SEN-ter,rock bill center,Rockville Centre,shul in Rockville Centre
+Bellmore,Long Island,NY,Queens / LI / Manhattan / Bronx,Bellmore NY,BEL-mor,bell more,Bellmore,shul in Bellmore
+Wantagh,Long Island,NY,Queens / LI / Manhattan / Bronx,Wantagh NY,WAHN-taw,want a|wanta,Wantagh,shul in Wantagh
+Syosset,Long Island,NY,Queens / LI / Manhattan / Bronx,Syosset NY,sy-AHS-et,sigh a set,Syosset,shul in Syosset
+Jericho,Long Island,NY,Queens / LI / Manhattan / Bronx,Jericho NY,JEH-rih-koh,jerry co,Jericho,shul in Jericho
+Woodbury LI,Long Island,NY,Queens / LI / Manhattan / Bronx,Woodbury NY,WOOD-beh-ree,would berry,Woodbury LI,shul in Woodbury
+Melville,Long Island,NY,Queens / LI / Manhattan / Bronx,Melville NY,MEL-vil,mail bill,Melville,mincha in Melville
+Commack,Long Island,NY,Queens / LI / Manhattan / Bronx,Commack NY,KAH-mak,come back,Commack,shul in Commack
+Huntington,Long Island,NY,Queens / LI / Manhattan / Bronx,Huntington NY,HUNT-ing-tun,hunting down,Huntington,shul in Huntington
+Dix Hills,Long Island,NY,Queens / LI / Manhattan / Bronx,Dix Hills NY,diks hilz,dick's hills,Dix Hills,shul in Dix Hills
+Stony Brook,Long Island,NY,Queens / LI / Manhattan / Bronx,Stony Brook NY,STOH-nee brook,sony brook,Stony Brook,Chabad in Stony Brook
+Port Washington,Long Island,NY,Queens / LI / Manhattan / Bronx,Port Washington NY,port WAH-shing-tun,court washington,Port Washington,shul in Port Washington
+Manhasset,Long Island,NY,Queens / LI / Manhattan / Bronx,Manhasset NY,man-HAS-et,man has it,Manhasset,shul in Manhasset
+Old Westbury,Long Island,NY,Queens / LI / Manhattan / Bronx,Old Westbury NY,ohld WEST-beh-ree,old west berry,Old Westbury,shul in Old Westbury
+Bayside,Queens,NY,Queens / LI / Manhattan / Bronx,Bayside Queens,BAY-syd,pay side,Bayside,shul in Bayside
+Flushing,Queens,NY,Queens / LI / Manhattan / Bronx,Flushing Queens,FLUSH-ing,flushing,Flushing,minyan in Flushing
+Utopia,Queens,NY,Queens / LI / Manhattan / Bronx,Utopia Parkway,yoo-TOH-pee-ah,you topia,Utopia,mincha near Utopia Parkway
+Holliswood,Queens,NY,Queens / LI / Manhattan / Bronx,Holliswood Queens,HAH-lis-wood,hollows wood,Holliswood,shul in Holliswood
+Queens Village,Queens,NY,Queens / LI / Manhattan / Bronx,Queens Village,kweenz VIL-ij,queen's village,Queens Village,minyan near Queens Village
+Bellerose,Queens,NY,Queens / LI / Manhattan / Bronx,Bellerose Queens,BEL-rohz,bell rose,Bellerose,shul in Bellerose
+Floral Park,Queens,NY,Queens / LI / Manhattan / Bronx,Floral Park,FLOR-ul pahrk,florida park,Floral Park,minyan near Floral Park
+Astoria,Queens,NY,Queens / LI / Manhattan / Bronx,Astoria Queens,ah-STOR-ee-ah,a story ah,Astoria,Chabad in Astoria
+Long Island City,Queens,NY,Queens / LI / Manhattan / Bronx,LIC,lawng EYE-land SIT-ee,long island see tea,Long Island City,Chabad in LIC
+JFK Airport,Queens,NY,Queens / LI / Manhattan / Bronx,JFK,jay ef kay,j f k,JFK Airport,mincha near JFK Airport
+LaGuardia,Queens,NY,Queens / LI / Manhattan / Bronx,LGA,lah-GWAHR-dee-ah,la guardia,LaGuardia Airport,mincha near LaGuardia
+Chelsea,Manhattan,NY,Queens / LI / Manhattan / Bronx,Chelsea NYC,CHEL-see,shall see,Chelsea,mincha in Chelsea
+Greenwich Village,Manhattan,NY,Queens / LI / Manhattan / Bronx,The Village,GREN-ich VIL-ij,green which village,Greenwich Village,shul in Greenwich Village
+SoHo,Manhattan,NY,Queens / LI / Manhattan / Bronx,SoHo NYC,SOH-hoh,so hoe,SoHo,Chabad in SoHo
+Tribeca,Manhattan,NY,Queens / LI / Manhattan / Bronx,Tribeca NYC,try-BEK-ah,try becca,Tribeca,Chabad in Tribeca
+Murray Hill,Manhattan,NY,Queens / LI / Manhattan / Bronx,Murray Hill NYC,MUR-ee hil,marry hill,Murray Hill,mincha in Murray Hill
+Gramercy,Manhattan,NY,Queens / LI / Manhattan / Bronx,Gramercy Park,GRAM-er-see,grammar see,Gramercy,shul in Gramercy
+East Village,Manhattan,NY,Queens / LI / Manhattan / Bronx,East Village NYC,eest VIL-ij,least village,East Village,minyan in East Village
+Morningside Heights,Manhattan,NY,Queens / LI / Manhattan / Bronx,Columbia,MOR-ning-syd hyts,morning side tights,Morningside Heights,shul near Columbia
+Lincoln Square,Manhattan,NY,Queens / LI / Manhattan / Bronx,Lincoln Center,LIN-kun skwayr,lincoln scare,Lincoln Square,Lincoln Square Synagogue
+Columbus Circle,Manhattan,NY,Queens / LI / Manhattan / Bronx,Columbus Circle,kah-LUM-bus SER-kul,column bus circle,Columbus Circle,mincha near Columbus Circle
+Times Square,Manhattan,NY,Queens / LI / Manhattan / Bronx,Times Sq,tymz skwayr,time square,Times Square,mincha near Times Square
+Penn Station,Manhattan,NY,Queens / LI / Manhattan / Bronx,Penn,pen STAY-shun,pan station,Penn Station,mincha near Penn Station
+Grand Central,Manhattan,NY,Queens / LI / Manhattan / Bronx,GCT,grand SEN-trul,grand send troll,Grand Central,mincha near Grand Central
+Inwood Manhattan,Manhattan,NY,Queens / LI / Manhattan / Bronx,Inwood NYC,IN-wood,end wood,Inwood Manhattan,shul in Inwood Manhattan
+Riverdale North,Bronx,NY,Queens / LI / Manhattan / Bronx,North Riverdale,north RIV-er-dayl,north liver dale,North Riverdale,mincha in North Riverdale
+Spuyten Duyvil,Bronx,NY,Queens / LI / Manhattan / Bronx,Spuyten Duyvil,SPY-ten DY-vul,spitting devil,Spuyten Duyvil,shul in Spuyten Duyvil
+New Springville,Staten Island,NY,Queens / LI / Manhattan / Bronx,New Springville SI,noo SPRING-vil,new spring bill,New Springville,shul in New Springville
+Todt Hill,Staten Island,NY,Queens / LI / Manhattan / Bronx,Todt Hill SI,toht hil,thought hill,Todt Hill,shul in Todt Hill
+Bulls Head,Staten Island,NY,Queens / LI / Manhattan / Bronx,Bulls Head SI,bulz hed,bull's head,Bulls Head,minyan in Bulls Head
+Cedar Lane,Teaneck,NJ,New Jersey,Cedar Ln Teaneck,SEE-der layn,seeder lane,Cedar Lane,kosher food on Cedar Lane
+Queen Anne Road,Teaneck,NJ,New Jersey,Queen Anne Rd,kween an rohd,queen on road,Queen Anne Road,shul on Queen Anne Road
+Main Avenue Passaic,Passaic,NJ,New Jersey,Main Ave Passaic,mayn AV-eh-noo,man avenue,Main Avenue Passaic,kosher food on Main Ave Passaic
+Passaic Park,Passaic,NJ,New Jersey,Passaic Park NJ,pah-SAY-ik pahrk,pay say ick park,Passaic Park,mincha in Passaic Park
+Englewood Cliffs,Bergen County,NJ,New Jersey,Englewood Cliffs NJ,EN-gul-wood klifs,angle wood cliffs,Englewood Cliffs,shul in Englewood Cliffs
+Fort Lee,Bergen County,NJ,New Jersey,Fort Lee NJ,fort lee,four lee,Fort Lee,mincha in Fort Lee
+Hackensack,Bergen County,NJ,New Jersey,Hackensack NJ,HAK-en-sak,hack and sack,Hackensack,shul near Hackensack
+Ridgewood,Bergen County,NJ,New Jersey,Ridgewood NJ,RIJ-wood,rich wood,Ridgewood,shul in Ridgewood
+Cresskill,Bergen County,NJ,New Jersey,Cresskill NJ,KRES-kil,crest kill,Cresskill,shul in Cresskill
+Demarest,Bergen County,NJ,New Jersey,Demarest NJ,DEM-er-est,dam arrest,Demarest,shul in Demarest
+Closter,Bergen County,NJ,New Jersey,Closter NJ,KLAWS-ter,coaster|cluster,Closter,shul in Closter
+Rutherford,Bergen County,NJ,New Jersey,Rutherford NJ,RUH-ther-ferd,rubber ford,Rutherford,minyan near Rutherford
+Montclair,Essex County,NJ,New Jersey,Montclair NJ,mahnt-KLAYR,mont clear,Montclair,shul in Montclair
+Millburn,Essex County,NJ,New Jersey,Short Hills|Millburn NJ,MIL-bern,meal burn,Millburn,shul in Millburn
+Short Hills,Essex County,NJ,New Jersey,Short Hills NJ,short hilz,sort hills,Short Hills,minyan near Short Hills
+South Orange,Essex County,NJ,New Jersey,South Orange NJ,sowth OR-inj,south arrange,South Orange,shul in South Orange
+Maplewood,Essex County,NJ,New Jersey,Maplewood NJ,MAY-pul-wood,maple would,Maplewood,shul in Maplewood
+Summit,Union County,NJ,New Jersey,Summit NJ,SUM-it,some it,Summit,shul in Summit
+Westfield,Union County,NJ,New Jersey,Westfield NJ,WEST-feeld,worst field,Westfield,shul in Westfield
+Scotch Plains,Union County,NJ,New Jersey,Scotch Plains NJ,skahch playnz,squash plains,Scotch Plains,shul in Scotch Plains
+Roselle,Union County,NJ,New Jersey,Roselle Park,roh-ZEL,row sell,Roselle,minyan in Roselle
+Metuchen,Middlesex County,NJ,New Jersey,Metuchen NJ,meh-TOO-chen,my touching,Metuchen,shul near Metuchen
+New Brunswick,Middlesex County,NJ,New Jersey,Rutgers NB,noo BRUNZ-wik,new brunswick,New Brunswick,Chabad at Rutgers
+Monroe Township NJ,Middlesex County,NJ,New Jersey,Monroe NJ,mun-ROH,man row nj,Monroe NJ,shul in Monroe NJ
+Princeton,Mercer County,NJ,New Jersey,Princeton NJ,PRINS-tun,prince town,Princeton,Chabad in Princeton
+Lawrenceville,Mercer County,NJ,New Jersey,Lawrenceville NJ,LAHR-ens-vil,lauren's bill,Lawrenceville,shul in Lawrenceville
+Trenton,Mercer County,NJ,New Jersey,Trenton NJ,TREN-tun,train town,Trenton,minyan near Trenton
+Ventnor,Atlantic County,NJ,New Jersey,Ventnor City|AC,VENT-nor,rent nor,Ventnor,shul in Ventnor
+Margate,Atlantic County,NJ,New Jersey,Margate City NJ,MAHR-gayt,more gate,Margate,mincha in Margate
+Atlantic City,Atlantic County,NJ,New Jersey,AC NJ,at-LAN-tik SIT-ee,atlantic see tea,Atlantic City,minyan in Atlantic City
+Wayne,Passaic County,NJ,New Jersey,Wayne NJ,wayn,rain|vain,Wayne,shul in Wayne NJ
+Paterson,Passaic County,NJ,New Jersey,Paterson NJ,PAT-er-sun,pattern son,Paterson,minyan near Paterson
+Bayonne,Hudson County,NJ,New Jersey,Bayonne NJ,bay-OHN,buy own,Bayonne,shul in Bayonne
+Secaucus,Hudson County,NJ,New Jersey,Secaucus NJ,seh-KAW-kus,see caucus,Secaucus,mincha near Secaucus
+Woodcliff Lake,Bergen County,NJ,New Jersey,Woodcliff Lake NJ,WOOD-klif layk,would cliff lake,Woodcliff Lake,shul in Woodcliff Lake
+Montvale,Bergen County,NJ,New Jersey,Montvale NJ,MAHNT-vayl,mount bail,Montvale,minyan near Montvale
+River Edge,Bergen County,NJ,New Jersey,River Edge NJ,RIV-er ej,liver edge,River Edge,shul in River Edge
+Oradell,Bergen County,NJ,New Jersey,Oradell NJ,OR-ah-del,aura dell,Oradell,shul in Oradell
+Dumont,Bergen County,NJ,New Jersey,Dumont NJ,DOO-mahnt,do month,Dumont,minyan in Dumont
+Mahwah,Bergen County,NJ,New Jersey,Mahwah NJ,MAH-wah,ma wa|mama,Mahwah,shul near Mahwah
+Parsippany,Morris County,NJ,New Jersey,Parsippany NJ,pahr-SIP-ah-nee,part sip penny,Parsippany,shul in Parsippany
+Randolph,Morris County,NJ,New Jersey,Randolph NJ,RAN-dolf,ran golf,Randolph,shul in Randolph
+Reisterstown Road,Baltimore,MD,Other US Hubs,Reisterstown Rd,RYS-terz-town,rye stir town,Reisterstown Road,kosher food on Reisterstown Road
+Fallstaff,Baltimore,MD,Other US Hubs,Fallstaff Baltimore,FAWL-staf,false staff,Fallstaff,mincha in Fallstaff
+Cheswolde,Baltimore,MD,Other US Hubs,Cheswolde Baltimore,CHES-wohld,chess world,Cheswolde,shul in Cheswolde
+Mount Washington MD,Baltimore,MD,Other US Hubs,Mt Washington Baltimore,mownt WAH-shing-tun,mount washington,Mount Washington MD,shul in Mount Washington
+Cross Country,Baltimore,MD,Other US Hubs,Cross Country Baltimore,kraws KUN-tree,across country,Cross Country,minyan in Cross Country
+Ranchleigh,Baltimore,MD,Other US Hubs,Ranchleigh,RANCH-lee,ranch lee,Ranchleigh,shul in Ranchleigh
+Glen,Baltimore,MD,Other US Hubs,Glen Baltimore,glen,glenn,Glen Baltimore,shacharis in Glen
+Seven Mile Lane,Baltimore,MD,Other US Hubs,Seven Mile Ln,SEV-en myl layn,seven mile line,Seven Mile Lane,shul on Seven Mile Lane
+Woodside Silver Spring,Montgomery County,MD,Other US Hubs,Woodside,WOOD-syd,would side,Woodside,shul in Woodside
+White Oak MD,Montgomery County,MD,Other US Hubs,White Oak,wyt ohk,wide oak,White Oak,mincha in White Oak
+Bethesda,Montgomery County,MD,Other US Hubs,Bethesda MD,beh-THEZ-dah,the feathers,Bethesda,shul in Bethesda
+Chevy Chase,Montgomery County,MD,Other US Hubs,Chevy Chase MD,CHEV-ee chays,chevy chase,Chevy Chase,shul in Chevy Chase
+Olney,Montgomery County,MD,Other US Hubs,Olney MD,OHL-nee,only,Olney,shul in Olney
+Washington DC,Washington,DC,Other US Hubs,DC|Georgetown DC,WAH-shing-tun dee see,washing ton d c,Washington DC,mincha in Washington DC
+Dupont Circle,Washington,DC,Other US Hubs,Dupont,doo-PAHNT SER-kul,do point circle,Dupont Circle,Chabad near Dupont Circle
+Adams Morgan,Washington,DC,Other US Hubs,Adams Morgan DC,AD-umz MOR-gun,adam's morgan,Adams Morgan,shul near Adams Morgan
+Arlington VA,Arlington,VA,Other US Hubs,Arlington Virginia,AHR-ling-tun,are ling ton,Arlington VA,minyan in Arlington
+Norfolk,Norfolk,VA,Other US Hubs,Norfolk VA,NOR-fuk,north folk,Norfolk,shul in Norfolk
+Richmond,Richmond,VA,Other US Hubs,Richmond VA,RICH-mund,rich man,Richmond,shul in Richmond
+Devon Avenue,Chicago,IL,Other US Hubs,Devon Ave,deh-VAHN AV-eh-noo,divan avenue,Devon Avenue,kosher food on Devon Avenue
+Touhy Avenue,Chicago,IL,Other US Hubs,Touhy Ave,TOO-ee AV-eh-noo,two e avenue,Touhy Avenue,shul near Touhy Avenue
+Peterson Park,Chicago,IL,Other US Hubs,Peterson Park Chicago,PEE-ter-sun pahrk,peter's son park,Peterson Park,mincha in Peterson Park
+Lakeview Chicago,Chicago,IL,Other US Hubs,Lakeview,LAYK-vyoo,late view,Lakeview Chicago,shul in Lakeview
+Loop Chicago,Chicago,IL,Other US Hubs,The Loop,loop,lube,Chicago Loop,mincha in the Loop
+Evanston,Chicago,IL,Other US Hubs,Evanston IL,EV-un-stun,even stun,Evanston,shul in Evanston
+Deerfield,Chicago,IL,Other US Hubs,Deerfield IL,DEER-feeld,dear field,Deerfield,shul in Deerfield
+Northbrook,Chicago,IL,Other US Hubs,Northbrook IL,NORTH-brook,north book,Northbrook,shul in Northbrook
+Glencoe,Chicago,IL,Other US Hubs,Glencoe IL,GLEN-koh,glen go,Glencoe,shul in Glencoe
+La Brea,Los Angeles,CA,Other US Hubs,La Brea LA,lah BRAY-ah,la bray ah,La Brea,kosher food on La Brea
+Pico Boulevard,Los Angeles,CA,Other US Hubs,Pico Blvd,PEE-koh BOO-leh-vahrd,peacock boulevard,Pico Boulevard,mincha on Pico Blvd
+Beverlywood,Los Angeles,CA,Other US Hubs,Beverlywood LA,BEV-er-lee-wood,beverage would,Beverlywood,shul in Beverlywood
+Carthay Circle,Los Angeles,CA,Other US Hubs,Carthay,KAHR-thay,car say,Carthay Circle,minyan in Carthay Circle
+Melrose LA,Los Angeles,CA,Other US Hubs,Melrose Ave,MEL-rohz,mail rose,Melrose,shul near Melrose
+Studio City,Los Angeles,CA,Other US Hubs,Studio City LA,STOO-dee-oh SIT-ee,studio see tea,Studio City,shul in Studio City
+Woodland Hills,Los Angeles,CA,Other US Hubs,Woodland Hills LA,WOOD-lund hilz,would lend hills,Woodland Hills,shul in Woodland Hills
+Calabasas,Los Angeles,CA,Other US Hubs,Calabasas CA,kal-ah-BAS-us,call a basis,Calabasas,Chabad in Calabasas
+Santa Monica,Los Angeles,CA,Other US Hubs,Santa Monica CA,san-tah MAH-nih-kah,santa monica,Santa Monica,mincha in Santa Monica
+Westwood LA,Los Angeles,CA,Other US Hubs,UCLA|Westwood,WEST-wood,worst would,Westwood LA,Chabad at UCLA
+Century City,Los Angeles,CA,Other US Hubs,Century City LA,SEN-chur-ee SIT-ee,sentry city,Century City,mincha in Century City
+Downtown LA,Los Angeles,CA,Other US Hubs,DTLA,DOWN-town el ay,down town l a,Downtown LA,mincha in Downtown LA
+San Fernando Valley,Los Angeles,CA,Other US Hubs,The Valley,san fer-NAN-doh VAL-ee,sand fernando valley,San Fernando Valley,zmanim for the Valley
+Orange County CA,Orange County,CA,Other US Hubs,Irvine|OC,OR-inj KOWN-tee,arrange county,Irvine CA,shul in Irvine
+Palo Alto,Bay Area,CA,Other US Hubs,Palo Alto CA,PAL-oh AL-toh,pal o alto,Palo Alto,shul in Palo Alto
+Oakland,Bay Area,CA,Other US Hubs,Oakland CA,OHK-lund,oak land,Oakland,shul in Oakland
+Berkeley,Bay Area,CA,Other US Hubs,Berkeley CA,BERK-lee,bark lee,Berkeley,Chabad in Berkeley
+Sacramento,Sacramento,CA,Other US Hubs,Sacramento CA,sak-rah-MEN-toh,sack a mento,Sacramento,Chabad in Sacramento
+Collins Avenue,Miami,FL,Other US Hubs,Collins Ave Miami Beach,KAH-linz AV-eh-noo,calling's avenue,Collins Avenue,kosher food on Collins Avenue
+41st Street Miami Beach,Miami,FL,Other US Hubs,41st St|Arthur Godfrey,FOR-tee ferst street,forty first street,41st Street Miami Beach,mincha on 41st Street
+Bay Harbor Islands,Miami,FL,Other US Hubs,Bay Harbor,bay HAHR-ber,pay harbor,Bay Harbor Islands,shul in Bay Harbor Islands
+Coral Gables,Miami,FL,Other US Hubs,Coral Gables FL,KOR-ul GAY-bulz,core old gables,Coral Gables,shul in Coral Gables
+Brickell,Miami,FL,Other US Hubs,Brickell Miami,BRIK-ul,brick all,Brickell,Chabad in Brickell
+Doral,Miami,FL,Other US Hubs,Doral FL,doh-RAL,door all,Doral,mincha in Doral
+Fort Lauderdale,Broward County,FL,Other US Hubs,Ft Lauderdale,fort LAW-der-dayl,four lauderdale,Fort Lauderdale,shul in Fort Lauderdale
+Plantation FL,Broward County,FL,Other US Hubs,Plantation,plan-TAY-shun,plant nation,Plantation FL,shul in Plantation
+Weston FL,Broward County,FL,Other US Hubs,Weston,WES-tun,west in,Weston FL,Chabad in Weston
+Deerfield Beach,Broward County,FL,Other US Hubs,Deerfield FL,DEER-feeld beech,dear field peach,Deerfield Beach,shul in Deerfield Beach
+West Palm Beach,Palm Beach County,FL,Other US Hubs,WPB,west pahm beech,worst palm beach,West Palm Beach,shul in West Palm Beach
+Palm Beach,Palm Beach County,FL,Other US Hubs,Palm Beach FL,pahm beech,bomb beach,Palm Beach,mincha in Palm Beach
+Jacksonville,Jacksonville,FL,Other US Hubs,Jacksonville FL,JAK-sun-vil,jackson bill,Jacksonville,shul in Jacksonville
+Tampa,Tampa,FL,Other US Hubs,Tampa FL,TAM-pah,tamper,Tampa,shul in Tampa
+Sarasota,Sarasota,FL,Other US Hubs,Sarasota FL,sair-ah-SOH-tah,sarah soda,Sarasota,Chabad in Sarasota
+Naples FL,Naples,FL,Other US Hubs,Naples Florida,NAY-pulz,maple's,Naples FL,Chabad in Naples
+West Bloomfield,Detroit,MI,Other US Hubs,West Bloomfield MI,west BLOOM-feeld,west bloom filled,West Bloomfield,shul in West Bloomfield
+Farmington Hills,Detroit,MI,Other US Hubs,Farmington Hills MI,FAHR-ming-tun hilz,forming ton hills,Farmington Hills,shul in Farmington Hills
+Ann Arbor,Ann Arbor,MI,Other US Hubs,Ann Arbor MI,an AHR-ber,and harbor,Ann Arbor,Chabad in Ann Arbor
+Shaker Heights,Cleveland,OH,Other US Hubs,Shaker Heights OH,SHAY-ker hyts,shaker tights,Shaker Heights,shul in Shaker Heights
+Pepper Pike,Cleveland,OH,Other US Hubs,Pepper Pike OH,PEP-er pyk,paper bike,Pepper Pike,shul in Pepper Pike
+Solon,Cleveland,OH,Other US Hubs,Solon OH,SOH-lun,so long,Solon,shul in Solon
+Amberley Village,Cincinnati,OH,Other US Hubs,Amberley OH,AM-ber-lee,amber lee,Amberley Village,shul in Amberley
+Golf Manor,Cincinnati,OH,Other US Hubs,Golf Manor OH,gahlf MAN-er,golf manner,Golf Manor,mincha in Golf Manor
+Bexley,Columbus,OH,Other US Hubs,Bexley OH,BEKS-lee,back's lee,Bexley,shul in Bexley
+Cambridge MA,Boston,MA,Other US Hubs,Harvard|MIT,KAYM-brij,came bridge,Cambridge MA,Chabad in Cambridge
+Coolidge Corner,Boston,MA,Other US Hubs,Brookline,KOO-lij KOR-ner,cool itch corner,Coolidge Corner,kosher food in Coolidge Corner
+Chestnut Hill,Boston,MA,Other US Hubs,Chestnut Hill MA,CHES-nut hil,chest not hill,Chestnut Hill,shul in Chestnut Hill
+Allston,Boston,MA,Other US Hubs,Allston MA,AWL-stun,all stun,Allston,minyan in Allston
+Malden,Boston,MA,Other US Hubs,Malden MA,MAWL-den,mall den,Malden,shul in Malden
+Marblehead,Boston,MA,Other US Hubs,Marblehead MA,MAHR-bul-hed,marble head,Marblehead,shul in Marblehead
+Center City Philadelphia,Philadelphia,PA,Other US Hubs,Center City,SEN-ter SIT-ee,sender city,Center City Philly,mincha in Center City
+Northeast Philadelphia,Philadelphia,PA,Other US Hubs,NE Philly,north-EEST,north least philly,Northeast Philly,shul in Northeast Philly
+Merion Station,Philadelphia,PA,Other US Hubs,Merion,MEH-ree-un,marion station,Merion Station,shul in Merion Station
+Narberth,Philadelphia,PA,Other US Hubs,Narberth PA,NAHR-berth,north birth,Narberth,shul near Narberth
+Penn Valley,Philadelphia,PA,Other US Hubs,Penn Valley PA,pen VAL-ee,pan bally,Penn Valley,shul in Penn Valley
+Elkins Park,Philadelphia,PA,Other US Hubs,Elkins Park PA,EL-kinz pahrk,elk in spark,Elkins Park,shul in Elkins Park
+Allentown,Allentown,PA,Other US Hubs,Allentown PA,AL-en-town,allen down,Allentown,shul in Allentown
+Harrisburg,Harrisburg,PA,Other US Hubs,Harrisburg PA,HAYR-is-berg,harris bird,Harrisburg,mincha in Harrisburg
+Dunwoody,Atlanta,GA,Other US Hubs,Dunwoody GA,dun-WOOD-ee,done woody,Dunwoody,shul in Dunwoody
+Sandy Springs,Atlanta,GA,Other US Hubs,Sandy Springs GA,SAN-dee springz,sandy strings,Sandy Springs,mincha in Sandy Springs
+Savannah,Savannah,GA,Other US Hubs,Savannah GA,sah-VAN-ah,so van a,Savannah,shul in Savannah
+Charlotte,Charlotte,NC,Other US Hubs,Charlotte NC,SHAHR-lut,starlet,Charlotte,shul in Charlotte
+Raleigh,Raleigh,NC,Other US Hubs,Raleigh NC,RAH-lee,really,Raleigh,Chabad in Raleigh
+Charleston,Charleston,SC,Other US Hubs,Charleston SC,CHAHRLZ-tun,charles town,Charleston,shul in Charleston
+Nashville,Nashville,TN,Other US Hubs,Nashville TN,NASH-vil,nash bill,Nashville,shul in Nashville
+New Orleans,New Orleans,LA,Other US Hubs,NOLA,noo OR-lunz,new or leans,New Orleans,mincha in New Orleans
+Austin,Austin,TX,Other US Hubs,Austin TX,AWS-tin,boston,Austin,shul in Austin
+San Antonio,San Antonio,TX,Other US Hubs,San Antonio TX,san an-TOH-nee-oh,sand antonio,San Antonio,shul in San Antonio
+Fort Worth,Fort Worth,TX,Other US Hubs,Fort Worth TX,fort werth,four worth,Fort Worth,shul in Fort Worth
+Far North Dallas,Dallas,TX,Other US Hubs,North Dallas,north DAL-us,north dell us,Far North Dallas,mincha in Far North Dallas
+Bellaire,Houston,TX,Other US Hubs,Bellaire TX,beh-LAYR,bell air,Bellaire,shul in Bellaire
+East Denver,Denver,CO,Other US Hubs,Hilltop|Denver,eest DEN-ver,east den fir,East Denver,shul in East Denver
+West Side Denver,Denver,CO,Other US Hubs,West Colfax,west syd DEN-ver,worst side denver,West Side Denver,shul in West Side Denver
+Boulder,Boulder,CO,Other US Hubs,Boulder CO,BOHL-der,folder,Boulder,Chabad in Boulder
+Salt Lake City,Salt Lake City,UT,Other US Hubs,SLC,sawlt layk SIT-ee,salt late city,Salt Lake City,Chabad in Salt Lake City
+Mercer Island,Seattle,WA,Other US Hubs,Mercer Island WA,MER-ser EYE-land,mercy island,Mercer Island,shul on Mercer Island
+Bellevue,Seattle,WA,Other US Hubs,Bellevue WA,BEL-vyoo,bell view,Bellevue,Chabad in Bellevue
+Tucson,Tucson,AZ,Other US Hubs,Tucson AZ,TOO-sahn,two sun,Tucson,shul in Tucson
+Henderson NV,Las Vegas,NV,Other US Hubs,Henderson,HEN-der-sun,hand or son,Henderson,Chabad in Henderson
+Kansas City,Kansas City,KS,Other US Hubs,Overland Park,KAN-zus SIT-ee,kansas see tea,Kansas City,shul in Overland Park
+Omaha,Omaha,NE,Other US Hubs,Omaha NE,OH-mah-hah,oh my ha,Omaha,shul in Omaha
+Indianapolis,Indianapolis,IN,Other US Hubs,Indy,in-dee-an-AP-oh-lis,in the apple is,Indianapolis,shul in Indianapolis
+Louisville,Louisville,KY,Other US Hubs,Louisville KY,LOO-ee-vil,lewis bill,Louisville,shul in Louisville
+St. Louis Park,Minneapolis,MN,Other US Hubs,SLP,saynt LOO-is pahrk,saint lewis park,St. Louis Park,mincha in St. Louis Park
+University City,St. Louis,MO,Other US Hubs,U City,yoo-nih-VER-sih-tee SIT-ee,university see tea,University City,mincha in University City
+Clayton MO,St. Louis,MO,Other US Hubs,Clayton,KLAY-tun,clay town,Clayton,shul in Clayton
+Chesterfield MO,St. Louis,MO,Other US Hubs,Chesterfield,CHES-ter-feeld,jester field,Chesterfield,shul in Chesterfield
+Mequon,Milwaukee,WI,Other US Hubs,Mequon WI,MEH-kwahn,me gone,Mequon,shul in Mequon
+Sherman Park,Milwaukee,WI,Other US Hubs,Sherman Park,SHER-man pahrk,sure man park,Sherman Park,shul in Sherman Park
+Madison WI,Madison,WI,Other US Hubs,Madison Wisconsin,MAD-ih-sun,medicine wisconsin,Madison WI,Chabad in Madison
+Greenwich,Greenwich,CT,Other US Hubs,Greenwich CT,GREN-ich,green which,Greenwich,shul in Greenwich
+West Hartford,Hartford,CT,Other US Hubs,West Hartford CT,west HAHRT-ferd,west heart ford,West Hartford,mincha in West Hartford
+Norwalk,Norwalk,CT,Other US Hubs,Norwalk CT,NOR-wahk,north walk,Norwalk,shul in Norwalk
+Fairfield CT,Fairfield,CT,Other US Hubs,Fairfield,FAYR-feeld,fare field,Fairfield,shul in Fairfield
+Bridgeport,Bridgeport,CT,Other US Hubs,Bridgeport CT,BRIJ-port,rich port,Bridgeport,shul in Bridgeport
+Wilmington DE,Wilmington,DE,Other US Hubs,Wilmington,WIL-ming-tun,willing ton,Wilmington,shul in Wilmington
+Newark DE,Newark,DE,Other US Hubs,UD,NOO-ahrk,new ark,Newark DE,Chabad at UD
+Honolulu,Honolulu,HI,Other US Hubs,Hawaii,hah-noh-LOO-loo,honor lulu,Honolulu,Chabad in Honolulu
+Thornhill Woods,Toronto,Canada,Canada,Vaughan|Thornhill,THORN-hil woodz,torn hill would,Thornhill Woods,mincha in Thornhill Woods
+Bathurst Manor,Toronto,Canada,Canada,Bathurst,BATH-erst MAN-er,bath first manner,Bathurst Manor,shul in Bathurst Manor
+Willowdale,Toronto,Canada,Canada,North York,WIL-oh-dayl,willow bell,Willowdale,shacharis in Willowdale
+Downsview,Toronto,Canada,Canada,North York,DOWNZ-vyoo,down's few,Downsview,shul in Downsview
+Clanton Park,Toronto,Canada,Canada,North York,KLAN-tun pahrk,plant on park,Clanton Park,mincha in Clanton Park
+Lawrence Manor,Toronto,Canada,Canada,North York,LAHR-ens MAN-er,lawrence manner,Lawrence Manor,shul in Lawrence Manor
+York Mills,Toronto,Canada,Canada,North York,york milz,fork mills,York Mills,shul near York Mills
+Richmond Hill,Toronto,Canada,Canada,Richmond Hill ON,RICH-mund hil,rich man hill,Richmond Hill,minyan in Richmond Hill
+Markham,Toronto,Canada,Canada,Markham ON,MAHR-kum,mark em,Markham,shul in Markham
+Mississauga,Toronto,Canada,Canada,Mississauga ON,mis-ih-SAW-gah,miss a saga,Mississauga,Chabad in Mississauga
+Côte-des-Neiges,Montreal,Canada,Canada,CDN|Cote des Neiges,koht day nezh,coat days nej,Cote des Neiges,mincha in Cote des Neiges
+Snowdon,Montreal,Canada,Canada,Snowdon Montreal,SNOH-dun,snow down,Snowdon,shacharis in Snowdon
+Westmount,Montreal,Canada,Canada,Westmount QC,WEST-mownt,worst mount,Westmount,shul in Westmount
+NDG,Montreal,Canada,Canada,Notre-Dame-de-Grace,en dee jee,n d g,NDG Montreal,shul in NDG
+Saint-Laurent,Montreal,Canada,Canada,Ville Saint-Laurent,saynt loh-RAHN,saint lauren,Saint-Laurent,minyan in Saint-Laurent
+Laval,Montreal,Canada,Canada,Laval QC,lah-VAL,la ball,Laval,shul in Laval
+Ste-Agathe,Montreal,Canada,Canada,Laurentians|Sainte-Agathe,saynt ah-GAHT,saint a got,Sainte-Agathe,summer in Sainte-Agathe
+Calgary,Calgary,Canada,Canada,Calgary AB,KAL-geh-ree,call gary,Calgary,shul in Calgary
+Edmonton,Edmonton,Canada,Canada,Edmonton AB,ED-mun-tun,ed man town,Edmonton,shul in Edmonton
+Hamilton ON,Hamilton,Canada,Canada,Hamilton Ontario,HAM-il-tun,ham ill ton,Hamilton,shul in Hamilton
+London ON,London,Canada,Canada,London Ontario,LUN-dun ahn-TAYR-ee-oh,land on ontario,London Ontario,shul in London ON
+Halifax,Halifax,Canada,Canada,Halifax NS,HAL-ih-faks,hell of facts,Halifax,Chabad in Halifax
+Victoria BC,Victoria,Canada,Canada,Victoria,vik-TOR-ee-ah,victory ah,Victoria BC,Chabad in Victoria
+Temple Fortune,London,UK,UK & Europe,NW11 London,TEM-pul FOR-chun,temple for tune,Temple Fortune,kosher food in Temple Fortune
+Hendon Central,London,UK,UK & Europe,NW4 London,HEN-dun SEN-trul,hand in central,Hendon Central,mincha near Hendon Central
+Mill Hill,London,UK,UK & Europe,NW7 London,mil hil,meal hill,Mill Hill,shul in Mill Hill
+Stanmore,London,UK,UK & Europe,HA7 London,STAN-mor,stand more,Stanmore,shul in Stanmore
+Radlett,Hertfordshire,UK,UK & Europe,Radlett UK,RAD-let,red let,Radlett,shul in Radlett
+Bushey,Hertfordshire,UK,UK & Europe,Bushey UK,BOOSH-ee,pushy,Bushey,shul in Bushey
+Pinner,London,UK,UK & Europe,HA5 London,PIN-er,dinner,Pinner,shul in Pinner
+Kenton,London,UK,UK & Europe,HA3 London,KEN-tun,can't on,Kenton,shul in Kenton
+Wembley,London,UK,UK & Europe,HA9 London,WEM-blee,when blee,Wembley,shul in Wembley
+Ilford,London,UK,UK & Europe,Essex|Ilford,IL-ferd,ill ford,Ilford,shul in Ilford
+Redbridge,London,UK,UK & Europe,Redbridge UK,RED-brij,red bridge,Redbridge,shul in Redbridge
+Gants Hill,London,UK,UK & Europe,IG2 London,gants hil,can't hill,Gants Hill,minyan in Gants Hill
+Tottenham,London,UK,UK & Europe,N15|Seven Sisters,TAHT-num,tot num,Tottenham,shul in Tottenham
+Clapton,London,UK,UK & Europe,E5 London,KLAP-tun,clap town,Clapton,shul near Clapton
+Stoke Newington,London,UK,UK & Europe,N16 London,stohk NOO-ing-tun,stoke new ing ton,Stoke Newington,mincha in Stoke Newington
+Hampstead UK,London,UK,UK & Europe,NW3 London,HAMP-sted,ham stead,Hampstead London,shul in Hampstead London
+St John's Wood,London,UK,UK & Europe,NW8 London,saynt jahnz wood,saint john's would,St John's Wood,shul in St John's Wood
+Swiss Cottage,London,UK,UK & Europe,NW3 London,swis KAH-tij,switch cottage,Swiss Cottage,mincha in Swiss Cottage
+Maida Vale,London,UK,UK & Europe,W9 London,MAY-dah vayl,made a veil,Maida Vale,shul in Maida Vale
+Kensington UK,London,UK,UK & Europe,W8 London,KEN-zing-tun,can sing ton,Kensington London,shul in Kensington London
+Canary Wharf,London,UK,UK & Europe,E14 London,kah-NAYR-ee worf,canary warf,Canary Wharf,mincha in Canary Wharf
+Canvey Island,Essex,UK,UK & Europe,Canvey,KAN-vee EYE-land,can be island,Canvey Island,shul in Canvey Island
+Kersal,Manchester,UK,UK & Europe,Kersal M7,KER-sul,curse all,Kersal,shul in Kersal
+Crumpsall,Manchester,UK,UK & Europe,Crumpsall M8,KRUMP-sul,crumb sell,Crumpsall,minyan in Crumpsall
+Whitefield,Manchester,UK,UK & Europe,M45 Manchester,WYT-feeld,white filled,Whitefield,shul in Whitefield
+Didsbury,Manchester,UK,UK & Europe,M20 Manchester,DIDZ-ber-ee,kids berry,Didsbury,shul in Didsbury
+Cheadle,Manchester,UK,UK & Europe,SK8 Manchester,CHEE-dul,cheat all,Cheadle,shul in Cheadle
+Hale,Manchester,UK,UK & Europe,WA15 Manchester,hayl,hail,Hale,shul in Hale
+Birmingham UK,Birmingham,UK,UK & Europe,Birmingham,BER-ming-um,burning ham,Birmingham UK,shul in Birmingham
+Glasgow,Glasgow,UK,UK & Europe,Giffnock,GLAS-goh,glass go,Glasgow,shul in Glasgow
+Liverpool,Liverpool,UK,UK & Europe,Liverpool UK,LIV-er-pool,river pool,Liverpool,shul in Liverpool
+Brighton UK,Brighton,UK,UK & Europe,Hove,BRY-tun,bright on,Brighton UK,shul in Brighton UK
+Bournemouth,Bournemouth,UK,UK & Europe,Bournemouth UK,BORN-muth,born month,Bournemouth,shul in Bournemouth
+Southend,Essex,UK,UK & Europe,Westcliff,sowth-END,south in,Southend,shul in Southend
+Cambridge UK,Cambridge,UK,UK & Europe,Cambridge UK,KAYM-brij,came bridge,Cambridge UK,Chabad in Cambridge UK
+Oxford UK,Oxford,UK,UK & Europe,Oxford UK,AHKS-ferd,ox ford,Oxford UK,Chabad in Oxford
+Dublin,Dublin,Ireland,UK & Europe,Dublin IE,DUB-lin,double in,Dublin,shul in Dublin
+Wilrijk,Antwerp,Belgium,UK & Europe,Antwerp South,VIL-ryk,will rake,Wilrijk,shul in Wilrijk
+Berchem,Antwerp,Belgium,UK & Europe,Antwerp,BER-khum,bear cum,Berchem,mincha in Berchem
+Borgerhout,Antwerp,Belgium,UK & Europe,Antwerp,BOR-ger-howt,burger out,Borgerhout,shul in Borgerhout
+Uccle,Brussels,Belgium,UK & Europe,Brussels,OO-kul,uncle,Uccle,shul in Uccle
+Neuilly,Paris,France,UK & Europe,Neuilly-sur-Seine,noy-YEE,new y,Neuilly,shul in Neuilly
+Levallois,Paris,France,UK & Europe,Levallois-Perret,leh-vah-LWAH,level wa,Levallois,minyan in Levallois
+Boulogne-Billancourt,Paris,France,UK & Europe,Boulogne,boo-LOHN,baloney,Boulogne,shul in Boulogne
+Vincennes,Paris,France,UK & Europe,Saint-Mande,van-SEN,win send,Vincennes,shul in Vincennes
+Lyon,Lyon,France,UK & Europe,Villeurbanne,lee-OHN,lion,Lyon,shul in Lyon
+Nice,Nice,France,UK & Europe,Nice FR,nees,niece|knees,Nice,shul in Nice
+Toulouse,Toulouse,France,UK & Europe,Toulouse FR,too-LOOZ,to lose,Toulouse,shul in Toulouse
+Bordeaux,Bordeaux,France,UK & Europe,Bordeaux FR,bor-DOH,board o,Bordeaux,shul in Bordeaux
+Cannes,Cannes,France,UK & Europe,Cannes FR,kahn,can|con,Cannes,shul in Cannes
+Basel,Basel,Switzerland,UK & Europe,Basel CH,BAH-zel,basil,Basel,shul in Basel
+Lugano,Lugano,Switzerland,UK & Europe,Lugano CH,loo-GAH-noh,you gone o,Lugano,shul in Lugano
+Munich,Munich,Germany,UK & Europe,Munich DE,MYOO-nik,me nick,Munich,shul in Munich
+Dusseldorf,Dusseldorf,Germany,UK & Europe,Dusseldorf DE,DOO-sel-dorf,diesel dorf,Dusseldorf,shul in Dusseldorf
+Hamburg,Hamburg,Germany,UK & Europe,Hamburg DE,HAM-berg,hamburger,Hamburg,shul in Hamburg
+Cologne,Cologne,Germany,UK & Europe,Koln DE,kah-LOHN,call own,Cologne,shul in Cologne
+Prague,Prague,Czechia,UK & Europe,Prague CZ,prahg,frog|blog,Prague,Chabad in Prague
+Budapest,Budapest,Hungary,UK & Europe,Budapest HU,BOO-dah-pest,buddha pest,Budapest,Chabad in Budapest
+Krakow,Krakow,Poland,UK & Europe,Kazimierz,KRAH-kow,crack off,Krakow,Chabad in Krakow
+Warsaw,Warsaw,Poland,UK & Europe,Warsaw PL,WOR-saw,war saw,Warsaw,Chabad in Warsaw
+Madrid,Madrid,Spain,UK & Europe,Madrid ES,mah-DRID,mad rid,Madrid,Chabad in Madrid
+Barcelona,Barcelona,Spain,UK & Europe,Barcelona ES,bahr-seh-LOH-nah,bar sell own ah,Barcelona,Chabad in Barcelona
+Gibraltar,Gibraltar,Gibraltar,UK & Europe,Gibraltar,jih-BRAWL-ter,jaw altar,Gibraltar,shul in Gibraltar
+Copenhagen,Copenhagen,Denmark,UK & Europe,Copenhagen DK,KOH-pen-hay-gen,cope in hey gen,Copenhagen,Chabad in Copenhagen
+Stockholm,Stockholm,Sweden,UK & Europe,Stockholm SE,STAHK-hohm,stock home,Stockholm,Chabad in Stockholm
+Venice,Venice,Italy,UK & Europe,Venice IT,VEN-is,when is,Venice,Chabad in Venice
+Florence,Florence,Italy,UK & Europe,Florence IT,FLOR-ens,floor ends,Florence,Chabad in Florence
+Athens,Athens,Greece,UK & Europe,Athens GR,ATH-enz,at ends,Athens,Chabad in Athens
+Uman,Uman,Ukraine,UK & Europe,Uman UA|Breslov,OO-mahn,ooh man|woman,Uman,Rosh Hashana in Uman
+Lizhensk,Lizhensk,Poland,UK & Europe,Lezajsk,lee-ZHENSK,lee jenkins,Lizhensk,kever in Lizhensk
+Kerestir,Bodrogkeresztur,Hungary,UK & Europe,Kerestir HU,KEH-res-teer,care is tear,Kerestir,Reb Shayale of Kerestir
+Kikar Shabbat,Jerusalem,Israel,Israel,Geula|Kikar,kee-KAHR shah-BAHT,key car sha bot,Kikar Shabbat,mincha near Kikar Shabbat
+Machane Yehuda,Jerusalem,Israel,Israel,The Shuk,mahkh-ah-NEH yeh-HOO-dah,mock a nay yeah who da,Machane Yehuda,kosher food at Machane Yehuda
+Mamilla,Jerusalem,Israel,Israel,Mamilla Mall,mah-MEE-lah,my me la,Mamilla,mincha near Mamilla
+Old City Jerusalem,Jerusalem,Israel,Israel,Rova|Jewish Quarter,ohld SIT-ee,old see tea,Old City Jerusalem,shacharis in the Old City
+Kotel,Jerusalem,Israel,Israel,Western Wall|Kosel,KOH-tel,coat tell|hotel,Kotel,zmanim at the Kotel
+Baka,Jerusalem,Israel,Israel,Baq'a,BAH-kah,back ah|bar car,Baka,shul in Baka
+Katamon,Jerusalem,Israel,Israel,Old Katamon|San Simon,kah-tah-MOHN,cat a moan,Katamon,mincha in Katamon
+Talbieh,Jerusalem,Israel,Israel,Talbiya,tahl-BEE-yeh,tall beer,Talbieh,shul in Talbieh
+German Colony,Jerusalem,Israel,Israel,Emek Refaim,JER-man KAH-loh-nee,german colony,German Colony,kosher food on Emek Refaim
+Nachlaot,Jerusalem,Israel,Israel,Nachlaos,nahkh-lah-OHT,knock la oat,Nachlaot,minyan in Nachlaot
+Ezrat Torah,Jerusalem,Israel,Israel,Ezras Torah,ez-RAHT TOH-rah,ezra's torah,Ezrat Torah,mincha in Ezrat Torah
+Shikun Chabad,Jerusalem,Israel,Israel,Shikun Chabad JLM,shee-KOON khah-BAHD,she coon ha bad,Shikun Chabad,shul in Shikun Chabad
+Zichron Moshe JLM,Jerusalem,Israel,Israel,Zichron Moshe,ZIKH-rohn MOH-sheh,six run motion,Zichron Moshe Jerusalem,minyan at Zichron Moshe
+Bucharian Quarter,Jerusalem,Israel,Israel,Shchunat Habucharim,boo-KAHR-ee-un,book area quarter,Bucharian Quarter,shul in the Bucharian Quarter
+Beis Yisrael,Jerusalem,Israel,Israel,Beit Yisrael,bays yis-ROH-el,base israel,Beis Yisrael,Mir Yeshiva in Beis Yisrael
+Shmuel Hanavi,Jerusalem,Israel,Israel,Shmuel Hanavi St,SHMOO-el hah-NAH-vee,small well ha navy,Shmuel Hanavi,mincha on Shmuel Hanavi
+Givat Mordechai,Jerusalem,Israel,Israel,Givat Mordechai,geev-AHT MOHR-deh-khy,give at more decay,Givat Mordechai,shul in Givat Mordechai
+Pisgat Zeev,Jerusalem,Israel,Israel,Pisgat Ze'ev,pis-GAHT zeh-EV,peace got zev,Pisgat Zeev,minyan in Pisgat Zeev
+Neve Yaakov JLM,Jerusalem,Israel,Israel,Neve Yaakov,neh-VEH YAH-ah-kohv,never ya cove,Neve Yaakov,shacharis in Neve Yaakov
+Gilo,Jerusalem,Israel,Israel,Gilo Jerusalem,GEE-loh,gee low,Gilo,shul in Gilo
+Arnona,Jerusalem,Israel,Israel,Arnona Jerusalem,ahr-NOH-nah,are no na,Arnona,mincha in Arnona
+Ramat Shlomo,Jerusalem,Israel,Israel,Ramat Shlomo,rah-MAHT SHLOH-moh,remote slow mo,Ramat Shlomo,shul in Ramat Shlomo
+Reches,Jerusalem,Israel,Israel,Ramat Shlomo,REH-khes,wreck us,Reches,minyan in Reches
+Ramat Beit Shemesh Aleph,Beit Shemesh,Israel,Israel,RBS Aleph|RBSA,rah-MAHT bayt SHEH-mesh,remote base she mesh a left,RBS Aleph,mincha in RBS Aleph
+Ramat Beit Shemesh Bet,Beit Shemesh,Israel,Israel,RBS Bet|RBSB,rah-MAHT bayt SHEH-mesh,remote base she mesh bet,RBS Bet,shul in RBS Bet
+Ramat Beit Shemesh Gimmel,Beit Shemesh,Israel,Israel,RBS Gimmel|RBSG,rah-MAHT bayt SHEH-mesh,remote base she mesh gimel,RBS Gimmel,minyan in RBS Gimmel
+Ramat Beit Shemesh Dalet,Beit Shemesh,Israel,Israel,RBS Dalet|RBSD,rah-MAHT bayt SHEH-mesh,remote base she mesh doll it,RBS Dalet,shul in RBS Dalet
+Kiryat HaYovel,Jerusalem,Israel,Israel,Kiryat Yovel,keer-YAHT yoh-VEL,key yet yo well,Kiryat Yovel,shul in Kiryat Yovel
+Malha,Jerusalem,Israel,Israel,Malcha,MAHL-khah,malta,Malha,mincha near Malha Mall
+Kfar Chabad,Central District,Israel,Israel,Kfar Habad,kfahr khah-BAHD,far ha bad,Kfar Chabad,770 in Kfar Chabad
+Rehovot,Central District,Israel,Israel,Rehovot IL,reh-KHOH-voht,red hover,Rehovot,shul in Rehovot
+Rishon LeZion,Central District,Israel,Israel,Rishon,ree-SHOHN leh-TZEE-ohn,re shown la see own,Rishon LeZion,mincha in Rishon LeZion
+Herzliya,Tel Aviv District,Israel,Israel,Herzliya Pituach,hertz-LEE-yah,hurts lia,Herzliya,shul in Herzliya
+Ramat Gan,Tel Aviv District,Israel,Israel,Ramat Gan IL,rah-MAHT gahn,remote gone,Ramat Gan,mincha in Ramat Gan
+Givatayim,Tel Aviv District,Israel,Israel,Givatayim IL,geev-ah-TY-im,give a time,Givatayim,shul in Givatayim
+Kfar Saba,Central District,Israel,Israel,Kfar Sava,kfahr SAH-bah,far sab bath,Kfar Saba,shul in Kfar Saba
+Modiin,Central District,Israel,Israel,Modi'in-Maccabim-Re'ut,moh-dee-EEN,moody in,Modiin,mincha in Modiin
+Telz Stone,Jerusalem District,Israel,Israel,Kiryat Yearim,telz stohn,tells stone,Telz Stone,shul in Telz Stone
+Mevaseret Zion,Jerusalem District,Israel,Israel,Mevaseret,meh-vah-SEH-ret,me vast a red,Mevaseret Zion,mincha in Mevaseret
+Efrat,Gush Etzion,Israel,Israel,Efrata,eh-FRAHT,a brat|effort,Efrat,shul in Efrat
+Gush Etzion,Gush Etzion,Israel,Israel,Alon Shvut,goosh etz-YOHN,goose its yawn,Gush Etzion,mincha in Gush Etzion
+Maale Adumim,Jerusalem District,Israel,Israel,Ma'ale Adumim,mah-ah-LEH ah-doo-MEEM,mall a a do meme,Maale Adumim,shul in Maale Adumim
+Chevron,Judea,Israel,Israel,Hebron|Meoras Hamachpela,khev-ROHN,he bron|have run,Hebron,davening in Chevron
+Beersheba,Southern District,Israel,Israel,Be'er Sheva,be-ER SHEH-vah,beer she va,Beersheba,shul in Beersheba
+Eilat,Southern District,Israel,Israel,Eilat IL,ay-LAHT,a lot,Eilat,mincha in Eilat
+Zichron Yaakov,Haifa District,Israel,Israel,Zichron,ZIKH-rohn YAH-ah-kohv,six run ya cove,Zichron Yaakov,shul in Zichron Yaakov
+Caesarea,Haifa District,Israel,Israel,Keysarya,kay-SAHR-ee-ah,cesar area,Caesarea,shul in Caesarea
+Nahariya,Northern District,Israel,Israel,Nahariya IL,nah-hah-REE-yah,not a rear,Nahariya,shul in Nahariya
+Afula,Northern District,Israel,Israel,Afula IL,ah-FOO-lah,a fool ah,Afula,mincha in Afula
+Kiryat Malachi,Southern District,Israel,Israel,Nachalat Har Chabad,keer-YAHT mal-AH-khee,key yet mal a key,Kiryat Malachi,shul in Kiryat Malachi
+Sderot,Southern District,Israel,Israel,Sderot IL,sdeh-ROHT,the road,Sderot,shul in Sderot
+Netivot,Southern District,Israel,Israel,Netivot IL,neh-tee-VOHT,net e vote,Netivot,Baba Sali in Netivot
+Ofakim,Southern District,Israel,Israel,Ofakim IL,oh-fah-KEEM,off a kim,Ofakim,shul in Ofakim
+Rekhasim,Haifa District,Israel,Israel,Rechasim,reh-khah-SEEM,wreck a seam,Rechasim,yeshiva in Rechasim
+Kiryat Ata,Haifa District,Israel,Israel,Kiryat Ata,keer-YAHT ah-TAH,key yet a ta,Kiryat Ata,shul in Kiryat Ata
+Kiryat Bialik,Haifa District,Israel,Israel,Kiryat Bialik,keer-YAHT bee-AH-lik,key yet be a lick,Kiryat Bialik,shul in Kiryat Bialik
+Ben Gurion Airport,Central District,Israel,Israel,TLV Airport|Natbag,ben GOO-ree-ohn,ben goon airport,Ben Gurion Airport,mincha at Ben Gurion Airport
+Ashkelon,Southern District,Israel,Israel,Ashkelon IL,AHSH-keh-lohn,ash colon,Ashkelon,mincha in Ashkelon
+Yavne,Central District,Israel,Israel,Yavneh,YAHV-neh,yeah of nay,Yavne,shul in Yavne
+Lod,Central District,Israel,Israel,Lod IL,lohd,load|lord,Lod,shul in Lod
+Ramla,Central District,Israel,Israel,Ramle,RAHM-lah,raw mla,Ramla,minyan in Ramla
+Holon,Tel Aviv District,Israel,Israel,Holon IL,khoh-LOHN,hold on,Holon,shul in Holon
+Bat Yam,Tel Aviv District,Israel,Israel,Bat Yam IL,baht yahm,got yam,Bat Yam,mincha in Bat Yam
+Pardes Katz,Tel Aviv District,Israel,Israel,Bnei Brak,pahr-DES kahtz,part s cats,Pardes Katz,shul in Pardes Katz
+Kiryat Herzog,Tel Aviv District,Israel,Israel,Bnei Brak,keer-YAHT HERT-zohg,key yet hurts og,Kiryat Herzog,minyan in Kiryat Herzog
+Ramat Aharon,Tel Aviv District,Israel,Israel,Bnei Brak,rah-MAHT ah-hah-ROHN,remote aaron,Ramat Aharon,shul in Ramat Aharon
+Shikun Vatikim,Tel Aviv District,Israel,Israel,Bnei Brak,shee-KOON vah-tee-KEEM,she coon vatican,Shikun Vatikim,mincha in Shikun Vatikim
+Kiryat Vizhnitz,Tel Aviv District,Israel,Israel,Bnei Brak,keer-YAHT VIZH-nitz,key yet fish nets,Kiryat Vizhnitz,Vizhnitz in Bnei Brak
+Ponovezh Hill,Tel Aviv District,Israel,Israel,Bnei Brak,POH-neh-vezh hil,pony veg hill,Ponovezh Hill,mincha at Ponovezh
+Rabbi Akiva Street,Tel Aviv District,Israel,Israel,Rechov Rabbi Akiva,RAH-bee ah-KEE-vah,rabbi a diva street,Rabbi Akiva Street,kosher food on Rabbi Akiva
+Jaffa Street,Jerusalem,Israel,Israel,Rechov Yaffo,YAH-fah street,java street,Jaffa Street,mincha on Jaffa Street
+Ben Yehuda Street,Jerusalem,Israel,Israel,Ben Yehuda,ben yeh-HOO-dah,ben yeah who da,Ben Yehuda,kosher food on Ben Yehuda
+King George Street,Jerusalem,Israel,Israel,Rechov Hamelech George,king jorj,king george,King George Street,mincha near King George
+Geula Malkhei Yisrael,Jerusalem,Israel,Israel,Malchei Yisrael,MAHL-khay yis-ROH-el,milk hey israel,Malchei Yisrael,kosher food on Malchei Yisrael
+Bar Ilan Junction,Jerusalem,Israel,Israel,Tzomet Bar Ilan,bahr ee-LAHN,bar e lawn,Bar Ilan Junction,mincha near Bar Ilan
+Har Hotzvim,Jerusalem,Israel,Israel,Har Chotzvim,hahr khohtz-VEEM,hard hot seem,Har Hotzvim,mincha in Har Hotzvim
+Ramat Eshkol Park,Jerusalem,Israel,Israel,Paran St,pah-RAHN street,par ran street,Paran Street,kosher food on Paran Street
+Sderot Golda Meir,Jerusalem,Israel,Israel,Golda Meir Blvd,GOHL-dah meh-EER,gold a mayor,Golda Meir Blvd,mincha on Golda Meir
+Shaar Hagai,Jerusalem District,Israel,Israel,Route 1,SHAH-ahr hah-GY,shore a guy,Shaar Hagai,Route 1 to Jerusalem
+Latrun,Central District,Israel,Israel,Latrun,lah-TROON,la tune,Latrun,near Latrun
+Kiryat Arba,Judea,Israel,Israel,Chevron,keer-YAHT ahr-BAH,key yet are ba,Kiryat Arba,shul in Kiryat Arba
+Shilo,Samaria,Israel,Israel,Shiloh,shee-LOH,she low,Shilo,shul in Shilo
+Beit El,Samaria,Israel,Israel,Bet El,bayt el,bit l,Beit El,shul in Beit El
+Karnei Shomron,Samaria,Israel,Israel,Karnei Shomron,kahr-NAY shohm-ROHN,car nay show me run,Karnei Shomron,shul in Karnei Shomron
+Ariel,Samaria,Israel,Israel,Ariel IL,ah-ree-EL,are e l,Ariel,shul in Ariel
+Katzrin,Golan Heights,Israel,Israel,Golan,kahtz-REEN,cats ring,Katzrin,shul in Katzrin
+Rosh Pina,Northern District,Israel,Israel,Galilee,rohsh PEE-nah,rush peanut,Rosh Pina,shul in Rosh Pina
+Carmiel,Northern District,Israel,Israel,Karmiel,kahr-mee-EL,car me l,Karmiel,shul in Karmiel
+Acre,Northern District,Israel,Israel,Akko,AH-koh,echo|ache her,Akko,shul in Akko
+Amuka,Northern District,Israel,Israel,Yonatan Ben Uziel,ah-MOO-kah,a moo car,Amuka,davening in Amuka
+Kever Rachel,Jerusalem District,Israel,Israel,Bethlehem Road,KEH-ver RAH-khel,cover rock hill,Kever Rachel,zmanim at Kever Rachel
+Maalot,Northern District,Israel,Israel,Maalot-Tarshiha,mah-ah-LOHT,mall out,Maalot,shul in Maalot
