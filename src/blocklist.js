@@ -13,11 +13,14 @@ const AI_WORDS = [
   'talk to (an? )?a ?i', 'artificial intelligence', 'claude ai', 'google gemini', 'gemini ai', 'microsoft copilot', 'copilot ai', 'grok',
   'character ?ai', 'replika', 'perplexity', 'virtual (girlfriend|boyfriend|companion|friend)', 'robot (chat|friend|line)',
   '1 ?800 ?chat ?gpt',
+  // AI assistants by name (tester T7/T20).
+  // Alone, or with line, app or hotline: "Gemini Cleaners" is a business.
+  '^(?:the |google |amazon |apple |microsoft )?(?:gemini|copilot|alexa|siri|claude|bard|cortana)(?: (?:ai|app|line|hotline|assistant|chat|bot))?$', 'meta ?ai', 'deep ?seek', 'mistral ai',
 ];
 // Chat, dating, adult, psychic, gambling, betting and "party" lines by name.
 // (src/decency.js already blocks most of these words for every place.)
 const LINE_WORDS = [
-  'chat ?lines?', 'party ?lines?', 'talk ?lines?', 'dating', 'singles (line|chat|hotline|party)', 'match ?making line', 'psychic\\w*', 'gambling', 'betting', 'casinos?',
+  'chat ?lines?', 'party ?lines?', 'talk ?lines?', 'dating', 'singles (line|chat|hotline|party)', 'match ?making line', 'psychic\\w*', 'astrolog\\w*', 'horoscopes?', 'tarot', 'fortune tell\\w*', 'gambling', 'betting', 'casinos?',
   'sportsbooks?', 'lottery line', 'adult line', 'hot ?lines? for adults', 'phone (sex|chat|friends?)', 'livelinks?', 'lavalife', 'chatline',
 ];
 const AI_RE = new RegExp(`(^|[^a-z0-9])(${AI_WORDS.join('|')})(?=$|[^a-z0-9])`, 'i');
@@ -33,7 +36,7 @@ function blockedName(name) {
   const t = norm(name);
   if (!t) return false;
   // Just "an AI" ("call an AI", "connect me to the AI").
-  if (/^(?:(?:please )?(?:call|dial|phone|connect me to|get me|talk to|speak to|speak with)\s+)?(?:an?|the|some)?\s*(?:a ?i|a i)(?:\s+(?:line|please|now))?$/.test(t)) return true;
+  if (/^(?:(?:please )?(?:call|dial|phone|connect me to|get me|talk to|speak to|speak with)\s+)?(?:an?|the|some)?\s*(?:a ?i|a i)(?:\s+(?:line|please|now|real quick|quick|haha|lol|right now|for me|i guess))*$/.test(t)) return true;
   return AI_RE.test(t) || LINE_RE.test(t);
 }
 // A listing: name and kind (Google Maps or a search result).

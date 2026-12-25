@@ -507,8 +507,14 @@ class Call {
     // Sending or ordering asks for the confirmation PIN (src/security.js).
     // Older tests enter it here; set call.autoStepUp = false to test it.
     if (this.autoStepUp !== false && /enter your confirmation PIN/.test(r.text || '')) {
-      return this.post(this.next, { Digits: PIN });
+      return this.autoDialOk(await this.post(this.next, { Digits: PIN }));
     }
+    return this.autoDialOk(r);
+  }
+  // Every outgoing call first asks "To call X, press 1" (tester T22/T27).
+  // Older tests press 1 here; set call.autoDial = false to test the step.
+  async autoDialOk(r) {
+    if (this.autoDial !== false && /^To call .+, press 1\. To go back, press star\.$/.test(r.text || '')) return this.post(this.next, { Digits: '1' });
     return r;
   }
   silence() { return this.post(this.next, {}); }
@@ -518,7 +524,7 @@ class Call {
     // Saying words to one is a bug in Dialjet (owner, Dec 24, A1).
     const g = this.last && this.last.gather;
     if (g && !/speech/.test(g.input || '') && !this.allowKeysOnlySpeech) throw new Error(`Spoke to a keys-only screen: "${String(this.last.text || '').slice(0, 160)}"`);
-    this.lastSaid = true; try { return await this.post(this.next, conf === undefined ? { SpeechResult: text } : { SpeechResult: text, Confidence: String(conf) }); } finally { this.lastSaid = false; } }
+    this.lastSaid = true; let r; try { r = await this.post(this.next, conf === undefined ? { SpeechResult: text } : { SpeechResult: text, Confidence: String(conf) }); } finally { this.lastSaid = false; } return this.autoDialOk(r); }
 }
 
 function unesc(s) {

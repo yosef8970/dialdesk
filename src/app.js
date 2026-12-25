@@ -25,6 +25,8 @@ function parseJson(v, fallback) {
 function configFromEnv(env) {
   const cfg = {
     baseUrl: String(env.DIALDESK_BASE_URL || '').replace(/\/$/, ''),
+    // Dialjet's own start sound (owner, 6d), served by Twilio itself; off with DIALDESK_CHIME=off.
+    chimeUrl: /^off$/i.test(String(env.DIALDESK_CHIME || '')) || !/^[a-z0-9.-]+\.twil\.io$/i.test(String(env.DOMAIN_NAME || '')) ? '' : `https://${env.DOMAIN_NAME}/chime.wav`,
     sessionSecret: env.DIALDESK_SESSION_SECRET || '',
     pinHash: env.DIALDESK_PIN_HASH || '',
     voice: env.DIALDESK_VOICE || 'Polly.Joanna-Neural',

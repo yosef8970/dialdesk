@@ -92,6 +92,8 @@ function keyFromWords(prompt, said) {
   for (const m of t.matchAll(/(?:^|[.?!]\s+)([A-Z][^.?!,]{2,40}), (\d)\./g)) opts.push({ label: m[1], key: m[2] });
   const said2 = w.filter((x) => !STOP.has(x));
   if (!said2.length) return '';
+  // "Don't ..." never picks a choice (tester T28).
+  if (w.some((x) => /^(dont|don|do not|not|never|no)$/.test(x))) return '';
   const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b.slice(0, 4)) || b.startsWith(a.slice(0, 4))));
   let best = ''; let bestScore = 0; let tie = false;
   for (const o of opts) {
@@ -100,7 +102,21 @@ function keyFromWords(prompt, said) {
     const key = o.key === 'star' ? '*' : o.key === 'pound' ? '#' : o.key;
     if (score > bestScore) { best = key; bestScore = score; tie = false; } else if (score && score === bestScore && key !== best) tie = true;
   }
-  return bestScore && !tie ? best : '';
+  if (!bestScore || tie) return '';
+  // A choice that places a call (tester T22/T27): only words that name that
+  // same place ("call them", "call the shul", "call Bais Medrash") pick it.
+  // "call Verizon" on a shul's screen is a new request, never "call this one".
+  const pick = opts.find((o) => (o.key === 'star' ? '*' : o.key === 'pound' ? '#' : o.key) === best);
+  const callOpt = pick && /\b(call|dial|phone|connect)/i.test(pick.label);
+  const callSaid = w.some((x) => CALL_W.has(x));
+  if (callOpt || callSaid) {
+    const lw = pick ? pick.label.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean) : [];
+    const extra = said2.filter((x) => !CALL_W.has(x) && !CALL_OK.has(x) && !lw.some((y) => same(x, y)));
+    if (extra.length) return '';
+  }
+  return best;
 }
+const CALL_W = new Set(['call', 'calling', 'dial', 'phone', 'ring', 'connect']);
+const CALL_OK = new Set(['them', 'it', 'this', 'that', 'one', 'shul', 'place', 'number', 'now', 'actually', 'also', 'ok', 'okay', 'yes', 'they', 'him', 'her', 'there', 'here', 'store', 'business', 'office', 'line']);
 
 module.exports = { keyFromWords, PATHS, keysOf, pressFrom, shortKeys, menuOf, helpFor, MENUS };

@@ -167,4 +167,24 @@ function chainName(said) {
   return t;
 }
 
-module.exports = { matchName, chainName, compact, joinSpelled, fixHeard, sound, soundsLike, sectionOf, sectionFix, sameSaid, SECTION_WORDS };
+
+// Everyday filler at the start and end of a request (tester T1, T24, T25):
+// "um goodbye", "okay so call Jayne", "hey Dialjet Spanish", "call an AI
+// real quick", "please help thanks". Taken off before anything is matched,
+// so the block list, goodbye and operator work with any filler around them.
+// A word alone ("yes", "now") stays.
+const LEAD = /^(?:(?:um+|uh+|uhm+|er+|erm+|hmm+|mm+|ah+|oh|so|well|okay|ok|yeah|yea|hey|hi|hello there|dial ?jet|please|excuse me|listen|look|now|actually|wait|also|and|alright|all right|one more thing|real quick|quick question|if you can|if you could|(?:can|could|would|will) you(?: please)? tell me|i (?:wanna|want to|would like to|d like to|need to) know|i (?:wanna|want to|would like to|d like to)|i wanna|let me|let s|lets)[\s,.!?]+)+/i;
+const TAIL = /(?:[\s,.!?]+(?:please|thanks|thank you|thanks a lot|thank you very much|thanks so much|for me|real quick|quickly|if you can|if you could|right now|now|ok|okay|haha|lol|i guess|already|dial ?jet))+[\s.!?]*$/i;
+function stripFillers(text) {
+  let t = String(text || '').trim();
+  if (!t) return t;
+  for (let i = 0; i < 3; i++) {
+    const a = t.replace(LEAD, '');
+    const b = a.replace(TAIL, '').trim();
+    if (!b || b === t) break;
+    t = b;
+  }
+  return t;
+}
+
+module.exports = { stripFillers, matchName, chainName, compact, joinSpelled, fixHeard, sound, soundsLike, sectionOf, sectionFix, sameSaid, SECTION_WORDS };

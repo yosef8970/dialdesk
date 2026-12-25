@@ -20,7 +20,9 @@ function greeting(env) {
   const len = /^(6|7|8|9|10|11|12)$/.test(String(env.DIALDESK_PIN_LENGTH || '')) ? Number(env.DIALDESK_PIN_LENGTH) : 0;
   const words = len ? 'Welcome to Dial jet. Enter your PIN.' : 'Welcome to Dial jet. Enter your PIN, then press pound.';
   const voice = env.DIALDESK_VOICE || 'Polly.Joanna-Neural';
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="dtmf" action="${esc(base + '/voice?p=1')}" method="POST" numDigits="${len || 12}" finishOnKey="#" timeout="10" actionOnEmptyResult="true"><Say voice="${esc(voice)}">${esc(words)}</Say></Gather></Response>`;
+  // Dialjet's own two-note start sound (owner, 6d), from Twilio itself.
+  const chime = !/^off$/i.test(String(env.DIALDESK_CHIME || '')) && /^[a-z0-9.-]+\.twil\.io$/i.test(String(env.DOMAIN_NAME || '')) ? `<Play>https://${esc(env.DOMAIN_NAME)}/chime.wav</Play>` : '';
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="dtmf" action="${esc(base + '/voice?p=1')}" method="POST" numDigits="${len || 12}" finishOnKey="#" timeout="10" actionOnEmptyResult="true">${chime}<Say voice="${esc(voice)}">${esc(words)}</Say></Gather></Response>`;
 }
 
 function loadApp(context) {

@@ -92,9 +92,9 @@ test('the welcome tells about the new name for two weeks, without the old name',
   assert.ok(news.some((n) => /new name is Dialjet/.test(n.text) && n.text.length <= 160));
 });
 
-test('old address: every public page visit moves to the same page on godialjet.com (301)', () => withFakeTwilio(async (asked) => {
+test('old address: every page visit moves to the same address on godialjet.com (301), robots.txt stays (Part 8)', () => withFakeTwilio(async (asked) => {
   const w = loadWorker({ moved: MOVED });
-  const pages = ['/', '/robots.txt', '/sitemap.xml', '/llms.txt', ...Object.keys(PUBLIC_PAGES), '/favicon.svg', '/og-image.png'];
+  const pages = ['/', '/sitemap.xml', '/shop', '/shop/settings', '/some/old/page', '/llms.txt', ...Object.keys(PUBLIC_PAGES), '/favicon.svg', '/og-image.png'];
   for (const host of Object.keys(MOVED)) {
     for (const p of pages) {
       const r = await w.fetch(new Request(`https://${host}${p}?utm=x`), {}, ctx);
@@ -103,17 +103,16 @@ test('old address: every public page visit moves to the same page on godialjet.c
     }
   }
   assert.equal(asked.length, 0, 'a moved page is not fetched');
+  assert.notEqual((await w.fetch(new Request('https://mydialdesk.com/robots.txt'), {}, ctx)).status, 301, 'robots.txt is left alone');
   // HEAD moves too; the new address itself is served, not moved.
   assert.equal((await w.fetch(new Request('https://mydialdesk.com/landline', { method: 'HEAD' }), {}, ctx)).status, 301);
   const r = await w.fetch(new Request('https://godialjet.com/landline'), {}, ctx);
   assert.notEqual(r.status, 301);
 }));
 
-test('old address: forms, the private site, callbacks and posts keep working where they are', () => withFakeTwilio(async (asked) => {
+test('old address: forms, callbacks and posts keep working where they are', () => withFakeTwilio(async (asked) => {
   const w = loadWorker({ moved: MOVED });
   for (const [u, init] of [
-    ['https://mydialdesk.com/shop', {}],
-    ['https://mydialdesk.com/shop?p=home', {}],
     ['https://mydialdesk.com/shop', { method: 'POST', body: 'a=login', headers: { 'content-type': 'application/x-www-form-urlencoded' } }],
     ['https://mydialdesk.com/', { method: 'POST', body: 'x=1', headers: { 'content-type': 'application/x-www-form-urlencoded' } }],
     ['https://www.mydialdesk.com/shop', { method: 'POST', body: 'a=plaid', headers: { 'content-type': 'application/x-www-form-urlencoded' } }],

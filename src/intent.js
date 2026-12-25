@@ -108,6 +108,11 @@ function mailQuestion0(raw, t) {
 
 // Returns { do: <intent>, ...details }.
 const CANT = [
+  // Cards, offers and banks never fall through to the weather or the
+  // shopping list (tester C6, C9, T19).
+  [/\b(card offers?|my offers|bank offers?|cash ?back offers?|amex offers?|chase offers?|citi offers?|offers on my cards?)\b/, 'offers'],
+  [/\b(lost|stolen|lose|lost my|missing) (my |a |the )?(credit |debit |bank |atm )?card\b|\bmy (credit |debit )?card (was|is|got) (lost|stolen)\b/, 'lostcard'],
+  [/^(?:i want to |i need to |can i |how do i |please )?(add|new|link|save|change|replace|update|remove|cancel|activate) (a |my |the |another |new )?(credit |debit |payment |bank |gift )?cards?\b|^(?:add|link|connect) (a |my |another |new )?(bank|bank account|checking account|savings account)\b/, 'cards'],
   [/\b(voice ?mail|voice messages|missed calls?|who called( me)?|call log|call history)\b/, 'calls'],
   [/\b(text messages?|my texts|read (my )?texts?|sms)\b|^(send a |a )?text (to )?[a-z]+( [a-z]+)?$|^text message\b/, 'texts'],
   [/\b(remind me|reminders?|wake me( up)?|alarm|set a timer|timer for)\b/, 'reminders'],
@@ -131,8 +136,31 @@ function closeMatch(t) {
   }).join(' ');
   return changed ? out : '';
 }
+const MONEY_WORDS = /\b(cards?|credit|debit|offers?|banks?|bank account|accounts?|checking|savings|cashback|cash back|rewards points?)\b/;
 function rules(speech) {
   const r = rules0(speech);
+  // Never the AI or another topic for money words (tester C9).
+  if (r.do === 'ask' && MONEY_WORDS.test(String(speech || '').toLowerCase()) && !/\b(something|anything|stuff|somebody|someone)\b/i.test(String(speech || ''))) return { do: 'cant', what: 'money' };
+  if (r.do === 'ask' || r.do === 'unfinished') {
+    const t = String(speech || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/'/g, ' ').replace(/\s+/g, ' ').trim();
+    // Built in, never the AI (tester T12, T13, T19, T21).
+    if (/^(hello|hi|hey|hi there|hello there|good (morning|afternoon|evening)|who are you|what are you|what is dialjet|who is this)$/.test(t)) return { do: 'hello' };
+    if (/^(what time is it|what s the time|what is the time|the time|time please|what time is it now|tell me the time)$/.test(t)) return { do: 'clock' };
+    if (/\b(parsha|parasha|parshah|sedra|sidra)\b/.test(t)) return { do: 'today', parsha: 1 };
+    if (/^(make a (phone )?call|call someone|call somebody|phone someone|place a call|who can i call|i want to call someone|look up a number|find a number|look up a phone number|find a phone number)$/.test(t)) return { do: 'call', name: 'someone' };
+    if (/^(place an order|order something|i want to order something|make an order)$/.test(t)) return { do: 'shop' };
+    if (/^(checking balance|my checking|savings balance|account balance)$/.test(t)) return { do: 'balance', part: /savings/.test(t) ? 'savings' : undefined };
+    // An item said loosely (tester T3, T14): Shopping, with "cheap" or "not
+    // expensive" as the order. Never with a word that acts or a place.
+    const want = t.match(/^(?:i need|i want|we need|i m looking for|im looking for|i am looking for|looking for|find me|get me|we re out of|were out of|i m out of|shop for|search for)\s+(?:some |a |an |the |new )?(.{2,60})$/);
+    if (want && !/\b(confirm|cancel|call|send|delete|pay|transfer|forward|email|directions?|ride|taxi|car service|flight|minyan|shul|number|help|doctor|dentist|hospital|pharmacy|restaurant|store|place|phone|make|to)\b/.test(want[1])) {
+      let item = want[1];
+      const cheap = /\b(cheap|cheapest|inexpensive|not (?:the |too )?expensive|budget|low price)\b/.test(item);
+      const under = item.match(/\bunder (\d{1,5}) ?(?:dollars|bucks)?\b/);
+      item = item.replace(/\b(?:but )?not (?:the |too )?expensive(?: kind| one| ones)?\b|\b(?:a )?cheap(?:est)?\b|\binexpensive\b|\bunder \d{1,5} ?(?:dollars|bucks)?\b/g, ' ').replace(/\s+/g, ' ').trim();
+      if (item.split(' ').length <= 6 && item.length >= 2) return { do: 'shop', item, ...(cheap ? { sort: 'cheap' } : {}), ...(under ? { under: Number(under[1]) } : {}) };
+    }
+  }
   if (r.do !== 'ask' || !r.guess) return r;
   const t = String(speech || '').toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ').trim();
   const fixed = closeMatch(t);

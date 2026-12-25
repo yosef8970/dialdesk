@@ -81,18 +81,17 @@ function cleanPath(path) {
 }
 const TEXT = { 'content-type': 'text/plain; charset=utf-8', ...SAFE };
 // The old name's addresses moved to the new one (owner, Part 0). A plain page visit to an old
-// address moves to the same page on the new one. Forms, the private site
-// (/shop) and anything else are served where they are, so nothing that
-// posts to the old address breaks. Other people's own copies of this site
+// address moves to the same address on the new one. Forms (POST) are
+// served where they are, so nothing that posts to the old address breaks. Other people's own copies of this site
 // get no move rules (MOVED is empty unless the deploy sets WORKER_MOVED).
 const MOVED = ${JSON.stringify(MOVED_HOSTS)};
-const MOVE_PAGES = new Set([...PUBLIC, '/og-image.png', '/favicon.svg', '/apple-touch-icon.png', '/logo-512.png', '/logo-192.png', '/logo-32.png', '/logo-16.png', '/site.webmanifest']);
 function movedTo(url, method) {
   const to = MOVED[url.hostname.toLowerCase()];
   if (!to || (method !== 'GET' && method !== 'HEAD')) return null;
-  const clean = cleanPath(url.pathname);
-  if (!MOVE_PAGES.has(clean) && !EXTRA_PAGES.has(clean)) return null;
-  return 'https://' + to + clean + url.search;
+  // Every page visit moves, with its path and query (owner, Part 8), but
+  // robots.txt stays so search engines can still read the old site's.
+  if (url.pathname.toLowerCase() === '/robots.txt') return null;
+  return 'https://' + to + url.pathname + url.search;
 }
 export default {
   async fetch(request, env, ctx) {

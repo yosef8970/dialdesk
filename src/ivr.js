@@ -127,7 +127,7 @@ function createIvr(deps) {
     if (b.snap && state.s !== b.snap.s && !b.pop) ent = state.d ? `${state.s}:${state.d}` : undefined;
     return { ...state, ent, bs: bs && bs.length ? bs : undefined };
   }
-  const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice, dialect: cfg.pron, fixes: cfg.pronFixes });
+  const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2, volume: state.v || 0, hebrewVoice: cfg.hebrewVoice, dialect: cfg.pron, fixes: cfg.pronFixes });
 
   // Screens where answers are long (addresses, emails, questions, messages).
   const LONG_SAY = /^(msg|reply|fwd|ask|asksay|askans|balask|balaskgo|abaddr|abmail|dir|carat|tripat|ml|mlsay|mlm|wcsay|wcw|wcs|pfsay|mattsay|lsay|ltsay|say|main|sr|wc|shan|shab|shaf)$/;
@@ -167,7 +167,7 @@ function createIvr(deps) {
     // A screen that asks the caller to say something listens for speech
     // (owner, Dec 24, A1): "Please say what you need again" never waits
     // for keys only. The main menu always listens.
-    if (keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su)$/.test(state.s || '')) {
+    if (keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su|dialc)$/.test(state.s || '')) {
       if (state.s === 'main') { extra = { ...extra, input: 'dtmf speech', timeout: extra.timeout ?? 8, speechTimeout: 2, hints: extra.hints || SAY_HINTS }; keysOnly = false; }
       // Every one-key menu also listens (owner, Dec 24: "as long as you
       // talk it should listen"): "repeat", "go back", a key's name
@@ -175,7 +175,7 @@ function createIvr(deps) {
       // ZIP) stay keys only.
       else if (!listenNext) { extra = { ...extra, input: 'dtmf speech', timeout: extra.timeout ?? 6, speechTimeout: 2 }; state = { ...state, ls: 1 }; keysOnly = false; if (retryLine) extra.timeout = Math.max(extra.timeout, 8); }
     }
-    if (listenNext && keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su|hc)$/.test(state.s || '')) {
+    if (listenNext && keysOnly && (extra.numDigits ?? 1) === 1 && !/^(pin|su|hc|dialc)$/.test(state.s || '')) {
       extra = { ...extra, input: 'dtmf speech', timeout: 10, speechTimeout: 2 };
       state = { ...state, ls: 1 };
       text = `I did not hear a key. You can press a key, or say what you want. ${text}`;
@@ -261,7 +261,7 @@ function createIvr(deps) {
   // Screens where speech is answered at once (no AI, no lookups).
   const SPEECH_NOW = /^(pin|su|wcs|wcw)$/;
   // Spoken requests the menu words settle, with no need to wait for the AI.
-  const QUICK_SAY = new Set(['email', 'writemail', 'main', 'help', 'hangup', 'today', 'repeat']);
+  const QUICK_SAY = new Set(['email', 'writemail', 'main', 'help', 'hangup', 'today', 'repeat', 'clock', 'hello', 'cant']);
   function handle(req) {
     const ctx = {};
     const t0 = Date.now();
@@ -443,7 +443,7 @@ function createIvr(deps) {
         // ("From home to X. To start somewhere else, press star": that star is its own.)
         bctx.pop = rest;
         log('back', { from: st.s, to: prev.s });
-        try { return await render({ ...prev, c: st.c, st: st.st, auth: st.auth, r: st.r, n: 0, su: st.su || prev.su }); } catch { bctx.pop = undefined; }
+        try { return await render({ ...prev, c: st.c, st: st.st, auth: st.auth, r: st.r, v: st.v, n: 0, su: st.su || prev.su }); } catch { bctx.pop = undefined; }
       }
     }
     // Any other key or answer: this screen is the one to come back to.
@@ -464,6 +464,10 @@ function createIvr(deps) {
       log('card-refused', { typed: true });
       return goOn({ ...s, go: 1, kq: undefined }, CARD_SAY);
     }
+    // Filler at the start and end ("um", "okay so", "hey Dialjet", "real
+    // quick", "thanks") comes off first (tester T1, T24, T25), except while
+    // dictating a message or typing to a company's chat.
+    if (speech && !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody)$/.test(s.s || '')) speech = heard.stripFillers(speech);
     // Each section's own words (src/heard.js): the first time, a word the
     // phone often mishears becomes that section's word ("school" is "shul"
     // in the minyan section). Said the same way again, the caller is asked.
@@ -507,17 +511,23 @@ function createIvr(deps) {
       // for the next call (owner, 6g). Twilio has no volume setting for
       // speech, so "louder" says that and slows down a little instead.
       const w = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
-      const pc = /^(?:(?:can you |could you |please )?(?:speak|talk|go|say (?:it|that))? ?(?:a (?:little|bit) )?(slower|more slowly|slow down|faster|quicker|speed up|louder)(?: please)?|(slow down|speed up)(?: please)?)$/.exec(w);
+      const pc = /^(?:(?:can you |could you |please )?(?:speak|talk|go|say (?:it|that))? ?(?:a (?:little|bit) )?(slower|more slowly|slow down|faster|quicker|speed up|louder|softer|quieter)(?: please)?|(slow down|speed up)(?: please)?)$/.exec(w);
       if (pc) {
         const k = pc[1] || pc[2];
-        const loud = k === 'louder';
-        const slow = loud || /slow/.test(k);
         const r0 = s.r ?? cfg.defaultRate ?? 2;
-        const r1 = slow ? Math.max(0, r0 - 1) : Math.min(3, r0 + 1);
-        if (deps.store) deps.store.set('speech-pace', { r: r1 }).catch(() => {});
-        const said = r1 === r0 ? (slow ? 'This is already the slowest. ' : 'This is already the fastest. ') : loud ? 'I cannot make my voice louder, so I will speak a little slower. ' : slow ? 'OK, slower. ' : 'OK, faster. ';
+        const v0 = s.v || 0;
+        let r1 = r0, v1 = v0, said;
+        if (/^(louder|softer|quieter)$/.test(k)) {
+          v1 = k === 'louder' ? Math.min(2, v0 + 1) : Math.max(0, v0 - 1);
+          said = v1 === v0 ? (k === 'louder' ? 'This is already the loudest. ' : 'This is already the normal volume. ') : k === 'louder' ? 'OK, louder. ' : 'OK, softer. ';
+        } else {
+          const slow = /slow/.test(k);
+          r1 = slow ? Math.max(0, r0 - 1) : Math.min(3, r0 + 1);
+          said = r1 === r0 ? (slow ? 'This is already the slowest. ' : 'This is already the fastest. ') : slow ? 'OK, slower. ' : 'OK, faster. ';
+        }
+        if (deps.store) deps.store.set('speech-pace', { r: r1, v: v1 }).catch(() => {});
         preNote = said;
-        try { return await render({ ...s, r: r1, n: 0 }); } catch { preNote = ''; return menu({ ...s, r: r1, n: 0 }, said + 'To go back, press star.'); }
+        try { return await render({ ...s, r: r1, v: v1 || undefined, n: 0 }); } catch { preNote = ''; return menu({ ...s, r: r1, v: v1 || undefined, n: 0 }, said + 'To go back, press star.'); }
       }
     }
     // "main menu", "hang up". A chat or a question to the AI keeps its words.
@@ -798,6 +808,7 @@ function createIvr(deps) {
       ]);
       // The speed he chose on an earlier call (owner, 6g).
       if (pace && Number.isInteger(pace.r) && pace.r >= 0 && pace.r <= 3) home.r = pace.r;
+      if (pace && (pace.v === 1 || pace.v === 2)) home.v = pace.v;
       // The count is saved without waiting (it only picks the short greeting).
       if (deps.store) deps.store.set('call-count', { n: calls + 1 }).catch(() => {});
       // A saved trip: start with the next direction.
@@ -825,6 +836,7 @@ function createIvr(deps) {
   async function route(s, digits, speech, from = '', line = '') {
     switch (s.s) {
       case 'su': return stepUpKey(s, digits, from);
+      case 'dialc': return dialKey(s, digits);
       case 'al': return alertsKey(s, digits, from, line);
       case 'alc': return callsKey(s, digits, from, line);
       case 'ali': return alertItemKey(s, digits);
@@ -1008,14 +1020,33 @@ function createIvr(deps) {
   // ---------- connecting the caller to another number ----------
   // Only ordinary US numbers; never emergency, 900 or 976 lines. The caller
   // comes back to the menu in state `back` when the other side hangs up.
-  function connect(back, number, name, before = '') {
+  function connect(back, number, name, before = '', opt = {}) {
     const d = String(number).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     if (decency.badNumber(d) || decency.badName(name)) { log('decency', { what: 'dial' }); return null; }
-    log('connect', { kind: back.s });
     // A connected call is two legs: in (0.85 cents) plus out (1.4 cents US, 9.45 Alaska) a minute.
     const cost = /^907/.test(d) ? 'This is a call to Alaska, so it costs about 10 cents a minute.' : 'This costs about 2 cents a minute.';
-    const text = `${before}Connecting you to ${name}. ${cost} When they hang up, you come back here.`;
-    return T.response(speak(back, text), T.dial('+1' + d, { action: url({ ...back, n: 0, kq: undefined }), timeLimit: 1800, callerId: cfg.callerId }));
+    // Before EVERY outgoing call: say who, and wait for key 1 (tester T22/T27).
+    // Keys only, so no sentence can start a call.
+    return (async () => {
+      const ask = `${String(name).replace(/\..*$/, '')}`;
+      if (deps.store) await deps.store.set(DIALC_KEY(back), { back: { ...back, n: 0, kq: undefined }, d, name, before, cost, cid: opt.callerId || '' }, 600).catch(() => {});
+      return menu({ ...back, s: 'dialc', n: 0, kq: undefined }, `To call ${ask}, press 1. To go back, press star.`, { input: 'dtmf', numDigits: 1, timeout: 8 });
+    })();
+  }
+  const DIALC_KEY = (s) => 'dialc:' + s.c;
+  async function dialKey(s, digits) {
+    const p = deps.store ? await deps.store.get(DIALC_KEY(s)).catch(() => null) : null;
+    if (!p || !p.back) return menu({ ...s, s: 'main' }, 'Nothing to call. ' + MAIN_KEYS);
+    if (!digits) return menu({ ...s, s: 'dialc', n: 0 }, `To call ${String(p.name).replace(/\..*$/, '')}, press 1. To go back, press star.`, { input: 'dtmf', numDigits: 1, timeout: 8 });
+    if (digits !== '1') {
+      if (deps.store) await deps.store.set(DIALC_KEY(s), {}, 60).catch(() => {});
+      return render({ ...p.back, n: 0 });
+    }
+    if (decency.badNumber(p.d) || decency.badName(p.name)) { log('decency', { what: 'dial' }); return render({ ...p.back, n: 0 }); }
+    if (deps.store) await deps.store.set(DIALC_KEY(s), {}, 60).catch(() => {});
+    log('connect', { kind: p.back.s });
+    const text = `${p.before}Connecting you to ${p.name}. ${p.cost} When they hang up, you come back here.`;
+    return T.response(speak(p.back, text), T.dial('+1' + p.d, { action: url({ ...p.back, n: 0, kq: undefined }), timeLimit: 1800, callerId: p.cid || cfg.callerId }));
   }
 
   // ---------- shopping (src/shop/phone.js) ----------
@@ -2526,8 +2557,8 @@ function createIvr(deps) {
     const back = { ...s, s: 'svc', cr: undefined };
     const d = c.number;
     if (c.uber && /^\+1\d{10}$/.test(from)) {
-      log('connect', { kind: 'car' });
-      return T.response(speak(back, `${note}${tell}Connecting you to Uber. This costs about 2 cents a minute.`), T.dial('+1' + d, { action: url({ ...back, n: 0, kq: undefined }), timeLimit: 1800, callerId: from }));
+      // Uber knows the caller by his own number, so it is the caller ID.
+      return connect(back, d, 'Uber', note + tell, { callerId: from }) || goMenu(s, 'I cannot call that number from here. ');
     }
     return connect(back, d, c.name, note + tell) || goMenu(s, 'I cannot call that number from here. ');
   }
@@ -4290,7 +4321,34 @@ function createIvr(deps) {
     log('zman', { which: 'fast' });
     return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${text} For all of today's zmanim, press 1. To go back, press star.`);
   }
-  function oneZman(m, which, at = null, pre = '') {
+  // The day a question asks about (tester T5): today 0, tomorrow 1, "the day
+  // after tomorrow" 2, a weekday name (the next one, today if it is today),
+  // or "December 30". -1: a day too far or too vague ("next week").
+  const WDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  function dayAsked(speech) {
+    const t = ' ' + String(speech || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    if (/ day after tomorrow /.test(t)) return 2;
+    if (/ tomorrow | tmrw | tomorrow s /.test(t)) return 1;
+    if (/ next week | next month /.test(t)) return -1;
+    const ny = new Date(new Date(now()).toLocaleString('en-US', { timeZone: 'America/New_York' }));
+    const md = t.match(new RegExp(` (${MONTHS.join('|')}) (\\d{1,2})(?:st|nd|rd|th)? `));
+    if (md) {
+      const want = new Date(ny.getFullYear(), MONTHS.indexOf(md[1]), Number(md[2]));
+      if (want < new Date(ny.getFullYear(), ny.getMonth(), ny.getDate())) want.setFullYear(want.getFullYear() + 1);
+      const off = Math.round((want - new Date(ny.getFullYear(), ny.getMonth(), ny.getDate())) / 86400000);
+      return off >= 0 && off <= 14 ? off : -1;
+    }
+    const wd = t.match(new RegExp(` (?:this |on |next )?(${WDAYS.join('|')}|shabbos|shabbat) `));
+    if (wd) {
+      const want = /^shab/.test(wd[1]) ? 6 : WDAYS.indexOf(wd[1]);
+      return (want - ny.getDay() + 7) % 7;
+    }
+    return 0;
+  }
+  const zDayWord = (off) => off === 0 ? 'today' : off === 1 ? 'tomorrow' : 'on ' + WDAYS[(new Date(new Date(now()).toLocaleString('en-US', { timeZone: 'America/New_York' })).getDay() + off) % 7].replace(/^./, (c) => c.toUpperCase());
+  function oneZman(m, which, at = null, pre = '', day = 0) {
+    if (day < 0) return menu({ ...m, s: 'main' }, `${pre}I have zmanim for today and the next two weeks. Say a day, like tomorrow or Friday. ${MAIN_KEYS}`, START_OPTS());
     if (which === 'fast') { try { return oneFast(m, at); } catch { return null; } }
     try {
       const Z = require('./zmanim');
@@ -4303,13 +4361,13 @@ function createIvr(deps) {
         const place = at ? at.name : cfg.homeName || 'home';
         return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${pre}In ${place}: ${sh.text} For all of today's zmanim, press 1. To go back, press star.`);
       }
-      const info = Z.dayInfo(lat, lng, now());
+      const info = Z.dayInfo(lat, lng, now(), day);
       const t = which === 'candles' ? info.candles : info.t[which];
       if (!Number.isFinite(t)) return null;
       const place = at ? at.name : cfg.homeName || 'home';
       const when = t < now() && which !== 'candles' ? 'was' : 'is';
-      log('zman', { which });
-      return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${pre}${ZNAME[which] || which} today in ${place} ${when} at ${Z.sayClock(t, info.tz)}. For all of today's zmanim, press 1. To go back, press star.`);
+      log('zman', { which, day });
+      return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${pre}${ZNAME[which] || which} ${zDayWord(day)} in ${place} ${when} at ${Z.sayClock(t, info.tz)}. For all of today's zmanim, press 1. To go back, press star.`);
     } catch { return null; }
   }
   const MIX_OK = new Set(['shop', 'bestprice', 'unlist', 'list', 'car', 'call', 'find', 'chat', 'support', 'writemail', 'letter', 'money', 'agent', 'email', 'mailfrom', 'weather', 'markets', 'stock', 'flights', 'directions', 'minyan', 'zmanim', 'balance', 'packages', 'orders', 'nearby', 'outings', 'today']);
@@ -4391,6 +4449,11 @@ function createIvr(deps) {
         return play(m, ['1', '4', '~'], `Emails from ${it.name}.`);
       }
       case 'today': return todayMenu(m, '', { parsha: !!it.parsha });
+      case 'hello': return menu({ ...m, s: 'main' }, `Hello! I'm Dialjet, your phone assistant. Say what you need, or press a key. ${MAIN_KEYS}`, START_OPTS());
+      case 'clock': {
+        const t = new Date(now()).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+        return menu({ ...m, s: 'main' }, `It is ${t}. Or say what you need.`, START_OPTS());
+      }
       case 'mailcount': return mailCount(m, it.when || 'this week');
       case 'mailq': return mailAnswer(m, it);
       case 'mailfind': return openList({ ...m, s: 'emenu' }, it.what === 'bills' ? MAIL_BILLS : MAIL_BANK, it.what === 'bills' ? 'Bills in your email' : 'Emails from banks');
@@ -4469,7 +4532,11 @@ function createIvr(deps) {
       case 'cant': {
         log('say', { do: 'cant', what: it.what });
         const say = {
-          calls: 'Dialjet cannot hear your voicemail or missed calls yet. To call someone, press 4, then 1.',
+          calls: 'Dialjet cannot hear your voicemail or missed calls yet. To call a business, press 4, then 1.',
+          offers: "Dialjet can't add card offers, because banks don't allow it. You can add them in your bank's app." + (DESK ? ' For your cards and balances, press 7.' : ''),
+          cards: 'Dialjet never takes card numbers by phone. To add or change a card, use the bank or store website.' + (DESK ? ' For your cards and balances, press 7.' : ''),
+          lostcard: "If a card is lost or stolen, call the number on the back of another card from that bank, or the bank's main line, right away." + (DESK ? " To call your bank's line, press 7, then 4, then 3." : ''),
+          money: "Dialjet can't do that yet." + (DESK ? ' For your cards, accounts and banks, press 7.' : ''),
           texts: 'Dialjet cannot send or read text messages yet. To send an email instead, press 1, then 2.',
           reminders: 'Dialjet cannot set reminders or wake-up calls yet. It can call you with account alerts you choose on your website.',
           calendar: 'Dialjet cannot read a calendar yet. For today\'s date and the Hebrew date, press 5.',
@@ -4530,13 +4597,13 @@ function createIvr(deps) {
       case 'zmanim': {
         if (it.which && (!it.place || it.place === 'home')) {
           if (!Number.isFinite(cfg.homeLat)) return zmanZipAsk({ ...m, zw: it.which });
-          const r = oneZman(m, it.which);
+          const r = oneZman(m, it.which, null, '', dayAsked(speech));
           if (r) return r;
         }
         // "Shkia in Lakewood": that one zman, in that town (owner, C1).
         if (it.which && it.place && it.place !== 'home') {
           const tw = require('./zips').findTown(it.place, 'NJ') || require('./zips').findTown(it.place, 'NY') || require('./zips').findTown(it.place);
-          const r = tw ? oneZman(m, it.which, { lat: tw.lat, lng: tw.lon, name: tw.name }) : null;
+          const r = tw ? oneZman(m, it.which, { lat: tw.lat, lng: tw.lon, name: tw.name }, '', dayAsked(speech)) : null;
           if (r) return r;
         }
         const keys = await placeKeys(it.place, '5');
@@ -4666,6 +4733,15 @@ function createIvr(deps) {
       await deps.store.set('cbn:' + m.c, { list: hits.slice(0, 8).map((x) => ({ name: x.name, phone: x.phone })), said: String(name).slice(0, 60) }, 600).catch(() => {});
       return callAsk({ ...m, s: 'cbn' });
     }
+    // Gelt and his own bank are allowed lines (tester T7, T19).
+    if (/^(?:the )?gelt(?: app| line)?$/i.test(String(name).trim()) && DESK) return connect({ ...m, s: 'pay' }, GELT.number, 'Gelt. Your Gelt PIN and codes go only to Gelt') || menu(m, 'I cannot call that number from here. ' + MAIN_KEYS);
+    if (/^my bank$|^(?:my )?bank s? (?:line|number)$/i.test(String(name).trim()) && DESK) return play(m, ['7', '4', '3']);
+    // A company on the checked list ("call Verizon"): straight to it, the
+    // same as after "operator" (tester C10).
+    try {
+      const co = require('./support').findCompany(String(name).replace(/\b(and|to) (ask|talk|speak|complain)\b.*$/i, ''));
+      if (co) { log('say', { step: 'call-company' }); return support.key({ ...m, s: 'sr' }, sctx, '', co.name); }
+    } catch { /* the map search below */ }
     // A person's name with no saved number (the address book keeps no
     // phone numbers): said so, and the number is looked up only on 1.
     // A person (owner, B3): Dialjet keeps no people's numbers and never
@@ -4798,6 +4874,7 @@ function createIvr(deps) {
         return menu({ ...s, fs: undefined }, opt.reprompt || opt.wrong ? pre + 'Here are your choices. ' + MAIN_BRIEF : 'Main menu. ' + MAIN_SHORT);
       case 'idx': return indexPage(s);
       case 'su': return stepUpAsk(s);
+      case 'dialc': return dialKey(s, '');
       case 'alc': return stepUpFresh(s, now()) ? callsMenu(s, opt.help ? 'Help. ' : '') : alertsMenu({ ...s, s: 'al' });
       case 'al': return alertsMenu(s, opt.help ? 'Help. Short alerts found in your email: money you got or sent with Zelle, bank and card alerts, bills and autopay, orders and shipping, and flight changes. Codes and account numbers are never read. ' : '');
       case 'alload': return alertsLoad(s);
@@ -4995,7 +5072,8 @@ const DEFAULT_BANKS = [
 // bundle loads (test/fastanswer.test.js keeps the two the same).
 function firstGreeting(cfg) {
   const words = cfg.pinLength ? 'Welcome to Dialjet. Enter your PIN.' : 'Welcome to Dialjet. Enter your PIN, then press pound.';
-  return T.response(T.gather(T.say(words, { voice: cfg.voice, rate: cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice, dialect: cfg.pron, fixes: cfg.pronFixes }), { action: `${cfg.baseUrl}/voice?p=1`, numDigits: cfg.pinLength || 12, timeout: 10, finishOnKey: '#', actionOnEmptyResult: true }));
+  const chime = cfg.chimeUrl ? `<Play>${T.esc(cfg.chimeUrl)}</Play>` : '';
+  return T.response(T.gather(chime + T.say(words, { voice: cfg.voice, rate: cfg.defaultRate ?? 2, hebrewVoice: cfg.hebrewVoice, dialect: cfg.pron, fixes: cfg.pronFixes }), { action: `${cfg.baseUrl}/voice?p=1`, numDigits: cfg.pinLength || 12, timeout: 10, finishOnKey: '#', actionOnEmptyResult: true }));
 }
 function bankList(cfg) {
   const custom = Array.isArray(cfg.banks) ? cfg.banks.filter((b) => b && b.name && /^\+?1?\d{10}$/.test(String(b.number || '').replace(/\D/g, ''))) : [];

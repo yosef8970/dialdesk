@@ -74,7 +74,9 @@ function say(text, opts = {}) {
   // SSML at all).
   const polly = /^Polly\./.test(voice);
   const mark = polly && opts.sounds !== false ? (x) => markRaw(x, opts) : esc;
-  const wrap = (inner) => (rate === '100%' ? inner : `<prosody rate="${rate}">${inner}</prosody>`);
+  // Louder (owner, R2): Polly's prosody volume, "loud" or "x-loud".
+  const vol = polly ? ({ 1: 'loud', 2: 'x-loud' })[opts.volume] || '' : '';
+  const wrap = (inner) => (rate === '100%' && !vol ? inner : `<prosody${rate === '100%' ? '' : ` rate="${rate}"`}${vol ? ` volume="${vol}"` : ''}>${inner}</prosody>`);
   // One English line, split at sentence ends if it would be too long.
   const lines = (t) => {
     const inner = wrap(mark(t));
