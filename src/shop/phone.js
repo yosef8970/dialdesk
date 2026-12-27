@@ -373,6 +373,31 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // Nothing said is put on the list without asking first: speech mishears
   // ("yes", a town, a shul), so the caller hears what would be added and
   // presses 1.
+  // "milk, eggs and two challahs" -> three items. Only commas and "and"
+  // split ("chocolate milk" stays one item); each part 1 to 5 words; a
+  // brand-and-item pair ("salt and pepper", "macaroni and cheese") stays.
+  const PAIRS = /^(salt and pepper|macaroni and cheese|mac and cheese|peanut butter and jelly|fish and chips|black and white cookies?|half and half|rice and beans|lox and cream cheese)$/i;
+  function splitItems(t) {
+    const x = String(t || '').trim();
+    if (PAIRS.test(x) || !/,|\band\b/i.test(x)) return [];
+    const parts = x.split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).map((y) => y.trim()).filter(Boolean);
+    if (parts.length < 2 || parts.length > 8 || parts.some((y) => y.split(/\s+/).length > 5 || isQuestion(y) || isFiller(y))) return [];
+    return parts.map((y) => parseSpoken(y)).filter((p) => p.name).slice(0, 8);
+  }
+  function askMany(s, ctx, items, pre = '') {
+    const list = items.map((p) => ({ n: String(p.name).slice(0, 40), q: p.qty > 1 ? Math.min(p.qty, 99) : undefined, b: p.brand ? String(p.brand).slice(0, 30) : undefined }));
+    if (list.some((p) => blocked([p.n, p.b].filter(Boolean).join(' ')))) return addPrompt({ ...s, s: 'shv' }, ctx, REFUSAL + ' ');
+    const said = list.map((p) => addedText({ name: p.n, qty: p.q || 1, brand: p.b || '', details: '' }));
+    const all = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0];
+    return ctx.menu({ ...s, s: 'shmi', am: list }, `${pre}Add ${all} to your list? Press 1. To say it again, press 2. To go back, press star.`, SAY);
+  }
+  async function addMany(s, ctx) {
+    const done = [];
+    for (const p of s.am || []) { const r = await shop.addItem(p.n, p.q || 1, { brand: p.b || '' }); if (r.ok) done.push(p.n); }
+    log('shop-add', { voice: true, many: done.length });
+    if (!done.length) return addPrompt({ ...s, s: 'shv', am: undefined }, ctx, 'I could not add those. ');
+    return addPrompt({ ...s, s: 'shv', am: undefined }, ctx, `Added ${done.length} items. `);
+  }
   function askAdd(s, ctx, name, qty, extra = {}, pre = '') {
     if (isQuestion(name)) return addPrompt({ ...s, s: 'shv' }, ctx, QUESTION_SAY);
     // Said again after a "no": not offered again; spelling or the barcode instead.
@@ -744,6 +769,14 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         if (!k && said) return key({ ...s, s: 'shv' }, '', said, ctx);
         return askAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az }, k ? 'That key is not an option. ' : 'I did not catch that. ');
       }
+      case 'shmi': {
+        const yn = !k && said ? String(said).toLowerCase().replace(/[^a-z ]/g, '').trim() : '';
+        if (k === '1' || /^(yes|yeah|yep|correct|right|thats right|add them|add it|sure)( please)?$/.test(yn)) return addMany(s, ctx);
+        if (k === '2' || /^(no|nope|wrong|not right)( thank you)?$/.test(yn)) return addPrompt({ ...s, s: 'shv', am: undefined }, ctx, 'Okay. Say the items again. ');
+        if (k === '*') return listPage({ ...s, s: 'shl', am: undefined }, ctx, s.pg || 0);
+        if (!k && said) return key({ ...s, s: 'shv', am: undefined }, '', said, ctx);
+        return askMany(s, ctx, (s.am || []).map((p) => ({ name: p.n, qty: p.q || 1, brand: p.b })), k ? 'That key is not an option. ' : 'I did not catch that. ');
+      }
       case 'shpc': return choicesKey(s, ctx, k, said);
       case 'shpo': {
         if (k === '*') return start(s, ctx);
@@ -820,6 +853,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shz': return sizeMenu(s, ctx, s.id, '', s.zp || 0);
       case 'shy': return didYouMean(s, ctx, s.fk, s.fx, s.raw, { q: s.q });
       case 'sha': return askAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az });
+      case 'shmi': return askMany(s, ctx, (s.am || []).map((p) => ({ name: p.n, qty: p.q || 1, brand: p.b })));
       default: return start(s, ctx);
     }
   }
@@ -828,7 +862,11 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // then the shopping menu, whose first choice is the best price.
   async function addSaid(s, ctx, text) {
     if (!shop) return start(s, ctx);
-    const p = parseSpoken(String(text || '').replace(/^(?:please )?(?:add|put|buy)\s+/i, '').replace(/\s+(?:to|on) (?:my |the )?(?:shopping )?list$/i, ''));
+    const body = String(text || '').replace(/^(?:please )?(?:add|put|buy)\s+/i, '').replace(/\s+(?:to|on) (?:my |the )?(?:shopping )?list$/i, '');
+    // Several items in one sentence: "milk, eggs and two challahs" (T35).
+    const many = splitItems(body);
+    if (many.length > 1) return askMany({ ...base(s), s: 'shmi' }, ctx, many);
+    const p = parseSpoken(body);
     if (!p.name || isFiller(p.name)) return start(s, ctx, 'I did not catch the item. ');
     return askAdd({ ...base(s), s: 'shv' }, ctx, p.name, p.qty, { brand: p.brand, size: p.size });
   }

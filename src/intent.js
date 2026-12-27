@@ -188,13 +188,28 @@ function rules(speech0) {
   const speech = require('./pipeline').misheard(speech0);
   // A Yiddish sentence ("koyf challah un grape juice") is turned into
   // English first (owner, P1 step 1).
-  if (require('./pipeline').hasYiddish(speech)) { const r0 = rulesMain(require('./pipeline').clean(speech)); if (!(r0.do === 'ask' && r0.guess)) return r0; }
+  if (require('./pipeline').hasYiddish(speech)) { const r0 = rulesMain(require('./pipeline').clean(speech)); if (!(r0.do === 'ask' && r0.guess)) return slots(r0); }
   const r = rulesMain(speech);
   // Yiddish wordings and lead or tail words ("bees", "nu"): tried when the
   // sentence as heard was not understood (owner, P1 step 1).
   if (r.do === 'ask' && r.guess) {
     const cl = require('./pipeline').clean(speech);
-    if (cl && cl !== String(speech).toLowerCase().replace(/[.!?]+$/, '').trim()) { const r2 = rulesMain(cl); if (!(r2.do === 'ask' && r2.guess)) return r2; }
+    if (cl && cl !== String(speech).toLowerCase().replace(/[.!?]+$/, '').trim()) { const r2 = rulesMain(cl); if (!(r2.do === 'ask' && r2.guess)) return slots(r2); }
+  }
+  return slots(r);
+}
+
+// Check the slots (owner, P1 step 5, T33): a place or shul ends at "and",
+// "then", "or" or a question word ("Mincha in Westgate and what is the
+// weather" -> Westgate; "Boro Park or Flatbush" -> Boro Park, Flatbush
+// kept as the other choice).
+function slots(r) {
+  if (!r || typeof r !== 'object') return r;
+  for (const k of ['place', 'shul']) {
+    const v = r[k];
+    if (typeof v !== 'string') continue;
+    const m = v.match(/^(.+?)\s+(?:(?:(?:and|also)(?:\s+then)?|then)\s+(?:what|when|where|how|is|are|can|could|call|read|add|tell|check|whats|who)\b.*|or\s+(.+)|(?:when|what time|what|where|how)\b.*)$/i);
+    if (m && m[1].trim().length >= 3) { r = { ...r, [k]: m[1].trim() }; if (m[2]) r.alt = m[2].replace(/\?+$/, '').trim(); }
   }
   return r;
 }

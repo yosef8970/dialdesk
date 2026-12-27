@@ -141,3 +141,27 @@ test('D1-D3: every new copy has the owner\'s shuls, stores, shopping words and n
   assert.equal(rules('call Gourmet Glatt').do, 'call');
   assert.equal(rules('add Kedem grape juice').do, 'shop');
 });
+
+test('P1 step 5 (T33): a place ends at "and", "or" or a question word', () => {
+  assert.equal(rules('mincha in westgate and what is the weather').place, 'westgate');
+  assert.deepEqual(rules('minyan in boro park or flatbush'), { do: 'minyan', prayer: 'n', place: 'boro park', alt: 'flatbush' });
+  assert.equal(rules('maariv in monsey when is it').place, 'monsey');
+  assert.equal(rules('shacharis at ohr chaim and then call home').shul, 'ohr chaim');
+  assert.equal(rules('mincha in kew gardens hills').place, 'kew gardens hills');
+});
+
+test('T35: several items in one sentence are asked once, then all added', { timeout: 60000 }, async () => {
+  const srv = await startServer({ ANTHROPIC_API_KEY: '' }, { store: createMemoryStore() });
+  try {
+    const c = new Call(srv); c.classic = false; c.autoDial = false; await c.dial(); await c.press(PIN);
+    let r = await c.sayWords('add milk, eggs and two challahs', 0.9);
+    assert.match(r.text, /Add .*milk.*eggs.* and .*challah.* to your list\? Press 1/i);
+    r = await c.press('1');
+    assert.match(r.text, /Added 3 items/);
+    const l = await srv.store.get('list');
+    assert.equal(l.items.length, 3);
+    const c2 = new Call(srv); c2.classic = false; c2.autoDial = false; await c2.dial(); await c2.press(PIN);
+    r = await c2.sayWords('add macaroni and cheese', 0.9);
+    assert.match(r.text, /Add .*macaroni and cheese.* to your list\? Press 1/i);
+  } finally { await srv.close(); }
+});
