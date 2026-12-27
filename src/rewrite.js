@@ -49,9 +49,14 @@ function load() {
   // A store also by its first, distinctive word(s): "gelbsteins", "moishas".
   const GEN = /^(kosher|gourmet|pizza|bagel|bagels|best|new|city|the|glatt|fresh|super|royal|famous|grand|central|kings|park|crown|ocean|quality|golden|village|family|pita|sushi|coffee|cafe|deli|fish|meat|meats|food|foods|market|home|one|all|my|eat|holy|simply|great|new|old|top|prime|green|healthy|bais|beis|kol|mr|ms|j|k)$/;
   const extra = [];
-  for (const [n] of STORES) { const w = n.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9 ]/g, '').trim().split(' '); if (w[0] && w[0].length >= 5 && !GEN.test(w[0]) && w.length > 1) extra.push([n, w[0]]); if (w.length > 2 && !GEN.test(w[0]) && (w[0] + w[1]).length >= 7) extra.push([n, squash(w[0] + ' ' + w[1])]); }
+  // Not a first word that is an everyday English word ("purple" for Purple Petals, Dec 27):
+  // the words in the shopping item names stand in for a dictionary.
+  let EN = new Set(); try { for (const it of require('./shop-data').all) for (const x of String(it).split(' ')) EN.add(x); } catch { EN = new Set(); }
+  for (const [n] of STORES) { const w = n.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9 ]/g, '').trim().split(' '); if (w[0] && w[0].length >= 5 && !GEN.test(w[0]) && !EN.has(w[0]) && w.length > 1) extra.push([n, w[0]]); if (w.length > 2 && !GEN.test(w[0]) && (w[0] + w[1]).length >= 7) extra.push([n, squash(w[0] + ' ' + w[1])]); }
   for (const [n] of [...STORES]) { const b = n.toLowerCase().replace(/\s+(north|south|east|west|express|uptown|downtown|\d+)$/, ''); if (b !== n.toLowerCase()) extra.push([n, squash(b)]); }
-  extra.sort((x, y) => x[0].length - y[0].length);
+  // Our own store list wins a shared shortcut over the newer community names, then the shorter name.
+  const own = new Set(sd.st);
+  extra.sort((x, y) => (own.has(y[0]) - own.has(x[0])) || x[0].length - y[0].length);
   for (const [n, a] of extra) if (!seen.has(a)) { seen.add(a); STORES.push([n, a, 1]); }
 }
 const TCACHE = new Map();
