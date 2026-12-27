@@ -14,7 +14,8 @@ test('dec27: every copy gets every shopping item, brand and newspaper store', ()
   const c = require('../src/localdata').counts();
   assert.ok(c.shopItems >= 29000, `shopping items ${c.shopItems}`);
   assert.ok(c.brands >= 7900, `brands ${c.brands}`);
-  assert.ok(c.stores >= 700, `stores ${c.stores}`);
+  assert.ok(c.stores >= 1600, `stores ${c.stores}`);
+  assert.ok(require('../src/trips-data').length >= 300, 'trip guide places');
   assert.ok(c.shuls >= 3900, `shuls ${c.shuls}`);
 });
 
