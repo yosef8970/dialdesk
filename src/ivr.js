@@ -630,6 +630,28 @@ function createIvr(deps) {
       else if (!/^(reply|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(help|i need help|help me|what are (my|the) choices|what can i (say|do)|options)( please)?$/.test(w)) { digits = '0'; speech = ''; }
       else if (!/^(reply|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(whats |what is )?(the )?(weather|whether)( (today|tomorrow|this week|now))?( like)?$/.test(w)) return sayHeard(mainOf(s), speech, '');
     }
+    // Short follow-ups on a screen with choices (night tests): "the second
+    // one" on a numbered list, "next", "summary", "reply", "the cheapest",
+    // "remove the milk": the key that screen names for it.
+    if (speech && !digits && s.s && s.s !== 'main' && !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s) && !confirmLib.kindOf(s)) {
+      const fw = String(speech).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\s+(please|bees|thanks)$/, '');
+      const ORD = { first: '1', '1st': '1', second: '2', '2nd': '2', third: '3', '3rd': '3', fourth: '4', '4th': '4', fifth: '5', '5th': '5' };
+      const om = fw.match(/^(?:the |open |read |play |hear )?(?:the )?(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th)(?: one| message| email| story| package| item| choice| result)?$/);
+      const vocab = /^(?:the )?(?:read them|read it|read them to me|read my emails|hear them|play them|next(?: one)?|previous(?: one)?|summary|the summary|read (?:it|all|all of it|the whole thing)|reply|forward(?: it)?|delete(?: it)?|archive(?: it)?|more|details|the details|cheapest|the cheapest|the earliest|earliest|nonstop|is it nonstop|the nonstop|directions|hours|remove (?:the )?[a-z ]{2,20}|take off (?:the )?[a-z ]{2,20})$/;
+      if (om || vocab.test(fw)) {
+        const cap = {};
+        helpCapture = cap;
+        try { await render({ ...s }); } catch { cap.text = ''; } finally { helpCapture = null; }
+        const pt = cap.text || '';
+        let k = '';
+        if (om && (/press a number/i.test(pt) || /(?:^|[.?!]\s+)1\. [A-Z]/.test(pt))) k = ORD[om[1]];
+        else if (/^(?:read them|read it|read them to me|read my emails|hear them|play them)$/.test(fw)) { const m2 = pt.match(/(?:To|For) (?:hear|read|play) (?:them|it|your (?:new )?emails?|the messages?)[^.?!]*?,? press (\d)/i); k = m2 ? m2[1] : ''; }
+        else if (!om) k = require('./menumap').keyFromWords(pt, fw);
+        if (k) s = { ...s, ls: undefined };
+        log('follow-key', { found: !!k });
+        if (k) { digits = k; speech = ''; }
+      }
+    }
     // Words said after silence on a keys-only menu: the key they name
     // ("packages" is 3), else the request as if said at the welcome.
     if (speech && !digits && st.ls && !confirmLib.kindOf(s)) {
