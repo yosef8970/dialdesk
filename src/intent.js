@@ -204,6 +204,8 @@ function storeFix(speech, r) {
   if (m && !/^(they|it|that|he|she|them|there)\b/.test(m[1]) && (r.do === 'ask' || r.do === 'nearby')) { const h = storeIn(m[1]); if (h) return { do: 'nearby', what: nm(h), hours: 1 }; }
   if (m && !/^(they|it|that|he|she|them|there)\b/.test(m[1]) && r.do === 'nearby' && !r.hours && !/^(?:find|is there|are there|any)\b/.test(t)) return { ...r, hours: 1 };
   if (r.do === 'ask' && r.guess) { const h = storeIn(t); if (h) return { do: 'nearby', what: nm(h) }; }
+  if (r.do === 'ask' && r.guess) { const nt = require('./rewrite').nameAndTown(t); if (nt) return { do: 'nearby', what: nt.what + ' in ' + nt.town }; }
+  if (r.do === 'ask' && r.guess && /^[a-z0-9'! ]{2,40} (bakery|bake shop|pizza|pizzeria|pharmacy|supermarket|market|seforim|judaica|smokehouse|grill|cafe|restaurant|deli|hardware|lumber|shoe store|shoes|store|shop|bagels?|sushi|steakhouse|butcher|fish market|wines?|liquors?)$/.test(t) && t.split(' ').length <= 5) return { do: 'nearby', what: t };
   if (r.do === 'nearby' && !r.hours) { const h = storeIn(t); if (h && h.d === 0 && !h.alias && !h.town) return { do: 'nearby', what: nm(h) }; }
   return r;
 }

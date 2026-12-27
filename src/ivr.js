@@ -4753,7 +4753,7 @@ function createIvr(deps) {
       case 'balance':
         // "What bills are due" with no bank linked: the bills from email
         // and saved website logins (owner, Dec 24, B2).
-        if (it.part === 'bills' && !BAL_ON) return route(m, '', 'my bills', String(req.From || ''), String(req.To || ''));
+        if (it.part === 'bills' && !BAL_ON) return route(m, '', 'my bills', '', '');
         if (BAL_ON && it.part === 'ask' && it.ask && deps.store) await deps.store.set(`mq:${m.c || 'x'}`, { q: String(it.ask).slice(0, 300) }, 300).catch(() => {});
         if (BAL_ON) return balMenu({ ...m, s: 'g3', bw: it.part || undefined, bm: it.part === 'store' && it.store ? String(it.store).slice(0, 40) : it.part === 'bank' && it.bank ? String(it.bank).slice(0, 40) : it.part === 'amount' && it.amt ? String(it.amt).slice(0, 7) : (it.part === 'cat' || it.part === 'catbg') && it.cat ? String(it.cat).slice(0, 3) : it.part === 'move' && it.move ? String(it.move).slice(0, 20) : undefined });
         preNote = 'No bank is linked yet. To link one, open your Dialjet website, Money, Banks and budget, and click Link a bank. ';

@@ -34,7 +34,7 @@ function replies(t) {
 }
 
 // Store names: the dictionary's (speech-data st) and the community list.
-let STORES = null, TOWNS = null;
+let STORES = null, TOWNS = null, TOWNMAP = null;
 const squash = (x) => String(x).toLowerCase().replace(/\b(kosher|inc|llc|the|of)\b/g, ' ').replace(/[^a-z0-9]/g, '');
 function load() {
   if (STORES) return;
@@ -44,14 +44,36 @@ function load() {
   const seen = new Set(); STORES = [];
   for (const n of [...sd.st, ...cs]) { const q = squash(n); if (q.length >= 5 && !seen.has(q)) { seen.add(q); STORES.push([n, q]); } }
   const BASE = ['lakewood', 'jackson', 'toms river', 'howell', 'brick', 'monsey', 'spring valley', 'suffern', 'pomona', 'new city', 'nanuet', 'airmont', 'new square', 'monroe', 'kiryas joel', 'borough park', 'boro park', 'flatbush', 'midwood', 'williamsburg', 'crown heights', 'brooklyn', 'queens', 'five towns', 'cedarhurst', 'lawrence', 'woodmere', 'hewlett', 'inwood', 'far rockaway', 'passaic', 'teaneck', 'bergenfield', 'englewood', 'baltimore', 'staten island', 'westgate', 'pine river', 'sunset road', 'oak and vine', 'route 9', 'the 9', 'river avenue', 'clifton avenue', 'county line'];
-  TOWNS = new Set([...BASE, ...sd.pl].map(squash).filter((x) => x.length >= 3));
+  TOWNMAP = new Map(); for (const n of [...BASE, ...sd.pl]) { const q = squash(n); if (q.length >= 3 && !TOWNMAP.has(q)) TOWNMAP.set(q, n); }
+  TOWNS = new Set(TOWNMAP.keys());
   // A store also by its first, distinctive word(s): "gelbsteins", "moishas".
   const GEN = /^(kosher|gourmet|pizza|bagel|bagels|best|new|city|the|glatt|fresh|super|royal|famous|grand|central|kings|park|crown|ocean|quality|golden|village|family|pita|sushi|coffee|cafe|deli|fish|meat|meats|food|foods|market|home|one|all|my|eat|holy|simply|great|new|old|top|prime|green|healthy|bais|beis|kol|mr|ms|j|k)$/;
   const extra = [];
-  for (const [n] of STORES) { const w = n.toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' '); if (w[0] && w[0].length >= 6 && !GEN.test(w[0]) && w.length > 1) extra.push([n, w[0]]); }
+  for (const [n] of STORES) { const w = n.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9 ]/g, '').trim().split(' '); if (w[0] && w[0].length >= 5 && !GEN.test(w[0]) && w.length > 1) extra.push([n, w[0]]); if (w.length > 2 && !GEN.test(w[0]) && (w[0] + w[1]).length >= 7) extra.push([n, squash(w[0] + ' ' + w[1])]); }
   for (const [n] of [...STORES]) { const b = n.toLowerCase().replace(/\s+(north|south|east|west|express|uptown|downtown|\d+)$/, ''); if (b !== n.toLowerCase()) extra.push([n, squash(b)]); }
   extra.sort((x, y) => x[0].length - y[0].length);
   for (const [n, a] of extra) if (!seen.has(a)) { seen.add(a); STORES.push([n, a, 1]); }
+}
+const TCACHE = new Map();
+function townLike(r) {
+  if (TOWNS.has(r)) return TOWNMAP.get(r);
+  if (TCACHE.has(r)) return TCACHE.get(r);
+  const max = r.length >= 9 ? 2 : r.length >= 6 ? 1 : 0;
+  let ok = '';
+  if (max) for (const tw of TOWNS) if (Math.abs(tw.length - r.length) <= max && dist(r, tw, max) <= max) { ok = TOWNMAP.get(tw); break; }
+  TCACHE.set(r, ok);
+  return ok;
+}
+// "taam eden borough park" -> { what: 'taam eden', town: 'borough park' }: a name and a town, even off the list.
+function nameAndTown(text) {
+  load();
+  const w = String(text).toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
+  for (let k = Math.min(3, w.length - 1); k >= 1; k--) {
+    const town = townLike(squash(w.slice(-k).join(' ')));
+    const name = w.slice(0, -k).join(' ').replace(/\s+(in|near|on|at|by)$/, '');
+    if (town && name && name.split(' ').length <= 4 && !/\b(what|when|where|how|is|are|my|the weather|weather|mincha|maariv|shacharis|minyan|shkia|zmanim|candle|shabbos|time|call|directions?|news|email|list|flights?)\b/.test(name)) return { what: name, town };
+  }
+  return null;
 }
 function dist(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
@@ -67,7 +89,7 @@ function dist(a, b, max) {
 // "gourmet glad south in lake wood" -> { name: 'gourmet glatt south', town: 'lakewood' }
 function storeIn(text) {
   load();
-  const q = squash(text);
+  const q = squash(String(text).toLowerCase().replace(/\bjude a ca\b|\bjew deca\b|\bjudy ca\b/g, 'judaica').replace(/\bike lers\b|\beye clers\b/g, 'eichlers').replace(/\bslow me'?s\b/g, 'shloimys').replace(/\bcrown kites\b/g, 'crown heights').replace(/\bave\b/g, 'avenue').replace(/\bda\b/g, 'the').replace(/\bbake ree\b/g, 'bakery'));
   if (q.length < 5) return null;
   let best = null;
   for (const [n, s, alias] of STORES) {
@@ -78,8 +100,8 @@ function storeIn(text) {
       const d = dist(q.slice(0, L), s, max);
       if (d > max) continue;
       const rest = q.slice(L).replace(/^(in|near|on|at|by)/, '');
-      if (rest && !TOWNS.has(rest)) continue;
-      if (!best || d < best.d || (d === best.d && s.length > best.s.length)) best = { name: n, s, d, town: rest, alias: !!alias };
+      if (rest && !townLike(rest)) continue;
+      if (!best || d < best.d || (d === best.d && s.length > best.s.length)) best = { name: n, s, d, town: rest ? townLike(rest) : '', alias: !!alias };
     }
   }
   return best ? { name: best.name, town: best.town, d: best.d, alias: best.alias } : null;
@@ -122,6 +144,8 @@ function rewrite(text) {
   t = t.replace(/^(?:reply|answer) to ([a-z' ]{2,40}?),? don'?t send(?: it)?(?: yet)?$/, 'reply to $1');
   { const rp = t.match(/^(?:reply|answer|write back) to ([a-z' ]{2,30})$/); if (rp && !/\b(the|this|that|my last|last|email|message)\b/.test(rp[1]) || (rp && /^my (?!last)/.test(rp[1]))) t = `reply to ${rp[1]} saying`; }
   t = dropZmanTime(t);
+  t = t.replace(/\b(?:find |is there |any |looking for |i need )?(?:a |an )?minyan for (shacharis|mincha|minha|maariv|ma ariv)\b/, '$1 minyan');
+  t = t.replace(new RegExp(`^(.*\\b(?:shacharis|mincha|maariv|minyan)\\b.*?) (in|near|by) ([a-z' ]{2,30}?) ((?:after|before|around|at) ${TIMEW})$`), '$1 $4 $2 $3');
   t = t.replace(/^(?:what s|whats|what is) on my (?:shopping )?list (?:for|at) [a-z0-9' ]{2,40}$/, "what's on my list");
   const KIND = '(?:pharmacy|drug ?store|hardware store|pizza(?: place| store| shop)?|bakery|grocery(?: store)?|supermarket|gas station|bank|hospital|urgent care|post office|cafe|coffee shop|dry cleaners?|shoe store|seforim store|judaica store|mikvah?|car wash|toy store|florist|butcher|fish store|barber(?:shop)?|restaurant|store)';
   t = t.replace(new RegExp(`^(?:is there|are there|any) (?:a |an |any |some )?(${KIND})(?: that s| thats| that is)? open(?: now| today| tonight| late)?( (?:in|near|around|by) [a-z0-9 ]{2,30})?$`), 'find a $1$2');
@@ -135,4 +159,4 @@ function rewrite(text) {
   return t === base ? kept : t;
 }
 
-module.exports = { rewrite, storeIn, dropZmanTime, replies };
+module.exports = { rewrite, storeIn, nameAndTown, dropZmanTime, replies };
