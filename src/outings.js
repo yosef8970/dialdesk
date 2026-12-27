@@ -12,7 +12,10 @@ const { paged } = require('./paged');
 // phone number, and on key 3 the nearest kosher food and shul, found live.
 // Nothing is made up. Results are kept 3 days per place and choice, so a
 // second call costs nothing.
-const { DIRECTORIES, PLACES, AREAS } = require('./outings-data');
+const { DIRECTORIES, PLACES: OWN, AREAS } = require('./outings-data');
+// Trips from the frum trip guides (built from data/community/trip-directory.csv); our own checked list first.
+let TRIPS = []; try { TRIPS = require('./trips-data'); } catch (e) { TRIPS = []; }
+
 const { sayDigits } = require('./zips');
 
 const FILTERS = {
@@ -24,7 +27,7 @@ const FILTERS = {
   6: { name: 'activities for teens', qs: ['trampoline park', 'escape room', 'go karts', 'arcade', 'mini golf', 'hiking trail', 'bowling alley'], ages: 'teens' },
 };
 const FILTER_PROMPT = 'For everything, press 1. For indoor places, for a rainy day, press 2. For outdoor places, press 3. For parks and trails, which are often free, press 4. For little kids, press 5. For teens, press 6. To go back, press star.';
-const CARD_KEYS = 'For driving directions, press 1. For the address and phone slowly, press 2. For the nearest kosher food and shul, press 3. For the next one, press 4. For the previous one, press 6. To call them, press 7. For frum trip guides for this area, press 8. To repeat, press 5. To go back, press star.';
+const CARD_KEYS = 'For what the trip guide says about it, when there is one, press 9. For driving directions, press 1. For the address and phone slowly, press 2. For the nearest kosher food and shul, press 3. For the next one, press 4. For the previous one, press 6. To call them, press 7. For frum trip guides for this area, press 8. To repeat, press 5. To go back, press star.';
 // After each place, only the main keys; 0 gives them all.
 const CARD_SHORT = 'For the next one, press 4. For directions, press 1. To call, press 7. For more choices, press 0.';
 const INDOOR = /\b(indoor|museum|aquarium|bowling|arcade|trampoline|escape room|science|planetarium|skating rink|ice rink|play ?(area|center|space)|laser tag|library|amusement center)\b/i;
@@ -101,13 +104,16 @@ function guidesFor(lat, lng) {
   return [...local.slice(0, 5), ...world];
 }
 // Checked places from our own list near the point, nearest first.
-function curatedNear(lat, lng, f, max = 4) {
-  return PLACES.map((p) => ({ ...p, mi: hav(lat, lng, p.lat, p.lng) }))
-    .filter((p) => p.mi <= 60)
-    .filter((p) => (!f.type || !p.type || p.type === f.type || p.type === 'both') && (!f.ages || !p.ages || p.ages === f.ages || p.ages === 'all') && (!f.free || p.cost !== 'paid'))
-    .sort((a, b) => a.mi - b.mi).slice(0, max);
+function curatedNear(lat, lng, f, max = 6) {
+  const ok = (p) => (!f.type || !p.type || p.type === f.type || p.type === 'both') && (!f.ages || !p.ages || p.ages === f.ages || p.ages === 'all') && (!f.free || p.cost !== 'paid');
+  const near = (list, mi) => list.map((p) => ({ ...p, mi: hav(lat, lng, p.lat, p.lng) })).filter((p) => p.mi <= mi && ok(p)).sort((a, b) => a.mi - b.mi);
+  // Our own checked list first, then the trip guides' places (not the same place twice).
+  // Up to 3 of ours, then the guides' places, then the rest of ours.
+  const own = near(OWN, 60);
+  const names = new Set(own.map((p) => p.name.toLowerCase()));
+  const trips = near(TRIPS, 40).filter((p) => !names.has(p.name.toLowerCase()));
+  return [...own.slice(0, 3), ...trips, ...own.slice(3)].slice(0, max);
 }
-
 function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   const cacheKey = (s) => `out:${s.owhole ? 'all-' + s.oreg : `${Number(s.ola).toFixed(2)},${Number(s.olo).toFixed(2)}`}:${s.of}`;
   const typeOf = (d) => { const t = `${d.name} ${d.kind}`; return /\bindoor\b/i.test(t) || (INDOOR.test(d.kind || '') && !OUTDOOR.test(d.kind || '')) ? 'indoor' : OUTDOOR.test(d.kind || '') ? 'outdoor' : ''; };
@@ -162,7 +168,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
       // Use Google's details only when it found the same place (a shared word in the name).
       const words = (x) => String(x || '').toLowerCase().match(/[a-z]{4,}/g) || [];
       const d = g && words(g.name).some((w) => words(p.name + ' ' + p.q).includes(w)) ? g : null;
-      return { name: p.name, kind: (d && d.kind) || '', type: p.type || (d ? typeOf(d) : ''), cost: p.cost || '', notes: p.notes || [], src: p.src || '', id: d ? d.id : '', address: d ? d.address : '', short: d ? d.short : '', phone: d ? d.phone : '', lat: d ? d.lat : p.lat, lng: d ? d.lng : p.lng };
+      return { name: p.name, kind: (d && d.kind) || '', type: p.type || (d ? typeOf(d) : ''), cost: p.cost || '', notes: p.notes || [], src: p.src || '', id: d ? d.id : '', address: d ? d.address : (p.address || ''), short: d ? d.short : '', phone: (d && d.phone) || p.phone || '', lat: d ? d.lat : p.lat, lng: d ? d.lng : p.lng, guide: p.year ? { details: p.details, hours: p.hours, price: p.price, ages: p.agesText, drive: p.drive, drive3: p.drive3, year: p.year } : undefined };
     }));
     // 2. Google Maps near the place: a few of each kind, the best known.
     const found = await Promise.all(f.qs.map((q) => provider.search(q, { lat, lng, radius: 25000, max: 3 }).catch(() => [])));
@@ -201,11 +207,11 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
     const kind = it.kind ? `, ${it.kind}` : '';
     const type = it.type === 'indoor' ? ', indoors' : it.type === 'outdoor' ? ', outdoors' : it.type === 'both' ? ', indoors and outdoors' : '';
     const far = Number.isFinite(it.mi) ? ` ${aboutMi(it.mi).replace(/^./, (x) => x.toUpperCase())} from ${s.oln}, in a straight line.` : '';
-    const cost = it.cost === 'free' ? ' Free, says ' + it.src + '.' : it.cost === 'paid' ? ' There is a charge, says ' + it.src + '.' : '';
+    const cost = it.guide ? '' : it.cost === 'free' ? ' Free, says ' + it.src + '.' : it.cost === 'paid' ? ' There is a charge, says ' + it.src + '.' : '';
     const notes = it.notes && it.notes.length ? ` From ${it.src}: ${it.notes.slice(0, 3).join('; ')}.` : '';
     const where = it.short ? ` At ${it.short}.` : '';
     const ph = it.phone ? ` Phone: ${slowPhone(it.phone)}.` : ' I do not have a phone number for it.';
-    const notes1 = it.notes && it.notes.length ? ` From ${it.src}: ${it.notes[0]}.` : '';
+    const notes1 = it.notes && it.notes.length ? ` From ${it.src}: ${it.notes[0]}.` : it.guide ? ` It is in ${it.src}. For what the guide says about it, press 9.` : '';
     return ctx.menu(s, `${pre}${s.oi + 1} of ${list.items.length}. ${it.name}${kind}${type}.${far}${cost}${notes1}${it.phone ? '' : ' I do not have a phone number for it.'} ${CARD_SHORT}`, { timeout: 8 });
   }
 
@@ -253,6 +259,21 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
         return ctx.connect({ ...s }, num, it.name) || ctx.menu(s, `I cannot call that number from here. ${CARD_KEYS}`);
       }
       case '8': return guides(s, ctx);
+      case '9': {
+        const g = it.guide;
+        if (!g) return ctx.menu(s, `I do not have trip guide notes for this one. ${CARD_SHORT}`);
+        const say = (x) => String(x || '').replace(/–/g, ' to ').replace(/\s+/g, ' ').trim().replace(/[.;,]$/, '');
+        const parts = [`${it.src} says:`];
+        if (g.details) parts.push(`${say(g.details)}.`);
+        if (g.ages) parts.push(`Ages: ${say(g.ages)}.`);
+        if (g.price) parts.push(`Price, as printed in ${g.year}: ${say(g.price)}.`);
+        if (g.hours) parts.push(`Hours, as printed in ${g.year}: ${say(g.hours)}.`);
+        if (g.drive) parts.push(`Driving time from Lakewood: ${say(g.drive)}.`);
+        if (g.drive3) parts.push(`Driving time: ${say(g.drive3)}.`);
+        parts.push('Prices and hours change, so call before you go.');
+        ctx.log('outings', { step: 'guide-notes' });
+        return ctx.menu(s, `${parts.join(' ')} ${CARD_SHORT}`, { timeout: 10 });
+      }
       case '*': return ctx.menu({ ...s, d: 'outf', oi: undefined, pg: 0 }, paged(FILTER_PROMPT));
       default: return card(s, ctx, list, 'That key is not an option. ');
     }
@@ -302,4 +323,4 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   return { start, key, render };
 }
 
-module.exports = { createOutings, guidesFor, curatedNear, slowPhone, FILTERS, REGIONS, regionOf };
+module.exports = { createOutings, guidesFor, curatedNear, slowPhone, FILTERS, REGIONS, regionOf, TRIPS };
