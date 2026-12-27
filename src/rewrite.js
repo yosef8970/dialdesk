@@ -114,7 +114,7 @@ function rewrite(text) {
   t = t.replace(/^(?:(?:um+|uh+|okay|ok|alright|hey|wait a second|wait a 2nd|wait|a second|a 2nd|a sec|a minute|hold on|actually|you know|listen|quick question)[ ,]+)*/, '');
   // Names keep their capitals when nothing else changes ("Jane", "Electric Co").
   const kept = orig.slice(orig.length - t.length), base = t;
-  t = t.replace(/^so,\s*/, '');
+  t = t.replace(/^so,\s*/, '').replace(/,?\s+(?:asap|a s a p|right now|right away|quickly|please hurry|hurry|urgently|its urgent|it s urgent)$/, '');
   t = t.replace(/^(?:roof|ruf|rough|ruff) on\b/, 'call');
   t = t.replace(/^(?:can|could|would|will) you (?:please )?(call|dial|phone|ring)\b/, 'call').replace(/,? not the one (?:in|on|at) [a-z ]+$/, '');
   t = t.replace(/\bshop ?right\b|\bshop rite\b/g, 'shoprite').replace(/\bon da\b/g, 'on the').replace(/,? not too far$|, close by$|, nearby$/, '').replace(/^(find .{3,60}?),? not (?:a |an |the )?(?:big |large |huge )?[a-z ]{2,30}$/, '$1');
