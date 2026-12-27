@@ -165,3 +165,10 @@ test('T35: several items in one sentence are asked once, then all added', { time
     assert.match(r.text, /Add .*macaroni and cheese.* to your list\? Press 1/i);
   } finally { await srv.close(); }
 });
+
+test('Two requests in one sentence: the first one said is answered, the second kept', () => {
+  assert.deepEqual(rules('check Apple and my bank balance'), { do: 'markets', next: 'my bank balance' });
+  assert.equal(rules('tell me my zinc balance and my Verizon bill').do, 'zinc');
+  assert.equal(rules('what is the weather and my bank balance').do, 'weather');
+  assert.deepEqual(rules('add milk and eggs'), { do: 'shop', item: 'milk and eggs' });
+});

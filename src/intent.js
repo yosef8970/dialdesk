@@ -196,7 +196,24 @@ function rules(speech0) {
     const cl = require('./pipeline').clean(speech);
     if (cl && cl !== String(speech).toLowerCase().replace(/[.!?]+$/, '').trim()) { const r2 = rulesMain(cl); if (!(r2.do === 'ask' && r2.guess)) return slots(r2); }
   }
-  return slots(r);
+  return slots(firstOfTwo(speech, r));
+}
+
+// Two requests in one sentence ("check Apple and my bank balance", "tell me
+// my Zinc balance and my Verizon bill"): the first one said is answered,
+// and the second is kept (r.next) to offer after it. Only when the two
+// parts ask for different things: "add milk and eggs" stays one request.
+const TWO = /^(.{4,}?)\s*(?:,\s*)?\band (?:also |then )?(?=(?:my|the|check|tell|read|what|whats|how|when|is|are|send|call|find|give|any|did)\b)(.{3,})$/i;
+function firstOfTwo(speech, r) {
+  const m = String(speech || '').match(TWO);
+  if (!m || r.do === 'emergency' || r.do === 'dont') return r;
+  const r1 = rulesMain(m[1]);
+  if (!r1 || r1.do === r.do || r1.do === 'ask' || r1.do === 'dont' || r1.do === 'unfinished') {
+    // "check Apple": a stock name the rules do not know alone.
+    if (/^(?:\w+ )?(?:check|how is|how's|what about|whats|what is) (?:the )?(?:apple|tesla|google|amazon stock|microsoft|nvidia|oil|gold|silver|bitcoin|the dow|dow|s ?and ?p|nasdaq|dollar to shekel|shekel|euro)\b/i.test(m[1].trim())) return { do: 'markets', next: m[2].trim().slice(0, 80) };
+    return r;
+  }
+  return { ...r1, next: m[2].trim().slice(0, 80) };
 }
 
 // Check the slots (owner, P1 step 5, T33): a place or shul ends at "and",

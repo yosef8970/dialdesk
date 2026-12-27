@@ -1,12 +1,12 @@
 {
- "plain": 82.3,
- "misheard": 77.8,
+ "plain": 85.5,
+ "misheard": 81,
  "unasked": 0,
  "intents": {
   "email_read": {
    "n": 120,
-   "plain": 81.7,
-   "misheard": 79.2
+   "plain": 97.5,
+   "misheard": 95
   },
   "email_from_person": {
    "n": 115,
@@ -15,8 +15,8 @@
   },
   "email_today": {
    "n": 100,
-   "plain": 62,
-   "misheard": 71
+   "plain": 63,
+   "misheard": 72
   },
   "email_reply": {
    "n": 100,
@@ -25,8 +25,8 @@
   },
   "email_send": {
    "n": 105,
-   "plain": 61,
-   "misheard": 56.2
+   "plain": 61.9,
+   "misheard": 57.1
   },
   "shopping_buy": {
    "n": 110,
@@ -35,13 +35,13 @@
   },
   "shopping_list_add": {
    "n": 120,
-   "plain": 100,
-   "misheard": 99.2
+   "plain": 99.2,
+   "misheard": 98.3
   },
   "shopping_list_read": {
    "n": 95,
-   "plain": 90.5,
-   "misheard": 90.5
+   "plain": 94.7,
+   "misheard": 94.7
   },
   "order_status": {
    "n": 95,
@@ -55,8 +55,8 @@
   },
   "zinc_balance": {
    "n": 95,
-   "plain": 65.3,
-   "misheard": 64.2
+   "plain": 100,
+   "misheard": 98.9
   },
   "bank_balance": {
    "n": 105,
@@ -105,18 +105,18 @@
   },
   "weather": {
    "n": 105,
-   "plain": 97.1,
-   "misheard": 93.3
+   "plain": 98.1,
+   "misheard": 94.3
   },
   "news": {
    "n": 90,
-   "plain": 94.4,
-   "misheard": 94.4
+   "plain": 98.9,
+   "misheard": 98.9
   },
   "markets": {
    "n": 90,
-   "plain": 50,
-   "misheard": 50
+   "plain": 93.3,
+   "misheard": 93.3
   },
   "time_now": {
    "n": 85,
