@@ -53,3 +53,13 @@ test('dec27: "pharmacy in Airmont" searches around Airmont, not home', async () 
   assert.ok(seen.some((x) => Math.abs(x.lat - 41.1) < 0.01), 'centered on Airmont');
   assert.match(said, /near Airmont/i);
 });
+
+test('owner, Dec 27: "is Evergreen still / already open" asks the hours of Evergreen', () => {
+  const { rules } = require('../src/intent');
+  for (const s of ['is evergreen still open', 'is evergreen already open', 'is evergreen yet open']) {
+    const r = rules(s);
+    assert.equal(r.do, 'nearby', s);
+    assert.equal(r.hours, 1, s);
+    assert.doesNotMatch(r.what, /still|already|yet/, s);
+  }
+});

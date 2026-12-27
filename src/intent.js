@@ -191,6 +191,8 @@ const OTHER_TOPIC = /\b(?:emails?|mail|open|bill|bills|due|pharmacy|store|stores
 function rules(speech0) {
   // A word said twice ("before before") counts once.
   speech0 = String(speech0 || '').replace(/\b(\w+)(\s+\1\b)+/gi, '$1');
+  // "Is Evergreen still open": still, already and yet are not part of a name.
+  speech0 = speech0.replace(/^(is|are) (.{2,40}?) (?:still|already|yet) (open|opened|closed?)\b/i, '$1 $2 $3');
   if (ZMAN_AS_TIME.test(speech0) && OTHER_TOPIC.test(speech0.replace(ZMAN_AS_TIME, ''))) {
     const rest = speech0.replace(ZMAN_AS_TIME, ' ').replace(/\s+/g, ' ').trim();
     const r0 = rules(rest);
@@ -228,7 +230,8 @@ function storeFix(speech, r) {
   if (!r || ['emergency', 'secret', 'trick', 'dont', 'cant', 'goodbye', 'hangup'].includes(r.do)) return r;
   if (/\b(hatzol|hatzal|hatzalah|shomrim|chaverim|chaveirim|911|ambulance|police|emergency)/i.test(String(speech))) return r;
   const { storeIn } = require('./rewrite');
-  const t = String(speech).toLowerCase().replace(/[?!.]+$/, '').trim();
+  // "Is Evergreen still open": still, already, yet and now are not part of the name (owner, Dec 27).
+  const t = String(speech).toLowerCase().replace(/[?!.]+$/, '').trim().replace(/ (?:still|already|yet|now|even) (open|opened|opening|closed?|closing)\b/, ' $1');
   const nm = (h) => h.name + (h.town ? ' in ' + h.town : '');
   let m = t.match(/^(?:please )?(?:call|dial|phone|ring|connect me to|(?:can|could) you (?:call|dial)|get me) (?:the )?(.{3,60}?)(?:,? not the one in [a-z ]+)?$/);
   if (m && (r.do === 'call' || r.do === 'ask')) { const h = storeIn(m[1]); if (h && (r.do === 'ask' || (m[1].trim().split(/\s+/).length >= 2 && !(h.alias && h.d > 0)))) return { do: 'call', name: nm(h) }; }
