@@ -48,6 +48,8 @@ const coreBrands = [...new Set(read('shopping/kosher-brands.csv').filter((r) => 
 sizes.shop = out('shop-data.js', "Shopping words from the owner's lists (data/shopping/; mostly Open Food Facts, ODbL). Never used to say a product is kosher.", { top, brands, coreBrands, everyday });
 
 // Community store names.
-const stores = read('community/community-stores.csv').map((r) => [norm(r.store), r.type, r.area]).filter((r) => r[0].length >= 3);
+const seenStore = new Set();
+const stores = [...read('community/community-stores.csv'), ...(fs.existsSync(path.join(D, 'community/newspaper-stores.csv')) ? read('community/newspaper-stores.csv') : [])]
+  .map((r) => [norm(r.store), r.type, r.area]).filter((r) => r[0].length >= 3 && !seenStore.has(r[0]) && seenStore.add(r[0]));
 sizes.community = out('community-data.js', "Local store names from the owner's community list (data/community/). Names only, for understanding; never a phone number.", { stores });
 console.log(sizes);

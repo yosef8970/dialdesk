@@ -189,6 +189,18 @@ function rules(speech0) {
   { const rw = require('./rewrite').rewrite(speech); if (rw) speech = rw; }
   // "reply to Bruchy saying ...": a name, never a davening word (night fixes).
   { const rp = String(speech).match(/^reply to ([a-z' ]{2,30}?) saying\b/); if (rp && !/\b(the|last|this|that|email|message)\b/.test(rp[1])) return { do: 'mailfrom', name: rp[1], reply: 1 }; }
+  // "Hatzolah number", "where is Hatzolah in Raintree", "Chaverim in Lanes Mill": the number
+  // finder for that group, never the minyan finder (owner, Dec 27). "Call Hatzolah" stays a call.
+  { const low = String(speech).toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const ORG = /\b(hatzolah|hatzola|hatzalah|hatzoloh|hatzala|shomrim|shmira|chaverim|chaveirim|misaskim|chesed shel emes|bikur cholim|tomchei shabbos)\b/;
+    const og = low.match(ORG);
+    if (og && !/^(?:please )?(?:call|dial|ring|connect me to|get me)\b/.test(low) && /^(?:where is|wheres|where s|what is|whats|what s|the|find|look up|how do i reach|how do i call|contact|number|phone)?\b.*\b(?:number|phone|where|reach|contact|in|near|around|for)\b|^\S+(?: (?:in|near|around|for) .+)?$/.test(low)) {
+      const pl = low.match(/\b(?:in|near|around|for)\s+([a-z' ]{2,40})$/);
+      const where = pl && !ORG.test(pl[1]) ? ' ' + require('./speechfix').correct(pl[1]).toLowerCase() : '';
+      return { do: 'find', name: og[1].replace(/^hatzol?a[hl]?$|^hatzala$|^hatzoloh$/, 'hatzolah') };
+    }
+    if (/^(?:where is|wheres|where s|find|is there)\s+(?:a |the )?(?:mikvah|mikveh|mick va)\b/.test(low)) { const pl = low.match(/\b(?:in|near|around)\s+([a-z' ]{2,40})$/); return { do: 'nearby', what: 'mikvah' + (pl ? ' in ' + require('./speechfix').correct(pl[1]).toLowerCase() : '') }; }
+  }
   // A chassidus or shul said by name ("Klausenburg", "minyan at Klozenburg"):
   // a shul, never a town to look up on the map or a question for the AI (owner, Dec 27).
   { const CH = /\b(?:sanz[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger)\b/;
@@ -350,7 +362,7 @@ function rulesInner(speech) {
   const heardFix = require('./speechfix').correct(speech);
   if (heardFix !== speech) {
     const r2 = rulesPass(heardFix);
-    const mail = /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech));
+    const mail = /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech)) && /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(heardFix));
     const weak = (x) => (x.do === 'ask' && x.guess) || /^(unfinished|support|book|find|shop|money|email|cant)$/.test(x.do);
     const strong = /^(minyan|zmanim|holiday|today|fast|nearby|directions|find)$/;
     const betterPlace = r2.do === r.do && r.place && r2.place && r2.place !== r.place && Object.keys(r2).join() === Object.keys(r).join();
@@ -598,6 +610,8 @@ function rules0(speech) {
     const name = t.replace(/\b(where(?:'s| is)|how(?:'s| is| are)|what(?:'s| is| are)|tell me|check|give me|price of|quote (?:for|on)|the|stocks?|shares?|share price|stock price|holding|trading|doing|today|right now|now|at|price|please|of|up|down)\b/g, ' ').replace(/[^a-z0-9&' .-]/g, ' ').replace(/\s+/g, ' ').trim();
     if (name && name.length <= 40) return { do: 'stock', name };
   }
+  // "Is Aisle 9 Market open": a store with "market" in its name, not the stock market (owner, Dec 27).
+  { const mk = t.match(/^(?:is|are|when does|when do|what time does|what time is) (?:the )?(.{2,40}?)\s?markets? (?:open|closed|close|opening|closing)\b/); if (mk && !/^(?:the|a|stock|the stock|share|bond|crypto|financial|us|american|new york)$/.test(mk[1].trim()) && mk[1].trim()) return { do: 'nearby', what: (mk[1].trim() + ' market').replace(/\bnine\b/, '9'), hours: 1 }; }
   if (/\b(stocks?|stock market|markets?|dow|s ?(and|&) ?p|nasdaq|shekels?|exchange rate|currency|dollar rate|euros?|pounds? sterling)\b/.test(t)) return { do: 'markets' };
   if (/\b(flights?|fly|airline tickets?|plane tickets?|airfare)\b/.test(t) || /\b(?:a |plane |airline )?tickets? to\b/.test(t)) {
     // "flights from Newark to Tel Aviv": fill in both cities.

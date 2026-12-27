@@ -4928,7 +4928,12 @@ function createIvr(deps) {
         log('say', { do: 'unfinished' });
         return sayWhat(s, `${ex} `, true);
       }
-      case 'find': return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
+      case 'find': {
+        // "Where is Hatzolah in Raintree", "Hatzolah number": the emergency answer (911 first, then the saved local line), never a web search (owner, Dec 27).
+        const emq = /^(hatzolah|shomrim|shmira|chaverim|chaveirim)$/.test(it.name || '') ? require('./emergency').detect(it.name) : null;
+        if (emq) return emergencyAnswer(m, emq);
+        return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
+      }
       case 'chat': return it.name ? support.key({ ...m, s: 'sr' }, sctx, '', String(it.name).replace(/\b[a-z]/g, (c) => c.toUpperCase())) : play(m, ['4', '3']);
       case 'ask': return askHeard({ ...m, s: 'asksay' }, it.q || speech, '');
       default: return sayWhat(s, 'I did not understand that. ');

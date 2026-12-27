@@ -123,6 +123,7 @@ function rewrite(text) {
   t = t.replace(/^(is|are) (.{2,40}?) (open|closed) (?:still|already|yet|now|right now|tonight|today)$/, '$1 $2 $3');
   t = t.replace(/^(?:what time|when) (?:is|does|will) (.{2,40}?) (?:opening|open|reopen|reopening|opens)(?: (?:tonight|today|after shabbos|motzei shabbos|motzi shabbos|motzoei shabbos|tomorrow))?$/, 'when does $1 open');
   t = t.replace(/^(?:where|how) is ([a-z.&' ]{2,30}?)'?s? stock (?:holding|trading|doing|at)$/, 'how is $1 stock doing');
+  if (/^(?:when is|what time is|what time s|find|any|is there)\b/.test(t)) t = t.replace(/\bmy (?:rib|ribs|reeve|reev|reave|reef)\b/, 'maariv').replace(/\bmean ?ha\b|\bmen ha\b/, 'mincha');
   // "How do I X?" asked about something Dialjet can just do: do it (night tests).
   t = t.replace(/^(?:i'?m lost,? )/, '');
   t = t.replace(/^how (?:do|can) i (?:add|put) ([a-z0-9' ]{2,40}?) (?:to|on) (?:the|my|da|de) (?:shopping )?list$/, 'add $1 to my list');
