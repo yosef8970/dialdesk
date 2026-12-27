@@ -186,7 +186,7 @@ function rulesPass(speech) {
 
 // "emails before chatzos", "open before licht bentching", "the bill due
 // before Shabbos": a zman used as a time, not a zmanim question.
-const ZMAN_AS_TIME = /\s*\b(?:before|after|by|until|till)\s+(?:chatzos|chatzot|shkia|shkiya|sunset|licht ?bentching|lichtbentching|candle ?lighting|mincha|maariv|shabbos|shabbat)\b/i;
+const ZMAN_AS_TIME = /\s*\b(?:right |just )?(?:before|after|by|until|till)\s+(?:(?:before|after)\s+)?(?:chatzos|chatzot|shkia|shkiya|sunset|licht ?bentching|lichtbentching|candle ?lighting|mincha|maariv|shacharis|plag|motzei shabbos|motzi shabbos|motzei shabbat|shabbos|shabbat|yom tov)\b/i;
 const OTHER_TOPIC = /\b(?:emails?|mail|open|bill|bills|due|pharmacy|store|stores|order|orders|package|packages|delivery|deliver|arrive|flight|taxi)\b/i;
 function rules(speech0) {
   // A word said twice ("before before") counts once.
@@ -330,6 +330,14 @@ function mailOrderRule(speech) {
   // "Can you dial Gelbstein's, not the one in Monsey": calling that store.
   m = t.match(/^(?:can you |could you |please )?(?:call|dial|ring|phone|ruf on|ruf) ([a-z0-9'&.!]+(?: [a-z0-9'&.!]+){0,4}?)(?:,? not the one in [a-z' ]+| in [a-z' ]+)?$/);
   if (m && !/^(?:a|an|the|some|any|my|me|back|home|him|her|them|someone|somebody|hatzalah|hatzolah|911|police|ambulance|shomrim|chaverim|help|it|number|numbers|book|bill|call|calls)\b/.test(m[1]) && !/^(?:taxi|cab|car|car service|ride|uber|lyft)$/.test(m[1])) return { do: 'call', name: m[1] };
+  // "Closest hardware store in Toms River, not too far", "find a grocery
+  // near Midwood", "any pizza open in Lakewood": a place nearby.
+  m = t.match(/^(?:closest|nearest|the closest|the nearest|find (?:a|an|the|me a) (?:grocery|grocery store|supermarket|pharmacy|bakery|hardware store|pizza place|pizza store|restaurant)) ?([a-z' ]{0,30}?) (?:in|near|around|by) ([a-z' ]{2,30}?)(?:,? not .*)?$/);
+  if (m) { const what = (t.match(/(grocery store|grocery|supermarket|pharmacy|bakery|hardware store|pizza place|pizza store|pizza|restaurant)/) || [])[1] || m[1]; return { do: 'nearby', what: `${what} in ${m[2]}` }; }
+  m = t.match(/^any ([a-z' ]{3,25}?) (?:open|opened)(?: now| late| tonight)?(?: (?:in|near) ([a-z' ]{2,30}))?$/);
+  if (m) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
+  // "What commands work for grocery": the help for that.
+  if (/^what (?:commands|words|things) (?:work|can i say)\b/.test(t)) return { do: 'help' };
   m = t.match(/^(?:is there|are there|where is|where'?s|find me) (?:a |an |any )?([a-z' ]{3,30}?) open(?: now| today| tonight| late| [a-z0-9' -]+)?(?: (?:in|near|around) ([a-z' ]{2,30}))?$/);
   if (m) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
   // "Is Moisha's in Midwood open half past seven", "what are Berry's hours".

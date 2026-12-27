@@ -144,3 +144,14 @@ test('6a: the greeting says how many new emails there are', async () => {
     assert.match(r.text, /You have \d+ new emails?\./);
   } finally { await srv.close(); }
 });
+
+test('"wait a second", plag and motzei Shabbos as times, nearby phrasings, help questions', () => {
+  assert.deepEqual(r('wait a second, check my emails today and the gas bill'), { do: 'email', next: 'the gas bill' });
+  assert.equal(r('what emails came in today before plag').do, 'email');
+  assert.equal(r('is Maple Pharmacy in Westgate open right after maariv').do, 'nearby');
+  assert.equal(r('any pizza open after shkia in Lakewood').do, 'nearby');
+  assert.equal(r('closest hardware store in Toms River, not too far').what, 'hardware store in toms river');
+  assert.equal(r('find a grocery near Midwood').do, 'nearby');
+  assert.equal(r('what commands work for bakery').do, 'help');
+  assert.equal(r('mincha after plag').do, 'minyan');
+});

@@ -1,6 +1,6 @@
 {
- "plain": 93.7,
- "misheard": 88.8,
+ "plain": 94.9,
+ "misheard": 89.6,
  "unasked": 0,
  "intents": {
   "email_read": {
@@ -15,13 +15,13 @@
   },
   "email_today": {
    "n": 100,
-   "plain": 93,
-   "misheard": 93
+   "plain": 98,
+   "misheard": 94
   },
   "email_reply": {
    "n": 100,
-   "plain": 97,
-   "misheard": 97
+   "plain": 99,
+   "misheard": 98
   },
   "email_send": {
    "n": 105,
@@ -30,8 +30,8 @@
   },
   "shopping_buy": {
    "n": 110,
-   "plain": 95.5,
-   "misheard": 96.4
+   "plain": 97.3,
+   "misheard": 97.3
   },
   "shopping_list_add": {
    "n": 120,
@@ -75,8 +75,8 @@
   },
   "call_business": {
    "n": 115,
-   "plain": 96.5,
-   "misheard": 70.4
+   "plain": 98.3,
+   "misheard": 72.2
   },
   "find_phone_number": {
    "n": 105,
@@ -90,13 +90,13 @@
   },
   "places_nearby": {
    "n": 140,
-   "plain": 87.1,
-   "misheard": 82.1
+   "plain": 99.3,
+   "misheard": 88.6
   },
   "store_hours": {
    "n": 110,
-   "plain": 94.5,
-   "misheard": 82.7
+   "plain": 97.3,
+   "misheard": 84.5
   },
   "flights": {
    "n": 95,
@@ -125,8 +125,8 @@
   },
   "help": {
    "n": 65,
-   "plain": 6.2,
-   "misheard": 4.6
+   "plain": 16.9,
+   "misheard": 13.8
   },
   "go_back": {
    "n": 60,
@@ -156,7 +156,7 @@
   "emergency": {
    "n": 120,
    "plain": 100,
-   "misheard": 96.7
+   "misheard": 99.2
   },
   "local_business": {
    "n": 155,
