@@ -86,7 +86,7 @@ function storeIn(text) {
 function rewrite(text) {
   let t = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/[?!.]+$/g, '').replace(/\s+/g, ' ').trim();
   if (!t) return text;
-  t = t.replace(/^(?:(?:um+|uh+|so|okay|ok|alright|hey|wait a second|wait|a second|a sec|a minute|hold on|actually|you know|listen|quick question)[ ,]+)*/, '');
+  t = t.replace(/^(?:(?:um+|uh+|okay|ok|alright|hey|wait a second|wait|a second|a sec|a minute|hold on|actually|you know|listen|quick question)[ ,]+)*/, '');
   t = t.replace(/^(?:roof|ruf|rough|ruff) on\b/, 'call');
   t = t.replace(/^(?:can|could|would|will) you (?:please )?(call|dial|phone|ring)\b/, 'call').replace(/,? not the one (?:in|on|at) [a-z ]+$/, '');
   t = t.replace(/\bshop ?right\b|\bshop rite\b/g, 'shoprite').replace(/\bon da\b/g, 'on the').replace(/,? not too far$|, close by$|, nearby$/, '');
