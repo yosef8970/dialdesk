@@ -89,7 +89,7 @@ function rewrite(text) {
   t = t.replace(/^(?:(?:um+|uh+|so|okay|ok|alright|hey|wait a second|wait|a second|a sec|a minute|hold on|actually|you know|listen|quick question)[ ,]+)*/, '');
   t = t.replace(/^(?:roof|ruf|rough|ruff) on\b/, 'call');
   t = t.replace(/^(?:can|could|would|will) you (?:please )?(call|dial|phone|ring)\b/, 'call').replace(/,? not the one (?:in|on|at) [a-z ]+$/, '');
-  t = t.replace(/\bshop ?right\b|\bshop rite\b/g, 'shoprite').replace(/\bon da\b/g, 'on the').replace(/,? not too far$|,? close by$|,? nearby$/, '').replace(/^(?:the )?(?:closest|nearest) /, 'find a ');
+  t = t.replace(/\bshop ?right\b|\bshop rite\b/g, 'shoprite').replace(/\bon da\b/g, 'on the').replace(/,? not too far$|, close by$|, nearby$/, '');
   t = t.replace(/\bhard ?wear\b/g, 'hardware').replace(/\bfarm a see\b|\bfar ma see\b/g, 'pharmacy').replace(/\bbake ree\b/g, 'bakery').replace(/\bsuper market\b/g, 'supermarket');
   t = t.replace(/\b(?:hat salad|hot salad|hot sala|hats ola|hot solo)\b/g, 'hatzolah').replace(/\b(?:have a rim|show rim|show rims|sho rim)\b/g, 'shomrim').replace(/\bchavy rim\b/g, 'chaverim');
   t = t.replace(/\b([a-z']+(?: [a-z']+){0,3}) ours\b(?= in | on |$)/, '$1 hours');
@@ -105,6 +105,7 @@ function rewrite(text) {
   const KIND = '(?:pharmacy|drug ?store|hardware store|pizza(?: place| store| shop)?|bakery|grocery(?: store)?|supermarket|gas station|bank|hospital|urgent care|post office|cafe|coffee shop|dry cleaners?|shoe store|seforim store|judaica store|mikvah?|car wash|toy store|florist|butcher|fish store|barber(?:shop)?|restaurant|store)';
   t = t.replace(new RegExp(`^(?:is there|are there|any) (?:a |an |any |some )?(${KIND})(?: that s| thats| that is)? open(?: now| today| tonight| late)?( (?:in|near|around|by) [a-z0-9 ]{2,30})?$`), 'find a $1$2');
   t = t.replace(new RegExp(`^(?:a |an |the |any )?((?:kosher |good |cheap |open )?${KIND})( (?:in|near|around|by) [a-z0-9 ]{2,30})$`), "find a $1$2");
+  t = t.replace(new RegExp(`^(?:the )?(?:closest|nearest) (${KIND})\\b`), 'find a $1');
   t = t.replace(new RegExp(`^(?:what|how) about (?:a |an |the )?(${KIND})( (?:in|near|around|by) [a-z0-9 ]{2,30})?$`), 'find a $1$2');
   if (/^(?:check|where s|wheres|where is|what about|status of) my ([a-z0-9' ]{2,30}) (?:order|odor)\b/.test(t) || /^is my ([a-z0-9' ]{2,30}) (?:order|odor) (?:ready|here|coming|done|shipped|out)\b/.test(t) || /^not (?:that|this) (?:order|one)\b.*\b(?:order|other one)\b/.test(t)) t = 'my orders';
   t = t.replace(/^(?:tell me|what'?s|what s|what is) (?:what'?s |what s |what is )?(?:due|coming due)( this week| this month| soon)?$/, 'what bills are due');
