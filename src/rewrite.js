@@ -11,13 +11,15 @@
 
 const ZW = "(?:plag(?: hamincha)?|shkia|she kia|sunset|chatzos|licht (?:bentching|benching|bentchen)|lick benching|candle ?lighting|shabbos candles|mincha|minha|maariv|my rib|shacharis|havdalah?|tzeis|motzei (?:shabbos|sha ?bus)|neitz|sunrise)";
 const TIMEW = "(?:half past [a-z]+|quarter (?:after|to|past) [a-z]+|(?:one|two|three|four|five|ten|twenty) (?:after|to|past|of) [a-z]+|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:thirty|fifteen|forty five|o clock))?(?: tonight| this evening| am| pm)?|ten (?:after|to|past) [a-z]+|noon|midnight|\\d{1,2}(?::\\d\\d)?(?: ?[ap]\\.? ?m\\.?)?)";
-const TOPIC = /\b(rain|raining|snow|snowing|weather|whether|forecast|temperature|cold|hot|e ?mails?|emails?|inbox|order|odor|delivery|deliver|arrive|package|track|bill|bills|due|reply|tell|send|pizza|pharmacy|farm a see|store|shop|open|hours|spend|spent|list|bakery|restaurant|supermarket|grocery|bank|car service|taxi|zinc)\b/;
+const TOPIC = /\b(flight|flights|fly|drive|driving|leaving|directions|rain|raining|snow|snowing|weather|whether|forecast|temperature|cold|hot|e ?mails?|emails?|inbox|order|odor|delivery|deliver|arrive|package|track|bill|bills|due|reply|tell|send|pizza|pharmacy|farm a see|store|shop|open|hours|spend|spent|list|bakery|restaurant|supermarket|grocery|bank|car service|taxi|zinc)\b/;
 const DAVEN = /\b(minyan|minyanim|daven|davening|shul|zmanim|zman)\b/;
 
 function dropZmanTime(t) {
   if (!TOPIC.test(t) || DAVEN.test(t)) return t;
   let o = t.replace(new RegExp(`\\s*,?\\s*\\b(?:right |just |only )?(?:before|after|around|by|until|till|from) (?:(?:before|after) )?${ZW}\\b(?: (?:today|tonight|tomorrow))?`, 'g'), '');
   if (/\b(open|close|closing|opening|hours)\b/.test(o)) o = o.replace(new RegExp(`\\s+(?:at |around |by |until |till |before |after )?${TIMEW}\\b`, 'g'), ' ');
+  if (/\b(flight|flights|fly)\b/.test(o)) o = o.replace(new RegExp(`\\s+(?:before|after|around|by|at|leaving at) (?:(?:before|after) )?${TIMEW}\\b`, 'g'), ' ');
+  o = o.replace(/\s+leaving at\s*$/, '');
   return o.replace(/\s+/g, ' ').trim() || t;
 }
 
@@ -84,16 +86,35 @@ function storeIn(text) {
 }
 
 function rewrite(text) {
-  let t = String(text || '').toLowerCase().replace(/[’]/g, "'").replace(/[?!.]+$/g, '').replace(/\s+/g, ' ').trim();
+  const orig = String(text || '').replace(/[’]/g, "'").replace(/[?!.]+$/g, '').replace(/\s+/g, ' ').trim();
+  let t = orig.toLowerCase();
   if (!t) return text;
-  t = t.replace(/^(?:(?:um+|uh+|okay|ok|alright|hey|wait a second|wait|a second|a sec|a minute|hold on|actually|you know|listen|quick question)[ ,]+)*/, '');
+  t = t.replace(/^(?:(?:um+|uh+|okay|ok|alright|hey|wait a second|wait a 2nd|wait|a second|a 2nd|a sec|a minute|hold on|actually|you know|listen|quick question)[ ,]+)*/, '');
+  // Names keep their capitals when nothing else changes ("Jane", "Electric Co").
+  const kept = orig.slice(orig.length - t.length), base = t;
+  t = t.replace(/^so,\s*/, '');
   t = t.replace(/^(?:roof|ruf|rough|ruff) on\b/, 'call');
   t = t.replace(/^(?:can|could|would|will) you (?:please )?(call|dial|phone|ring)\b/, 'call').replace(/,? not the one (?:in|on|at) [a-z ]+$/, '');
-  t = t.replace(/\bshop ?right\b|\bshop rite\b/g, 'shoprite').replace(/\bon da\b/g, 'on the').replace(/,? not too far$|, close by$|, nearby$/, '');
+  t = t.replace(/\bshop ?right\b|\bshop rite\b/g, 'shoprite').replace(/\bon da\b/g, 'on the').replace(/,? not too far$|, close by$|, nearby$/, '').replace(/^(find .{3,60}?),? not (?:a |an |the )?(?:big |large |huge )?[a-z ]{2,30}$/, '$1');
   t = t.replace(/\bhard ?wear\b/g, 'hardware').replace(/\bfarm a see\b|\bfar ma see\b/g, 'pharmacy').replace(/\bbake ree\b/g, 'bakery').replace(/\bsuper market\b/g, 'supermarket');
-  t = t.replace(/\b(?:hat salad|hot salad|hot sala|hats ola|hot solo)\b/g, 'hatzolah').replace(/\b(?:have a rim|show rim|show rims|sho rim)\b/g, 'shomrim').replace(/\bchavy rim\b/g, 'chaverim');
+  t = t.replace(/\b(?:hat salad|hot salad|hot sala|hats ola|hot solo)\b/g, 'hatzolah').replace(/\b(?:show rim|show rims|sho rim)\b/g, 'shomrim').replace(/\b(?:have a rim|have rim)\b/g, 'chaverim').replace(/\bchavy rim\b/g, 'chaverim');
   t = t.replace(/\b([a-z']+(?: [a-z']+){0,3}) ours\b(?= in | on |$)/, '$1 hours');
   t = t.replace(/^(?:don'?t read (?:the )?old ones,? )?(?:check|read|open) my (newest|latest|last|new|most recent) (?:email|e mail|message) (?:about|from|regarding) .{2,60}$/, 'read my $1 email');
+  // Yiddish heard as English words (owner's caller dataset).
+  t = t.replace(/\bguilt\b/g, 'gelt').replace(/\bsink gelt\b/g, 'zinc gelt').replace(/\bgive a cook (?:off|of|on)\b/g, 'gib a kuk oyf').replace(/\bshribe\b|\bshrive\b/g, 'shreib').replace(/\b(?:is|es) (?:off|of) der list\b/g, 'es oyf der list').replace(/\boff der\b/g, 'oyf der').replace(/\bmine\b(?= (?:zinc|sink|gelt|email|list))/g, 'mein');
+  if (/\bmein (?:zinc|sink) gelt\b|\bzinc gelt\b/.test(t)) t = 'my zinc balance';
+  t = t.replace(/\bgrow sorry\b|\bgrow sir y\b|\bgrocer ee\b/g, 'grocery');
+  t = t.replace(/\b(?:any |a |the )?(morning |evening |night |cheap |direct )?lights? (to|from)\b/g, (m, a, b) => `${a ? 'any ' + a : ''}flight ${b}`);
+  t = t.replace(/\bflights? to ([a-z ]{2,30}?) from ([a-z ]{2,30}?)$/, 'flight from $2 to $1');
+  if (/^(?:so )?(?:do|did) i (?:already )?have [a-z' ]{2,40} on (?:my|the) list$/.test(t)) t = "what's on my list";
+  t = t.replace(/^(track|where is) my ([a-z' ]{2,30}?) (package|order|delivery) with [a-z' ]{2,40}$/, '$1 my $2 $3');
+  t = t.replace(/^shreib es oyf der list$/, 'add it to my list');
+  t = t.replace(/^find (?:a |an )?grocery(?: store)?( near| in| around)/, 'find a supermarket$1');
+  t = t.replace(/^(?:uh |um )?how long (?:does it take |will it take |is it )?to (?:drive|get|walk|go) to ([a-z0-9' ]{2,40}?)(?: from [a-z0-9' ]{2,40})?$/, 'directions to $1');
+  t = t.replace(/^don'?t read (?:yesterday'?s |the old |old )?(?:emails?|messages?|ones),? (?:just |only )?(?:today'?s?|new ones?|the new ones?)(?: emails?)?$/, 'what emails came today');
+  t = t.replace(/^don'?t count ([a-z ]{2,30}?),? (?:just|only) ([a-z ]{2,30})$/, 'how much did i spend at $2');
+  t = t.replace(/^don'?t show (?:me )?(?:red ?-?eye|late|night|connecting) flights$/, 'find flights');
+  t = t.replace(/^don'?t read (?:me )?the delivered ones$/, 'where are my packages');
   t = replies(t).replace(/\b(i|we|you|he|she|they)'ll\b/g, '$1 will').replace(/\bi'm\b/g, 'i am');
   t = t.replace(/^(?:please )?(?:send|write) (?:an? )?(?:email|e mail|message|note|letter) to ([a-z' ]{2,30}?) (?:about|regarding|saying|that) .{2,80}$/, 'write an email to $1');
   t = t.replace(/^don'?t send (?:it|this|that|the email|the message) to ([a-z' ]{2,30}?) yet,? (?:just )?(?:save|keep) (?:it )?(?:as )?(?:a )?draft$/, 'write an email to $1');
@@ -109,8 +130,9 @@ function rewrite(text) {
   t = t.replace(new RegExp(`^(?:what|how) about (?:a |an |the )?(${KIND})( (?:in|near|around|by) [a-z0-9 ]{2,30})?$`), 'find a $1$2');
   if (/^(?:check|where s|wheres|where is|what about|status of) my ([a-z0-9' ]{2,30}) (?:order|odor)\b/.test(t) || /^is my ([a-z0-9' ]{2,30}) (?:order|odor) (?:ready|here|coming|done|shipped|out)\b/.test(t) || /^not (?:that|this) (?:order|one)\b.*\b(?:order|other one)\b/.test(t)) t = 'my orders';
   t = t.replace(/^(?:tell me|what'?s|what s|what is) (?:what'?s |what s |what is )?(?:due|coming due)( this week| this month| soon)?$/, 'what bills are due');
+  t = t.replace(/^find (?:a |an )?grocery(?: store)?\b/, 'find a supermarket');
   if (/^what commands work\b|^(?:can|could) you help me\b|^help,? what (?:can|could) you do$/.test(t)) t = 'help';
-  return t;
+  return t === base ? kept : t;
 }
 
 module.exports = { rewrite, storeIn, dropZmanTime, replies };
