@@ -189,6 +189,17 @@ function rules(speech0) {
   { const rw = require('./rewrite').rewrite(speech); if (rw) speech = rw; }
   // "reply to Bruchy saying ...": a name, never a davening word (night fixes).
   { const rp = String(speech).match(/^reply to ([a-z' ]{2,30}?) saying\b/); if (rp && !/\b(the|last|this|that|email|message)\b/.test(rp[1])) return { do: 'mailfrom', name: rp[1], reply: 1 }; }
+  // A chassidus or shul said by name ("Klausenburg", "minyan at Klozenburg"):
+  // a shul, never a town to look up on the map or a question for the AI (owner, Dec 27).
+  { const CH = /\b(?:sanz[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger)\b/;
+    const low = String(speech).toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim();
+    const m = low.match(CH);
+    if (m && low.split(' ').length <= 8 && !/\b(call|email|e mail|reply|text|tell|order|buy|news|weather|flights?|fly|directions|drive|trip|hotel)\b/.test(low)) {
+      let name = m[0].replace(/^sanz[- ]?/, '');
+      if (/^kl|^clau/.test(name)) name = 'klausenburg';
+      const pr = /\bshach|\bshac|morning/.test(low) ? 's' : /\bmin(?:cha|chah|ha)\b/.test(low) ? 'm' : /\bma ?ariv|\bmariv|\bevening/.test(low) ? 'a' : 'n';
+      return { do: 'minyan', prayer: pr, shul: name };
+    } }
   // Parks and trails, and trips to a whole state (owner, Dec 27).
   { const pk = String(speech).toLowerCase().match(/^(?:find (?:me )?|show me |look for |are there (?:any )?|any |what are (?:some |the )?(?:good )?)?(?:(?:nice |good |the best )?(?:parks?|playgrounds?|nature trails?|hiking trails?|trails|nature centers?)) (?:in|near|around|by) ([a-z' ]{2,40})$/);
     if (pk) return { do: 'outings', place: pk[1].replace(/^the /, ''), kind: '4' }; }
