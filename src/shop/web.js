@@ -886,12 +886,29 @@ ${f('emerset', `${rows}<p><button>Save emergency lines</button></p>`)}
 ${f('callsset', `<label class="sw"><input type="checkbox" name="con"${c.on ? ' checked' : ''}> <b>Turn alert calls on</b></label><label class="f">Your phone number to call <input name="cto" inputmode="tel" class="md" maxlength="20" placeholder="732 555 0100" value="${esc(shown)}"></label><p><b>Which alerts ring your phone</b></p>${boxes}<button class="big">Save</button>`)}
 <p class="muted">By phone: Email, then 8 (Account alerts), then 8 again.</p></section>`;
   }
+  // The owner's report of his own calls (V6a): what the phone heard in the
+  // last 7 days. Only on this private page; the record is deleted after 30
+  // days (src/turnlog.js).
+  async function heardCard() {
+    const T = require('../turnlog');
+    const r = T.report(await T.list(store, 7, now()));
+    if (!r.turns) return '<section class="card"><h2>How well Dialjet understood you</h2><p>No spoken turns in the last 7 days yet.</p></section>';
+    const pc = (x) => Math.round((x / r.turns) * 100);
+    const rows = r.worst.map((x) => `<li>${esc(etTime(x.t))}, ${esc(x.s)}: "${esc(x.h)}"${x.c != null ? ` <span class="muted">(sure ${Math.round(x.c * 100)}%)</span>` : ''}</li>`).join('');
+    const sc = r.screens.filter((x) => x.miss).map((x) => `<li>${esc(x.s)}: ${x.miss} of ${x.n}</li>`).join('');
+    return `<section class="card"><h2>How well Dialjet understood you</h2>
+<p>Last 7 days: ${r.turns} spoken turns. Understood ${r.understood} (${pc(r.understood)}%). Not understood ${r.missed} (${pc(r.missed)}%): ${r.heardWrong} the phone heard badly (the words came out wrong), ${r.understoodWrong} heard clearly but Dialjet did not know what to do.</p>
+${sc ? `<p><b>Screens with the most misses</b></p><ul>${sc}</ul>` : ''}
+${rows ? `<details><summary>The ${r.worst.length} turns Dialjet did not understand</summary><ul>${rows}</ul></details>` : ''}
+<p class="muted">Only your own calls. Kept 30 days, then deleted. Never kept while you say a message or type to a company's chat, and numbers are blanked.</p></section>`;
+  }
   async function accountsPage(f) { return bankSection(f); }
   async function securityPage(f) {
     const events = (await auditLog.list()).slice(0, 15);
     const stepUp = env.DIALDESK_STEPUP_HASH ? 'a separate confirmation PIN' : 'your main PIN, entered again';
     const allow = String(env.DIALDESK_ALLOWED_CALLERS || '').trim() ? 'on' : 'off (any number can try the PIN)';
     return `${await securitySection(f)}
+${await heardCard()}
 <section class="card"><h2>Phone line safety</h2><ul>
 <li>PIN: 3 wrong tries end the call and lock the line for 1, then 5, 15 and 60 minutes.</li>
 <li>Before anything is sent or ordered, and before money alerts, Dialjet asks for ${stepUp}.</li>

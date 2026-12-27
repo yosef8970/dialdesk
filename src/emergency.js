@@ -12,6 +12,13 @@ const LINES = [
 ];
 const OTHER = /\b(ambulance|emergency|nine one one|9 ?1 ?1|police|cops|poison control|poison|poisoned|paramedics?|heart attack|can t breathe|cannot breathe|not breathing|overdose|stroke|choking|bleeding badly|unconscious)\b|\bfire\b(?! ?(?:station|place|places|works|wood|island|pit|truck toy|sale|drill))/;
 
+// How the phone often mishears them (the owner's dictionary), only after
+// "call", "I need" and the like, so "hot salad" alone stays food.
+const HEARD = [
+  ['hatzalah', /^(?:please )?(?:call|get|i need|we need|need|send|connect me to|contact|i want)\s+(?:the |a )?(?:hot salad|hat salad|hot sala|hat sala|had zal ah|hatz olla|hot zolla|hats a la|hot salah|hot solo)\b/],
+  ['shomrim', /^(?:please )?(?:call|get|i need|we need|need|send|connect me to|contact|i want)\s+(?:the )?(?:show rim|show me rim|shower rim|shroom rim|show rem|show room)\b/],
+  ['chaverim', /^(?:please )?(?:call|get|i need|we need|need|send|connect me to|contact|i want)\s+(?:have a rim|have rim|have a rem|cavern|hovering)\b/],
+];
 function norm(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 
 // What was said, if it is about an emergency. On a dictation screen (an
@@ -20,7 +27,12 @@ function norm(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, '
 function detect(speech, { dictating = false } = {}) {
   const t = norm(speech);
   if (!t) return null;
-  const line = LINES.find(([, , re]) => re.test(t));
+  let line = LINES.find(([, , re]) => re.test(t));
+  if (!line) {
+    const lead = t.replace(/^(?:(?:um|uh|so|okay|ok|alright|hey|listen|actually|quick question|you know|wait a second|wait|please)\s+)+/, '');
+    const h = HEARD.find(([, re]) => re.test(lead));
+    if (h) line = LINES.find(([k]) => k === h[0]);
+  }
   const hit = line || OTHER.test(t);
   if (!hit) return null;
   if (dictating && !/^(?:please )?(?:(?:call|get|i need|we need|need|send|help|connect me to)\b.{0,30})?(?:hatzalah|hatzolah|hatzala|hatzola|shomrim|chaverim|an? ambulance|the police|police|emergency|9 ?1 ?1|nine one one)(?: please| now)?$/.test(t)) return null;

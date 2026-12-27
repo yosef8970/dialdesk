@@ -510,6 +510,20 @@ function createIvr(deps) {
       const em = require('./emergency').detect(speech, { dictating: /^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') });
       if (em) return emergencyAnswer(s, em);
     }
+    // The global words in any wording ("a dank, gut Shabbos", "take me back
+    // to the list", "stop, never mind"): turned into the words every screen
+    // already knows (owner, P1 step 3). Not while dictating or in a chat.
+    if (speech && !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '')) {
+      const g = require('./pipeline').command(speech);
+      if (g && !(g === 'goodbye' && !require('./pipeline').strongBye(speech) && /^sh/.test(s.s || ''))) { log('global', { w: g }); speech = require('./pipeline').SAY[g]; }
+    }
+    // The owner's private record of this turn (V6b), for his report.
+    if (speech && !require('./turnlog').DICTATING.test(s.s || '')) {
+      let did = 'screen';
+      if (!s.s || s.s === 'main') { try { const q = require('./intent').rules(speech); did = q.do === 'ask' && q.guess ? 'not understood' : q.do; } catch { did = 'screen'; } }
+      if (/^(goodbye|main menu|go back|cancel|repeat|slower|faster|louder|help|operator)$/.test(speech)) did = speech;
+      require('./turnlog').record(deps.store, { at: now(), screen: s.s || 'main', heard: req.SpeechResult || speech, conf: req.Confidence, did }).catch(() => {});
+    }
     // Each section's own words (src/heard.js): the first time, a word the
     // phone often mishears becomes that section's word ("school" is "shul"
     // in the minyan section). Said the same way again, the caller is asked.

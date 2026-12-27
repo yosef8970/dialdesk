@@ -140,7 +140,7 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     today: require('./today').createToday({ fetchImpl, store: (shopping && shopping.store) || null, now, log }),
     tracker: require('./track').createTracker({ apiKey: env.SHIP24_API_KEY || '', fetchImpl, store: (shopping && shopping.store) || null, now, log, limit: Number(env.DIALDESK_TRACK_LIMIT) > 0 ? Number(env.DIALDESK_TRACK_LIMIT) : 10 }),
     hasAi: !!env.ANTHROPIC_API_KEY,
-    understand: (speech) => require('./intent').understand(speech, { apiKey: env.ANTHROPIC_API_KEY || '', fetchImpl }),
+    understand: (speech) => require('./intent').understand(speech, { apiKey: env.ANTHROPIC_API_KEY || '', fetchImpl, log, cache: true }),
     log,
     now,
   });

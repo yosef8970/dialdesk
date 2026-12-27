@@ -1,0 +1,167 @@
+{
+ "plain": 82.3,
+ "misheard": 77.8,
+ "unasked": 0,
+ "intents": {
+  "email_read": {
+   "n": 120,
+   "plain": 81.7,
+   "misheard": 79.2
+  },
+  "email_from_person": {
+   "n": 115,
+   "plain": 98.3,
+   "misheard": 97.4
+  },
+  "email_today": {
+   "n": 100,
+   "plain": 62,
+   "misheard": 71
+  },
+  "email_reply": {
+   "n": 100,
+   "plain": 24,
+   "misheard": 22
+  },
+  "email_send": {
+   "n": 105,
+   "plain": 61,
+   "misheard": 56.2
+  },
+  "shopping_buy": {
+   "n": 110,
+   "plain": 95.5,
+   "misheard": 96.4
+  },
+  "shopping_list_add": {
+   "n": 120,
+   "plain": 100,
+   "misheard": 99.2
+  },
+  "shopping_list_read": {
+   "n": 95,
+   "plain": 90.5,
+   "misheard": 90.5
+  },
+  "order_status": {
+   "n": 95,
+   "plain": 51.6,
+   "misheard": 49.5
+  },
+  "package_tracking": {
+   "n": 100,
+   "plain": 96,
+   "misheard": 91
+  },
+  "zinc_balance": {
+   "n": 95,
+   "plain": 65.3,
+   "misheard": 64.2
+  },
+  "bank_balance": {
+   "n": 105,
+   "plain": 98.1,
+   "misheard": 97.1
+  },
+  "spending": {
+   "n": 100,
+   "plain": 97,
+   "misheard": 96
+  },
+  "bills_due": {
+   "n": 100,
+   "plain": 99,
+   "misheard": 95
+  },
+  "call_business": {
+   "n": 115,
+   "plain": 61.7,
+   "misheard": 37.4
+  },
+  "find_phone_number": {
+   "n": 105,
+   "plain": 99,
+   "misheard": 99
+  },
+  "directions": {
+   "n": 105,
+   "plain": 98.1,
+   "misheard": 95.2
+  },
+  "places_nearby": {
+   "n": 140,
+   "plain": 70,
+   "misheard": 61.4
+  },
+  "store_hours": {
+   "n": 110,
+   "plain": 71.8,
+   "misheard": 59.1
+  },
+  "flights": {
+   "n": 95,
+   "plain": 97.9,
+   "misheard": 89.5
+  },
+  "weather": {
+   "n": 105,
+   "plain": 97.1,
+   "misheard": 93.3
+  },
+  "news": {
+   "n": 90,
+   "plain": 94.4,
+   "misheard": 94.4
+  },
+  "markets": {
+   "n": 90,
+   "plain": 50,
+   "misheard": 50
+  },
+  "time_now": {
+   "n": 85,
+   "plain": 100,
+   "misheard": 100
+  },
+  "help": {
+   "n": 65,
+   "plain": 6.2,
+   "misheard": 4.6
+  },
+  "go_back": {
+   "n": 60,
+   "plain": 100,
+   "misheard": 100
+  },
+  "repeat": {
+   "n": 70,
+   "plain": 100,
+   "misheard": 100
+  },
+  "slower": {
+   "n": 60,
+   "plain": 100,
+   "misheard": 93.3
+  },
+  "goodbye": {
+   "n": 60,
+   "plain": 100,
+   "misheard": 98.3
+  },
+  "cancel": {
+   "n": 65,
+   "plain": 100,
+   "misheard": 100
+  },
+  "emergency": {
+   "n": 120,
+   "plain": 100,
+   "misheard": 96.7
+  },
+  "local_business": {
+   "n": 155,
+   "plain": 74.2,
+   "misheard": 43.2
+  }
+ }
+}

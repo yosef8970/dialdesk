@@ -184,9 +184,55 @@ function rulesPass(speech) {
   return r;
 }
 
-function rules(speech) {
+function rules(speech0) {
+  const speech = require('./pipeline').misheard(speech0);
+  // A Yiddish sentence ("koyf challah un grape juice") is turned into
+  // English first (owner, P1 step 1).
+  if (require('./pipeline').hasYiddish(speech)) { const r0 = rulesMain(require('./pipeline').clean(speech)); if (!(r0.do === 'ask' && r0.guess)) return r0; }
+  const r = rulesMain(speech);
+  // Yiddish wordings and lead or tail words ("bees", "nu"): tried when the
+  // sentence as heard was not understood (owner, P1 step 1).
+  if (r.do === 'ask' && r.guess) {
+    const cl = require('./pipeline').clean(speech);
+    if (cl && cl !== String(speech).toLowerCase().replace(/[.!?]+$/, '').trim()) { const r2 = rulesMain(cl); if (!(r2.do === 'ask' && r2.guess)) return r2; }
+  }
+  return r;
+}
+
+function rulesMain(speech) {
   const sf = safety(speech);
+  // "Don't read the old ones, just the new email": "don't" is no only when
+  // it is the whole request (tester V7); otherwise the rest is the request.
+  if (sf && sf.do === 'dont') {
+    const m = String(speech).match(/^[^,]*?\b(?:don'?t|do not)\b[^,]*?(?:,\s*|\s+(?=just\b|only\b|but\b|instead\b))(?:(?:just|only|but|instead)\s+)?(.{3,})$/i);
+    if (m && !/^(please|thanks|thank you|ok|okay)$/i.test(m[1].trim())) { const r2 = rules(m[1].replace(/\s+instead\s*$/i, '')); if (r2.do !== 'ask' && r2.do !== 'dont') return r2; }
+  }
   if (sf) return sf;
+  // "Is my order ready before shkia", "pizza open after plag": a zman that
+  // only says when does not make it a zmanim question (tester V7).
+  const whenZ = /\s*\b(?:before|after|until|by|at|around)\s+(?:before\s+|after\s+)?(?:shkia|plag(?: hamincha)?|chatzos|mincha|maariv|shabbos|candle lighting|havdalah|tzeis|sunset|sunrise|netz)\b|\s*\bmotzei shabbos\b/gi;
+  const r00 = whenZ.test(String(speech)) ? rulesInner(speech) : null;
+  whenZ.lastIndex = 0;
+  if (r00 && !['ask', 'zmanim', 'minyan'].includes(r00.do)) return r00;
+  if (r00) {
+    const rest = String(speech).replace(whenZ, ' ').replace(/\s+/g, ' ').trim();
+    if (rest.split(' ').length >= 2 && /\b(order|package|pizza|open|close|reply|email|bill|tuition|drive|flight|store|deliver|delivery|send|call|restaurant|pharmacy|bakery|arrive|coming|rain|snow|weather|forecast|balance|bank)\b/i.test(rest)) {
+      const r2 = rulesInner(rest);
+      if (r2.do !== 'ask' && r2.do !== 'zmanim') return r2;
+    }
+  }
+  // "Check my Verizon bill, don't pay it": the part before ", don't".
+  const tailDont = String(speech).match(/^(.{6,}?),\s*(?:but )?(?:don'?t|do not)\b.*$/i);
+  if (tailDont) { const r2 = rulesInner(tailDont[1]); if (r2.do !== 'ask') return r2; }
+  // "Track my package with Shabbos candles": the candles are an item here.
+  if (/\b(shabbos|yahrzeit|havdalah|yom tov) candles\b/i.test(String(speech)) && /\b(track|package|order|list|buy|add|cart|price)\b/i.test(String(speech))) {
+    const r2 = rulesInner(String(speech).replace(/\b(shabbos|yahrzeit|havdalah|yom tov) candles\b/gi, 'candles'));
+    if (r2.do !== 'ask') return JSON.parse(JSON.stringify(r2).replace(/\bcandles\b/, (m) => (String(speech).match(/\b(shabbos|yahrzeit|havdalah|yom tov) candles\b/i) || [m])[0]));
+  }
+  return rulesInner(speech);
+}
+
+function rulesInner(speech) {
   // Known mishearings changed to the main form (owner, V5). The corrected
   // sentence is used only when it is understood better: a phrase that
   // already works ("emails from Yakov") is never changed.
@@ -264,6 +310,7 @@ function rules(speech) {
       if (item.split(' ').length <= 6 && item.length >= 2) return { do: 'shop', item, ...(cheap ? { sort: 'cheap' } : {}), ...(under ? { under: Number(under[1]) } : {}) };
     }
   }
+  if (r.do === 'ask' && r.guess) { const ev = require('./pipeline').everyday(speech); if (ev) return ev; }
   if (r.do !== 'ask' || !r.guess) return r;
   const t = String(speech || '').toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ').trim();
   const fixed = closeMatch(t);
@@ -628,7 +675,20 @@ function alertKind(t) {
 const KINDS = ['repeat', 'balance', 'bill', 'sites', 'alerts', 'orders', 'nearby', 'minyan', 'zmanim', 'call', 'packages', 'mailfrom', 'mailq', 'bestprice', 'today', 'main', 'weather', 'news', 'markets', 'stock', 'invest', 'outings', 'flights', 'car', 'directions', 'money', 'letter', 'writemail', 'agent', 'support', 'fast', 'shop', 'chat', 'book', 'email', 'find', 'ask', 'help', 'hangup'];
 
 // The AI, only for a sentence the rules did not place.
-async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}) {
+// The AI as a parser only (owner, P1 step 4): it sorts a sentence the
+// word rules could not place into one of Dialjet's kinds, as JSON. Code
+// does the rest. Falls back to the rules after 1.5 seconds; answers are
+// cached; each call logs its cost (Haiku: $0.10 in, $0.50 out per million
+// tokens).
+const AI_CACHE = new Map();
+async function aiIntent(speech, opts = {}) {
+  const key = String(speech || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (opts.cache && AI_CACHE.has(key)) return AI_CACHE.get(key);
+  const r = await aiIntentCall(speech, opts);
+  if (opts.cache && r !== undefined) { if (AI_CACHE.size > 300) AI_CACHE.delete(AI_CACHE.keys().next().value); AI_CACHE.set(key, r); }
+  return r || null;
+}
+async function aiIntentCall(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutMs = 1500, log = () => {} } = {}) {
   if (!apiKey) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -636,19 +696,23 @@ async function aiIntent(speech, { apiKey, fetchImpl = globalThis.fetch, timeoutM
     const body = {
       model: 'claude-haiku-5-5', max_tokens: 120,
       thinking: { type: 'disabled' },
-      system: `A caller on a phone menu said one sentence. Pick what they want. Reply with JSON only: {"do": one of ${JSON.stringify(KINDS)}, "place": "...", "name": "...", "prayer": "s|m|a|n", "ask": "last|reply|any|about", "about": "..."}. "mailq" is a question about the caller's own email from one person or company: "name" is who, "ask" is last (when did they write), reply (did they answer my email), any (did they write at all), about (what did they write about "about"). "call" is a person or business to phone; "find" is looking up a phone number; "ask" is any question to answer from the web. "orders" is the caller's own shopping orders. "nearby" is a kind of store or place near the caller (put it in "name"). "help" is asking what the choices are. For "minyan", "name" is the shul's name if one was said (speech may hear "shul" as "school"). Leave out fields that do not apply.`,
+      system: `A caller on a phone menu said one sentence. Pick what they want. Reply with JSON only: {"do": one of ${JSON.stringify(KINDS)}, "place": "...", "name": "...", "prayer": "s|m|a|n", "ask": "last|reply|any|about", "about": "...", "confidence": 0 to 1, "second": "a second request in the same sentence, or empty"}. You only sort the request; you never answer it, and you never dial, send or order anything. "mailq" is a question about the caller's own email from one person or company: "name" is who, "ask" is last (when did they write), reply (did they answer my email), any (did they write at all), about (what did they write about "about"). "call" is a person or business to phone; "find" is looking up a phone number; "ask" is any question to answer from the web. "orders" is the caller's own shopping orders. "nearby" is a kind of store or place near the caller (put it in "name"). "help" is asking what the choices are. For "minyan", "name" is the shul's name if one was said (speech may hear "shul" as "school"). Leave out fields that do not apply.`,
       messages: [{ role: 'user', content: String(speech).slice(0, 300) }],
     };
     const post = (b) => fetchImpl('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(b) });
     let r = await post(body);
     if (r.status === 400) { const { thinking, ...b2 } = body; r = await post(b2); }
-    if (!r.ok) return null;
+    if (!r.ok) return undefined;
     const j = await r.json();
+    const u = j.usage || {};
+    if (u.input_tokens != null) log('ai-parse', { in: u.input_tokens, out: u.output_tokens, usd: Math.round(((u.input_tokens || 0) * 0.1 + (u.output_tokens || 0) * 0.5) / 1e4) / 100 });
     const text = ((j.content || []).find((c) => c.type === 'text') || {}).text || '';
     const o = JSON.parse((text.match(/\{[\s\S]*\}/) || ['{}'])[0]);
     if (!KINDS.includes(o.do)) return null;
+    // Unsure: the caller is asked again instead of guessing (owner, P1 step 6).
+    if (typeof o.confidence === 'number' && o.confidence < 0.5) return null;
     return { do: o.do, ask: /^(last|reply|any|about)$/.test(o.ask) ? o.ask : (o.do === 'mailq' ? 'last' : undefined), about: String(o.about || '').slice(0, 40), what: o.do === 'nearby' ? String(o.name || '').slice(0, 60) : undefined, place: String(o.place || '').slice(0, 60), name: String(o.name || '').slice(0, 60), prayer: /^[smna]$/.test(o.prayer) ? o.prayer : 'n' };
-  } catch { return null; } finally { clearTimeout(timer); }
+  } catch { return undefined; } finally { clearTimeout(timer); }
 }
 
 // A question about the caller's own things or a menu topic ("do I have
