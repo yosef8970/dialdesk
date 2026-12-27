@@ -29,7 +29,8 @@ const bodies = (srv, host) => srv.calls.filter((x) => x.url.includes(host)).map(
 // Run a test with Google Maps results only (our checked list set aside).
 const noCurated = (fn) => async () => {
   const list = require('../src/outings-data').PLACES; const saved = list.splice(0);
-  try { await fn(); } finally { list.push(...saved); }
+  const trips = require('../src/outings').TRIPS; const savedT = trips.splice(0);
+  try { await fn(); } finally { list.push(...saved); trips.push(...savedT); }
 };
 
 test('maps menu, then directions between two ZIP codes with a short summary', () => withServer(async (srv) => {
@@ -436,4 +437,22 @@ test('outings: the checked list comes first, with its source, never Google guess
   assert.match(r.text, /says Been There Done That Trips/);
   assert.match(r.text, /1 of \d+\. Ocean County Park, outdoors\..*Free, says Been There Done That Trips\./);
   assert.doesNotMatch(r.text, /kosher food on site/i);
+}));
+
+test('outings: trip guide places near Lakewood, and key 9 reads what the guide says, with the year and "call before you go"', () => withServer(async (srv) => {
+  const { curatedNear, TRIPS } = require('../src/outings');
+  assert.ok(TRIPS.length > 200, 'trip guide list is loaded');
+  for (const t of TRIPS) assert.ok(t.name && Number.isFinite(t.lat) && Number.isFinite(t.lng) && t.src && /^\d{4}$/.test(t.year), t.name);
+  const near = curatedNear(40.08, -74.2, {});
+  assert.equal(near[0].name, 'Ocean County Park');
+  assert.ok(near.some((p) => p.year), 'trip guide places come after our own list');
+  const c = await login(srv);
+  await c.press('2'); await c.press('2'); await c.press('08701');
+  await c.press('1'); await c.press('4');
+  let r = await c.press('1');
+  for (let i = 0; i < 6 && !/For what the guide says about it, press 9/.test(r.text); i++) r = await c.press('4');
+  assert.match(r.text, /It is in The (Voice of Lakewood|Monsey View) trip guide, .* 20\d\d\. For what the guide says about it, press 9\./);
+  r = await c.press('9');
+  assert.match(r.text, /trip guide, .* says: /);
+  assert.match(r.text, /Prices and hours change, so call before you go\./);
 }));
