@@ -57,4 +57,30 @@ sizes.shop = out('shop-data.js', "Shopping words from the owner's lists (data/sh
 const seenStore = new Set();
 const stores = [...read('community/community-stores.csv'), ...read('community/newspaper-stores.csv')].map((r) => [norm(r.store), r.type, r.area]).filter((r) => r[0].length >= 3 && !seenStore.has(r[0] + '|' + norm(r[2])) && seenStore.add(r[0] + '|' + norm(r[2])));
 sizes.community = out('community-data.js', "Local store names from the owner's community list (data/community/). Names only, for understanding; never a phone number.", { stores });
+
+// Trips from the frum trip guides (data/community/trip-directory.csv: The Voice, The Monsey View).
+// Each gets a map point from its ZIP code (or its town), so the outings menu can offer it near the caller.
+if (fs.existsSync(path.join(D, 'community/trip-directory.csv'))) {
+  const zips = {}; const towns = {};
+  for (const l of require('../src/zipdata').split('\n')) { const [z, la, lo, c, st] = l.split('|'); if (!z) continue; zips[z] = [Number(la), Number(lo)]; const k = `${norm(c)}|${st}`; if (!towns[k]) towns[k] = [Number(la), Number(lo)]; }
+  const IN = /\b(indoor|museum|aquarium|bowling|arcade|trampoline|escape|science|planetarium|skating|ice rink|play ?(area|center|space|room)|laser|pottery|glass|crayola|mall|bounce|climb)\b/i;
+  const OUT = /\b(park|zoo|farm|trail|garden|beach|boardwalk|golf|marina|boat|ferry|nature|orchard|kart|lake|forest|reserve|falls|stables|mountain|ranch|hike|hiking)\b/i;
+  const trips = [];
+  for (const r of read('community/trip-directory.csv')) {
+    const a = r.address || '';
+    const z = (a.match(/\b(\d{5})\b(?!.*\b\d{5}\b)/) || [])[1];
+    let pt = z && zips[z];
+    if (!pt) { const m = a.match(/,\s*([A-Za-z .'-]+),\s*(NY|NJ|PA|CT|MA|MD|DE|VT|NH|ME|VA)\b/); if (m) pt = towns[`${norm(m[1])}|${m[2]}`]; }
+    if (!pt) continue;
+    const t = `${r.name} ${r.details}`;
+    const type = IN.test(t) && OUT.test(t) ? 'both' : IN.test(t) ? 'indoor' : OUT.test(t) ? 'outdoor' : '';
+    const ages = /toddler|little kids|preschool|ages 2|babies/i.test(t) ? 'little' : /\bteen/i.test(t) ? 'teens' : '';
+    const year = (r.date || '').slice(0, 4);
+    const src = `${r.source.replace(/ website$/, '').replace(/ - Excursions$/, '')} trip guide, ${r.guide.replace(/\s*\d{4}$/, '')} ${year}`.replace(/\s+/g, ' ');
+    const town = (a.match(/,\s*([A-Za-z .'-]+),\s*[A-Z]{2}\b/) || [])[1] || '';
+    trips.push({ name: r.name, q: `${r.name} ${town}`.trim(), lat: pt[0], lng: pt[1], type, cost: /^\s*free\b/i.test(r.price) ? 'free' : r.price ? 'paid' : '', ages, notes: [], src, url: r.website || '',
+      phone: r.phone || '', address: a, details: r.details || '', hours: r.hours || '', price: r.price || '', agesText: r.ages || '', drive: r.drive_from_lakewood || '', drive3: r.drive_monsey_bp_wmsbg || '', year });
+  }
+  sizes.trips = out('trips-data.js', 'Trips from frum trip guides (data/community/trip-directory.csv). Prices and hours are as the guide printed them: say the year and to call first.', trips);
+}
 console.log(sizes);
