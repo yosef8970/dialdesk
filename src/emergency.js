@@ -9,6 +9,9 @@ const LINES = [
   ['hatzalah', 'Hatzalah', /\b(hatzalah|hatzolah|hatzala|hatzola|hatzoloh|hatsalah|hatsala|hotzalah|hatzalla)\b/],
   ['shomrim', 'Shomrim', /\b(shomrim|shomrem)\b/],
   ['chaverim', 'Chaverim', /\b(chaverim|chaveirim|haverim)\b/],
+  // Bereavement lines (owner's checked directory, Dec 27): not 911.
+  ['misaskim', 'Misaskim', /\b(misaskim|misaskem)\b/],
+  ['cse', 'Chesed Shel Emes', /\bchesed shel emes\b/],
 ];
 const OTHER = /\b(ambulance|emergency|nine one one|9 ?1 ?1|police|cops|poison control|poison|poisoned|paramedics?|heart attack|can t breathe|cannot breathe|not breathing|overdose|stroke|choking|bleeding badly|unconscious)\b|\bfire\b(?! ?(?:station|place|places|works|wood|island|pit|truck toy|sale|drill))/;
 
@@ -47,12 +50,12 @@ function usNumber(v) {
 async function lines(store) {
   const v = store ? await store.get(KEY).catch(() => null) : null;
   const out = {};
-  for (const [k] of LINES) if (v && v[k] && usNumber(v[k].n) && v[k].ok) out[k] = { n: usNumber(v[k].n), ok: true };
+  for (const [k] of LINES.slice(0, 3)) if (v && v[k] && usNumber(v[k].n) && v[k].ok) out[k] = { n: usNumber(v[k].n), ok: true };
   return out;
 }
 async function save(store, v) {
   const out = {};
-  for (const [k] of LINES) if (v[k] && usNumber(v[k].n) && v[k].ok) out[k] = { n: usNumber(v[k].n), ok: true };
+  for (const [k] of LINES.slice(0, 3)) if (v[k] && usNumber(v[k].n) && v[k].ok) out[k] = { n: usNumber(v[k].n), ok: true };
   await store.set(KEY, out);
   return out;
 }

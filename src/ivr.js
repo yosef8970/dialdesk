@@ -541,7 +541,7 @@ function createIvr(deps) {
     // Emergencies first, on every screen, before anything else (owner, T32).
     if (speech && s.s !== 'emerg') {
       const em = require('./emergency').detect(speech, { dictating: /^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') });
-      if (em) return emergencyAnswer(s, em);
+      if (em) return emergencyAnswer(s, { ...em, said: speech });
       const rd = !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') && require('./emergency').roadside(speech);
       if (rd) return emergencyAnswer(s, rd);
     }
@@ -1202,8 +1202,24 @@ function createIvr(deps) {
       if (deps.store) await deps.store.set(DIALC_KEY(back), { back, d: saved[pick].n.slice(2), name, before: '', cost: '', cid: '' }, 600).catch(() => {});
       return menu({ ...back, s: 'dialc', n: 0, kq: undefined }, `${em.road ? 'Chaverim can help with that.' : E.SAY} To be connected to ${name}, the number you saved, press 1. To go back, press star.`, { input: 'dtmf', numDigits: 1, timeout: 8 });
     }
-    const how = em.line ? ` Dialjet does not have a ${em.name} number. You can save your local ${em.name} number on your website, on the Alerts page.` : '';
-    if (em.road) return menu({ ...back, s: 'main' }, `Chaverim can help with that. Dialjet does not have a Chaverim number. You can save your local Chaverim number on your website, on the Alerts page. If anyone is in danger, hang up and dial 9 1 1. To go back, press star.`, START_OPTS());
+    // No number saved: the owner's checked directory, by the place the caller
+    // named or by home (T32, Dec 27). 911 is always said first, except for a
+    // bereavement line; the call is made only on key 1.
+    const D = require('./emergency-directory');
+    const row = em.line ? D.pick(em.line, { said: em.said, lat: cfg.homeLat, lng: cfg.homeLng }) : null;
+    if (row) {
+      const grief = /^(misaskim|cse)$/.test(row.kind);
+      const first = grief ? '' : (em.road ? 'Chaverim can help with that. If anyone is in danger, hang up and dial 9 1 1. ' : E.SAY + ' ');
+      const shab = row.noShabbos ? ' They do not answer on Shabbos.' : '';
+      log('emergency', { step: 'directory', kind: row.kind });
+      if (cfg.connect && !row.ca) {
+        if (deps.store) await deps.store.set(DIALC_KEY(back), { back, d: row.n, name: row.name, before: '', cost: '', cid: '' }, 600).catch(() => {});
+        return menu({ ...back, s: 'dialc', n: 0, kq: undefined }, `${first}${row.name}: ${D.sayNumber(row.n)}.${shab} To be connected now, press 1. To go back, press star.`, { input: 'dtmf', numDigits: 1, timeout: 8 });
+      }
+      return menu({ ...back, s: 'main' }, `${first}${row.name}: ${D.sayNumber(row.n)}.${shab} Again: ${D.sayNumber(row.n)}. To go back, press star.`, START_OPTS());
+    }
+    const how = em.line ? ` Dialjet does not have a checked ${em.name} number for your area. You can save your local ${em.name} number on your website, on the Alerts page.` : '';
+    if (em.road) return menu({ ...back, s: 'main' }, `Chaverim can help with that. Dialjet does not have a checked Chaverim number for your area. You can save your local Chaverim number on your website, on the Alerts page. If anyone is in danger, hang up and dial 9 1 1. To go back, press star.`, START_OPTS());
     return menu({ ...back, s: 'main' }, `${E.SAY}${how} To go back, press star.`, START_OPTS());
   }
   // The owner's private gemach list and shiur lines (D4, D5g): one number

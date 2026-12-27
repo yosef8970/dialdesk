@@ -25,7 +25,7 @@ test('T32: the phone says to dial 9 1 1, and offers only a saved, checked line, 
   try {
     const c = new Call(srv); c.classic = false; c.autoDial = false; await c.dial(); await c.press(PIN);
     let r = await c.sayWords('call hatzalah', 0.9);
-    assert.match(r.text, /^If this is an emergency, hang up now and dial 9 1 1\. Dialjet does not have a Hatzalah number/);
+    assert.match(r.text, /^If this is an emergency, hang up now and dial 9 1 1\. Dialjet does not have a (?:checked )?Hatzalah number/);
     assert.doesNotMatch(r.xml, /<Dial/);
     await E.save(srv.store, { hatzalah: { n: '732 555 0199', ok: true } });
     const c2 = new Call(srv); c2.classic = false; c2.autoDial = false; await c2.dial(); await c2.press(PIN);
@@ -68,5 +68,30 @@ test('V4: "today" near midnight in New York, and "Trump Account" finds "Trump Ac
       assert.match(r.text, /^Not today\. The last one from Trump Accounts came last night at 11:50 PM: Last chance to contribute/, said);
       assert.match(r.text, /To hear it, press 1\./);
     }
+  } finally { await srv.close(); }
+});
+
+// Owner's checked directory (Dec 27): only rows checked on the
+// organization's own page; the area named first, then home; never a guess.
+test('T32: checked directory by area, 911 first, key 1 to connect', { timeout: 60000 }, async () => {
+  const D = require('../src/emergency-directory');
+  assert.equal(D.pick('shomrim', { said: 'i need shomrim in boro park' }).name, 'Boro Park Shomrim');
+  assert.equal(D.pick('hatzalah', { said: 'hatzalah', lat: 40.08, lng: -74.21 }).name, 'Hatzolah of Central Jersey');
+  assert.equal(D.pick('hatzalah', { said: 'hatzalah in passaic' }), null, 'Passaic-Clifton is marked WRONG: no number');
+  assert.equal(D.pick('shomrim', { said: 'shomrim in lakewood' }), null, 'Lakewood Shomrim is not confirmed: no number');
+  assert.equal(D.pick('chaverim', { said: 'i need chaverim in pine river' }), null, 'a place no checked row covers: no number from home');
+  assert.equal(D.pick('hatzalah', { said: 'hatzalah' }), null, 'no place and no home: no number');
+  assert.ok(D.DIR.every((d) => /^\d{10}$/.test(d.n)));
+  const store = createMemoryStore();
+  const srv = await startServer({ ANTHROPIC_API_KEY: '' }, { store });
+  try {
+    const c = new Call(srv); c.classic = false; c.autoDial = false; await c.dial(); await c.press(PIN);
+    let r = await c.sayWords('I need Shomrim in Boro Park', 0.9);
+    assert.match(r.text, /^If this is an emergency, hang up now and dial 9 1 1\. Boro Park Shomrim: 7 1 8, 8 7 1, 6 6 6 6\./);
+    assert.doesNotMatch(r.xml, /<Dial/);
+    if (/press 1/.test(r.text)) { r = await c.press('1'); assert.match(r.xml, /<Dial[\s\S]*7188716666/); }
+    const c2 = new Call(srv); c2.classic = false; c2.autoDial = false; await c2.dial(); await c2.press(PIN);
+    r = await c2.sayWords('call misaskim', 0.9);
+    assert.match(r.text, /^Misaskim: 7 1 8, 8 5 4, 4 5 4 8\./, 'a bereavement line: no 911 sentence');
   } finally { await srv.close(); }
 });
