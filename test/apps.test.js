@@ -60,3 +60,24 @@ test('App Center: only plain https addresses; names are escaped; limits and add 
   await s.go({ a: 'appback' });
   assert.match(await s.go({ p: 'apps' }), /google\.com\/maps/);
 });
+
+test('App Center: well-known apps and banks add in one click, only for that owner', async () => {
+  const a = site('48291573'); const b = site('59302684');
+  await a.login(); await b.login();
+  await a.go({ a: 'appadd', name: 'Chase', url: 'https://www.chase.com/' });
+  const pa = await a.go({ p: 'apps' });
+  assert.match(pa, /class="appt" href="https:\/\/www\.chase\.com\/"/);
+  assert.doesNotMatch(pa, /aria-label="Add Chase"/, 'not offered twice');
+  const pb = await b.go({ p: 'apps' });
+  assert.doesNotMatch(pb, /class="appt" href="https:\/\/www\.chase\.com\/"/);
+  assert.match(pb, /aria-label="Add Chase"/);
+  assert.doesNotMatch(pa, /cloud phone/i);
+});
+
+test('public /apps page: safe https links, all of them, and the Worker serves it', async () => {
+  const { CATALOG } = require('../src/shop/appcatalog');
+  const html = await site('48291573').go({ p: 'web-apps' });
+  assert.match(html, /Well-known apps on your computer/);
+  for (const [, rows] of CATALOG) for (const [n, u] of rows) { assert.ok(apps.cleanUrl(u), u); assert.ok(html.includes(`href="${u}" target="_blank" rel="noopener noreferrer"`), n); }
+  assert.match(require('../src/worker-code').workerCode('https://example.twil.io'), /"\/apps":"web-apps"/);
+});
