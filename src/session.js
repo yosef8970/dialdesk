@@ -70,4 +70,13 @@ function checkPin(pin, stored) {
   return got.length === want.length && crypto.timingSafeEqual(got, want);
 }
 
-module.exports = { encode, decode, hashPin, checkPin, parsePinHash, IDLE_MS, ABSOLUTE_MS };
+// The short PIN (owner, 6e): exactly 4 digits, against its own hash.
+function checkPin4(pin, stored) {
+  if (!/^\d{4}$/.test(String(pin || ''))) return false;
+  const p = parsePinHash(stored);
+  if (!p) return false;
+  const got = crypto.scryptSync(String(pin), p.salt, 32, scryptOpts(p.n));
+  const want = Buffer.from(p.h, 'hex');
+  return got.length === want.length && crypto.timingSafeEqual(got, want);
+}
+module.exports = { checkPin4, encode, decode, hashPin, checkPin, parsePinHash, IDLE_MS, ABSOLUTE_MS };

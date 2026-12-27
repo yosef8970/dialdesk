@@ -479,6 +479,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       return ctx.menu({ ...base(s), s: 'sh' }, whyNot(r) + ' Nothing was ordered. ' + HOME);
     }
     const n = r.placed.length;
+    if (ctx.act && n) ctx.act(s, 'order');
     const failed = r.failed.length ? ` The ${names(r.failed)} order did not go through.` : '';
     return ctx.menu({ ...base(s), s: 'sh' }, `${practice()}Done. ${n === 1 ? 'Your order was' : `${n} orders were`} sent.${failed} To hear how it is going, press 3 for your orders. ` + HOME);
   }

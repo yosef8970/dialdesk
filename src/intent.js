@@ -196,7 +196,27 @@ function rules(speech0) {
     const cl = require('./pipeline').clean(speech);
     if (cl && cl !== String(speech).toLowerCase().replace(/[.!?]+$/, '').trim()) { const r2 = rulesMain(cl); if (!(r2.do === 'ask' && r2.guess)) return slots(r2); }
   }
-  return slots(firstOfTwo(speech, r));
+  return slots(firstOfTwo(speech, lastTry(speech, r)));
+}
+
+// Plain requests the rules above miss (tester T14, T16, T18, T34, T35).
+function lastTry(speech, r) {
+  const t = String(speech || '').toLowerCase().replace(/[?.!]+$/, '').trim();
+  if (r.do === 'shop' && r.item) {
+    // "challah and grape juice for Shabbos": the occasion is not an item.
+    const item = String(r.item).replace(/\s+for (?:shabbos|shabbat|yom tov|the weekend|pesach|sukkos|purim|chanukah|tonight|tomorrow|the kids)$/i, '').trim();
+    const parts = item.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).filter(Boolean);
+    const out = { ...r, item };
+    if (parts.length > 1 && parts.length <= 8 && parts.every((x) => x.split(' ').length <= 4) && !/^(salt and pepper|mac(?:aroni)? and cheese|half and half)$/.test(item)) out.items = parts;
+    return out;
+  }
+  if (!(r.do === 'ask' && r.guess)) return r;
+  if (/^(?:what'?s|whats|what is) new(?: today)?$|^(?:any|the latest) news$/.test(t)) return { do: 'news' };
+  const gift = t.match(/\b(?:a )?(?:gift|present)\b.*?(?:under|less than|below|up to) \$?(\d{1,4})(?: dollars?)?/);
+  if (gift) return { do: 'shop', item: t.replace(/^(?:i'?m |i am )?(?:looking for|i need|find me|get me) /, '').replace(/\s+(?:under|less than|below|up to) .*$/, '').trim(), max: Number(gift[1]) };
+  const near = t.match(/^(?:find|is there|where is|where'?s)(?: me)? (?:a|an|the)? ?([a-z' ]{3,30}?) (?:on|near|by|around) ((?:\d+(?:st|nd|rd|th)|[a-z]+) (?:avenue|ave|street|st|road|rd|boulevard|blvd|parkway))$/);
+  if (near) return { do: 'nearby', what: `${near[1]} on ${near[2]}` };
+  return r;
 }
 
 // Two requests in one sentence ("check Apple and my bank balance", "tell me
@@ -269,6 +289,8 @@ function rulesMain(speech) {
 function gemachRule(speech) {
   const t = String(speech || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (/\b(shiurim|shiur) (line|lines|by phone|on the phone)\b|\b(connect me to|call|dial) (a |the )?shiur( line)?\b|\b(kol haloshon|kol halashon|torah anytime|chazak line)\b/.test(t)) return { do: 'shiur' };
+  // Messages other callers left on his line (owner, 7d).
+  if (/^(?:(?:play|hear|check|get|read|any|do i have any)\s+)?(?:my\s+)?(?:new\s+)?(?:voice ?mails?|voice messages?|phone messages?|messages on (?:my|the) line)$/.test(t)) return { do: 'vm' };
   if (/\b(gemach|gemachs|gmach|gemacht|g mach|gamach|gemah)\b/.test(t)) return { do: 'gemach', q: t };
   const b = t.match(/^(?:where can i |can i |i need to |i want to |who can i )?borrow (?:a |an |some )?(.{3,40})$/);
   if (b) return { do: 'gemach', q: b[1] };

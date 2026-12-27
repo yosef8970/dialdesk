@@ -204,7 +204,21 @@ function createIvr(deps) {
     return T.response(T.gather(speak(state, text), { action: url(keysOnly && (extra.input || 'dtmf') === 'dtmf' && (extra.numDigits ?? 1) === 1 && /press \d/i.test(text) && !NO_BACK.test(state.s || '') ? { ...state, gk: 1 } : state), numDigits: extra.numDigits ?? 1, timeout: extra.timeout ?? 6, finishOnKey: extra.finishOnKey, actionOnEmptyResult: true, input: extra.input, speechTimeout: extra.speechTimeout, hints: extra.hints, speechKind: extra.speechKind, long: extra.long, hebrew: extra.hebrew, quick: extra.quick }), ...backup);
   }
 
+  // The website's call log (owner, 7e): only the kind of thing done.
+  const act = (s, kind) => {
+    if (!(deps.store && s && s.c && s.auth)) return;
+    Promise.resolve().then(() => require('./activity').record(deps.store, { call: s.c, start: s.st, at: now(), kind })).catch(() => {});
+    // Owner, 6f (off by default): a short email when a call did something.
+    // Only what was done and when, nothing more.
+    const what = { order: 'An order was placed', sent: 'An email was sent', letter: 'A letter or fax was sent' }[kind];
+    if (what && deps.gmail && deps.gmail.send) Promise.resolve().then(async () => {
+      const b = await require('./voicemail').box(deps.store);
+      const r = (await deps.store.get('recap').catch(() => null)) || {};
+      if (r.on && b.email) await deps.gmail.send(b.email, 'Dialjet: ' + what.toLowerCase(), `${what} from your Dialjet line, ${require('./voicemail').when(now())}. Your website's Call log shows each call.`);
+    }).catch(() => {});
+  };
   function goodbye(state, text = 'Goodbye.') {
+    act(state, 'end');
     return T.response(speak(state || {}, text), T.hangup());
   }
 
@@ -382,6 +396,16 @@ function createIvr(deps) {
 
     if (cfg.kill) return goodbye(st, 'Dialjet is turned off right now. Goodbye.');
     if (st.s === 'pin') return pinStep(st, digits, String(req.From || ''));
+    if (st.s === 'vmrec' && !st.auth) {
+      const VM = require('./voicemail');
+      const m = deps.store ? await VM.add(deps.store, { url: req.RecordingUrl, secs: req.RecordingDuration, from: req.From, at: now() }).catch(() => null) : null;
+      log('voicemail', { step: m ? 'saved' : 'empty' });
+      if (m && deps.gmail && deps.gmail.send) {
+        const b = await VM.box(deps.store).catch(() => ({}));
+        if (b.email) Promise.resolve().then(() => deps.gmail.send(b.email, 'New Dialjet message', `You have a new message on your Dialjet line, ${m.secs} seconds long, ${VM.fromSay(m)}, at ${VM.when(m.at)}. To hear it, call your line and say "my voicemail", or open your website: Calls and contacts, Messages.`)).catch(() => {});
+      }
+      return goodbye({}, m ? 'Thank you. Your message was saved. Goodbye.' : 'Goodbye.');
+    }
     if (!st.auth) {
       log('session-rejected', { reason: 'not-authenticated' });
       return goodbye(st);
@@ -848,21 +872,32 @@ function createIvr(deps) {
   async function pinStep(st, digits, from = '', { checked = false } = {}) {
     const lk = checked ? { locked: false } : await guard.lockState(from).catch(() => ({ locked: false }));
     if (lk.locked) return goodbye(st, `Too many wrong PINs. Please call again in ${lk.minutes} minute${lk.minutes === 1 ? '' : 's'}. Goodbye.`);
-    if (digits && session.checkPin(digits, cfg.pinHash)) {
-      log('auth-ok', {});
-      audit('auth-ok', {});
+    // Owner, 6e (off by default): from a trusted number, the last 4 digits
+    // of the PIN sign in. Sending, orders, money and settings still ask for
+    // the full PIN (the confirmation step).
+    let lite = false;
+    if (digits && /^\d{4}$/.test(digits) && deps.store && !session.checkPin(digits, cfg.pinHash)) {
+      const [p4, sec] = await Promise.all([deps.store.get('pin4').catch(() => null), deps.store.get('security').catch(() => null)]);
+      const norm = require('./security').norm;
+      lite = !!(p4 && p4.on && p4.h && sec && Array.isArray(sec.trusted) && sec.trusted.includes(norm(from)) && session.checkPin4(digits, p4.h));
+    }
+    if (digits && (lite || session.checkPin(digits, cfg.pinHash))) {
+      log('auth-ok', { lite: lite ? 1 : undefined });
+      audit(lite ? 'auth-ok-short' : 'auth-ok', {});
       // fs: the first "How may I help you?" of the call, which listens for speech.
       const home = { c: st.c, st: st.st, s: 'main', auth: 1, n: 0, r: cfg.defaultRate ?? 2, fs: 1 };
+      act(home, 'signin');
       // Everything after the PIN at once (the lock reset, a saved trip, the
       // call count and the names for speech), not one after another.
       // Twilio Sync keeps objects, not bare numbers.
-      const [, trip, calls, opts, heardName, pace] = await Promise.all([
+      const [, trip, calls, opts, heardName, pace, vmNew] = await Promise.all([
         guard.succeeded(from).catch(() => {}),
         deps.directions && deps.directions.tripStart && deps.store ? deps.directions.tripStart(home, ctx).catch(() => null) : null,
         deps.store ? deps.store.get('call-count').then((c) => Number((c || {}).n) || 0, () => 0) : 0,
         startOpts(),
         deps.store ? deps.store.get('renamed-heard').then((c) => Number((c || {}).n) || 0, () => 0) : 0,
         deps.store ? deps.store.get('speech-pace').catch(() => null) : null,
+        deps.store ? require('./voicemail').box(deps.store).then((b) => (b.on ? b.list.filter((x) => !x.heard).length : 0), () => 0) : 0,
       ]);
       // The speed he chose on an earlier call (owner, 6g).
       if (pace && Number.isInteger(pace.r) && pace.r >= 0 && pace.r <= 3) home.r = pace.r;
@@ -880,14 +915,24 @@ function createIvr(deps) {
       if (named && deps.store) deps.store.set('renamed-heard', { n: heardName + 1 }).catch(() => {});
       // One short line (tester S6): the keys come after 3 seconds of quiet,
       // or on 0. Speaking during the greeting stops it.
-      return menu(home, `${greeting(calls >= 5)} ${named}How may I help? Say what you need, or press a key.`, { ...opts, quick: true });
+      const vmSay = vmNew ? `You have ${vmNew} new message${vmNew === 1 ? '' : 's'}. To hear ${vmNew === 1 ? 'it' : 'them'}, say my voicemail. ` : '';
+      return menu(home, `${greeting(calls >= 5)} ${named}${vmSay}How may I help? Say what you need, or press a key.`, { ...opts, quick: true });
+    }
+    // A caller who isn't the owner may leave a message (owner, 7d). Star is
+    // never part of a PIN, so this changes no PIN try and no lockout.
+    const vmOn = deps.store ? await require('./voicemail').box(deps.store).then((b) => b.on, () => false) : false;
+    if (digits === '*' && vmOn) {
+      log('voicemail', { step: 'record' });
+      return T.response(speak(st, 'Please leave your message after the tone. When you are done, press pound or hang up.'),
+        `<Record action="${T.esc(url({ c: st.c, s: 'vmrec', st: st.st, n: 0 }))}" method="POST" maxLength="120" timeout="6" finishOnKey="#" playBeep="true"/>`, T.hangup());
     }
     const a = (st.a || 0) + 1;
     log('auth-fail', { attempt: a });
     if (digits) { audit('auth-fail', { attempt: a }); await guard.failed(from, a >= MAX_PIN_TRIES); }
     if (a >= MAX_PIN_TRIES) return goodbye(st, digits ? 'That PIN is not correct. Goodbye.' : 'I did not hear anything. Goodbye.');
     const how = cfg.pinLength ? 'Enter your PIN.' : 'Enter your PIN, then press pound.';
-    return menu({ ...st, a }, digits ? 'That PIN is not correct. ' + how : 'Please ' + how.charAt(0).toLowerCase() + how.slice(1), { numDigits: cfg.pinLength || 12, finishOnKey: '#', timeout: 10 });
+    const leave = vmOn ? ' To leave a message, press star, then pound.' : '';
+    return menu({ ...st, a }, (digits ? 'That PIN is not correct. ' + how : 'Please ' + how.charAt(0).toLowerCase() + how.slice(1)) + leave, { numDigits: cfg.pinLength || 12, finishOnKey: '#', timeout: 10 });
   }
 
   // ---------- routing ----------
@@ -896,6 +941,17 @@ function createIvr(deps) {
       case 'su': return stepUpKey(s, digits, from);
       case 'dialc': return dialKey(s, digits);
       case 'gem': { const r = await gemachKey(s, digits, speech); if (r) return r; return sayHeard({ ...mainOf(s), s: 'main' }, speech, ''); }
+      case 'vmp': {
+        const VM = require('./voicemail');
+        const list = (await VM.box(deps.store)).list;
+        const i = s.vi || 0;
+        const k = digits || (/\b(again|repeat)\b/i.test(speech) ? '1' : /\b(next|skip)\b/i.test(speech) ? '2' : /\b(delete|erase|remove)\b/i.test(speech) ? '3' : '');
+        if (k === '1') return vmPlay(s);
+        if (k === '2') return vmPlay({ ...s, vi: i + 1 });
+        if (k === '3' && list[i]) { await VM.remove(deps.store, list[i].id); return vmPlay(s, 'Deleted. '); }
+        if (speech) return sayHeard({ ...mainOf(s), s: 'main' }, speech, '');
+        return vmPlay(s, 'That key is not an option. ');
+      }
       case 'prepw': return prepWait(s);
       case 'al': return alertsKey(s, digits, from, line);
       case 'alc': return callsKey(s, digits, from, line);
@@ -1058,7 +1114,7 @@ function createIvr(deps) {
     }
     return fallback ? fallback(s) : render({ ...s, s: 'main' });
   }
-  const ctx = { menu, speak, goodbye, back: (s) => backOne(s), shop: (s) => shopMenu(s), packages: deps.gmail ? (s) => goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.') : null, connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
+  const ctx = { menu, speak, goodbye, act: (s, k) => act(s, k), back: (s) => backOne(s), shop: (s) => shopMenu(s), packages: deps.gmail ? (s) => goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.') : null, connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
 
   // ---------- things that can only be done online ----------
   // A service that needs a card or more money on its account: say so
@@ -1115,6 +1171,22 @@ function createIvr(deps) {
   // at a time, the closest first; "no answer" gives the next one. Dialjet
   // only reads these numbers (most are volunteers' home phones); it never
   // dials them. Nothing from the list goes into the logs.
+  // Messages other callers left (owner, 7d): newest first, one at a time.
+  async function vmPlay(s, pre = '') {
+    const VM = require('./voicemail');
+    const b = deps.store ? await VM.box(deps.store).catch(() => null) : null;
+    if (!b || !b.on) return menu({ ...mainOf(s), s: 'main' }, `${pre}Messages from other callers are turned off. To turn them on, open your website: Calls and contacts, Messages. ${MAIN_KEYS}`);
+    const i = s.vi || 0;
+    const m = b.list[i];
+    if (!m) return menu({ ...mainOf(s), s: 'main' }, `${pre}${b.list.length ? 'No more messages.' : 'You have no messages.'} ${MAIN_KEYS}`);
+    if (!m.heard) VM.markHeard(deps.store, m.id).catch(() => {});
+    log('voicemail', { step: 'play' });
+    const head = `${pre}Message ${i + 1} of ${b.list.length}, ${VM.fromSay(m)}, ${VM.when(m.at)}.`;
+    const keys = 'To hear it again, press 1. For the next one, press 2. To delete it, press 3. To go back, press star.';
+    const st = { ...s, s: 'vmp', vi: i };
+    return T.response(T.gather(speak(st, head) + `<Play>${T.esc(m.url + '.mp3')}</Play>` + speak(st, keys), { action: url(st), numDigits: 1, timeout: 6, input: 'dtmf speech', hints: 'again, next, delete, repeat' }), T.redirect(url(st)));
+  }
+
   async function gemachAnswer(s, q, i = 0) {
     const G = require('./gemach');
     const back = { ...mainOf(s), n: 0 };
@@ -1124,7 +1196,7 @@ function createIvr(deps) {
     const found = shiur ? items.filter((x) => /shiur/i.test(`${x.c} ${x.n}`)) : G.find(items, q, { home: cfg.homeName || '' });
     const pairs = [];
     for (const x of found) for (const p of G.phones(x.p, x.a)) pairs.push([x, p]);
-    log('gemach', { found: found.length, at: i });
+    log('gemach', { found: found.length, at: i }); if (!i) act(s, 'gemach');
     const what = String(q || '').replace(/\b(gemach|gemachs|is there a|is there an|do you know|for an?|where can i borrow)\b/g, ' ').replace(/\s+/g, ' ').trim();
     if (!pairs.length || i >= pairs.length) {
       const h = G.hotline(items);
@@ -1157,7 +1229,7 @@ function createIvr(deps) {
     }
     if (decency.badNumber(p.d) || decency.badName(p.name)) { log('decency', { what: 'dial' }); return render({ ...p.back, n: 0 }); }
     if (deps.store) await deps.store.set(DIALC_KEY(s), {}, 60).catch(() => {});
-    log('connect', { kind: p.back.s });
+    log('connect', { kind: p.back.s }); act(p.back, 'connect');
     const text = `${p.before}Connecting you to ${p.name}. ${p.cost ? p.cost + ' ' : ''}When they hang up, you come back here.`;
     return T.response(speak(p.back, text), T.dial('+1' + p.d, { action: url({ ...p.back, n: 0, kq: undefined }), timeLimit: 1800, callerId: p.cid || cfg.callerId }));
   }
@@ -2388,7 +2460,7 @@ function createIvr(deps) {
     if (k !== '1' || !to) return messageHeader({ ...s, s: 'msg', fw: undefined }, 'Not sent. ');
     try {
       await deps.gmail.forward(s.ids[s.i], to.email);
-      log('email-forward', { step: 'sent' });
+      log('email-forward', { step: 'sent' }); act(s, 'sent');
       return messageHeader({ ...s, s: 'msg', fw: undefined }, `Sent to ${to.name}. `);
     } catch (e) {
       log('email-forward', { step: 'failed', kind: e.kind || 'internal' });
@@ -2899,7 +2971,7 @@ function createIvr(deps) {
         if ((await lettersUsed()) >= MAIL_LIMIT) return letterRead(s, `You already mailed ${MAIL_LIMIT} letters this month, your limit. `);
         const r = await deps.postMail.send({ html: L.letterHtml({ body: d.text, toName: to.name, fromName: myName, date }), to, from: me, description: 'Dialjet spoken letter' });
         if (r.live) await deps.store.set(lettersKey(), (await lettersUsed()) + 1, 40 * 24 * 3600).catch(() => {});
-        log('letter', { step: 'sent', how: 'mail', live: r.live });
+        log('letter', { step: 'sent', how: 'mail', live: r.live }); act(s, 'letter');
         await putDraft(s, {});
         return mailMenu(back, r.live ? `Done. Your letter goes to ${to.name} by U S P S first class, usually in 3 to 5 business days. ` : 'Done, in practice mode. Nothing was really mailed. ');
       }
@@ -2912,7 +2984,7 @@ function createIvr(deps) {
           const files = att.filter((a) => a.k === 'm').map((a) => ({ m: a.m, n: a.n }));
           await deps.gmail.send2(to.email, subject, L.letterText({ body: d.text, toName: to.name, fromName: myName }), { files, docs });
         } else await deps.gmail.send(to.email, subject, L.letterText({ body: d.text, toName: to.name, fromName: myName }));
-        log('letter', { step: 'sent', how: 'email', att: att.length });
+        log('letter', { step: 'sent', how: 'email', att: att.length }); act(s, 'letter');
         await putDraft(s, {});
         return s.ew ? emailHome(back, `Done. Your email was sent to ${to.name}. `) : mailMenu(back, `Done. Your letter was emailed to ${to.name}. `);
       }
@@ -2920,7 +2992,7 @@ function createIvr(deps) {
       const { pdf } = require('./pdf').textPdf(L.letterText({ body: d.text, toName: to.name, fromName: myName, date }));
       await deps.fax.send({ pdf, to: to.number });
       await deps.store.set(faxKey(), (await faxesUsed()) + 1, 40 * 24 * 3600).catch(() => {});
-      log('letter', { step: 'sent', how: 'fax' });
+      log('letter', { step: 'sent', how: 'fax' }); act(s, 'letter');
       await putDraft(s, {});
       return mailMenu(back, `Done. Your fax is on its way to ${to.name}. It usually arrives in a few minutes. `);
     } catch (e) {
@@ -3417,7 +3489,7 @@ function createIvr(deps) {
       return emailHome(s, `I could not search your email for ${name.replace(/^Messages from /, '')} right now. Please try again in a minute. `);
     }
     const { ids, more } = got;
-    log('email-list', { count: ids.length, more });
+    log('email-list', { count: ids.length, more }); act(s, 'email');
     if (!ids.length) return emailHome(s, `${name}: no messages. `);
     const n = ids.length;
     const intro = `${name}. ${more ? 'More than ' : ''}${n} message${n === 1 ? '' : 's'}. ${hint}`;
@@ -3516,7 +3588,7 @@ function createIvr(deps) {
     if (k !== '1' || !s.d) return messageHeader({ ...s, s: 'msg', d: undefined }, 'Not sent. ');
     try {
       await deps.gmail.reply(s.ids[s.i], s.d);
-      log('email-reply', { step: 'sent' });
+      log('email-reply', { step: 'sent' }); act(s, 'sent');
       return messageHeader({ ...s, s: 'msg', d: undefined }, 'Your reply was sent. ');
     } catch (e) {
       log('email-reply', { step: 'failed', kind: e.kind || 'internal' });
@@ -4606,6 +4678,12 @@ function createIvr(deps) {
       case 'today': return todayMenu(m, '', { parsha: !!it.parsha });
       case 'hello': return menu({ ...m, s: 'main' }, `Hello! I'm Dialjet, your phone assistant. Say what you need, or press a key. ${MAIN_KEYS}`, START_OPTS());
       case 'gemach': return gemachAnswer(m, it.q || speech, 0);
+      case 'vm': {
+        // Messages are off: the plain line about voicemail, as before.
+        const on = deps.store ? await require('./voicemail').box(deps.store).then((b) => b.on, () => false) : false;
+        if (!on) { log('say', { do: 'cant', what: 'calls' }); return menu({ ...m, s: 'main' }, 'Dialjet cannot hear your voicemail or missed calls yet. To have other callers leave you messages, turn on Messages on your website, under Calls and contacts. To call a business, press 4, then 1. Or say what you need.', START_OPTS()); }
+        return vmPlay({ ...m, s: 'vmp', vi: 0 });
+      }
       case 'shiur': return gemachAnswer(m, '~shiur', 0);
       case 'clock': {
         const t = new Date(now()).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
@@ -4705,7 +4783,7 @@ function createIvr(deps) {
       case 'cant': {
         log('say', { do: 'cant', what: it.what });
         const say = {
-          calls: 'Dialjet cannot hear your voicemail or missed calls yet. To call a business, press 4, then 1.',
+          calls: 'Dialjet cannot hear your voicemail or missed calls yet. To have other callers leave you messages, turn on Messages on your website, under Calls and contacts. To call a business, press 4, then 1.',
           offers: "Dialjet can't add card offers, because banks don't allow it. You can add them in your bank's app." + (DESK ? ' For your cards and balances, press 7.' : ''),
           cards: 'Dialjet never takes card numbers by phone. To add or change a card, use the bank or store website.' + (DESK ? ' For your cards and balances, press 7.' : ''),
           lostcard: "If a card is lost or stolen, call the number on the back of another card from that bank, or the bank's main line, right away." + (DESK ? " To call your bank's line, press 7, then 4, then 3." : ''),
@@ -4736,6 +4814,9 @@ function createIvr(deps) {
       // list": the list. Neither one buys anything from the welcome.
       case 'shop': {
         if (!it.item || !shopPhone) return play(m, ['3']);
+        // Several items ("challah and grape juice"): asked once, then all
+        // added to the list (T35).
+        if (Array.isArray(it.items) && it.items.length > 1 && shopPhone.addSaid) return shopPhone.addSaid({ ...m }, ctx, 'add ' + it.items.join(', '));
         const toList = /\b(?:list)\b|^(?:please )?(?:add|put)\b/i.test(speech);
         if (!toList && shopPhone.priceSaid) return shopPhone.priceSaid({ ...m }, { ...ctx, speak: (st, t) => ctx.speak(st, withHeard(t)) }, it.item);
         return shopPhone.addSaid ? shopPhone.addSaid({ ...m }, ctx, it.item) : play(m, ['3']);
@@ -5050,6 +5131,7 @@ function createIvr(deps) {
       case 'su': return stepUpAsk(s);
       case 'dialc': return dialKey(s, '');
       case 'gem': return gemachAnswer(s, s.gq || '', s.gi || 0);
+      case 'vmp': return vmPlay(s);
       case 'prepw': return prepWait(s);
       case 'alc': return stepUpFresh(s, now()) ? callsMenu(s, opt.help ? 'Help. ' : '') : alertsMenu({ ...s, s: 'al' });
       case 'al': return alertsMenu(s, opt.help ? 'Help. Short alerts found in your email: money you got or sent with Zelle, bank and card alerts, bills and autopay, orders and shipping, and flight changes. Codes and account numbers are never read. ' : '');

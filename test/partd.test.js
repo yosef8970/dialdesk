@@ -170,5 +170,103 @@ test('Two requests in one sentence: the first one said is answered, the second k
   assert.deepEqual(rules('check Apple and my bank balance'), { do: 'markets', next: 'my bank balance' });
   assert.equal(rules('tell me my zinc balance and my Verizon bill').do, 'zinc');
   assert.equal(rules('what is the weather and my bank balance').do, 'weather');
-  assert.deepEqual(rules('add milk and eggs'), { do: 'shop', item: 'milk and eggs' });
+  assert.deepEqual(rules('add milk and eggs'), { do: 'shop', item: 'milk and eggs', items: ['milk', 'eggs'] });
+  assert.deepEqual(rules('order challah and grape juice for Shabbos').items, ['challah', 'grape juice']);
+  assert.equal(rules('I need a gift for my wife under 50 dollars').under, 50);
+  assert.equal(rules('find a bakery on 13th Avenue').do, 'nearby');
+  assert.equal(rules('whats new').do, 'news');
+});
+
+test('7d: messages from other callers: off by default, star records, owner hears it next call', { timeout: 60000 }, async () => {
+  const VM = require('../src/voicemail');
+  const store = createMemoryStore();
+  const srv = await startServer({ ANTHROPIC_API_KEY: '' }, { store });
+  try {
+    // Off: a wrong PIN says nothing about messages, and star is a wrong try.
+    const c0 = new Call(srv); await c0.dial();
+    let r = await c0.post(c0.next, { Digits: '1111' });
+    assert.doesNotMatch(r.text, /leave a message/);
+    await VM.save(srv.store, { on: true, email: '', list: [] });
+    const c = new Call(srv); c.from = '+17325550123'; await c.dial();
+    r = await c.post(c.next, { Digits: '1111' });
+    assert.match(r.text, /To leave a message, press star/);
+    r = await c.post(c.next, { Digits: '*' });
+    assert.match(r.xml, /<Record /);
+    assert.match(r.text, /after the tone/);
+    const act = r.xml.match(/<Record action="([^"]+)"/)[1].replace(/&amp;/g, '&');
+    const rec = 'https://api.twilio.com/2010-04-01/Accounts/AC' + 'a'.repeat(32) + '/Recordings/RE' + 'b'.repeat(32);
+    r = await c.post(act, { RecordingUrl: rec, RecordingDuration: '14' });
+    assert.match(r.text, /message was saved/);
+    const b = await VM.box(srv.store);
+    assert.equal(b.list.length, 1);
+    assert.equal(b.list[0].from, '0123');
+    // A made-up link is refused.
+    assert.equal(await VM.add(srv.store, { url: 'https://evil.example/x', secs: 9, from: '', at: 1 }), null);
+    // The owner's next call.
+    const o = new Call(srv); o.classic = false; o.autoDial = false; await o.dial();
+    r = await o.press(PIN);
+    assert.match(r.text, /You have 1 new message/);
+    r = await o.sayWords('my voicemail', 0.9);
+    assert.match(r.text, /Message 1 of 1, from a number ending in 0 1 2 3/);
+    assert.match(r.xml, /<Play>/);
+    r = await o.press('3');
+    assert.match(r.text, /Deleted\. You have no messages/);
+  } finally { await srv.close(); }
+});
+
+test('7e: the call log keeps only what was done, and can be deleted', async () => {
+  const A = require('../src/activity');
+  const store = createMemoryStore();
+  const t = Date.UTC(2026, 11, 27, 18, 0, 0);
+  await A.record(store, { call: 'CA1', start: t, at: t, kind: 'signin' });
+  await A.record(store, { call: 'CA1', start: t, at: t + 30000, kind: 'email' });
+  await A.record(store, { call: 'CA1', start: t, at: t + 95000, kind: 'end' });
+  const l = await A.list(store, 3, t + 100000);
+  assert.equal(l.length, 1);
+  assert.deepEqual(A.say(l[0]), { len: '1 min 35 sec', did: 'Email read' });
+  assert.doesNotMatch(JSON.stringify(l), /CA1/);
+  await A.clear(store, t + 100000);
+  assert.equal((await A.list(store, 3, t + 100000)).length, 0);
+});
+
+test('6e/6f/7d website: short PIN needs the full PIN and trusted numbers; messages and email notes saved', async () => {
+  const P = '48291573';
+  const store = createMemoryStore();
+  const web = createWebApp({ DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: crypto.randomBytes(32).toString('hex'), DIALDESK_PIN_HASH: hashPin(P) }, { store, fetchImpl: async () => ({ ok: false, status: 500, json: async () => ({}), text: async () => '' }) });
+  let cookie = '';
+  const post = async (params) => { const o = await web.handle({ params, cookie }); if (o.setCookie) cookie = o.setCookie; return { ...o, k: (o.body.match(/name="k" value="([^"]+)"/) || [])[1] }; };
+  let r = await post({ a: 'login', pin: P });
+  r = await post({ a: 'pin4set', k: r.k, on: '1', pin: P });
+  assert.match(r.body, /First save your trusted numbers/);
+  await store.set('security', { allow: [], trusted: ['7325550123'], paused: false });
+  r = await post({ a: 'pin4set', k: r.k, on: '1', pin: '11112222' });
+  assert.match(r.body, /not your PIN/);
+  r = await post({ a: 'pin4set', k: r.k, on: '1', pin: P });
+  assert.match(r.body, /Short PIN is on/);
+  assert.equal((await store.get('pin4')).on, 1);
+  assert.doesNotMatch(JSON.stringify(await store.get('pin4')), /1573/);
+  r = await post({ a: 'vmset', k: r.k, on: '1', recap: '1', email: 'jane@example.com' });
+  assert.match(r.body, /Messages from other callers: on/);
+  assert.equal((await store.get('recap')).on, 1);
+  r = await post({ p: 'activity', k: r.k });
+  assert.match(r.body, /Call log/);
+});
+
+test('6e phone: the last 4 digits sign in only from a trusted number, when turned on', { timeout: 60000 }, async () => {
+  const store = createMemoryStore();
+  const srv = await startServer({ ANTHROPIC_API_KEY: '' }, { store });
+  try {
+    const last4 = PIN.replace(/#$/, '').slice(-4);
+    const c0 = new Call(srv); c0.from = '+17325550123'; await c0.dial();
+    let r = await c0.post(c0.next, { Digits: last4 });
+    assert.match(r.text, /not correct/);
+    await srv.store.set('security', { allow: [], trusted: ['7325550123'], paused: false });
+    await srv.store.set('pin4', { on: 1, h: hashPin(last4) });
+    const c1 = new Call(srv); c1.from = '+17325550199'; await c1.dial();
+    r = await c1.post(c1.next, { Digits: last4 });
+    assert.match(r.text, /not correct/);
+    const c2 = new Call(srv); c2.from = '+17325550123'; await c2.dial();
+    r = await c2.post(c2.next, { Digits: last4 });
+    assert.match(r.text, /How may I help/);
+  } finally { await srv.close(); }
 });

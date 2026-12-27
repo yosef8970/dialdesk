@@ -20,7 +20,7 @@ const PAGES = { ...Object.fromEntries(SECTIONS.flatMap((x) => x.tabs)), guide: '
 // Old page names, from links and bookmarks.
 const OLD_PAGE = { services: 'cars', settings: 'features' };
 const SECTION_OF = Object.fromEntries(SECTIONS.flatMap((x) => x.tabs.map(([t]) => [t, x])));
-const AFTER = { gmup: 'gemachs', gmsave: 'gemachs', gmdel: 'gemachs', gmadd: 'gemachs', accounts: 'alerts', alertsnow: 'alerts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankfix: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', budplan: 'accounts', budset: 'accounts', budmove: 'accounts', budrule: 'accounts', budruledel: 'accounts', budroll: 'accounts', sitekeys: 'sites', siteadd: 'sites', sitedel: 'sites', sitecheck: 'sites', sitetest: 'sites', siteon: 'sites', security: 'security', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'features', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'cars', agents: 'money', taxizip: 'cars', taxiadd: 'cars', mailto: 'letters', faxto: 'letters', bookdel: 'book', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const AFTER = { pin4set: 'security', vmset: 'messages', vmdel: 'messages', actclear: 'activity', gmup: 'gemachs', gmsave: 'gemachs', gmdel: 'gemachs', gmadd: 'gemachs', accounts: 'alerts', alertsnow: 'alerts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankfix: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', budplan: 'accounts', budset: 'accounts', budmove: 'accounts', budrule: 'accounts', budruledel: 'accounts', budroll: 'accounts', sitekeys: 'sites', siteadd: 'sites', sitedel: 'sites', sitecheck: 'sites', sitetest: 'sites', siteon: 'sites', security: 'security', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'features', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'cars', agents: 'money', taxizip: 'cars', taxiadd: 'cars', mailto: 'letters', faxto: 'letters', bookdel: 'book', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -400,6 +400,37 @@ const acctLib = require('../connectors/plaid/accounts');
         if (a === 'budreset') { await budgetLib.resetOwn(store, bg, now()); auditLog.record('money-setting', { which: 'own-reset' }); return 'Your categories are back the way the banks sort them.'; }
         bg.roll = !bg.roll; await budgetLib.save(store, bg, now());
         return bg.roll ? 'Money left in a category now goes on to next month.' : 'Each month now starts with just the plan.';
+      }
+      case 'pin4set': {
+        // Owner, 6e: sign in from a trusted number with the last 4 digits.
+        // Off by default; turning it on needs the full PIN.
+        if (p.on !== '1') { await store.set('pin4', { on: 0 }); auditLog.record('pin4-off', {}); return 'Short PIN is off. Every call needs your full PIN.'; }
+        const full = String(p.pin || '').replace(/\D/g, '');
+        if (!session.checkPin(full, pinHash)) return 'That is not your PIN. Nothing was changed.';
+        const sec = (await store.get('security')) || {};
+        if (!(sec.trusted || []).length) return 'First save your trusted numbers above. Nothing was changed.';
+        await store.set('pin4', { on: 1, h: session.hashPin(full.slice(-4)) });
+        auditLog.record('pin4-on', {});
+        return 'Short PIN is on for your trusted numbers.';
+      }
+      case 'vmset': {
+        const VM = require('../voicemail');
+        const b = await VM.box(store);
+        const email = String(p.email || '').trim();
+        if (email && !/^[^\s@<>,;]{1,64}@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)) return 'That email address does not look right.';
+        await VM.save(store, { ...b, on: p.on === '1', email });
+        await store.set('recap', { on: p.recap === '1' ? 1 : 0 });
+        auditLog.record('voicemail-setting', { on: p.on === '1' });
+        return `Saved. Messages from other callers: ${p.on === '1' ? 'on' : 'off'}. Email notes after a call: ${p.recap === '1' ? (email ? 'on' : 'on, once you add your email address') : 'off'}.`;
+      }
+      case 'vmdel': {
+        await require('../voicemail').remove(store, String(p.id || '').slice(0, 40));
+        return 'The message was deleted.';
+      }
+      case 'actclear': {
+        await require('../activity').clear(store, now());
+        auditLog.record('activity-cleared', {});
+        return 'Your call log was deleted.';
       }
       // The owner's private gemach list (D4): only in his own storage.
       case 'gmup': {
@@ -860,6 +891,8 @@ const acctLib = require('../connectors/plaid/accounts');
     else if (pg === 'ask') body = sf.ask;
     else if (pg === 'features') body = sf.features + await pronSection(f); // Part E: Settings, Pronunciation
     else if (pg === 'gemachs') body = await gemachsPage(f);
+    else if (pg === 'activity') body = await activityPage(f);
+    else if (pg === 'messages') body = await messagesPage(f);
     else if (pg === 'security') body = await securityPage(f);
     else if (pg === 'connect') body = addShowMe(await connectSection(f, sec, on));
     const lostNote = lost.length ? `<p class="warn">Your saved keys can't be opened, because the master key changed. Please enter them again on the ${go('connect', 'Connections page')}.${lost.includes('banks') ? ' Bank links need to be linked again under Money, Banks and budget.' : ''}</p>` : '';
@@ -926,6 +959,26 @@ ${sc ? `<p><b>Screens with the most misses</b></p><ul>${sc}</ul>` : ''}
 ${rows ? `<details><summary>The ${r.worst.length} turns Dialjet did not understand</summary><ul>${rows}</ul></details>` : ''}
 <p class="muted">Only your own calls. Kept 30 days, then deleted. Never kept while you say a message or type to a company's chat, and numbers are blanked.</p></section>`;
   }
+  async function messagesPage(f) {
+    const VM = require('../voicemail');
+    const b = await VM.box(store);
+    const rc = (await store.get('recap').catch(() => null)) || {};
+    const rows = b.list.map((m) => `<tr><td>${esc(VM.when(m.at))}${m.heard ? '' : ' <b>New</b>'}</td><td>${m.from ? 'Ends in ' + esc(m.from) : 'Unknown'}</td><td>${m.secs} sec</td><td>${VM.okUrl(m.url) ? `<audio controls preload="none" src="${esc(m.url)}.mp3"></audio>` : ''}</td><td>${f('vmdel', `<input type="hidden" name="id" value="${esc(m.id)}"><button class="gho">Delete</button>`)}</td></tr>`).join('');
+    return `<section class="card"><h2>Messages from other callers</h2>
+<p>When this is on, someone who calls your Dialjet line and does not know your PIN hears "To leave a message, press star" after a wrong try. Up to 2 minutes are recorded. On your next call you hear "You have 1 new message"; say "my voicemail" to hear it. Your PIN and the lockout work exactly as before.</p>
+<p class="muted">Cost: Twilio charges a small amount for each recorded minute and for keeping recordings (about a quarter of a cent a minute). There is no transcription, which would cost more. Deleting a message here takes it off your list.</p>
+${f('vmset', `<label><input type="checkbox" name="on" value="1"${b.on ? ' checked' : ''}> Take messages from other callers</label><br><label>Your email address for Dialjet notices (optional): <input type="email" name="email" value="${esc(b.email)}" placeholder="you@example.com"></label><br><label><input type="checkbox" name="recap" value="1"${rc.on ? ' checked' : ''}> Email me a short note when a call places an order or sends an email, letter or fax (what was done and when, nothing more)</label><br><span class="muted">With an address saved, new messages are emailed to it too.</span><br><button>Save</button>`)}
+${b.list.length ? `<table class="keys"><tr><th>When</th><th>From</th><th>Length</th><th>Listen</th><th></th></tr>${rows}</table>` : '<p class="muted">No messages.</p>'}</section>`;
+  }
+  async function activityPage(f) {
+    const A = require('../activity');
+    const calls = await A.list(store, 90, now());
+    const rows = calls.slice(0, 200).map((c) => { const x = A.say(c); return `<tr><td>${esc(require('../voicemail').when(c.s))}</td><td>${esc(x.len)}</td><td>${esc(x.did)}</td></tr>`; }).join('');
+    return `<section class="card"><h2>Call log</h2>
+<p>Each call to your Dialjet line: when, how long, and what was done. It never keeps what was said, email text, names, numbers, PINs or codes. Calls are kept for 90 days.</p>
+${calls.length ? `<table class="keys"><tr><th>When</th><th>Length</th><th>What was done</th></tr>${rows}</table>` : '<p class="muted">No calls yet.</p>'}
+${calls.length ? f('actclear', '<button class="gho">Delete my call log</button>') : ''}</section>`;
+  }
   async function gemachsPage(f) {
     const G = require('../gemach');
     const { items, note, t } = await G.load(store);
@@ -954,7 +1007,13 @@ ${items.length ? `<section class="card"><h2>Your list</h2><p class="muted">Chang
     const events = (await auditLog.list()).slice(0, 15);
     const stepUp = env.DIALDESK_STEPUP_HASH ? 'a separate confirmation PIN' : 'your main PIN, entered again';
     const allow = String(env.DIALDESK_ALLOWED_CALLERS || '').trim() ? 'on' : 'off (any number can try the PIN)';
+    const p4 = (await store.get('pin4').catch(() => null)) || {};
+    const pin4Card = `<section class="card"><h2>Short PIN from your own phones</h2>
+<p>When this is on, a call from one of your trusted numbers can sign in with just the last 4 digits of your PIN, then pound. Your full PIN is still asked before anything is sent, ordered or paid, before money and the vault, and before settings change. It is ${p4.on ? '<b>on</b>' : '<b>off</b>'}.</p>
+<p class="muted">Caller ID can be faked by someone who knows your number. That is why the full PIN stays for everything important.</p>
+${f('pin4set', `<label><input type="checkbox" name="on" value="1"${p4.on ? ' checked' : ''}> Allow the short PIN from my trusted numbers</label><br><label>Your full PIN (to turn it on): <input type="password" name="pin" inputmode="numeric" autocomplete="off"></label><br><button>Save</button>`)}</section>`;
     return `${await securitySection(f)}
+${pin4Card}
 ${await heardCard()}
 <section class="card"><h2>Phone line safety</h2><ul>
 <li>PIN: 3 wrong tries end the call and lock the line for 1, then 5, 15 and 60 minutes.</li>
