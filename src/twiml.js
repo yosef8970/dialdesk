@@ -201,4 +201,4 @@ function response(...parts) {
   return `<?xml version="1.0" encoding="UTF-8"?><Response>${parts.join('')}</Response>`;
 }
 
-module.exports = { SOUNDS, HINTS: HW.HINTS, MAX_LINE, speechHints, markRaw, esc, say, pause, gather, redirect, hangup, dial, response };
+module.exports = { SOUNDS, HINTS: HW.HINTS, MAX_LINE, speechModel, speechHints, markRaw, esc, say, pause, gather, redirect, hangup, dial, response };

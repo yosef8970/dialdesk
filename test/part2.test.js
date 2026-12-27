@@ -88,11 +88,11 @@ test('zmanim are the same whatever time zone the server runs in', () => {
 test('after 5 calls the greeting is short; the full list is still on 0', () => withServer(async (srv) => {
   for (let i = 0; i < 5; i++) {
     const c = await login(srv);
-    assert.match(c.greeting, /, and welcome to Dialjet\. (Our new name is Dialjet\. Nothing else changed\. )?How may I help\? Say what you need, or press a key\.$/);
+    assert.match(c.greeting, /, and welcome to Dialjet\. (Our new name is Dialjet\. Nothing else changed\. )?(You have (more than )?\d+ new emails?\. )?How may I help\? Say what you need, or press a key\.$/);
   }
   const c = await login(srv);
   // Short: no example, just the keys in a few words.
-  assert.match(c.greeting, /^Good afternoon\. (Our new name is Dialjet\. Nothing else changed\. )?How may I help\? Say what you need, or press a key\.$/);
+  assert.match(c.greeting, /^Good afternoon\. (Our new name is Dialjet\. Nothing else changed\. )?(You have (more than )?\d+ new emails?\. )?How may I help\? Say what you need, or press a key\.$/);
   assert.doesNotMatch(c.greeting, /Mincha near home/);
   assert.match(c.last.xml, /input="dtmf speech"/, 'still listens for a spoken request');
   const r = await c.press('0');

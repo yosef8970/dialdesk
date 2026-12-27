@@ -948,8 +948,16 @@ ${f('callsset', `<label class="sw"><input type="checkbox" name="con"${c.on ? ' c
   // days (src/turnlog.js).
   async function heardCard() {
     const T = require('../turnlog');
-    const r = T.report(await T.list(store, 7, now()));
-    if (!r.turns) return '<section class="card"><h2>How well Dialjet understood you</h2><p>No spoken turns in the last 7 days yet.</p></section>';
+    const all30 = await T.list(store, 30, now());
+    const r = T.report(all30.filter((x) => x.t >= now() - 7 * 864e5));
+    const m30 = T.report(all30);
+    // The monthly view (owner, V6): the whole 30 days the record keeps,
+    // and how each speech recognizer did.
+    const month = m30.turns ? `<p><b>Last 30 days:</b> ${m30.turns} spoken turns, understood ${Math.round((m30.understood / m30.turns) * 100)}%. Not understood ${m30.missed}: ${m30.heardWrong} heard badly, ${m30.understoodWrong} heard right but not understood.</p>` : '';
+    const mrows = m30.models.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.n}</td><td>${x.understood}%</td><td>${x.sure == null ? '-' : x.sure + '%'}</td></tr>`).join('');
+    const models = m30.models.length ? `<details><summary>Speech recognizers compared (30 days)</summary><table class="keys"><tr><th>Recognizer</th><th>Turns</th><th>Understood</th><th>How sure it was</th></tr>${mrows}</table><p class="muted">To compare another recognizer, change DIALDESK_SPEECH_MODEL in Twilio (for example deepgram_nova-2 or googlev2_telephony) for a week, then look here again. Prices can differ between recognizers: check Twilio's speech recognition price list before changing it.</p></details>` : '';
+    if (!r.turns && !m30.turns) return '<section class="card"><h2>How well Dialjet understood you</h2><p>No spoken turns in the last 30 days yet.</p></section>';
+    if (!r.turns) return `<section class="card"><h2>How well Dialjet understood you</h2><p>No spoken turns in the last 7 days.</p>${month}${models}</section>`;
     const pc = (x) => Math.round((x / r.turns) * 100);
     const rows = r.worst.map((x) => `<li>${esc(etTime(x.t))}, ${esc(x.s)}: "${esc(x.h)}"${x.c != null ? ` <span class="muted">(sure ${Math.round(x.c * 100)}%)</span>` : ''}</li>`).join('');
     const sc = r.screens.filter((x) => x.miss).map((x) => `<li>${esc(x.s)}: ${x.miss} of ${x.n}</li>`).join('');
@@ -957,6 +965,7 @@ ${f('callsset', `<label class="sw"><input type="checkbox" name="con"${c.on ? ' c
 <p>Last 7 days: ${r.turns} spoken turns. Understood ${r.understood} (${pc(r.understood)}%). Not understood ${r.missed} (${pc(r.missed)}%): ${r.heardWrong} the phone heard badly (the words came out wrong), ${r.understoodWrong} heard clearly but Dialjet did not know what to do.</p>
 ${sc ? `<p><b>Screens with the most misses</b></p><ul>${sc}</ul>` : ''}
 ${rows ? `<details><summary>The ${r.worst.length} turns Dialjet did not understand</summary><ul>${rows}</ul></details>` : ''}
+${month}${models}
 <p class="muted">Only your own calls. Kept 30 days, then deleted. Never kept while you say a message or type to a company's chat, and numbers are blanked.</p></section>`;
   }
   async function messagesPage(f) {
@@ -970,12 +979,24 @@ ${rows ? `<details><summary>The ${r.worst.length} turns Dialjet did not understa
 ${f('vmset', `<label><input type="checkbox" name="on" value="1"${b.on ? ' checked' : ''}> Take messages from other callers</label><br><label>Your email address for Dialjet notices (optional): <input type="email" name="email" value="${esc(b.email)}" placeholder="you@example.com"></label><br><label><input type="checkbox" name="recap" value="1"${rc.on ? ' checked' : ''}> Email me a short note when a call places an order or sends an email, letter or fax (what was done and when, nothing more)</label><br><span class="muted">With an address saved, new messages are emailed to it too.</span><br><button>Save</button>`)}
 ${b.list.length ? `<table class="keys"><tr><th>When</th><th>From</th><th>Length</th><th>Listen</th><th></th></tr>${rows}</table>` : '<p class="muted">No messages.</p>'}</section>`;
   }
+  // Calls by month (owner, monthly report): how many and how long.
+  function monthsTable(calls) {
+    const by = {};
+    for (const c of calls) {
+      const k = new Date(c.s).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'long', year: 'numeric' });
+      const b = (by[k] = by[k] || { n: 0, secs: 0, signed: 0 });
+      b.n++; b.secs += Math.max(0, Math.round((c.e - c.s) / 1000)); if ((c.d || []).includes('signin')) b.signed++;
+    }
+    const rows = Object.entries(by).map(([k, b]) => `<tr><td>${esc(k)}</td><td>${b.n}</td><td>${b.signed}</td><td>${Math.round(b.secs / 60)} min</td></tr>`).join('');
+    return `<p><b>By month</b></p><table class="keys"><tr><th>Month</th><th>Calls</th><th>Signed in</th><th>Total time</th></tr>${rows}</table>`;
+  }
   async function activityPage(f) {
     const A = require('../activity');
     const calls = await A.list(store, 90, now());
     const rows = calls.slice(0, 200).map((c) => { const x = A.say(c); return `<tr><td>${esc(require('../voicemail').when(c.s))}</td><td>${esc(x.len)}</td><td>${esc(x.did)}</td></tr>`; }).join('');
     return `<section class="card"><h2>Call log</h2>
 <p>Each call to your Dialjet line: when, how long, and what was done. It never keeps what was said, email text, names, numbers, PINs or codes. Calls are kept for 90 days.</p>
+${calls.length ? monthsTable(calls) : ''}
 ${calls.length ? `<table class="keys"><tr><th>When</th><th>Length</th><th>What was done</th></tr>${rows}</table>` : '<p class="muted">No calls yet.</p>'}
 ${calls.length ? f('actclear', '<button class="gho">Delete my call log</button>') : ''}</section>`;
   }

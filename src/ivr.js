@@ -548,7 +548,7 @@ function createIvr(deps) {
       let did = 'screen';
       if (!s.s || s.s === 'main') { try { const q = require('./intent').rules(speech); did = q.do === 'ask' && q.guess ? 'not understood' : q.do; } catch { did = 'screen'; } }
       if (/^(goodbye|main menu|go back|cancel|repeat|slower|faster|louder|help|operator)$/.test(speech)) did = speech;
-      require('./turnlog').record(deps.store, { at: now(), screen: s.s || 'main', heard: req.SpeechResult || speech, conf: req.Confidence, did }).catch(() => {});
+      require('./turnlog').record(deps.store, { at: now(), screen: s.s || 'main', heard: req.SpeechResult || speech, conf: req.Confidence, did, model: T.speechModel(SPELL_SAY.test(s.s || '') ? 'spell' : '') || 'default' }).catch(() => {});
     }
     // Each section's own words (src/heard.js): the first time, a word the
     // phone often mishears becomes that section's word ("school" is "shul"
@@ -890,7 +890,12 @@ function createIvr(deps) {
       // Everything after the PIN at once (the lock reset, a saved trip, the
       // call count and the names for speech), not one after another.
       // Twilio Sync keeps objects, not bare numbers.
-      const [, trip, calls, opts, heardName, pace, vmNew] = await Promise.all([
+      // The new-email count waits at most 1.2 seconds, so the greeting is never slow.
+      const newMailCount = () => (deps.gmail && deps.gmail.list ? Promise.race([
+        deps.gmail.list(NEW_MAIL).then((r) => ({ n: (r.ids || []).length, more: !!r.more }), () => null),
+        new Promise((res) => setTimeout(() => res(null), 1200)),
+      ]) : null);
+      const [, trip, calls, opts, heardName, pace, vmNew, mailNew] = await Promise.all([
         guard.succeeded(from).catch(() => {}),
         deps.directions && deps.directions.tripStart && deps.store ? deps.directions.tripStart(home, ctx).catch(() => null) : null,
         deps.store ? deps.store.get('call-count').then((c) => Number((c || {}).n) || 0, () => 0) : 0,
@@ -898,6 +903,7 @@ function createIvr(deps) {
         deps.store ? deps.store.get('renamed-heard').then((c) => Number((c || {}).n) || 0, () => 0) : 0,
         deps.store ? deps.store.get('speech-pace').catch(() => null) : null,
         deps.store ? require('./voicemail').box(deps.store).then((b) => (b.on ? b.list.filter((x) => !x.heard).length : 0), () => 0) : 0,
+        newMailCount(),
       ]);
       // The speed he chose on an earlier call (owner, 6g).
       if (pace && Number.isInteger(pace.r) && pace.r >= 0 && pace.r <= 3) home.r = pace.r;
@@ -916,7 +922,9 @@ function createIvr(deps) {
       // One short line (tester S6): the keys come after 3 seconds of quiet,
       // or on 0. Speaking during the greeting stops it.
       const vmSay = vmNew ? `You have ${vmNew} new message${vmNew === 1 ? '' : 's'}. To hear ${vmNew === 1 ? 'it' : 'them'}, say my voicemail. ` : '';
-      return menu(home, `${greeting(calls >= 5)} ${named}${vmSay}How may I help? Say what you need, or press a key.`, { ...opts, quick: true });
+      // How many new emails (owner, 6a): only when the count came back fast.
+      const mailSay = mailNew && mailNew.n ? `You have ${mailNew.more ? 'more than ' + mailNew.n : mailNew.n} new email${mailNew.n === 1 && !mailNew.more ? '' : 's'}. ` : '';
+      return menu(home, `${greeting(calls >= 5)} ${named}${mailSay}${vmSay}How may I help? Say what you need, or press a key.`, { ...opts, quick: true });
     }
     // A caller who isn't the owner may leave a message (owner, 7d). Star is
     // never part of a PIN, so this changes no PIN try and no lockout.
@@ -4753,7 +4761,7 @@ function createIvr(deps) {
       case 'balance':
         // "What bills are due" with no bank linked: the bills from email
         // and saved website logins (owner, Dec 24, B2).
-        if (it.part === 'bills' && !BAL_ON) return route(m, '', 'my bills', String(req.From || ''), String(req.To || ''));
+        if (it.part === 'bills' && !BAL_ON) return route(m, '', 'my bills', curCall.from || '', curCall.to || '');
         if (BAL_ON && it.part === 'ask' && it.ask && deps.store) await deps.store.set(`mq:${m.c || 'x'}`, { q: String(it.ask).slice(0, 300) }, 300).catch(() => {});
         if (BAL_ON) return balMenu({ ...m, s: 'g3', bw: it.part || undefined, bm: it.part === 'store' && it.store ? String(it.store).slice(0, 40) : it.part === 'bank' && it.bank ? String(it.bank).slice(0, 40) : it.part === 'amount' && it.amt ? String(it.amt).slice(0, 7) : (it.part === 'cat' || it.part === 'catbg') && it.cat ? String(it.cat).slice(0, 3) : it.part === 'move' && it.move ? String(it.move).slice(0, 20) : undefined });
         preNote = 'No bank is linked yet. To link one, open your Dialjet website, Money, Banks and budget, and click Link a bank. ';

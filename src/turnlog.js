@@ -14,14 +14,14 @@ const key = (t) => 'turns-' + day(t);
 
 function clean(words) { return String(words || '').replace(/\d[\d\s-]{3,}/g, '#').slice(0, 120); }
 
-async function record(store, { at = Date.now(), screen = '', heard = '', conf, did = '' }) {
+async function record(store, { at = Date.now(), screen = '', heard = '', conf, did = '', model = '' }) {
   if (!store || DICTATING.test(screen) || !heard) return;
   const k = key(at);
   const cur = (await store.get(k).catch(() => null)) || { items: [] };
   const items = Array.isArray(cur.items) ? cur.items : [];
   if (items.length >= MAX) return;
   const c = Number(conf);
-  items.push({ t: at, s: String(screen).slice(0, 12), h: clean(heard), c: Number.isFinite(c) ? Math.round(c * 100) / 100 : null, d: String(did).slice(0, 20) });
+  items.push({ t: at, s: String(screen).slice(0, 12), h: clean(heard), c: Number.isFinite(c) ? Math.round(c * 100) / 100 : null, d: String(did).slice(0, 20), m: String(model).slice(0, 30) || undefined });
   await store.set(k, { items }, KEEP_S);
 }
 
@@ -50,7 +50,25 @@ function report(items) {
     understoodWrong: miss.length - heardWrong,
     worst: miss.slice().sort((a, b) => (b.c || 0) - (a.c || 0)).slice(0, 30),
     screens: Object.entries(screens).map(([s, v]) => ({ s, ...v })).sort((a, b) => b.miss - a.miss).slice(0, 10),
+    models: models(items),
   };
 }
 
-module.exports = { record, list, report, key, DICTATING };
+// The speech recognizer comparison (V6): for each recognizer that heard
+// turns, how many it heard, how sure it was on average, and how many of
+// those Dialjet understood. Changing DIALDESK_SPEECH_MODEL in Twilio for a
+// week and looking here again compares two of them on the owner's own calls.
+const MODEL_NAME = { 'deepgram_nova-3': 'Deepgram Nova 3', 'deepgram_nova-2': 'Deepgram Nova 2', googlev2_telephony: 'Google phone call (spelling)', googlev2_long: 'Google long', phone_call: 'Google phone call (old)', experimental_conversations: 'Google conversations', default: "Twilio's own pick" };
+function models(items) {
+  const by = {};
+  for (const x of items) {
+    const k = x.m || 'not recorded';
+    const b = (by[k] = by[k] || { n: 0, ok: 0, cs: 0, cn: 0 });
+    b.n++;
+    if (x.d !== 'not understood') b.ok++;
+    if (x.c != null) { b.cs += x.c; b.cn++; }
+  }
+  return Object.entries(by).map(([m, b]) => ({ m, name: MODEL_NAME[m] || m, n: b.n, understood: Math.round((b.ok / b.n) * 100), sure: b.cn ? Math.round((b.cs / b.cn) * 100) : null })).sort((a, b) => b.n - a.n);
+}
+
+module.exports = { record, list, report, models, key, DICTATING };

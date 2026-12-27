@@ -184,7 +184,20 @@ function rulesPass(speech) {
   return r;
 }
 
+// "emails before chatzos", "open before licht bentching", "the bill due
+// before Shabbos": a zman used as a time, not a zmanim question.
+const ZMAN_AS_TIME = /\s*\b(?:before|after|by|until|till)\s+(?:chatzos|chatzot|shkia|shkiya|sunset|licht ?bentching|lichtbentching|candle ?lighting|mincha|maariv|shabbos|shabbat)\b/i;
+const OTHER_TOPIC = /\b(?:emails?|mail|open|bill|bills|due|pharmacy|store|stores|order|orders|package|packages|delivery|deliver|arrive|flight|taxi)\b/i;
 function rules(speech0) {
+  // A word said twice ("before before") counts once.
+  speech0 = String(speech0 || '').replace(/\b(\w+)(\s+\1\b)+/gi, '$1');
+  if (ZMAN_AS_TIME.test(speech0) && OTHER_TOPIC.test(speech0.replace(ZMAN_AS_TIME, ''))) {
+    const rest = speech0.replace(ZMAN_AS_TIME, ' ').replace(/\s+/g, ' ').trim();
+    const r0 = rules(rest);
+    if (r0.do !== 'zmanim' && !(r0.do === 'ask' && r0.guess)) return { ...r0, by: (speech0.match(ZMAN_AS_TIME) || [''])[0].trim().toLowerCase() };
+  }
+  const early = mailOrderRule(require('./pipeline').misheard(speech0));
+  if (early) return early;
   const speech = require('./pipeline').misheard(speech0);
   // A Yiddish sentence ("koyf challah un grape juice") is turned into
   // English first (owner, P1 step 1).
@@ -214,6 +227,8 @@ function lastTry(speech, r) {
   if (/^(?:what'?s|whats|what is) new(?: today)?$|^(?:any|the latest) news$/.test(t)) return { do: 'news' };
   const gift = t.match(/\b(?:a )?(?:gift|present)\b.*?(?:under|less than|below|up to) \$?(\d{1,4})(?: dollars?)?/);
   if (gift) return { do: 'shop', item: t.replace(/^(?:i'?m |i am )?(?:looking for|i need|find me|get me) /, '').replace(/\s+(?:under|less than|below|up to) .*$/, '').trim(), max: Number(gift[1]) };
+  const openQ = t.match(/^(?:is there|are there|where is|where'?s|find me) (?:a |an |any )?([a-z' ]{3,30}?) open(?: now| today| tonight| late)?(?: (?:in|near|around) ([a-z' ]{2,30}))?$/);
+  if (openQ) return { do: 'nearby', what: openQ[2] ? `${openQ[1]} in ${openQ[2]}` : openQ[1] };
   const near = t.match(/^(?:find|is there|where is|where'?s)(?: me)? (?:a|an|the)? ?([a-z' ]{3,30}?) (?:on|near|by|around) ((?:\d+(?:st|nd|rd|th)|[a-z]+) (?:avenue|ave|street|st|road|rd|boulevard|blvd|parkway))$/);
   if (near) return { do: 'nearby', what: `${near[1]} on ${near[2]}` };
   return r;
@@ -286,6 +301,51 @@ function rulesMain(speech) {
 
 // The owner's private gemach list (D4) and shiur lines (D5g): found by
 // the item or the gemach's name, read from his own storage.
+// "Reply to Moshe about the babka", "tell my brother I'll call from
+// Flatbush": that person's emails, where the caller can reply (tester T26).
+// "Where is my Glatt Mart order for challah": the orders list.
+const NOT_A_NAME = /^(?:me|you|him|her|them|us|it|that|this|everyone|everybody|dialjet|the time|the truth|a joke|me a|me the|me about|me when|me what|me how|me if)\b/i;
+let STORE_NAMES = [];
+try { STORE_NAMES = (require('./speech-data').st || []).filter((x) => x.length >= 3).sort((x, y) => y.length - x.length); } catch { STORE_NAMES = []; }
+const TOWNS = new Set(['lakewood', 'jackson', 'howell', 'toms river', 'monsey', 'spring valley', 'airmont', 'new square', 'kiryas joel', 'monroe', 'williamsburg', 'flatbush', 'midwood', 'crown heights', 'boro park', 'borough park', 'brooklyn', 'queens', 'five towns', 'far rockaway', 'passaic', 'teaneck', 'staten island', 'westgate', 'pine river', 'sunset road', 'oak and vine', 'the bronx', 'bronx', 'manhattan', 'baltimore', 'cleveland', 'chicago', 'los angeles', 'miami', 'nj', 'ny', 'new jersey', 'new york']);
+function STORE_TOWN(rest) {
+  let pl = [];
+  try { pl = require('./speech-data').pl || []; } catch { pl = []; }
+  return TOWNS.has(rest) || pl.includes(rest) || /^(?:in|on|near) /.test(rest) && (TOWNS.has(rest.replace(/^(?:in|on|near) /, '')) || pl.includes(rest.replace(/^(?:in|on|near) /, '')));
+}
+function mailOrderRule(speech) {
+  const t = String(speech || '').toLowerCase().replace(/^(?:(?:um+|uh+|so|okay|ok|alright|actually|listen|wait|hey|you know|please|quick question|wait a second|wait listen)[, ]+)+/, '').replace(/[?.!]+$/, '').trim();
+  let m = t.match(/^(?:reply|respond|answer|write back) to ((?:my |the |rabbi |mr\.? |mrs\.? |reb )?[a-z'.]+(?: [a-z'.]+)?)(?:(?:,| about| saying| that| and)\b.*)?$/);
+  if (!m) m = t.match(/^tell ((?:my |the |rabbi |mr\.? |mrs\.? |reb )?[a-z'.]+(?: [a-z'.]+)?) (?:i'?ll|i will|i'?m|i am|that|i can|i can'?t|we'?ll|we will)\b.*$/);
+  if (m) {
+    const name = m[1].replace(/ (?:about|saying|that|and)$/, '').trim();
+    if (!NOT_A_NAME.test(name) && !/^(?:my|the) (?:last|latest|newest|first|email|emails|message)\b/.test(name)) return { do: 'mailfrom', name: name.replace(/^the /, '').replace(/\b\w/g, (c) => c.toUpperCase()) };
+  }
+  // "Send an email to Shloimy about Shabbos candles": writing, not zmanim.
+  m = t.match(/^(?:send|write|compose) (?:an? )?(?:email|e-mail|message|note) to ([a-z'. ]{2,30}?)(?: about .*| saying .*| that .*)?$/);
+  if (m && !NOT_A_NAME.test(m[1])) return { do: 'writemail', to: m[1].trim() };
+  // "Check my emails today and the gas bill": the first request first.
+  m = t.match(/^check (?:my )?(?:emails?|mail)(?: today| from today)? and (.+)$/);
+  if (m) return { do: 'email', next: m[1].slice(0, 80) };
+  // "Can you dial Gelbstein's, not the one in Monsey": calling that store.
+  m = t.match(/^(?:can you |could you |please )?(?:call|dial|ring|phone|ruf on|ruf) ([a-z0-9'&.!]+(?: [a-z0-9'&.!]+){0,4}?)(?:,? not the one in [a-z' ]+| in [a-z' ]+)?$/);
+  if (m && !/^(?:a|an|the|some|any|my|me|back|home|him|her|them|someone|somebody|hatzalah|hatzolah|911|police|ambulance|shomrim|chaverim|help|it|number|numbers|book|bill|call|calls)\b/.test(m[1]) && !/^(?:taxi|cab|car|car service|ride|uber|lyft)$/.test(m[1])) return { do: 'call', name: m[1] };
+  m = t.match(/^(?:is there|are there|where is|where'?s|find me) (?:a |an |any )?([a-z' ]{3,30}?) open(?: now| today| tonight| late| [a-z0-9' -]+)?(?: (?:in|near|around) ([a-z' ]{2,30}))?$/);
+  if (m) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
+  // "Is Moisha's in Midwood open half past seven", "what are Berry's hours".
+  m = t.match(/^is ([a-z0-9'&.! ]{2,40}?)(?: in ([a-z' ]{2,25}))? open\b(?: .*)?$/) || t.match(/^what are ([a-z0-9'&.! ]{2,40}?)(?:'s)? hours(?: in ([a-z' ]{2,25}))?(?: .*)?$/);
+  if (m && !/^(?:there|it|that|this|they|he|she|the store|a |an |any )/.test(m[1])) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
+  // A store name said alone, or with its town ("Eichler's Boro Park"):
+  // that store. Names from the owner's dataset, for recognition only (V7).
+  const bare = t.replace(/[’']/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const name of STORE_NAMES) {
+    if (bare === name || (bare.startsWith(name + ' ') && STORE_TOWN(bare.slice(name.length + 1)))) return { do: 'nearby', what: t };
+  }
+  // Shipping questions ("did my Amazon order ship") stay with packages.
+  if (/^(?:where'?s|where is|is|check|what'?s happening with|what happened to) (?:my|the) [a-z0-9'&. ]{2,40}? order\b/.test(t) && !/\b(?:ship|shipped|deliver|delivered|arrive|arrived|coming|tracking)\b/.test(t)) return { do: 'orders' };
+  return null;
+}
+
 function gemachRule(speech) {
   const t = String(speech || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (/\b(shiurim|shiur) (line|lines|by phone|on the phone)\b|\b(connect me to|call|dial) (a |the )?shiur( line)?\b|\b(kol haloshon|kol halashon|torah anytime|chazak line)\b/.test(t)) return { do: 'shiur' };
