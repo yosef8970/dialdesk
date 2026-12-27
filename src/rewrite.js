@@ -155,6 +155,9 @@ function rewrite(text) {
   if (/^(?:check|where s|wheres|where is|what about|status of) my ([a-z0-9' ]{2,30}) (?:order|odor)\b/.test(t) || /^is my ([a-z0-9' ]{2,30}) (?:order|odor) (?:ready|here|coming|done|shipped|out)\b/.test(t) || /^not (?:that|this) (?:order|one)\b.*\b(?:order|other one)\b/.test(t)) t = 'my orders';
   t = t.replace(/^(?:tell me|what'?s|what s|what is) (?:what'?s |what s |what is )?(?:due|coming due)( this week| this month| soon)?$/, 'what bills are due');
   t = t.replace(/^find (?:a |an )?grocery(?: store)?\b/, 'find a supermarket');
+  t = t.replace(/^(?:what are|what s|whats|what is|tell me|give me) (?:the )?(?:hours|opening hours|store hours) (?:of|for|at) (.{2,50})$/, '$1 hours');
+  // Listening to a shiur by phone (Part D shiur lines), not a minyan.
+  if (/^(?:i want to |i d like to |can i |let me )?(?:hear|listen to|play)(?: me)? (?:a |the )?shiur\b|^(?:a |the )?shiur(?: please)?$|^daf yomi shiur$|^play a shiur for me$|^(?:call |connect me to |play )?(?:the )?(?:shmiras halashon|chazak|aneinu|wonder ?words|torah anytime|kol haloshon|kol halashon)(?: line| hotline| for kids| inspiration line| by phone)?$/.test(t)) t = 'connect me to a shiur line';
   if (/^what commands work\b|^(?:can|could) you help me\b|^help,? what (?:can|could) you do$/.test(t)) t = 'help';
   return t === base ? kept : t;
 }
