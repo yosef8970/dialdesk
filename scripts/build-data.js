@@ -42,12 +42,19 @@ sizes.shuls = out('shuls-data.js', "Orthodox shuls from the owner's lists (data/
 // Shopping words.
 const items = read('shopping/kosher-items.csv');
 const top = [...new Set(items.filter((r) => r.tier === 'core' || r.tier === 'popular').map((r) => norm(r.spoken_name)).filter((x) => x && x.length <= 40))];
-const brands = [...new Set(read('shopping/kosher-brands.csv').map((r) => norm(r.brand)).filter((x) => x.length >= 3 && x.length <= 30))];
+// Every item name, not only the popular ones, so every copy gets the
+// owner's whole list (owner, Dec 27, "every copy must get every progress").
+const topSet = new Set(top);
+const all = [...new Set(items.map((r) => norm(r.spoken_name)).filter((x) => x && x.length <= 50 && !topSet.has(x)))];
+const brands = [...new Set(read('shopping/kosher-brands.csv').map((r) => norm(r.brand)).filter((x) => x.length >= 2 && x.length <= 40))];
 const everyday = [...new Set(read('shopping/everyday-store-items.csv').map((r) => norm(r.spoken_name)).filter((x) => x && x.length <= 40))];
 const coreBrands = [...new Set(read('shopping/kosher-brands.csv').filter((r) => /core|popular/i.test(r.core_or_popular_kosher_brand)).map((r) => norm(r.brand)).filter((x) => x.length >= 3))];
-sizes.shop = out('shop-data.js', "Shopping words from the owner's lists (data/shopping/; mostly Open Food Facts, ODbL). Never used to say a product is kosher.", { top, brands, coreBrands, everyday });
+sizes.shop = out('shop-data.js', "Shopping words from the owner's lists (data/shopping/; mostly Open Food Facts, ODbL). Never used to say a product is kosher.", { top, all, brands, coreBrands, everyday });
 
 // Community store names.
-const stores = read('community/community-stores.csv').map((r) => [norm(r.store), r.type, r.area]).filter((r) => r[0].length >= 3);
+// Plus the store names from the community papers' ads (names, kind and
+// area only; no phone numbers in the file).
+const seenStore = new Set();
+const stores = [...read('community/community-stores.csv'), ...read('community/newspaper-stores.csv')].map((r) => [norm(r.store), r.type, r.area]).filter((r) => r[0].length >= 3 && !seenStore.has(r[0] + '|' + norm(r[2])) && seenStore.add(r[0] + '|' + norm(r[2])));
 sizes.community = out('community-data.js', "Local store names from the owner's community list (data/community/). Names only, for understanding; never a phone number.", { stores });
 console.log(sizes);

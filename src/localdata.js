@@ -72,7 +72,7 @@ function storeIn(speech) {
 function shop() {
   if (SP) return SP;
   const d = require('./shop-data');
-  SP = { top: new Set(d.top), brands: new Set(d.brands), core: new Set(d.coreBrands), every: new Set(d.everyday), list: d };
+  SP = { top: new Set([...d.top, ...(d.all || [])]), brands: new Set(d.brands), core: new Set(d.coreBrands), every: new Set(d.everyday), list: d };
   return SP;
 }
 // What is known about an item said ("Kedem grape juice"): the brand, and

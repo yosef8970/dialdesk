@@ -29,7 +29,18 @@ function correct(text) {
   return changed ? out.join(' ') : raw;
 }
 
-module.exports = { correct };
+// "what time is have dollar in Pine River": in this one sentence shape, a
+// look-alike kept out of everyday correction is changed (v3 dictionary).
+const FRAME = /^((?:what time is|when is|where is|find|any|can you check|is there|do you have the number for|need|is|help me find|whats the schedule for|what s the schedule for) )(.{3,30}?)( (?:in|near|around|open|at|info|happening) .*)$/;
+function correctFrame(text) {
+  const raw = String(text || '');
+  const t = raw.replace(/[’']/g, '').replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const m = t.match(new RegExp(FRAME.source, 'i'));
+  if (!m) return raw;
+  const v = (data().wx || {})[m[2].toLowerCase()];
+  return v ? m[1] + v + m[3] : raw;
+}
+module.exports = { correct, correctFrame };
 
 // Routing by the dictionary's word kinds, for a sentence the rules could not
 // place (owner, V5): a davening word goes to Minyan, a zman to Zmanim, a
@@ -67,6 +78,10 @@ function route(speech) {
   if (sh && !/^(?:my|the|a) /.test(sh[1])) return { do: 'minyan', prayer: 'n', shul: sh[1], ...(sh[2] ? { place: sh[2] } : {}) };
   if (/\b(taanis|tzom|fast of|fast day|asara b ?teves|shiva asar|17 tammuz|tzom gedalia)\b/.test(t)) return { do: 'fast' };
   if (has('z') && !/\b(minyan|daven|shul)\b/.test(t)) return { do: 'zmanim', place: place || 'home' };
+  // A mikvah is a place to find; an eruv question is for the question
+  // answerer (never guessed). Neither is a minyan (v3 dictionary, Dec 27).
+  { const pl = /\b(keilim mikvah|mikvah|mikveh|mikvaos|sofer|soferim|shatnez|shatnes|sheitel macher)\b/.exec(t); if (pl && !/\b(minyan|daven|davening|shacharis|mincha|maariv)\b/.test(t)) { const w = pl[1].replace(/mikveh|mikvaos/, 'mikvah').replace(/soferim/, 'sofer').replace(/shatnes/, 'shatnez') + (pl[1].startsWith('shat') ? ' testing' : ''); return { do: 'nearby', what: w + (place && place !== 'home' ? ' in ' + place : '') }; } }
+  if (/\b(eruv|eiruv)\b/.test(t) && !/\b(minyan|daven|davening|shacharis|mincha|maariv)\b/.test(t)) return { do: 'ask', q: String(speech), guess: 1 };
   if (/\b(minyan|minyanim|daven|davening|shul|kaddish|leining|selichos)\b/.test(t) || has('d')) {
     if (/\b(directions|how do i get)\b/.test(t)) return null;
     const d = has('d');
@@ -85,3 +100,4 @@ function route(speech) {
 }
 
 module.exports.route = route;
+module.exports.correctFrame = correctFrame;

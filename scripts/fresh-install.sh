@@ -26,6 +26,6 @@ env -i PATH="$PATH" HOME="$DIR" "${NET[@]}" bash -c '
   node scripts/build-twilio.js
   node -e "require(\"./assets/dialdesk.private.js\")" && echo "bundle loads"
   node --test test/fresh.test.js
-  node -e "const L=require(\"./src/localdata\");const n=L.counts();const ok=L.shulsNamed(\"Lutzk\",{town:\"Lakewood\"}).length&&L.storeIn(\"call Gourmet Glatt\")&&L.shopItem(\"Kedem grape juice\");if(!ok)process.exit(1);console.log(\"fresh install: data: \"+n.shuls+\" shuls, \"+n.stores+\" store names, \"+n.shopItems+\" shopping items, \"+n.brands+\" brands, \"+n.firstNames+\" first names, \"+n.surnames+\" surnames\")"
+  node -e "const L=require(\"./src/localdata\");const n=L.counts();const ok=L.shulsNamed(\"Lutzk\",{town:\"Lakewood\"}).length&&L.storeIn(\"call Gourmet Glatt\")&&L.shopItem(\"Kedem grape juice\");const low=n.shuls<3900||n.stores<700||n.shopItems<29000||n.brands<7900||n.firstNames<4000||n.surnames<9500;if(low){console.log(\"fresh install: data counts too low: \"+JSON.stringify(n));process.exit(1)}if(!ok)process.exit(1);console.log(\"fresh install: data: \"+n.shuls+\" shuls, \"+n.stores+\" store names, \"+n.shopItems+\" shopping items, \"+n.brands+\" brands, \"+n.firstNames+\" first names, \"+n.surnames+\" surnames\")"
 '
 echo "fresh install: ok"

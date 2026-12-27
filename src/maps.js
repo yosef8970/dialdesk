@@ -441,6 +441,9 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   async function nearbySaid(s, ctx, what) {
     const c = ctx.cfg || {};
     if (!Number.isFinite(c.homeLat) || !Number.isFinite(c.homeLng)) return null;
+    // "Help me find a store in Midwood": no kind of store yet, so ask (night tests).
+    const gen = String(what).toLowerCase().match(/^(?:a |an |any |some )?(store|stores|shop|shops|place|places|business|businesses)(?: (?:in|near|around|by) ([a-z0-9' ]{2,40}))?$/);
+    if (gen) { const where = gen[2] ? ` in ${clean(gen[2])}` : ''; return ctx.menu({ ...fresh(s, { ctr: `h${c.homeLat},${c.homeLng}` }), s: 'dir', d: 'what' }, `What kind of ${gen[1].replace(/s$/, '').replace(/^place$/, 'place').replace(/^busines$/, 'business')}${where}? Say it, like a pharmacy, a bakery or a supermarket. For the list, press 1. To go back, press star.`, WHAT_OPTS); }
     return whatKey(fresh(s, { ctr: `h${c.homeLat},${c.homeLng}` }), String(what).slice(0, 80), '', ctx);
   }
 
@@ -496,8 +499,18 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
   // (most popular) ones, not just the closest little shop. Up to 15, read
   // 5 at a time with "more". Place-id searches are the cheapest Google call.
   async function findNearby(s, term, ctx) {
-    const c = await center(s.ctr);
+    let c = await center(s.ctr);
     if (!c || !Number.isFinite(c.lat)) return start(s, ctx);
+    // "pharmacy in Airmont": search around Airmont, not around home
+    // (tester, Dec 27). Only a town the map finds within about 300 miles.
+    const inTown = String(term).match(/^(.{3,50}?) (?:in|near|around|by) ([a-z][a-z .'-]{2,40})$/i);
+    if (inTown && !/^(me|here|home|my area|the area)$/i.test(inTown[2].trim())) {
+      const g = (await provider.geocode(inTown[2].trim()).catch(() => []))[0];
+      if (g && Number.isFinite(g.lat) && miles(c.lat, c.lng, g.lat, g.lng) <= 300) {
+        c = { ...c, lat: g.lat, lng: g.lng, label: clean(inTown[2].trim()) };
+        term = inTown[1].trim();
+      }
+    }
     const pref = preferred(term);
     const near = { lat: c.lat, lng: c.lng };
     const [first, rest] = await Promise.all([
@@ -536,6 +549,13 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const shown = Math.min(s.ids.length, (Math.floor(s.i / PAGE) + 1) * PAGE);
     const count = s.ids.length > 1 ? `${s.i + 1} of ${shown}. ` : '';
     const kind = d.kind ? `, ${clean(d.kind)}` : '';
+    // Asked about hours: the answer first, then where it is (owner, Dec 27).
+    if (s.hq && s.i === 0) {
+      const ans = hoursAnswer(d, s.hq);
+      const where = `It is ${dist}at ${clean(d.short)}. `;
+      const others = s.ids.length > 1 ? `I found ${s.ids.length} places with that name. This is the closest. ` : '';
+      return ctx.menu({ ...s, hq: undefined }, `${ans} ${where}${others}` + bizKeys(s, ctx));
+    }
     const text = `${intro}${count}${clean(d.name)}${kind}. ${dist}at ${clean(d.short)}. ${openText(d)}${d.rating ? ` Rated ${d.rating.toFixed(1)} out of 5.` : ''} `;
     return ctx.menu(s, text + bizKeys(s, ctx));
   }
@@ -783,7 +803,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case 'vpick': return vpickKey(s, k, ctx);
       case 'cat': return catKey(s, k, ctx);
       case 'what': return whatKey(s, speech, k, ctx);
-      case 'outf': case 'outr': case 'outg': return outings.key(s, k, ctx, outBack(ctx), outHooks(ctx));
+      case 'outf': case 'outr': case 'outg': case 'outreg': return outings.key(s, k, ctx, outBack(ctx), outHooks(ctx));
       case 'catv':
         if (k === '*' || !speech) return catPrompt(s, ctx, speech ? '' : 'I did not catch that. ');
         return findNearby(s, speech.slice(0, 80), ctx);
@@ -808,7 +828,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case 'vpick': return vpickSay(s, ctx);
       case 'cat': return catPrompt(s, ctx, help);
       case 'what': return whatPrompt(s, ctx, help);
-      case 'outf': case 'outr': case 'outg': case 'outload': return outings.render(s, opt, ctx, outBack(ctx));
+      case 'outf': case 'outr': case 'outg': case 'outload': case 'outreg': return outings.render(s, opt, ctx, outBack(ctx));
       case 'biz': return opt.help ? ctx.menu(s, 'Help. ' + bizKeys(s, ctx)) : bizSay(s, ctx);
       case 'mode': return modePrompt(s, ctx, help);
       case 'sum': return opt.help ? ctx.menu(s, SUM_ALL) : summary(s, ctx);
@@ -1084,6 +1104,26 @@ function openText(d) {
   if (d.openNow === true) return `Open now.${todayHours}`;
   if (d.openNow === false) return `Closed right now.${todayHours}`;
   return todayHours.trim();
+}
+
+// A direct answer to "is it open", "when does it open" or "when does it close".
+function hoursAnswer(d, q) {
+  const name = clean(d.name);
+  if (d.closed) return `${name} is marked as closed for good.`;
+  const today = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long' }).format(new Date());
+  const line = (d.week || []).find((w) => w.startsWith(today));
+  const h = line ? hours(line.slice(today.length + 1)).replace(/^:\s*/, '') : '';
+  const span = h.match(/^(.+?) to (.+)$/);
+  if (!h) return d.openNow === true ? `Yes, ${name} is open now. I do not have today's hours.` : d.openNow === false ? `No, ${name} is closed right now. I do not have today's hours.` : `I do not have the hours for ${name}.`;
+  if (/closed/i.test(h)) return `${name} is closed today, ${today}.`;
+  if (/open 24 hours/i.test(h)) return `${name} is open 24 hours today.`;
+  if (q === 'now') {
+    if (d.openNow === true) return `Yes, ${name} is open now${span ? `, until ${span[2]}` : ''}. Today's hours: ${h}.`;
+    if (d.openNow === false) return `No, ${name} is closed right now. Today's hours: ${h}.`;
+    return `Today's hours for ${name}: ${h}.`;
+  }
+  if (q === 'close') return span ? `${name} closes today at ${span[2]}.${d.openNow === false ? ' It is closed right now.' : ''} Today's hours: ${h}.` : `Today's hours for ${name}: ${h}.`;
+  return `Today, ${today}, ${name} is open ${h}.${d.openNow === true ? ' It is open now.' : d.openNow === false ? ' It is closed right now.' : ''}`;
 }
 
 function miles(lat1, lng1, lat2, lng2) {

@@ -23,5 +23,5 @@ fi
 (cd "$DIR/old" && npm ci --no-audit --no-fund --loglevel=error)
 cd "$HERE"
 UPGRADE_FROM="$DIR/old" node --test test/upgrade.test.js
-node -e "const n=require('./src/localdata').counts();console.log('upgrade check: data: '+n.shuls+' shuls, '+n.stores+' store names, '+n.brands+' brands, '+n.firstNames+' first names')"
+node -e "const n=require('./src/localdata').counts();if(n.shuls<3900||n.stores<700||n.shopItems<29000||n.brands<7900||n.firstNames<4000){console.log('upgrade check: data counts too low: '+JSON.stringify(n));process.exit(1)}console.log('upgrade check: data: '+n.shuls+' shuls, '+n.stores+' store names, '+n.shopItems+' shopping items, '+n.brands+' brands, '+n.firstNames+' first names')"
 echo "upgrade check: ok"

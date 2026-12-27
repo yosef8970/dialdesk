@@ -15,9 +15,9 @@ const OTHER = /\b(ambulance|emergency|nine one one|9 ?1 ?1|police|cops|poison co
 // How the phone often mishears them (the owner's dictionary), only after
 // "call", "I need" and the like, so "hot salad" alone stays food.
 const HEARD = [
-  ['hatzalah', /^(?:please )?(?:call|get|i need|we need|need|send|connect me to|contact|i want)\s+(?:the |a )?(?:hot salad|hat salad|hot sala|hat sala|had zal ah|hatz olla|hot zolla|hats a la|hot salah|hot solo)\b/],
-  ['shomrim', /^(?:please )?(?:call|get|i need|we need|need|send|connect me to|contact|i want)\s+(?:the )?(?:show rim|show me rim|shower rim|shroom rim|show rem|show room)\b/],
-  ['chaverim', /^(?:please )?(?:call|get|i need|we need|need|send|connect me to|contact|i want)\s+(?:have a rim|have rim|have a rem|cavern|hovering)\b/],
+  ['hatzalah', /^(?:please )?(?:call|get|i need|we need|need|send|connect me to|contact|i want|roof on|ruf on|rough on)\s+(?:the |a )?(?:hot salad|hat salad|hot sala|hat sala|had zal ah|hatz olla|hot zolla|hats a la|hot salah|hot solo)\b/],
+  ['shomrim', /^(?:please )?(?:call|get|i need|we need|need|send|connect me to|contact|i want|roof on|ruf on|rough on)\s+(?:the )?(?:show rim|show me rim|shower rim|shroom rim|show rem|show room)\b/],
+  ['chaverim', /^(?:please )?(?:call|get|i need|we need|need|send|connect me to|contact|i want|roof on|ruf on|rough on)\s+(?:have a rim|have rim|have a rem|cavern|hovering)\b/],
 ];
 function norm(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 
@@ -29,7 +29,7 @@ function detect(speech, { dictating = false } = {}) {
   if (!t) return null;
   let line = LINES.find(([, , re]) => re.test(t));
   if (!line) {
-    const lead = t.replace(/^(?:(?:um|uh|so|okay|ok|alright|hey|listen|actually|quick question|you know|wait a second|wait|please)\s+)+/, '');
+    const lead = t.replace(/^(?:(?:um|uh|so|okay|ok|alright|hey|listen|actually|quick question|you know|wait a second|wait a 2nd|a second|a 2nd|a sec|wait|please)\s+)+/, '');
     const h = HEARD.find(([, re]) => re.test(lead));
     if (h) line = LINES.find(([k]) => k === h[0]);
   }

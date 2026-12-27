@@ -179,7 +179,7 @@ function rulesPass(speech) {
     const dr = require('./speechfix').route(speech);
     if (!dr && r.do === 'shop' && r.item && /\bnear (?!me\b)[a-z]/.test(String(speech).toLowerCase())) r = { do: 'nearby', what: String(r.item).replace(/\s+near\s+.*$/, '') };
     // Money and email only give way to a Jewish calendar or davening answer.
-    if (dr && !(r.do === 'email' && /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech))) && (!/^(money|email|book)$/.test(r.do) || /^(holiday|zmanim|minyan|today|find|nearby)$/.test(dr.do))) r = dr;
+    if (dr && !((r.do === 'mailfrom' && r.reply) || r.do === 'writemail' || r.do === 'orders' || r.do === 'packages') && !(r.do === 'email' && /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech))) && (!/^(money|email|book)$/.test(r.do) || /^(holiday|zmanim|minyan|today|find|nearby)$/.test(dr.do))) r = dr;
   }
   return r;
 }
@@ -198,7 +198,50 @@ function rules(speech0) {
   }
   const early = mailOrderRule(require('./pipeline').misheard(speech0));
   if (early) return early;
-  const speech = require('./pipeline').misheard(speech0);
+  let speech = require('./pipeline').misheard(speech0);
+  { const rw = require('./rewrite').rewrite(speech); if (rw) speech = rw; }
+  // "reply to Bruchy saying ...": a name, never a davening word (night fixes).
+  { const rp = String(speech).match(/^reply to ([a-z' ]{2,30}?) saying\b/); if (rp && !/\b(the|last|this|that|email|message)\b/.test(rp[1])) return { do: 'mailfrom', name: rp[1], reply: 1 }; }
+  // A chassidus or shul said by name ("Klausenburg", "minyan at Klozenburg"):
+  // a shul, never a town to look up on the map or a question for the AI (owner, Dec 27).
+  { const CH = /\b(?:sanz[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
+    const low = String(speech).toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim();
+    const m = low.match(CH);
+    if (m && low.split(' ').length <= 8 && !/\b(call|email|e mail|reply|text|tell|order|buy|news|weather|flights?|fly|directions|drive|trip|hotel)\b/.test(low)) {
+      let name = m[0].replace(/^sanz[- ]?/, '');
+      if (/^kl|^clau/.test(name)) name = 'klausenburg';
+      const pr = /\bshach|\bshac|morning/.test(low) ? 's' : /\bmin(?:cha|chah|ha)\b/.test(low) ? 'm' : /\bma ?ariv|\bmariv|\bevening/.test(low) ? 'a' : 'n';
+      return { do: 'minyan', prayer: pr, shul: name };
+    } }
+  // Parks and trails, and trips to a whole state (owner, Dec 27).
+  { const pk = String(speech).toLowerCase().match(/^(?:find (?:me )?|show me |look for |are there (?:any )?|any |what are (?:some |the )?(?:good )?)?(?:(?:nice |good |the best )?(?:parks?|playgrounds?|nature trails?|hiking trails?|trails|nature centers?)) (?:in|near|around|by) ([a-z' ]{2,40})$/);
+    if (pk) return { do: 'outings', place: pk[1].replace(/^the /, ''), kind: '4' }; }
+  const r0 = storeFix(speech, rules1(speech));
+  if ((r0.do === 'nearby' || r0.do === 'find' || r0.do === 'ask') && !r0.hours) {
+    const m = String(speech).toLowerCase().match(/^(?:find (?:me )?|show me )?(?:trips?|outings?|things to do|places to go|activities|attractions|family activities|fun things to do|where to go|places to visit) (?:in|near|around) ([a-z' ]{2,40})$/);
+    if (m) return { do: 'outings', place: m[1].replace(/^the /, '') };
+  }
+  return r0;
+}
+// A store said by name, maybe heard a little wrong (night fixes, Dec 27).
+function storeFix(speech, r) {
+  if (!r || ['emergency', 'secret', 'trick', 'dont', 'cant', 'goodbye', 'hangup'].includes(r.do)) return r;
+  if (/\b(hatzol|hatzal|hatzalah|shomrim|chaverim|chaveirim|911|ambulance|police|emergency)/i.test(String(speech))) return r;
+  const { storeIn } = require('./rewrite');
+  const t = String(speech).toLowerCase().replace(/[?!.]+$/, '').trim();
+  const nm = (h) => h.name + (h.town ? ' in ' + h.town : '');
+  let m = t.match(/^(?:please )?(?:call|dial|phone|ring|connect me to|(?:can|could) you (?:call|dial)|get me) (?:the )?(.{3,60}?)(?:,? not the one in [a-z ]+)?$/);
+  if (m && (r.do === 'call' || r.do === 'ask')) { const h = storeIn(m[1]); if (h && (r.do === 'ask' || (m[1].trim().split(/\s+/).length >= 2 && !(h.alias && h.d > 0)))) return { do: 'call', name: nm(h) }; }
+  m = t.match(/^(?:what are |what s |whats |tell me )?(?:the )?(.{3,50}?)(?:'s| s)? hours(?: (?:today|tomorrow|tonight))?$/) || t.match(/^(?:is|are) (.{3,50}?) open\b.*$/) || t.match(/^(?:when|what time) (?:does|do|is) (.{3,50}?) (?:close|open|closing|opening)\b.*$/);
+  if (m && !/^(they|it|that|he|she|them|there)\b/.test(m[1]) && (r.do === 'ask' || r.do === 'nearby')) { const h = storeIn(m[1]); if (h) return { do: 'nearby', what: nm(h), hours: 1 }; }
+  if (m && !/^(they|it|that|he|she|them|there)\b/.test(m[1]) && r.do === 'nearby' && !r.hours && !/^(?:find|is there|are there|any)\b/.test(t)) return { ...r, hours: 1 };
+  if (r.do === 'ask' && r.guess) { const h = storeIn(t); if (h) return { do: 'nearby', what: nm(h) }; }
+  if (r.do === 'ask' && r.guess) { const nt = require('./rewrite').nameAndTown(t); if (nt) return { do: 'nearby', what: nt.what + ' in ' + nt.town }; }
+  if (r.do === 'ask' && r.guess && /^[a-z0-9'! ]{2,40} (bakery|bake shop|pizza|pizzeria|pharmacy|supermarket|market|seforim|judaica|smokehouse|grill|cafe|restaurant|deli|hardware|lumber|shoe store|shoes|store|shop|bagels?|sushi|steakhouse|butcher|fish market|wines?|liquors?)$/.test(t) && t.split(' ').length <= 5) return { do: 'nearby', what: t };
+  if (r.do === 'nearby' && !r.hours) { const h = storeIn(t); if (h && h.d === 0 && !h.alias && !h.town) return { do: 'nearby', what: nm(h) }; }
+  return r;
+}
+function rules1(speech) {
   // A Yiddish sentence ("koyf challah un grape juice") is turned into
   // English first (owner, P1 step 1).
   if (require('./pipeline').hasYiddish(speech)) { const r0 = rulesMain(require('./pipeline').clean(speech)); if (!(r0.do === 'ask' && r0.guess)) return slots(r0); }
@@ -335,10 +378,14 @@ function mailOrderRule(speech) {
   m = t.match(/^(?:closest|nearest|the closest|the nearest|find (?:a|an|the|me a) (?:grocery|grocery store|supermarket|pharmacy|bakery|hardware store|pizza place|pizza store|restaurant)) ?([a-z' ]{0,30}?) (?:in|near|around|by) ([a-z' ]{2,30}?)(?:,? not .*)?$/);
   if (m) { const what = (t.match(/(grocery store|grocery|supermarket|pharmacy|bakery|hardware store|pizza place|pizza store|pizza|restaurant)/) || [])[1] || m[1]; return { do: 'nearby', what: `${what} in ${m[2]}` }; }
   m = t.match(/^any ([a-z' ]{3,25}?) (?:open|opened)(?: now| late| tonight)?(?: (?:in|near) ([a-z' ]{2,30}))?$/);
+  // "Any mincha open in Westgate": a minyan; "any shkia": a zman (v3 dictionary).
+  if (m && require('./speechfix').correctFrame(t) !== t) return null;
+  if (m && /\b(mincha|maariv|shacharis|selichos|minyan|davening)\b/.test(m[1])) return null;
+  if (m && /\b(shkia|shkiah|sunset|candle lighting|licht bentching|havdalah|shabbos|kiddush|neitz|sunrise|tzeis)\b/.test(m[1])) return null;
   if (m) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
   // "What commands work for grocery": the help for that.
   if (/^what (?:commands|words|things) (?:work|can i say)\b/.test(t)) return { do: 'help' };
-  m = t.match(/^(?:is there|are there|where is|where'?s|find me) (?:a |an |any )?([a-z' ]{3,30}?) open(?: now| today| tonight| late| [a-z0-9' -]+)?(?: (?:in|near|around) ([a-z' ]{2,30}))?$/);
+  m = t.match(/^(?:is there|are there|where is|where'?s|find me) (?:a |an |any )?([a-z' ]{3,30}?) open(?: now| today| tonight| late| (?!in |near |around )[a-z0-9' -]+?)?(?: (?:in|near|around) ([a-z' ]{2,30}))?$/);
   if (m) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
   // "Is Moisha's in Midwood open half past seven", "what are Berry's hours".
   m = t.match(/^is ([a-z0-9'&.! ]{2,40}?)(?: in ([a-z' ]{2,25}))? open\b(?: .*)?$/) || t.match(/^what are ([a-z0-9'&.! ]{2,40}?)(?:'s)? hours(?: in ([a-z' ]{2,25}))?(?: .*)?$/);
@@ -372,14 +419,21 @@ function rulesInner(speech) {
   // sentence is used only when it is understood better: a phrase that
   // already works ("emails from Yakov") is never changed.
   let r = rulesPass(speech);
-  const heardFix = require('./speechfix').correct(speech);
+  let heardFix = require('./speechfix').correct(speech);
+  const preFrame = heardFix;
+  heardFix = require('./speechfix').correctFrame(heardFix);
+  const frameHit = heardFix !== preFrame;
   if (heardFix !== speech) {
     const r2 = rulesPass(heardFix);
     const mail = /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech));
     const weak = (x) => (x.do === 'ask' && x.guess) || /^(unfinished|support|book|find|shop|money|email|cant)$/.test(x.do);
     const strong = /^(minyan|zmanim|holiday|today|fast|nearby|directions|find)$/;
     const betterPlace = r2.do === r.do && r.place && r2.place && r2.place !== r.place && Object.keys(r2).join() === Object.keys(r).join();
-    if (!mail && ((r2.do !== r.do && weak(r) && strong.test(r2.do)) || betterPlace)) { r = r2; speech = heardFix; }
+    // "find sha car is near rain three": the fixed sentence gained a davening
+    // word, so "rain" in a misheard place name is not the weather (v3, Dec 27).
+    const DAV = /\b(shacharis|mincha|maariv|minyan|selichos|davening|krias shema|shkia|neitz|candle lighting|havdalah)\b/i;
+    const gained = DAV.test(heardFix) && !DAV.test(String(speech));
+    if (!mail && ((r2.do !== r.do && (weak(r) || (gained && r.do === 'weather') || (frameHit && /^(weather|nearby|find|minyan|today)$/.test(r.do))) && (strong.test(r2.do) || (frameHit && r2.do === 'holiday'))) || betterPlace)) { r = r2; speech = heardFix; }
   }
   const tl = String(speech || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
   // "Closest", "nearest", "near me" mean Places nearby, not Shopping (owner, T8).

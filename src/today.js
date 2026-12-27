@@ -153,6 +153,11 @@ function createToday({ fetchImpl = globalThis.fetch, store = null, now = () => D
     const said = String(name || '').toLowerCase().replace(/\b(stocks?|shares?|the|company|inc|corp|corporation|holding|trading|price|of)\b/g, ' ').replace(/[^a-z0-9.&' -]/g, ' ').replace(/\s+/g, ' ').trim();
     if (!said) return null;
     if (KNOWN[said]) return KNOWN[said];
+    // "Meta's", "metas", or "metastock" heard as one word (owner, Dec 27).
+    const base = said.replace(/'s$|'$/, '').replace(/(?:stocks?|stak|stack|shares?)$/, '').trim();
+    if (KNOWN[base]) return KNOWN[base];
+    if (/s$/.test(base) && KNOWN[base.slice(0, -1)]) return KNOWN[base.slice(0, -1)];
+    if (base && base !== said) return lookup(base);
     return cached('today:sym:' + said, 7 * 24 * 3600, async () => {
       const txt = await get(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(said)}&quotesCount=6&newsCount=0&listsCount=0`, 3000);
       const j = JSON.parse(txt);

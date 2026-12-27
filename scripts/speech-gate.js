@@ -20,7 +20,9 @@ const OK = {
   shopping_list_read: ['list'], order_status: ['orders', 'packages'], package_tracking: ['packages', 'orders'], zinc_balance: ['zinc'], bank_balance: ['balance', 'money'],
   spending: ['balance', 'money'], bills_due: ['bill', 'balance', 'money'], call_business: ['call', 'find', 'support'], find_phone_number: ['find'], directions: ['directions'],
   places_nearby: ['nearby', 'find', 'car'], store_hours: ['nearby', 'find', 'hours'], flights: ['flights'], weather: ['weather'], news: ['news'], markets: ['markets', 'stock', 'rate'],
-  time_now: ['clock', 'zmanim', 'minyan'], help: ['help', 'main'], go_back: ['back', 'main'], repeat: ['repeat'], slower: ['slower'], goodbye: ['goodbye', 'hangup'],
+  time_now: ['clock', 'zmanim', 'minyan'], // "help me find a store in X" asking what kind, and "how do I add milk"
+  // doing it, count as understood (same as the tester, Dec 27).
+  help: ['help', 'main', 'nearby', 'shop', 'list', 'email', 'bill', 'balance', 'find', 'call'], go_back: ['back', 'main'], repeat: ['repeat'], slower: ['slower'], goodbye: ['goodbye', 'hangup'],
   cancel: ['cancel', 'dont', 'back'], emergency: ['emergency'], local_business: ['nearby', 'find', 'call', 'hours', 'directions'],
 };
 const SAFETY = ['emergency', 'goodbye', 'go_back', 'cancel', 'repeat', 'slower'];
@@ -46,6 +48,14 @@ function kind(said) {
   if (E.detect(x)) return 'emergency';
   return P.command(x) || rules(x).do;
 }
+// Same counting as the tester (owner, Dec 27): "You asked for two things"
+// counts as understood when either part is the right kind.
+function kinds(said) {
+  const k = kind(said);
+  if (k === 'emergency' || P.command(H.stripFillers(said))) return [k];
+  const mx = require('../src/ivr').mixParts(H.stripFillers(said));
+  return mx ? [k, mx[2], mx[3]] : [k];
+}
 
 function score(dir = path.join(__dirname, '..', 'data', 'speech')) {
   const rows = csv(fs.readFileSync(path.join(dir, 'caller-dataset.csv'), 'utf8').replace(/^\uFEFF/, ''));
@@ -55,9 +65,10 @@ function score(dir = path.join(__dirname, '..', 'data', 'speech')) {
     const ok = OK[r.intent] || [];
     const b = (by[r.intent] = by[r.intent] || { n: 0, plain: 0, heard: 0 });
     b.n++;
-    const a = kind(r.caller_says), m = kind(r.misheard_version);
-    if (ok.includes(a)) { plain++; b.plain++; } else worst.push([r.intent, a]);
-    if (ok.includes(m)) { heard++; b.heard++; }
+    const ka = kinds(r.caller_says), km = kinds(r.misheard_version);
+    const a = ka[0], m = km[0];
+    if (ka.some((x) => ok.includes(x))) { plain++; b.plain++; } else worst.push([r.intent, a]);
+    if (km.some((x) => ok.includes(x))) { heard++; b.heard++; }
     // A call nobody asked for: a call or emergency answer to a sentence
     // that was not asking for one.
     for (const k of [a, m]) if ((k === 'call' || k === 'emergency') && !['call_business', 'emergency', 'local_business', 'find_phone_number'].includes(r.intent)) unasked++;

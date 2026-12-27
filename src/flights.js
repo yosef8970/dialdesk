@@ -174,6 +174,26 @@ function sayDur(min) {
   return [h ? `${h} hour${h === 1 ? '' : 's'}` : '', m ? `${m} minutes` : ''].filter(Boolean).join(' ');
 }
 
+// What Google Flights says about bags for one result (its extensions and
+// travel class): carry-on c and checked bag k are 'free', 'fee', 'no' or ''
+// (not listed); be marks Basic Economy. Never guessed (owner, Dec 27).
+function bagsOf(f) {
+  const legs = Array.isArray(f.flights) ? f.flights : [];
+  const txt = [...(Array.isArray(f.extensions) ? f.extensions : []), ...legs.flatMap((l) => [...(Array.isArray(l.extensions) ? l.extensions : []), String(l.travel_class || '')])].map(String).join(' | ').toLowerCase();
+  const c = /carry-?on bag(?:s)? not included|no (?:free )?carry-?on|carry-?on (?:bag )?not allowed/.test(txt) ? 'no'
+    : /carry-?on bag(?:s)? (?:for a fee|fee)|fee for carry-?on/.test(txt) ? 'fee'
+      : /(?:free|1|one) carry-?on|carry-?on bag(?:s)? included/.test(txt) ? 'free' : '';
+  const k = /(?:1|one|2|two) free checked bag|checked bag(?:s)? included|free checked bag/.test(txt) ? 'free'
+    : /checked bag(?:gage|s)? (?:for a fee|fee)|fee for checked|checked bag(?:gage)?: ?\$/.test(txt) ? 'fee' : '';
+  const be = /basic economy/.test(txt) ? 1 : 0;
+  return c || k || be ? { c, k, be } : undefined;
+}
+function sayBags(b) {
+  if (!b) return 'Bags: not listed for this flight; check before you book.';
+  const c = { free: 'a carry-on bag is included', fee: 'a carry-on bag costs extra', no: 'no carry-on bag, only a personal item' }[b.c] || 'carry-on bag not listed';
+  const k = { free: 'a checked bag is included', fee: 'a checked bag costs extra' }[b.k] || 'checked bag not listed';
+  return `${b.be ? 'Basic Economy. ' : ''}Bags: ${c}, ${k}.`;
+}
 // One Google Flights result -> a small record for the phone.
 function shrink(f) {
   const legs = Array.isArray(f.flights) ? f.flights : [];
@@ -188,6 +208,7 @@ function shrink(f) {
     m: Number(f.total_duration) || 0, x: legs.length - 1,
     v: legs.slice(0, -1).map((l) => String((l.arrival_airport || {}).name || (l.arrival_airport || {}).id || '')).filter(Boolean).slice(0, 2),
     p: Math.round(Number(f.price)),
+    b: bagsOf(f),
     bt: f.booking_token ? String(f.booking_token).slice(0, 1500) : undefined,
   };
 }
@@ -214,6 +235,8 @@ function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}
   async function submit({ from, to, out, back, adults, nonstop }) {
     const q = new URLSearchParams({ engine: 'google_flights', departure_id: airportIds(from), arrival_id: airportIds(to), outbound_date: out, type: back ? '1' : '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', async: 'true', api_key: apiKey });
     if (nonstop) q.set('stops', nonstop === 2 ? '2' : '1');
+    // One carry-on per traveler, so every price includes its fee (owner, Dec 27).
+    q.set('bags', '1');
     if (back) q.set('return_date', back);
     const { r, j } = await getJson(`${SERP}?${q}`, 6000);
     check(r, j);
@@ -236,6 +259,8 @@ function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}
   async function search({ from, to, out, back, adults, nonstop }) {
     const q = new URLSearchParams({ engine: 'google_flights', departure_id: airportIds(from), arrival_id: airportIds(to), outbound_date: out, type: back ? '1' : '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', api_key: apiKey });
     if (nonstop) q.set('stops', nonstop === 2 ? '2' : '1');
+    // One carry-on per traveler, so every price includes its fee (owner, Dec 27).
+    q.set('bags', '1');
     if (back) q.set('return_date', back);
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
     let r;
@@ -254,7 +279,7 @@ function createFlights({ apiKey, fetchImpl = fetch, store = null, log = () => {}
     const q = new URLSearchParams({ engine: 'google_flights', departure_id: airportIds(from), arrival_id: airportIds(to), outbound_date: out, type: '2', adults: String(adults || 1), currency: 'USD', hl: 'en', gl: 'us', booking_token: f.bt, api_key: apiKey });
     const { r, j } = await getJson(`${SERP}?${q}`, 9000);
     check(r, j);
-    const opts = (j.booking_options || []).map((o) => o.together || o).map((o) => ({ who: String(o.book_with || '').trim(), p: Math.round(Number(o.price)) })).filter((o) => o.who && Number.isFinite(o.p));
+    const opts = (j.booking_options || []).map((o) => o.together || o).map((o) => ({ who: String(o.book_with || '').trim(), p: Math.round(Number(o.price)), bags: (Array.isArray(o.baggage_prices) ? o.baggage_prices : []).map((x) => String(x).replace(/\s+/g, ' ').trim()).filter((x) => x && x.length <= 60).slice(0, 3) })).filter((o) => o.who && Number.isFinite(o.p));
     const seen = new Set();
     return opts.filter((o) => !seen.has(o.who.toLowerCase()) && seen.add(o.who.toLowerCase())).sort((a, b) => a.p - b.p).slice(0, 5);
   }
@@ -452,7 +477,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     const from = s.pg * PAGE;
     const items = r.list.slice(from, from + PAGE);
     const more = from + PAGE < r.list.length;
-    const total = s.fr ? `Prices are round trip${people(s)}.` : `Prices are${people(s) || ' per person'}.`;
+    const total = (s.fr ? `Prices are round trip${people(s)}` : `Prices are${people(s) || ' per person'}`) + ', with one carry-on bag included in the price, so the cheapest is the cheapest with that bag.';
     return ctx.menu(s, `${pre}${total} ${items.map((f, i) => short(f, from + i).replace(/^\d+/, String(i + 1))).join(' ')} Press a number to hear more and book.${more ? ' For more flights, press 8.' : ''}${s.pg ? ' To go back a page, press 7.' : ''} To search again, press 9. To go back, press star.`);
   }
   async function listKey(s, k, ctx) {
@@ -469,7 +494,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
 
   function details(f, s) {
     const stops = f.x ? `${f.x} stop${f.x > 1 ? 's' : ''}${f.v.length ? `, in ${f.v.join(' and ')}` : ''}` : 'nonstop';
-    return `${f.a}${f.fn ? `, flight ${f.fn.split(',')[0].replace(/\s+/g, ' ')}` : ''}. Leaves ${sayDate(f.d.slice(0, 10))} at ${sayTime(f.d)}, arrives ${sayTime(f.r)}. ${stops}, ${sayDur(f.m)} in all. ${f.p} dollars${s.fr ? ' round trip' : ''}${people(s)}.`;
+    return `${f.a}${f.fn ? `, flight ${f.fn.split(',')[0].replace(/\s+/g, ' ')}` : ''}. Leaves ${sayDate(f.d.slice(0, 10))} at ${sayTime(f.d)}, arrives ${sayTime(f.r)}. ${stops}, ${sayDur(f.m)} in all. ${f.p} dollars${s.fr ? ' round trip' : ''}${people(s)}, with one carry-on bag's fee included. ${sayBags(f.b)}`;
   }
   function one(s, ctx, r, pre = '') {
     const f = r.list[s.j];
@@ -497,7 +522,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
       await flights.count();
       ctx.log('flights', { step: 'booking-sites', found: opts.length });
       if (!opts.length) return one(s, ctx, r, 'No booking site prices came back for this flight. ');
-      return one(s, ctx, r, `Prices for this flight${people(s)}: ${opts.map((o) => `${o.who}, ${o.p} dollars`).join('. ')}. To book, call the airline or use the emailed link. `);
+      return one(s, ctx, r, `Prices for this flight${people(s)}: ${opts.map((o) => `${o.who}, ${o.p} dollars${o.bags && o.bags.length ? ` (${o.bags.join(', ')})` : ''}`).join('. ')}. To book, call the airline or use the emailed link. `);
     }
     if (k === '3' && ctx.connect && ctx.agents) {
       const list = await ctx.agents();
@@ -577,4 +602,4 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   return { start, key, render, startWith };
 }
 
-module.exports = { airportsByKeys, closeAirport, createFlights, createFlightsPhone, findAirport, parseDay, airlinePhone, shrink };
+module.exports = { bagsOf, sayBags, airportsByKeys, closeAirport, createFlights, createFlightsPhone, findAirport, parseDay, airlinePhone, shrink };

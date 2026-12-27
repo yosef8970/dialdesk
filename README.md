@@ -85,6 +85,8 @@ The easiest way is the setup prompt on the public website (godialjet.com, "Setup
 
 7. Website chat and the login helper (free, optional): copy the [`helper-template`](helper-template) folder into a new private GitHub repository named `dialjet-chat` (its README has the 3 steps), then connect it on the Connections page, box 6.
 
+8. Gemachs (free, private): if your community has a gemach list (like the Hakhel gemach list), save it as a CSV file and load it on your website under Calls and contacts, Gemachs and hotlines. It stays in your own storage, never in the code.
+
 Optional, paid, off until approved: `DIALDESK_SPEECH=on` (Twilio speech recognition) and `GOOGLE_MAPS_KEY` (Google Maps Platform).
 
 ## Tests

@@ -84,7 +84,7 @@ test('flights: say from and to, type dates and people, hear the cheapest first w
   assert.equal(q.get('type'), '2');
   assert.equal(q.get('adults'), '2');
   r = await c.press('1');
-  assert.match(r.text, /^United, flight UA 1234\. Leaves Wednesday, January 20 at 8:05 A M, arrives 10:50 A M\. nonstop, 2 hours 45 minutes in all\. 214 dollars for 2 people\. To call United and book it, press 1\. To email the details and a booking link, press 2\./);
+  assert.match(r.text, /^United, flight UA 1234\. Leaves Wednesday, January 20 at 8:05 A M, arrives 10:50 A M\. nonstop, 2 hours 45 minutes in all\. 214 dollars for 2 people, with one carry-on bag's fee included\. Bags: [^.]*\. To call United and book it, press 1\. To email the details and a booking link, press 2\./);
   // Email the details to someone in the address book.
   r = await c.press('2');
   assert.match(r.text, /^Who should get the email\? For Me, press 1\./);
@@ -126,7 +126,7 @@ test('flights: round trip asks the return day and searches a round trip', () => 
   r = await c.press('1');
   r = await c.press('1');
   assert.match(r.text, /I found 1 nonstop flights|Prices are round trip\./);
-  assert.match(r.text, /Prices are round trip\./);
+  assert.match(r.text, /Prices are round trip, with one carry-on bag included/);
   const q = new URL(srv.calls.find((x) => x.url.includes('serpapi.com/search')).url).searchParams;
   assert.equal(q.get('type'), '1');
   assert.equal(q.get('return_date'), '2027-01-27');
@@ -252,3 +252,14 @@ test('flights: compare one flight\'s price on booking sites (Expedia, Priceline,
   assert.match(r.text, /^Prices for this flight: Expedia, 209 dollars\. Priceline, 211 dollars\. United, 214 dollars\. To book, call the airline/);
   assert.ok(srv.logs.some((l) => /booking-sites/.test(l)));
 }, { SERPAPI_API_KEY: 'a'.repeat(64), DIALDESK_CONNECT: 'on' }));
+
+// Owner, Dec 27: every price says its bags, from Google Flights' own words.
+test('flights: bag rules are read from the result, never guessed', () => {
+  const F = require('../src/flights');
+  const be = F.bagsOf({ flights: [{ travel_class: 'Economy', extensions: ['Carry-on bag not included', 'Checked baggage for a fee'] }], extensions: ['Basic Economy'] });
+  assert.deepStrictEqual(be, { c: 'no', k: 'fee', be: 1 });
+  assert.match(F.sayBags(be), /^Basic Economy\. Bags: no carry-on bag, only a personal item, a checked bag costs extra\.$/);
+  assert.strictEqual(F.bagsOf({ flights: [{ extensions: ['Average legroom'] }] }), undefined);
+  assert.match(F.sayBags(undefined), /not listed/);
+  assert.deepStrictEqual(F.bagsOf({ flights: [{ extensions: ['1 free carry-on', '1 free checked bag'] }] }), { c: 'free', k: 'free', be: 0 });
+});

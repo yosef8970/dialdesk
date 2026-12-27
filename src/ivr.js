@@ -31,6 +31,15 @@ const { createRegistry } = require('./connectors');
 const MAX_PIN_TRIES = 3;
 const MAX_SILENCE = 3;
 
+// Kinds that may be asked about together ("order milk and call a taxi").
+const MIX_KINDS = new Set(['shop', 'bestprice', 'unlist', 'list', 'car', 'call', 'find', 'chat', 'support', 'writemail', 'letter', 'money', 'agent', 'email', 'mailfrom', 'weather', 'markets', 'stock', 'flights', 'directions', 'minyan', 'zmanim', 'balance', 'packages', 'orders', 'nearby', 'outings', 'today']);
+// The phone's split of two requests in one sentence (also used by the scorer).
+function mixParts(speech) {
+  const parts = String(speech).split(/\s*(?:,\s*)?\b(?:and then|and also|and|then|also|plus)\b\s*/i).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 2);
+  if (parts.length < 2) return null;
+  const a = intent.rules(parts[0]), b = intent.rules(parts[1]);
+  return a.do && b.do && a.do !== b.do && MIX_KINDS.has(a.do) && MIX_KINDS.has(b.do) ? [parts[0], parts[1], a.do, b.do] : null;
+}
 function createIvr(deps) {
   const cfg = deps.config;
   const confirmLib = require('./confirm');
@@ -629,6 +638,28 @@ function createIvr(deps) {
       // used as a name, a place or an item (owner, R4, R10, R11).
       else if (!/^(reply|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(help|i need help|help me|what are (my|the) choices|what can i (say|do)|options)( please)?$/.test(w)) { digits = '0'; speech = ''; }
       else if (!/^(reply|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(whats |what is )?(the )?(weather|whether)( (today|tomorrow|this week|now))?( like)?$/.test(w)) return sayHeard(mainOf(s), speech, '');
+    }
+    // Short follow-ups on a screen with choices (night tests): "the second
+    // one" on a numbered list, "next", "summary", "reply", "the cheapest",
+    // "remove the milk": the key that screen names for it.
+    if (speech && !digits && s.s && s.s !== 'main' && !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s) && !confirmLib.kindOf(s)) {
+      const fw = String(speech).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\s+(please|bees|thanks)$/, '');
+      const ORD = { first: '1', '1st': '1', second: '2', '2nd': '2', third: '3', '3rd': '3', fourth: '4', '4th': '4', fifth: '5', '5th': '5' };
+      const om = fw.match(/^(?:the |open |read |play |hear )?(?:the )?(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th)(?: one| message| email| story| package| item| choice| result)?$/);
+      const vocab = /^(?:the )?(?:read them|read it|read them to me|read my emails|hear them|play them|next(?: one)?|previous(?: one)?|summary|the summary|read (?:it|all|all of it|the whole thing)|reply|forward(?: it)?|delete(?: it)?|archive(?: it)?|more|details|the details|cheapest|the cheapest|the earliest|earliest|nonstop|is it nonstop|the nonstop|directions|hours|remove (?:the )?[a-z ]{2,20}|take off (?:the )?[a-z ]{2,20})$/;
+      if (om || vocab.test(fw)) {
+        const cap = {};
+        helpCapture = cap;
+        try { await render({ ...s }); } catch { cap.text = ''; } finally { helpCapture = null; }
+        const pt = cap.text || '';
+        let k = '';
+        if (om && (/press a number/i.test(pt) || /(?:^|[.?!]\s+)1\. [A-Z]/.test(pt))) k = ORD[om[1]];
+        else if (/^(?:read them|read it|read them to me|read my emails|hear them|play them)$/.test(fw)) { const m2 = pt.match(/(?:To|For) (?:hear|read|play) (?:them|it|your (?:new )?emails?|the messages?)[^.?!]*?,? press (\d)/i); k = m2 ? m2[1] : ''; }
+        else if (!om) k = require('./menumap').keyFromWords(pt, fw);
+        if (k) s = { ...s, ls: undefined };
+        log('follow-key', { found: !!k });
+        if (k) { digits = k; speech = ''; }
+      }
     }
     // Words said after silence on a keys-only menu: the key they name
     // ("packages" is 3), else the request as if said at the welcome.
@@ -3813,7 +3844,7 @@ function createIvr(deps) {
   }
   function askSay(s, pre = '') {
     if (!deps.ask || !deps.store) return render(mainOf(s));
-    return menu({ ...s, s: 'asksay' }, pre + 'Go ahead, I am listening.', { ...ASK_SAY, hints: hintsOf(ASK_HINTS, require('./speech-hints').P2, require('./speech-hints').P3) });
+    return menu({ ...s, s: 'asksay' }, pre + 'Go ahead, I am listening.', { ...ASK_SAY, hints: hintsOf(ASK_HINTS, (require('./speech-hints').zmanim || []).slice(0, 80), (require('./speech-hints').shabbos || []).slice(0, 80)) });
   }
   async function askHeard(s, speech, k) {
     if (k === '*') { await askForget(s); return backOne(s); }
@@ -4446,7 +4477,8 @@ function createIvr(deps) {
   const ASK_HINTS = 'zmanim, shkia, Shabbos, candle lighting, Yom Tov, Rosh Chodesh, parsha, Pesach, Sukkos, Chanukah, Purim, the fast, taanis, Asara B\'Teves, Tisha B\'Av, kosher, bracha, weather, how far, what time';
   async function startOpts() {
     const names = await myNames().catch(() => []);
-    return { ...START_OPTS(), hints: hintsOf(SAY_HINTS, names) };
+    // The owner's v3 master pack after his own names (P2).
+    return { ...START_OPTS(), hints: hintsOf(SAY_HINTS, names, (require('./speech-hints').master || []).slice(0, 120)) };
   }
   const SAY_HINTS = 'gemach, Chaverim, locked out, flat tire, shiur line, Gourmet Glatt, Kedem, Hatzolah, Shomrim, shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, daven, davening, vasikin, shtiebel, Bais Medrash, the fast, when is the fast over, taanis, weather, weather tomorrow, weather in Lakewood, live agent, customer service, car service, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat';
   // The assistant (main menu 8): ask anything, or say what to do.
@@ -4605,7 +4637,7 @@ function createIvr(deps) {
       return menu({ ...m, s: 'mnz', mla: lat, mlo: lng, mln: place }, `${pre}${ZNAME[which] || which} ${zDayWord(day)} in ${place} ${when} at ${Z.sayClock(t, info.tz)}. For all of today's zmanim, press 1. To go back, press star.`);
     } catch { return null; }
   }
-  const MIX_OK = new Set(['shop', 'bestprice', 'unlist', 'list', 'car', 'call', 'find', 'chat', 'support', 'writemail', 'letter', 'money', 'agent', 'email', 'mailfrom', 'weather', 'markets', 'stock', 'flights', 'directions', 'minyan', 'zmanim', 'balance', 'packages', 'orders', 'nearby', 'outings', 'today']);
+  const MIX_OK = MIX_KINDS;
   const mixAsk = (a, b) => `You asked for two things. Which one first? For ${a}, press 1. For ${b}, press 2. To go back, press star.`;
   async function mixKey(s, k, speech) {
     const m = mainOf(s);
@@ -4647,10 +4679,9 @@ function createIvr(deps) {
     // Two requests in one sentence ("order milk and call a taxi"): asked
     // which one, never both done (owner, Part C).
     if (!s.hx1) {
-      const parts = String(speech).split(/\s*(?:,\s*)?\b(?:and then|and also|and|then|also|plus)\b\s*/i).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 2);
-      if (parts.length >= 2) {
-        const a = intent.rules(parts[0]), b = intent.rules(parts[1]);
-        if (a.do && b.do && a.do !== b.do && MIX_OK.has(a.do) && MIX_OK.has(b.do)) {
+      const parts = mixParts(speech);
+      if (parts) {
+        {
           log('say', { do: 'mixed' });
           return menu({ ...m, s: 'mix', hxa: parts[0].slice(0, 80), hxb: parts[1].slice(0, 80) }, mixAsk(parts[0], parts[1]));
         }
@@ -4836,7 +4867,9 @@ function createIvr(deps) {
       case 'book': return play(m, ['4', '4'], 'Your address book.');
       case 'orders': return shopPhone && shopPhone.orders ? shopPhone.orders({ ...m }, ctx) : play(m, ['3'], '');
       case 'nearby': {
-        const r = it.what && deps.directions && deps.directions.nearbySaid ? await deps.directions.nearbySaid({ ...m }, ctx, it.what).catch(() => null) : null;
+        // "Is Evergreen open?" / "What time does it open tonight?": answer that first (owner, Dec 27).
+        const hq = it.hours ? (/^(?:what time|when)\b|\bwhat time\b/i.test(String(speech || '')) ? (/\bclos/i.test(String(speech || '')) ? 'close' : 'when') : 'now') : undefined;
+        const r = it.what && deps.directions && deps.directions.nearbySaid ? await deps.directions.nearbySaid({ ...m, hq }, ctx, it.what).catch(() => null) : null;
         return r || play(m, ['2', '2'], '');
       }
       case 'minyan': {
@@ -4852,10 +4885,12 @@ function createIvr(deps) {
       case 'outings': {
         if (!deps.directions || !deps.directions.outingsAt) return play(m, ['2'], 'Getting around.');
         let c = null;
+        const reg = require('./outings').regionOf(it.place);
+        if (reg) return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, { region: reg, label: it.place, kind: it.kind });
         if (it.place === 'home' && Number.isFinite(cfg.homeLat)) c = { lat: cfg.homeLat, lng: cfg.homeLng, label: cfg.homeName || 'home' };
         else if (it.place && it.place !== 'home') c = await deps.directions.findPlace(it.place, Number.isFinite(cfg.homeLat) ? { lat: cfg.homeLat, lng: cfg.homeLng } : {}).catch(() => null);
         if (!c) return tripPlaceAsk({ ...m, s: 'tripat' }, it.place && it.place !== 'home' ? 'I could not find that place. ' : '');
-        return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, c);
+        return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, it.kind ? { ...c, kind: it.kind } : c);
       }
       case 'zmanim': {
         if (it.which && (!it.place || it.place === 'home')) {
@@ -5457,4 +5492,4 @@ function easternTime(ms) {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(ms)) + ', Eastern time';
 }
 
-module.exports = { createIvr, spellPhone, spellEmail, DEFAULT_BANKS, spokenDate, niceFrom, niceSubject, dayWord, easternTime, fileLabel, MAX_PIN_TRIES, MAX_SILENCE };
+module.exports = { createIvr, mixParts, spellPhone, spellEmail, DEFAULT_BANKS, spokenDate, niceFrom, niceSubject, dayWord, easternTime, fileLabel, MAX_PIN_TRIES, MAX_SILENCE };

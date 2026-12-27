@@ -1016,6 +1016,7 @@ ${calls.length ? f('actclear', '<button class="gho">Delete my call log</button>'
 ${lkw ? '<p class="muted">Note: in the Hakhel gemach list, Lakewood numbers had no area code, so 732 was added. If one does not work, try 848.</p>' : ''}
 </section>
 <section class="card"><h2>Load a list</h2>
+<p>New here? Many communities print a gemach list, like the Hakhel gemach list. If you have one as a spreadsheet, save it as a CSV file (columns: Name, Category, What it is, Phone(s), Area), then load it below in one minute: <b>Choose your file</b>, then <b>Load the list</b>. You can also type your own entries.</p>
 ${f('gmup', `<p><label class="f">Choose your file (CSV) <input type="file" accept=".csv,text/csv" data-csv="gmcsv"></label></p><p><label class="f">Or paste it here <textarea name="csv" id="gmcsv" rows="4" class="wide" placeholder="Name,Category,What it is,Phone(s),Area"></textarea></label></p><p><label class="sw"><input type="radio" name="mode" value="replace" checked> Replace my list</label> <label class="sw"><input type="radio" name="mode" value="add"> Add to my list</label></p><p><button>Load the list</button></p>`)}
 </section>
 <section class="card"><h2>Add one</h2>

@@ -32,7 +32,7 @@ const MISHEARD = [
   [/\bfemales?\b(?! (?:doctor|dentist|teacher|nurse|therapist|driver|tutor|lawyer|cousin|voice|staff))/gi, 'email'], [/\be[ -]mails?\b/gi, 'email'], [/\bodor\b/gi, 'order'],
   [/\b(?:go|get|guh|ga) ?mock\b|\bgemak\b|\bgame ach\b/gi, 'gemach'], [/\bshe ?ore\b(?= (?:line|lines|by phone))/gi, 'shiur'],
   [/\bcan sell\b/gi, 'cancel'], [/\bfind lights\b/gi, 'find flights'], [/\bbank ballads?\b/gi, 'bank balance'], [/\bnum ber\b/gi, 'number'],
-  [/\bshe kia\b/gi, 'shkia'], [/\bmotzei sha ?bus\b/gi, 'motzei shabbos'], [/\blick benching\b/gi, 'licht benching'], [/\bbefore (before|after)\b/gi, '$1'],
+  [/\bshe kia\b/gi, 'shkia'], [/\bmotzei sha ?bus\b/gi, 'motzei shabbos'], [/\bgut sha ?bus\b/gi, 'gut shabbos'], [/\bgood sha ?bus\b/gi, 'good shabbos'], [/\blick benching\b/gi, 'licht benching'], [/\bbefore (before|after)\b/gi, '$1'],
   [/\bdont\b/gi, "don't"], [/\bda (?=(?:list|last|call|hours|email|landlord|message|number|menu|results)\b)/gi, 'the '], [/[, ]+bees[.!?]*$/i, ' please'],
 ];
 function misheard(text) { let o = String(text || ''); for (const [re, to] of MISHEARD) o = o.replace(re, to); return o; }
@@ -59,7 +59,7 @@ function command(text) {
   if (/^(thanks |thank you )?(i m|im|i am) all set$|^that s it( thanks| thank you)?$|^nothing else( thanks)?$/.test(t)) return 'goodbye';
   if (BYE_WORD.test(t) && !t.replace(new RegExp(BYE_WORD.source, 'g'), ' ').replace(FILL, ' ').trim()) return 'goodbye';
   if (/^(main menu|go to (the )?main menu|start (over|again)|from the (beginning|top)|home menu)$/.test(t)) return 'main';
-  if (words.length <= 10 && /\b(slow down|slower|too fast|speak lower|say that lower|more slowly)\b/.test(t)) return 'slower';
+  if (words.length <= 10 && /\b(slow down|slower|too fast|speak lower|say that lower|more slowly|(?:repeat|say|read) (?:that|it)(?: again)? (?:lower|slowly|slow))\b/.test(t)) return 'slower';
   if (/^(forget it|never ?mind|cancel( that)?|stop)( i ll| i will) (handle|do) it myself$/.test(t)) return 'cancel';
   if (/^go back\b/.test(t) && words.length <= 9) return 'back';
   if (/^(don t do (that|it) )?cancel$/.test(t)) return 'cancel';
@@ -84,14 +84,14 @@ const SAY = { goodbye: 'goodbye', main: 'main menu', back: 'go back', cancel: 'c
 // Everyday requests the word rules missed (owner's caller dataset, V7).
 // Only called when the rules could not place the sentence.
 function everyday(text) {
-  const t = clean(text).replace(/[^a-z0-9' ]/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
+  const t = clean(text).replace(/[^a-z0-9' ]/g, ' ').replace(/'s (?=hours\b)/g, ' s ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
   if (!t) return null;
   if (/^what time is it( right)?( now)?( in [a-z ]{2,40})?$|^(what s|whats) the time( now)?$|^do you have the time$/.test(t)) return { do: 'clock' };
   if (/\b(where is|wheres|status of|is|track) my [a-z0-9 ]{0,30}order\b|\border status\b|\bmy last order\b|\bhas my order (shipped|come)\b|\bwhen (does|will) my order\b/.test(t)) return { do: 'orders' };
-  const hrs = t.match(/^(?:what are|what s|whats|tell me)? ?(?:the )?([a-z0-9 ]{2,40}?)(?:s)? hours(?: in ([a-z ]{2,30}))?(?: today| tomorrow| on [a-z]+)?$/) || t.match(/^(?:when|what time) (?:does|do|is) ([a-z0-9 ]{2,40}?) (?:close|open|closing|opening)(?: in ([a-z ]{2,30}))?(?: today| tonight| tomorrow| on [a-z]+)?$/) || t.match(/^is ([a-z0-9 ]{2,40}?) open(?: now| today| tonight| on [a-z]+| motzei shabbos)?$/);
+  const hrs = t.match(/^(?:what are|what s|whats|tell me)? ?(?:the )?([a-z0-9 ]{2,40}?)(?: s)? hours(?: in ([a-z ]{2,30}))?(?: today| tomorrow| on [a-z]+)?$/) || t.match(/^(?:when|what time) (?:does|do|is) ([a-z0-9 ]{2,40}?) (?:close|open|closing|opening)(?: in ([a-z ]{2,30}))?(?: today| tonight| tomorrow| on [a-z]+)?$/) || t.match(/^is ([a-z0-9 ]{2,40}?) open(?: now| today| tonight| on [a-z]+| motzei shabbos)?$/);
   if (hrs && !/^(they|it|that|he|she|them)$/.test(hrs[1])) return { do: 'nearby', what: hrs[1] + (hrs[2] ? ' in ' + hrs[2] : ''), hours: 1 };
   if (/\b(gold|silver|bitcoin|crypto|dow|nasdaq|s and p|s p 500|stock market|the market|markets|dollar to shekel|shekel|euro|oil price)\b/.test(t) && !/\b(buy|order|necklace|ring|jewelry)\b/.test(t)) return { do: 'markets' };
-  const rp = t.match(/^reply to ([a-z ]{2,30}?) (?:saying|say|that|and say|tell (?:him|her|them))\b/);
+  const rp = t.match(/^reply to ([a-z ]{2,30}?) (?:saying|say|that|and say|tell (?:him|her|them))\b/) || t.match(/^reply to ([a-z ]{2,30}?) saying$/);
   if (rp) return { do: 'mailfrom', name: rp[1], reply: 1 };
   if (/^how (is|are) ([a-z ]{2,30}) doing( today| right now| now)?$/.test(t) && !/\b(you|my|he|she|they|it)\b/.test(t)) return { do: 'markets' };
   const PLACE_KIND = '(?:pharmacy|drug ?store|pizza(?: place| store| shop)?|pizzeria|store|stores|shop|restaurant|bakery|grocery(?: store)?|supermarket|hardware store|gas station|bank|atm|hospital|urgent care|dentist|doctor|post office|cafe|coffee shop|dry cleaner|cleaners|shoe store|barber|barbershop|laundromat|seforim store|judaica store|mikvah|mikva|car wash|toy store|bookstore|book store|florist|butcher|fish store|wig store|sheitel macher|tailor|optician|vet|library|park|playground|gym)';
