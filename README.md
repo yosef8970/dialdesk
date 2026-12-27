@@ -83,6 +83,8 @@ The easiest way is the setup prompt on the public website (godialjet.com, "Setup
 5. Sign in to your website at `<service>/shop`. On the Security page, add your own phone numbers as trusted numbers, so the wrong-PIN lock can never lock you out.
 6. Everything else is added on the website, only when you want it, on the Connections page (keys are typed there, never in a chat): email (a small Google Apps Script in your own Gmail: the page gives you the script to paste and you paste back its web app address; no Gmail password or OAuth key is ever given to Dialjet), Google Maps, the AI (your own Anthropic key, from platform.claude.com/keys/api-keys), live package tracking (Ship24), flights (SerpApi), shopping (Zinc, practice mode first), letters (PostGrid), fax (Telnyx), website chat and the login helper (your own private GitHub repository), and read-only bank balances (Plaid, sandbox first). Weather, zmanim, minyanim and markets need no key.
 
+7. Website chat and the login helper (free, optional): copy the [`helper-template`](helper-template) folder into a new private GitHub repository named `dialjet-chat` (its README has the 3 steps), then connect it on the Connections page, box 6.
+
 Optional, paid, off until approved: `DIALDESK_SPEECH=on` (Twilio speech recognition) and `GOOGLE_MAPS_KEY` (Google Maps Platform).
 
 ## Tests

@@ -1,0 +1,24 @@
+# One-off check: can the chat browser find the chat box on a page?
+# Types nothing. Started by hand from the Actions tab or the GitHub API.
+name: probe
+on:
+  workflow_dispatch:
+    inputs:
+      url: { description: 'page to check', required: true }
+      pick: { description: 'topic buttons to click, one per step, separated by |', required: false, default: '' }
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+      - run: node chat-runner.js
+        env:
+          PROBE_URL: ${{ inputs.url }}
+          PROBE_PICK: ${{ inputs.pick }}
+          CHROME_PATH: /usr/bin/google-chrome
