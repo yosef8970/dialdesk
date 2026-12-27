@@ -1247,7 +1247,11 @@ ${mg.length || (bg.skip || []).length || Object.keys(bg.tx || {}).length || Obje
     let needs = [];
     if (plaid) { try { needs = plaidLib.needsSay(await plaidLib.savedBanks(store, now())); } catch { needs = []; } }
     const bankNote = needs.length ? `<section class="card todo"><h2>Your banks</h2><ul>${needs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p>${go('accounts', 'Go to Banks →', 'btn')}</p></section>` : '';
-    return `${upd}${bankNote}${todo.length ? `<section class="card todo"><h2>To finish setting up</h2><p>Still to turn on: ${todo.join(', ')}.</p><p>${go('connect', 'Go to Connections →', 'btn')}</p></section>` : '<p class="msg">Everything is connected.</p>'}
+    // At a glance, like a bank's account page (owner, 7h).
+    const [vmb, calls7] = await Promise.all([require('../voicemail').box(store).catch(() => null), require('../activity').list(store, 7, now()).catch(() => [])]);
+    const vmNew = vmb && vmb.on ? vmb.list.filter((x) => !x.heard).length : 0;
+    const glance = `<section class="card"><h2>At a glance</h2><ul><li>Calls to your line in the last 7 days: <b>${calls7.length}</b>. ${go('activity', 'Call log →')}</li>${vmb && vmb.on ? `<li>New messages from other callers: <b>${vmNew}</b>. ${go('messages', 'Messages →')}</li>` : ''}</ul></section>`;
+    return `${upd}${bankNote}${glance}${todo.length ? `<section class="card todo"><h2>To finish setting up</h2><p>Still to turn on: ${todo.join(', ')}.</p><p>${go('connect', 'Go to Connections →', 'btn')}</p></section>` : '<p class="msg">Everything is connected.</p>'}
 <div class="tiles">
 ${SECTIONS.filter((x) => x.key).map((x) => tile(x.tabs[0][0], x.mi, `${x.key}. ${esc(x.name)} ${pill(!off.has(x.id))}`, esc(x.tabs.map(([, n]) => n).join(' · ')))).join('\n')}
 </div>
