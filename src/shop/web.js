@@ -21,7 +21,7 @@ const PAGES = { ...Object.fromEntries(SECTIONS.flatMap((x) => x.tabs)), guide: '
 // Old page names, from links and bookmarks.
 const OLD_PAGE = { services: 'cars', settings: 'features' };
 const SECTION_OF = Object.fromEntries(SECTIONS.flatMap((x) => x.tabs.map(([t]) => [t, x])));
-const AFTER = { appphone: 'apps', appadd: 'apps', appdel: 'apps', appback: 'apps', pin4set: 'security', vmset: 'messages', vmdel: 'messages', actclear: 'activity', gmup: 'gemachs', gmsave: 'gemachs', gmdel: 'gemachs', gmadd: 'gemachs', accounts: 'alerts', alertsnow: 'alerts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankfix: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', budplan: 'accounts', budset: 'accounts', budmove: 'accounts', budrule: 'accounts', budruledel: 'accounts', budroll: 'accounts', sitekeys: 'sites', siteadd: 'sites', sitedel: 'sites', sitecheck: 'sites', sitetest: 'sites', siteon: 'sites', security: 'security', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'features', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'cars', agents: 'money', taxizip: 'cars', taxiadd: 'cars', mailto: 'letters', faxto: 'letters', bookdel: 'book', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const AFTER = { appadd: 'apps', appdel: 'apps', appback: 'apps', pin4set: 'security', vmset: 'messages', vmdel: 'messages', actclear: 'activity', gmup: 'gemachs', gmsave: 'gemachs', gmdel: 'gemachs', gmadd: 'gemachs', accounts: 'alerts', alertsnow: 'alerts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankfix: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', budplan: 'accounts', budset: 'accounts', budmove: 'accounts', budrule: 'accounts', budruledel: 'accounts', budroll: 'accounts', sitekeys: 'sites', siteadd: 'sites', sitedel: 'sites', sitecheck: 'sites', sitetest: 'sites', siteon: 'sites', security: 'security', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'features', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'cars', agents: 'money', taxizip: 'cars', taxiadd: 'cars', mailto: 'letters', faxto: 'letters', bookdel: 'book', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -688,7 +688,6 @@ const acctLib = require('../connectors/plaid/accounts');
       // The App Center (src/shop/apps.js): this owner's own list.
       case 'appadd': return appsLib.add(store, p);
       case 'appdel': return appsLib.remove(store, String(p.id || ''));
-      case 'appphone': return appsLib.setPhone(store, p.url);
       case 'appback': return appsLib.restore(store);
       case 'taxiadd': {
         const list = (await taxisNear(String(p.zip || ''), false)) || [];
