@@ -59,4 +59,8 @@ async function save(store, v) {
 
 const SAY = 'If this is an emergency, hang up now and dial 9 1 1.';
 
-module.exports = { KEY, LINES, detect, lines, save, usNumber, SAY };
+// "Locked out", "flat tire": Chaverim, not 911 (owner, D5e).
+const ROAD = /\b(locked (my keys )?out|keys? locked in|lock(ed)? my keys in|flat tire|flat tyre|car (won'?t|will not|doesn'?t) start|dead battery|need a jump|jump start|boost my car|ran out of gas|out of gas)\b/;
+function roadside(speech) { return ROAD.test(String(speech || '').toLowerCase()) ? { line: 'chaverim', name: 'Chaverim', road: true } : null; }
+
+module.exports = { roadside, KEY, LINES, detect, lines, save, usNumber, SAY };

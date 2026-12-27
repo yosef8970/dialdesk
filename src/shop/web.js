@@ -20,7 +20,7 @@ const PAGES = { ...Object.fromEntries(SECTIONS.flatMap((x) => x.tabs)), guide: '
 // Old page names, from links and bookmarks.
 const OLD_PAGE = { services: 'cars', settings: 'features' };
 const SECTION_OF = Object.fromEntries(SECTIONS.flatMap((x) => x.tabs.map(([t]) => [t, x])));
-const AFTER = { accounts: 'alerts', alertsnow: 'alerts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankfix: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', budplan: 'accounts', budset: 'accounts', budmove: 'accounts', budrule: 'accounts', budruledel: 'accounts', budroll: 'accounts', sitekeys: 'sites', siteadd: 'sites', sitedel: 'sites', sitecheck: 'sites', sitetest: 'sites', siteon: 'sites', security: 'security', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'features', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'cars', agents: 'money', taxizip: 'cars', taxiadd: 'cars', mailto: 'letters', faxto: 'letters', bookdel: 'book', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
+const AFTER = { gmup: 'gemachs', gmsave: 'gemachs', gmdel: 'gemachs', gmadd: 'gemachs', accounts: 'alerts', alertsnow: 'alerts', banklink: 'accounts', bankdone: 'accounts', banktest: 'accounts', bankdel: 'accounts', bankfix: 'accounts', bankcheck: 'accounts', moneyset: 'accounts', budplan: 'accounts', budset: 'accounts', budmove: 'accounts', budrule: 'accounts', budruledel: 'accounts', budroll: 'accounts', sitekeys: 'sites', siteadd: 'sites', sitedel: 'sites', sitecheck: 'sites', sitetest: 'sites', siteon: 'sites', security: 'security', add: 'list', item: 'list', kosher: 'list', price: 'price', order: 'price', stores: 'orders', address: 'orders', settings: 'features', aikey: 'connect', 'zinc-start': 'connect', 'zinc-check': 'connect', 'mail-url': 'connect', folders: 'email', payees: 'money', cars: 'cars', agents: 'money', taxizip: 'cars', taxiadd: 'cars', mailto: 'letters', faxto: 'letters', bookdel: 'book', pgkey: 'connect', faxkey: 'connect', ghchat: 'connect', serpkey: 'connect' };
 // "Show me" pictures for the Connect boxes: a simple drawing of the page with an arrow on the button.
 function showMe(url, rows, target) {
   const r = rows.map((x) => `<div class="sf">${x}</div>`).join('');
@@ -53,7 +53,7 @@ const COOKIE = 'dd_shop';
 // The login helper's script: makes its key and locks each password in the
 // owner's browser (src/sites.js). Nothing it locks is sent unlocked.
 const LOGIN_JS = "(function(){var C=window.crypto&&window.crypto.subtle;function b64(buf){var s='',a=new Uint8Array(buf);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s);}function unb64(t){var s=atob(t),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;}\ndocument.querySelectorAll('form[data-lk=keys]').forEach(function(f){var g=f.querySelector('#lkgen');if(!g)return;g.onclick=function(){if(!C){alert('This browser cannot make the key. Please use a current Chrome, Edge or Firefox.');return;}g.disabled=true;Promise.all([C.generateKey({name:'RSA-OAEP',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']),C.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])]).then(function(k){return Promise.all([C.exportKey('spki',k[0].publicKey),C.exportKey('spki',k[1].publicKey),C.exportKey('pkcs8',k[0].privateKey),C.exportKey('pkcs8',k[1].privateKey)]);}).then(function(x){f.querySelector('[name=enc]').value=b64(x[0]);f.querySelector('[name=sig]').value=b64(x[1]);f.querySelector('#lkout').value=btoa(JSON.stringify({e:b64(x[2]),s:b64(x[3])}));f.querySelector('#lkbox').hidden=false;g.hidden=true;}).catch(function(){g.disabled=false;alert('The key was not made. Please try again.');});};var cp=f.querySelector('#lkcopy');if(cp)cp.onclick=function(){var t=f.querySelector('#lkout');var no=function(){t.select();cp.textContent='Select and copy (Ctrl+C)';};try{navigator.clipboard.writeText(t.value).then(function(){cp.textContent='Copied \\u2713';},no);}catch(e){no();}};});\ndocument.querySelectorAll('form[data-lk=add]').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();var m=f.querySelector('.lkmsg'),u=f.querySelector('.lku'),p=f.querySelector('.lkp'),h;try{var x=new URL(f.querySelector('[name=url]').value.trim());if(x.protocol!=='https:')throw 0;h=x.hostname;}catch(_){m.textContent='The sign-in page must start with https://';return;}if(!C||!window.TextEncoder){m.textContent='This browser cannot lock the password, so nothing was sent.';return;}var iv=crypto.getRandomValues(new Uint8Array(12)),data=new TextEncoder().encode(JSON.stringify({u:u.value,p:p.value,h:h}));m.textContent='Locking...';Promise.all([C.importKey('spki',unb64(f.getAttribute('data-pub')),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']),C.generateKey({name:'AES-GCM',length:256},true,['encrypt'])]).then(function(k){return Promise.all([C.encrypt({name:'AES-GCM',iv:iv},k[1],data),C.exportKey('raw',k[1]).then(function(r){return C.encrypt({name:'RSA-OAEP'},k[0],r);})]);}).then(function(r){f.querySelector('[name=ct]').value=btoa(JSON.stringify({v:1,k:b64(r[1]),iv:b64(iv),d:b64(r[0])}));u.value='';p.value='';f.submit();}).catch(function(){m.textContent='The password was not locked, so nothing was sent.';});});});})();";
-const PAGE_JS = "document.querySelectorAll('.side details').forEach(function(d){if(window.innerWidth>860)d.open=true;});document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){var no=function(){t.select();b.textContent='Select and copy (Ctrl+C)';};try{navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},no);}catch(e){no();}};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});document.querySelectorAll('select[data-by]').forEach(function(b){var m=JSON.parse(b.getAttribute('data-by'));var z=b.form.querySelector('select[name=details]');if(!z)return;var all=JSON.parse(z.getAttribute('data-all')||'[]');function f(){var l=m[b.value.toLowerCase()];l=(l&&l.length)?l:all;var v=z.value;z.innerHTML='';var o=document.createElement('option');o.value='';o.textContent='Any size';z.appendChild(o);l.forEach(function(x){var q=document.createElement('option');q.textContent=x;if(x===v)q.selected=true;z.appendChild(q);});var c=b.form.querySelector('.zc');if(c)c.textContent='('+l.length+' found'+(b.value?' for '+b.value:'')+')';}b.addEventListener('change',f);});" + LOGIN_JS;
+const PAGE_JS = "document.querySelectorAll('.side details').forEach(function(d){if(window.innerWidth>860)d.open=true;});document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){var no=function(){t.select();b.textContent='Select and copy (Ctrl+C)';};try{navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},no);}catch(e){no();}};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-csv]').forEach(function(i){i.addEventListener('change',function(){var f=i.files&&i.files[0];if(!f)return;var r=new FileReader();r.onload=function(){var t=document.getElementById(i.getAttribute('data-csv'));if(t)t.value=r.result;};r.readAsText(f);});});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});document.querySelectorAll('select[data-by]').forEach(function(b){var m=JSON.parse(b.getAttribute('data-by'));var z=b.form.querySelector('select[name=details]');if(!z)return;var all=JSON.parse(z.getAttribute('data-all')||'[]');function f(){var l=m[b.value.toLowerCase()];l=(l&&l.length)?l:all;var v=z.value;z.innerHTML='';var o=document.createElement('option');o.value='';o.textContent='Any size';z.appendChild(o);l.forEach(function(x){var q=document.createElement('option');q.textContent=x;if(x===v)q.selected=true;z.appendChild(q);});var c=b.form.querySelector('.zc');if(c)c.textContent='('+l.length+' found'+(b.value?' for '+b.value:'')+')';}b.addEventListener('change',f);});" + LOGIN_JS;
 const jsHash = (js) => "'sha256-" + require('crypto').createHash('sha256').update(js).digest('base64') + "'";
 // The guide page's own script is allowed by its hash too.
 const GUIDE_JS = (require('./guide').match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
@@ -400,6 +400,29 @@ const acctLib = require('../connectors/plaid/accounts');
         if (a === 'budreset') { await budgetLib.resetOwn(store, bg, now()); auditLog.record('money-setting', { which: 'own-reset' }); return 'Your categories are back the way the banks sort them.'; }
         bg.roll = !bg.roll; await budgetLib.save(store, bg, now());
         return bg.roll ? 'Money left in a category now goes on to next month.' : 'Each month now starts with just the plan.';
+      }
+      // The owner's private gemach list (D4): only in his own storage.
+      case 'gmup': {
+        const G = require('../gemach');
+        const rows = G.parse(String(p.csv || ''));
+        if (!rows.length) return 'Nothing was loaded. Please choose your file again (a CSV with Name, Category, What it is, Phone(s) and Area columns), or paste it in the box.';
+        const old = p.mode === 'add' ? (await G.load(store)).items : [];
+        const n = await G.save(store, [...old, ...rows].slice(0, 2000), { note: String(p.note || '').slice(0, 200) || undefined, now: now() });
+        auditLog.record('gemachs-loaded', { n });
+        return `Saved. Your list has ${n} gemachs and hotlines.`;
+      }
+      case 'gmsave': case 'gmadd': case 'gmdel': {
+        const G = require('../gemach');
+        const { items } = await G.load(store);
+        const i = Number(p.i);
+        const row = { n: String(p.gn || '').trim().slice(0, 80), c: String(p.gc || '').trim().slice(0, 40), w: String(p.gw || '').trim().slice(0, 160), p: String(p.gp || '').trim().slice(0, 160), a: String(p.ga || '').trim().slice(0, 60) };
+        if (a !== 'gmdel' && (!row.n || !G.phones(row.p).length)) return 'Please type a name and a 10-digit phone number, like (732) 555-0100.';
+        if (a === 'gmadd') items.push(row);
+        else if (!(i >= 0 && i < items.length)) return 'That entry was not found. Please reload the page.';
+        else if (a === 'gmdel') items.splice(i, 1);
+        else items[i] = row;
+        await G.save(store, items, { now: now() });
+        return a === 'gmdel' ? 'Deleted.' : a === 'gmadd' ? 'Added.' : 'Saved.';
       }
       case 'emerset': {
         const E = require('../emergency');
@@ -836,6 +859,7 @@ const acctLib = require('../connectors/plaid/accounts');
     else if (pg === 'sites') body = await siteSection(f);
     else if (pg === 'ask') body = sf.ask;
     else if (pg === 'features') body = sf.features + await pronSection(f); // Part E: Settings, Pronunciation
+    else if (pg === 'gemachs') body = await gemachsPage(f);
     else if (pg === 'security') body = await securityPage(f);
     else if (pg === 'connect') body = addShowMe(await connectSection(f, sec, on));
     const lostNote = lost.length ? `<p class="warn">Your saved keys can't be opened, because the master key changed. Please enter them again on the ${go('connect', 'Connections page')}.${lost.includes('banks') ? ' Bank links need to be linked again under Money, Banks and budget.' : ''}</p>` : '';
@@ -901,6 +925,29 @@ ${f('callsset', `<label class="sw"><input type="checkbox" name="con"${c.on ? ' c
 ${sc ? `<p><b>Screens with the most misses</b></p><ul>${sc}</ul>` : ''}
 ${rows ? `<details><summary>The ${r.worst.length} turns Dialjet did not understand</summary><ul>${rows}</ul></details>` : ''}
 <p class="muted">Only your own calls. Kept 30 days, then deleted. Never kept while you say a message or type to a company's chat, and numbers are blanked.</p></section>`;
+  }
+  async function gemachsPage(f) {
+    const G = require('../gemach');
+    const { items, note, t } = await G.load(store);
+    const groups = {};
+    items.forEach((x, i) => { (groups[x.c || 'Other'] = groups[x.c || 'Other'] || []).push([x, i]); });
+    const fld = (nm, v, ph, cls = '') => `<input name="${nm}" value="${esc(v || '')}" placeholder="${ph}" class="${cls}">`;
+    const row = ([x, i]) => `<li>${f('gmsave', `<input type="hidden" name="i" value="${i}">${fld('gn', x.n, 'Name')} ${fld('gw', x.w, 'What it lends or does', 'wide')} ${fld('gp', x.p, 'Phone(s)')} ${fld('ga', x.a, 'Area', 'md')} ${fld('gc', x.c, 'Category', 'md')} <button>Save</button>`, 'inl')}${f('gmdel', `<input type="hidden" name="i" value="${i}"><button class="gho">Delete</button>`, 'inl')}</li>`;
+    const list = Object.entries(groups).sort((a, b) => b[1].length - a[1].length).map(([c, rows]) => `<details><summary><b>${esc(c)}</b> (${rows.length})</summary><ul class="plain">${rows.map(row).join('')}</ul></details>`).join('');
+    const lkw = items.some((x) => /lakewood/i.test(x.a));
+    return `<section class="card"><h2>Gemachs and hotlines</h2>
+<p>Say on the phone <i>"gemach for a pack n play"</i>, <i>"bris pillow gemach in Lakewood"</i> or <i>"where can I borrow a wheelchair"</i>. Dialjet finds a gemach by the item or the gemach's name, never by a person's name, and reads one number at a time, the closest first. Say <i>"no answer"</i> or press 2 for the next one. Say <i>"shiur line"</i> for the phone shiurim in your list.</p>
+<p class="muted">This list is private: it is kept only in your own Dialjet storage, never in the public code or the public website. Most numbers are volunteers' home phones, so Dialjet only reads them to you; it never dials them.</p>
+<p>${items.length ? `<b>${items.length}</b> entries${t ? `, last changed ${esc(etTime(t))}` : ''}.` : 'Your list is empty.'}${note ? ` <span class="muted">${esc(note)}</span>` : ''}</p>
+${lkw ? '<p class="muted">Note: in the Hakhel gemach list, Lakewood numbers had no area code, so 732 was added. If one does not work, try 848.</p>' : ''}
+</section>
+<section class="card"><h2>Load a list</h2>
+${f('gmup', `<p><label class="f">Choose your file (CSV) <input type="file" accept=".csv,text/csv" data-csv="gmcsv"></label></p><p><label class="f">Or paste it here <textarea name="csv" id="gmcsv" rows="4" class="wide" placeholder="Name,Category,What it is,Phone(s),Area"></textarea></label></p><p><label class="sw"><input type="radio" name="mode" value="replace" checked> Replace my list</label> <label class="sw"><input type="radio" name="mode" value="add"> Add to my list</label></p><p><button>Load the list</button></p>`)}
+</section>
+<section class="card"><h2>Add one</h2>
+${f('gmadd', `${fld('gn', '', 'Name, like Pack n Play Gemach')} ${fld('gw', '', 'What it lends or does', 'wide')} ${fld('gp', '', 'Phone, like (732) 555-0100 x12')} ${fld('ga', '', 'Area, like Lakewood', 'md')} ${fld('gc', '', 'Category, like Baby', 'md')} <button>Add</button>`)}
+</section>
+${items.length ? `<section class="card"><h2>Your list</h2><p class="muted">Change a line and press Save, or press Delete.</p>${list}</section>` : ''}`;
   }
   async function accountsPage(f) { return bankSection(f); }
   async function securityPage(f) {

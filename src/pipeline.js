@@ -30,6 +30,7 @@ function yiddish(t) { let o = t; for (const [re, to] of YIDDISH) o = o.replace(r
 // Only fixes that cannot change a sentence that was heard right.
 const MISHEARD = [
   [/\bfemales?\b(?! (?:doctor|dentist|teacher|nurse|therapist|driver|tutor|lawyer|cousin|voice|staff))/gi, 'email'], [/\be[ -]mails?\b/gi, 'email'], [/\bodor\b/gi, 'order'],
+  [/\b(?:go|get|guh|ga) ?mock\b|\bgemak\b|\bgame ach\b/gi, 'gemach'], [/\bshe ?ore\b(?= (?:line|lines|by phone))/gi, 'shiur'],
   [/\bcan sell\b/gi, 'cancel'], [/\bfind lights\b/gi, 'find flights'], [/\bbank ballads?\b/gi, 'bank balance'], [/\bnum ber\b/gi, 'number'],
   [/\bshe kia\b/gi, 'shkia'], [/\bmotzei sha ?bus\b/gi, 'motzei shabbos'], [/\blick benching\b/gi, 'licht benching'], [/\bbefore (before|after)\b/gi, '$1'],
   [/\bdont\b/gi, "don't"], [/\bda (?=(?:list|last|call|hours|email|landlord|message|number|menu|results)\b)/gi, 'the '], [/[, ]+bees[.!?]*$/i, ' please'],

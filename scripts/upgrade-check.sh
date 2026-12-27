@@ -23,4 +23,5 @@ fi
 (cd "$DIR/old" && npm ci --no-audit --no-fund --loglevel=error)
 cd "$HERE"
 UPGRADE_FROM="$DIR/old" node --test test/upgrade.test.js
+node -e "const n=require('./src/localdata').counts();console.log('upgrade check: data: '+n.shuls+' shuls, '+n.stores+' store names, '+n.brands+' brands, '+n.firstNames+' first names')"
 echo "upgrade check: ok"

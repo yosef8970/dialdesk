@@ -443,7 +443,13 @@ function createMinyanPhone(deps = {}) {
     const near = named.filter((x) => hav(c.lat, c.lng, x.lat, x.lng) <= 15);
     if (near.length) return near;
     const h = home(ctx);
-    return cand.filter((x) => DB.closeName(said, x.name)).slice(0, 9)
+    // The owner's shul lists (D1): a name Google and OpenStreetMap do not
+    // know may be in them. Their place is the ZIP code's middle, so only
+    // names within 15 km count; no phone number comes from the lists.
+    const local = require('./localdata').shulsNamed(said, { max: 6 }).filter((x) => x.lat != null && hav(c.lat, c.lng, x.lat, x.lng) <= 15)
+      .map((x) => ({ name: x.name, address: [x.address, x.city, x.state].filter(Boolean).join(', '), lat: x.lat, lng: x.lng, id: '', kind: 'Synagogue', src: 'list', approx: true }));
+    const seenN = new Set(cand.map((x) => String(x.name).toLowerCase()));
+    return [...cand, ...local.filter((x) => !seenN.has(x.name.toLowerCase()))].filter((x) => DB.closeName(said, x.name)).slice(0, 9)
       .map((x) => ({ ...x, town: townOf(x.address) || x.address, miles: h ? Math.round(hav(h.lat, h.lng, x.lat, x.lng) * 10) / 10 : null }));
   }
   // Every shul known near a point, names and places only, kept a week.

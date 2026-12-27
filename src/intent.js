@@ -232,7 +232,20 @@ function rulesMain(speech) {
   return rulesInner(speech);
 }
 
+// The owner's private gemach list (D4) and shiur lines (D5g): found by
+// the item or the gemach's name, read from his own storage.
+function gemachRule(speech) {
+  const t = String(speech || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/\b(shiurim|shiur) (line|lines|by phone|on the phone)\b|\b(connect me to|call|dial) (a |the )?shiur( line)?\b|\b(kol haloshon|kol halashon|torah anytime|chazak line)\b/.test(t)) return { do: 'shiur' };
+  if (/\b(gemach|gemachs|gmach|gemacht|g mach|gamach|gemah)\b/.test(t)) return { do: 'gemach', q: t };
+  const b = t.match(/^(?:where can i |can i |i need to |i want to |who can i )?borrow (?:a |an |some )?(.{3,40})$/);
+  if (b) return { do: 'gemach', q: b[1] };
+  return null;
+}
+
 function rulesInner(speech) {
+  const gm = gemachRule(speech);
+  if (gm) return gm;
   // Known mishearings changed to the main form (owner, V5). The corrected
   // sentence is used only when it is understood better: a phrase that
   // already works ("emails from Yakov") is never changed.

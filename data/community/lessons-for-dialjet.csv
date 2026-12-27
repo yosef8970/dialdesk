@@ -1,0 +1,18 @@
+Topic,What we found,What Dialjet should do,Importance
+Phone numbers,Lakewood lists print numbers with no area code (like 901-1945).,"When a Lakewood caller says 7 digits, assume 732 first; also try 848 if 732 fails.",High
+Phone numbers,"Many lines need an extension, PIN or passcode after connecting (e.g. 212-990-8000 #8020, PIN 840886#).",Store the extension with the number and press it automatically after the call connects.,High
+Phone numbers,"Word numbers are common: 845-HALACHA, 800-98KIRUV, 212-DRI-VING, 540-IMMERSE, 877-9-REFUAH.",Turn letters into digits when saving and when a caller says a word number.,High
+Phone numbers,"One gemach item often has 5 to 15 different volunteer numbers (e.g. bris pillow, pack n play).","Offer the first one, and on 'no answer' offer the next one, instead of reading all of them.",High
+Phone numbers,Most gemach numbers are private home lines of volunteers.,"Let callers find them only by the gemach item or name, never by searching the person's name.",High
+Phone numbers,Some numbers are text-only (marked 'text').,Tell the caller 'this one takes texts only' and offer to send a text instead of calling.,Medium
+Emergencies,"Shomrim, Chaverim and Hatzolah have a different number in each neighborhood (Flatbush, Boro Park, Crown Heights, Lakewood).","For T32 emergencies, pick the number by the caller's area (home ZIP), and say 911 for life danger.",High
+Emergencies,Chaverim in Lakewood has a 24-hour lockout line and a separate interstate line.,'Locked out' and 'flat tire' should go straight to Chaverim for the caller's area.,High
+Speech,"Callers will ask for gemachs by item, using words like bris pillow, pidyon haben tray, petticoat, sheitel, mezinka broom, pack n play, Doona, Baby Banz, bili blanket, sterno racks.",Add all gemach item names to the speech hints and the gemach search.,High
+Speech,"Store names are often heard wrong: NPGS, Shloimy's, KRM, Moisha's, Breadberry, Gelbstein's, Eichler's.",Add the store list to the speech hints and look up the number by name with Maps.,High
+Features,"There are many free phone shiur lines (Kol Haloshon, Chazak, Torah Anytime, Aneinu, WonderWords for kids).","Add 'connect me to a shiur line' as a feature, with these lines as choices.",Medium
+Features,A zemanim hotline exists (718-331-TIME) and Machon HaHoyroa has a 24-hour shaila line.,"Dialjet already gives zmanim; for shailos, offer to connect to a shaila hotline instead of answering.",Medium
+Features,A 'gemach hotline' (Chesed Shebachesed) finds the number for any gemach.,"When Dialjet has no gemach for an item, offer to connect to that hotline.",Medium
+Features,"Ride gemachs exist for Lakewood to Baltimore, Montreal, Washington Heights and anywhere.",'I need a ride to Baltimore' should find the ride gemach.,Medium
+Community,"The papers show the community lives by: supermarkets, Judaica, simcha supplies, gemachs, chesed and medical help.","Dialjet should know the big supermarkets by name in each community, so 'call Gourmet Glatt' just works.",High
+Community,Lists are printed once a year (Hakhel 5786) and change often.,"Show the source and year on each number, and let callers report a wrong number.",Medium
+Where to be seen,"Gemach lists, the Voice of Lakewood, the Lakewood Shopper and Luach HaTzibur are what people keep by the phone.",A small ad or a listing as 'the phone line for finding any number' fits right next to these.,Medium

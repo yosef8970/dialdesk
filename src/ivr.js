@@ -509,6 +509,8 @@ function createIvr(deps) {
     if (speech && s.s !== 'emerg') {
       const em = require('./emergency').detect(speech, { dictating: /^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') });
       if (em) return emergencyAnswer(s, em);
+      const rd = !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') && require('./emergency').roadside(speech);
+      if (rd) return emergencyAnswer(s, rd);
     }
     // The global words in any wording ("a dank, gut Shabbos", "take me back
     // to the list", "stop, never mind"): turned into the words every screen
@@ -893,6 +895,7 @@ function createIvr(deps) {
     switch (s.s) {
       case 'su': return stepUpKey(s, digits, from);
       case 'dialc': return dialKey(s, digits);
+      case 'gem': { const r = await gemachKey(s, digits, speech); if (r) return r; return sayHeard({ ...mainOf(s), s: 'main' }, speech, ''); }
       case 'prepw': return prepWait(s);
       case 'al': return alertsKey(s, digits, from, line);
       case 'alc': return callsKey(s, digits, from, line);
@@ -1102,10 +1105,46 @@ function createIvr(deps) {
     if (pick && cfg.connect) {
       const name = E.LINES.find(([k]) => k === pick)[1];
       if (deps.store) await deps.store.set(DIALC_KEY(back), { back, d: saved[pick].n.slice(2), name, before: '', cost: '', cid: '' }, 600).catch(() => {});
-      return menu({ ...back, s: 'dialc', n: 0, kq: undefined }, `${E.SAY} To be connected to ${name}, the number you saved, press 1. To go back, press star.`, { input: 'dtmf', numDigits: 1, timeout: 8 });
+      return menu({ ...back, s: 'dialc', n: 0, kq: undefined }, `${em.road ? 'Chaverim can help with that.' : E.SAY} To be connected to ${name}, the number you saved, press 1. To go back, press star.`, { input: 'dtmf', numDigits: 1, timeout: 8 });
     }
     const how = em.line ? ` Dialjet does not have a ${em.name} number. You can save your local ${em.name} number on your website, on the Alerts page.` : '';
+    if (em.road) return menu({ ...back, s: 'main' }, `Chaverim can help with that. Dialjet does not have a Chaverim number. You can save your local Chaverim number on your website, on the Alerts page. If anyone is in danger, hang up and dial 9 1 1. To go back, press star.`, START_OPTS());
     return menu({ ...back, s: 'main' }, `${E.SAY}${how} To go back, press star.`, START_OPTS());
+  }
+  // The owner's private gemach list and shiur lines (D4, D5g): one number
+  // at a time, the closest first; "no answer" gives the next one. Dialjet
+  // only reads these numbers (most are volunteers' home phones); it never
+  // dials them. Nothing from the list goes into the logs.
+  async function gemachAnswer(s, q, i = 0) {
+    const G = require('./gemach');
+    const back = { ...mainOf(s), n: 0 };
+    const { items } = deps.store ? await G.load(deps.store) : { items: [] };
+    const shiur = q === '~shiur';
+    if (!items.length) return menu({ ...back, s: 'main' }, `Your ${shiur ? 'shiur line' : 'gemach'} list is empty. You can add your list on your website, on the Gemachs page. To go back, press star.`, START_OPTS());
+    const found = shiur ? items.filter((x) => /shiur/i.test(`${x.c} ${x.n}`)) : G.find(items, q, { home: cfg.homeName || '' });
+    const pairs = [];
+    for (const x of found) for (const p of G.phones(x.p, x.a)) pairs.push([x, p]);
+    log('gemach', { found: found.length, at: i });
+    const what = String(q || '').replace(/\b(gemach|gemachs|is there a|is there an|do you know|for an?|where can i borrow)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!pairs.length || i >= pairs.length) {
+      const h = G.hotline(items);
+      const hp = h && G.phones(h.p)[0];
+      const pre = !pairs.length ? `I did not find ${shiur ? 'a shiur line' : `a gemach for ${what || 'that'}`} in your list.` : 'That was the last one.';
+      if (hp && !shiur) return menu({ ...back, s: 'gem', gq: q.slice(0, 80), gi: pairs.length }, `${pre} The ${h.n} may help. Their number is ${G.sayNumber(hp.n)}. To hear it again, press 1. To go back, press star.`, { input: 'dtmf speech', numDigits: 1 });
+      return menu({ ...back, s: 'main' }, `${pre} You can add more on your website, on the Gemachs page. To go back, press star.`, START_OPTS());
+    }
+    const [x, p] = pairs[i];
+    const where = x.a && !/general|many/i.test(x.a) ? `, ${x.a}` : '';
+    const then = p.then ? ` After they answer, press ${p.then.replace(/#/g, ' pound').replace(/\*/g, ' star').replace(/(\d)(?=\d)/g, '$1 ')}.` : '';
+    const more = i + 1 < pairs.length ? ' If there is no answer, press 2 for the next one.' : '';
+    return menu({ ...back, s: 'gem', gq: q.slice(0, 80), gi: i }, `${i === 0 ? '' : 'Next. '}${x.n}${where}. ${x.w ? x.w.replace(/\.$/, '') + '. ' : ''}Their number is ${G.sayNumber(p.n)}.${p.alt ? ` If it does not go through, try ${G.sayNumber(p.alt)}.` : ''}${then} To hear it again, press 1.${more} To go back, press star.`, { input: 'dtmf speech', numDigits: 1, hints: 'no answer, next, again' });
+  }
+  async function gemachKey(s, digits, speech) {
+    const w = String(speech || '').toLowerCase();
+    if (digits === '1' || /\b(again|repeat)\b/.test(w)) return gemachAnswer(s, s.gq || '', s.gi || 0);
+    if (digits === '2' || /\b(no answer|next|another|didn t answer|busy)\b/.test(w)) return gemachAnswer(s, s.gq || '', (s.gi || 0) + 1);
+    if (speech) return null;
+    return gemachAnswer(s, s.gq || '', s.gi || 0);
   }
   const DIALC_KEY = (s) => 'dialc:' + s.c;
   async function dialKey(s, digits) {
@@ -4329,7 +4368,7 @@ function createIvr(deps) {
     const names = await myNames().catch(() => []);
     return { ...START_OPTS(), hints: hintsOf(SAY_HINTS, names) };
   }
-  const SAY_HINTS = 'shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, daven, davening, vasikin, shtiebel, Bais Medrash, the fast, when is the fast over, taanis, weather, weather tomorrow, weather in Lakewood, live agent, customer service, car service, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat';
+  const SAY_HINTS = 'gemach, Chaverim, locked out, flat tire, shiur line, Gourmet Glatt, Kedem, Hatzolah, Shomrim, shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, daven, davening, vasikin, shtiebel, Bais Medrash, the fast, when is the fast over, taanis, weather, weather tomorrow, weather in Lakewood, live agent, customer service, car service, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat';
   // The assistant (main menu 8): ask anything, or say what to do.
   const VAGUE_WORDS = new Set('the a an it its that this these those thing things stuff something anything one ones um umm uh uhh er hmm what whats about can could would you do does did for me i im i\'m my mine need want wanna help with please yes yeah no ok okay like last time before from guy usual account talk to and or so just well again same also then now today tomorrow tonight there here some any more other another way how know mean think get got go going be is are was were of on in at'.split(' '));
   const VERB_ASK = { buy: 'What would you like to buy?', order: 'What would you like to order?', shop: 'What would you like to buy?', call: 'Who would you like to call?', phone: 'Who would you like to call?', dial: 'Who would you like to call?', pay: 'Who would you like to pay?', send: 'What would you like to send?', write: 'What would you like to write?', email: '', book: 'What would you like to book?', find: 'What would you like to find?', check: 'What would you like me to check?', read: 'What would you like me to read?' };
@@ -4566,6 +4605,8 @@ function createIvr(deps) {
       }
       case 'today': return todayMenu(m, '', { parsha: !!it.parsha });
       case 'hello': return menu({ ...m, s: 'main' }, `Hello! I'm Dialjet, your phone assistant. Say what you need, or press a key. ${MAIN_KEYS}`, START_OPTS());
+      case 'gemach': return gemachAnswer(m, it.q || speech, 0);
+      case 'shiur': return gemachAnswer(m, '~shiur', 0);
       case 'clock': {
         const t = new Date(now()).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
         return menu({ ...m, s: 'main' }, `It is ${t}. Or say what you need.`, START_OPTS());
@@ -5008,6 +5049,7 @@ function createIvr(deps) {
       case 'idx': return indexPage(s);
       case 'su': return stepUpAsk(s);
       case 'dialc': return dialKey(s, '');
+      case 'gem': return gemachAnswer(s, s.gq || '', s.gi || 0);
       case 'prepw': return prepWait(s);
       case 'alc': return stepUpFresh(s, now()) ? callsMenu(s, opt.help ? 'Help. ' : '') : alertsMenu({ ...s, s: 'al' });
       case 'al': return alertsMenu(s, opt.help ? 'Help. Short alerts found in your email: money you got or sent with Zelle, bank and card alerts, bills and autopay, orders and shipping, and flight changes. Codes and account numbers are never read. ' : '');

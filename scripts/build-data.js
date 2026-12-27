@@ -1,0 +1,53 @@
+'use strict';
+// Builds the owner's public data (data/) into small modules the phone code
+// can load (Twilio bundles only src/**/*.js), the same way as
+// scripts/build-speech.js (owner, D1):
+//   src/names-data.js      verified names (main form) + likely first names
+//   src/shuls-data.js      Orthodox shuls in Lakewood, Boro Park, Monsey,
+//                          Williamsburg and the other US hubs
+//   src/shop-data.js       shopping words: staples, popular items, brands,
+//                          everyday items (no hechsher: never announced)
+//   src/community-data.js  local store names (names only: phone numbers and
+//                          hours come from the maps lookup, D3)
+// Run: node scripts/build-data.js
+const fs = require('fs');
+const path = require('path');
+const { csv } = require('./csv-lib');
+
+const D = path.join(__dirname, '..', 'data');
+const S = path.join(__dirname, '..', 'src');
+const read = (f) => csv(fs.readFileSync(path.join(D, f), 'utf8'));
+const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9' ]/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
+const out = (f, head, obj) => { const t = `'use strict';\n// ${head}\n// Built by scripts/build-data.js from data/. Do not edit by hand.\nmodule.exports = ${JSON.stringify(obj)};\n`; fs.writeFileSync(path.join(S, f), t); return t.length; };
+const sizes = {};
+
+// Names.
+const N = JSON.parse(fs.readFileSync(path.join(D, 'jewish-names.json'), 'utf8'));
+const mapOf = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [norm(k), v]).filter(([k]) => k));
+sizes.names = out('names-data.js', "The owner's name list (data/jewish-names.json): verified names to their main form, and likely first names (less weight).", {
+  b: mapOf(N.verified.boys), g: mapOf(N.verified.girls), s: [...new Set(Object.keys(N.verified.surnames).map(norm))].filter(Boolean),
+  lb: [...new Set(N.likely.boys.map(norm))].filter(Boolean), lg: [...new Set(N.likely.girls.map(norm))].filter(Boolean),
+});
+
+// Shuls (no phone numbers: those come from the maps lookup): [name, community, area, city, zip, address, pronunciation, orthodox-looking, times, updated, source]
+const rows = [];
+for (const f of ['lakewood', 'boropark', 'monsey', 'williamsburg', 'us-hubs']) {
+  for (const r of read(`shuls/${f}.csv`)) {
+    const times = [r.shacharis && `Shacharis ${r.shacharis}`, r.mincha && `Mincha ${r.mincha}`, r.maariv && `Maariv ${r.maariv}`].filter(Boolean).join('; ');
+    rows.push([r.name, r.community, r.sub_area || r.area, r.city, r.zip, r.street_address, r.pronunciation, Number(r.o) || 0, times, times ? r.updated : '', /irs/i.test(r.source) ? 'irs' : /godaven|verified|directory/i.test(r.source) ? 'dir' : /openstreetmap|wikidata/i.test(r.source) ? 'osm' : '']);
+  }
+}
+sizes.shuls = out('shuls-data.js', "Orthodox shuls from the owner's lists (data/shuls/). IRS rows give a registered address, not always the shul itself.", { cols: ['name', 'community', 'area', 'city', 'zip', 'address', 'pron', 'o', 'times', 'updated', 'src'], rows });
+
+// Shopping words.
+const items = read('shopping/kosher-items.csv');
+const top = [...new Set(items.filter((r) => r.tier === 'core' || r.tier === 'popular').map((r) => norm(r.spoken_name)).filter((x) => x && x.length <= 40))];
+const brands = [...new Set(read('shopping/kosher-brands.csv').map((r) => norm(r.brand)).filter((x) => x.length >= 3 && x.length <= 30))];
+const everyday = [...new Set(read('shopping/everyday-store-items.csv').map((r) => norm(r.spoken_name)).filter((x) => x && x.length <= 40))];
+const coreBrands = [...new Set(read('shopping/kosher-brands.csv').filter((r) => /core|popular/i.test(r.core_or_popular_kosher_brand)).map((r) => norm(r.brand)).filter((x) => x.length >= 3))];
+sizes.shop = out('shop-data.js', "Shopping words from the owner's lists (data/shopping/; mostly Open Food Facts, ODbL). Never used to say a product is kosher.", { top, brands, coreBrands, everyday });
+
+// Community store names.
+const stores = read('community/community-stores.csv').map((r) => [norm(r.store), r.type, r.area]).filter((r) => r[0].length >= 3);
+sizes.community = out('community-data.js', "Local store names from the owner's community list (data/community/). Names only, for understanding; never a phone number.", { stores });
+console.log(sizes);
