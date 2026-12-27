@@ -4850,7 +4850,9 @@ function createIvr(deps) {
       case 'book': return play(m, ['4', '4'], 'Your address book.');
       case 'orders': return shopPhone && shopPhone.orders ? shopPhone.orders({ ...m }, ctx) : play(m, ['3'], '');
       case 'nearby': {
-        const r = it.what && deps.directions && deps.directions.nearbySaid ? await deps.directions.nearbySaid({ ...m }, ctx, it.what).catch(() => null) : null;
+        // "Is Evergreen open?" / "What time does it open tonight?": answer that first (owner, Dec 27).
+        const hq = it.hours ? (/^(?:what time|when)\b|\bwhat time\b/i.test(String(speech || '')) ? (/\bclos/i.test(String(speech || '')) ? 'close' : 'when') : 'now') : undefined;
+        const r = it.what && deps.directions && deps.directions.nearbySaid ? await deps.directions.nearbySaid({ ...m, hq }, ctx, it.what).catch(() => null) : null;
         return r || play(m, ['2', '2'], '');
       }
       case 'minyan': {
@@ -4866,10 +4868,12 @@ function createIvr(deps) {
       case 'outings': {
         if (!deps.directions || !deps.directions.outingsAt) return play(m, ['2'], 'Getting around.');
         let c = null;
+        const reg = require('./outings').regionOf(it.place);
+        if (reg) return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, { region: reg, label: it.place, kind: it.kind });
         if (it.place === 'home' && Number.isFinite(cfg.homeLat)) c = { lat: cfg.homeLat, lng: cfg.homeLng, label: cfg.homeName || 'home' };
         else if (it.place && it.place !== 'home') c = await deps.directions.findPlace(it.place, Number.isFinite(cfg.homeLat) ? { lat: cfg.homeLat, lng: cfg.homeLng } : {}).catch(() => null);
         if (!c) return tripPlaceAsk({ ...m, s: 'tripat' }, it.place && it.place !== 'home' ? 'I could not find that place. ' : '');
-        return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, c);
+        return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, it.kind ? { ...c, kind: it.kind } : c);
       }
       case 'zmanim': {
         if (it.which && (!it.place || it.place === 'home')) {

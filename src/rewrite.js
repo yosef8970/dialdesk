@@ -118,6 +118,11 @@ function rewrite(text) {
   t = t.replace(/^(?:say|repeat|read) (?:that|it|this)(?: again)? (?:lower|slower|more slowly|slowly|slow)$/, 'slower');
   t = t.replace(/^(?:check|see) if ((?:rabbi |dr |mr |mrs )?[a-z]+(?: [a-z]+)?) (?:emailed|e mailed|wrote|sent (?:me )?(?:an )?email)(?: me)?(?:,? and read it(?: to me)?)?$/, 'read my email from $1');
   { const dn = t.match(/^(?:don'?t|do not) [a-z' ]{2,30},\s*(?:just )?((?:how much|how many|what|where|when|find|call|read my|check my|is there|are there|show me|tell me)\b.{4,80})$/); if (dn) t = dn[1]; }
+  // "is Evergreen still open", "is it already open", "what time is X opening tonight" (owner, Dec 27).
+  t = t.replace(/^(is|are) (.{2,40}?) (?:still|already|alrady|all ready|yet|even|now|currently|open yet) (open|closed)\b/, '$1 $2 $3');
+  t = t.replace(/^(is|are) (.{2,40}?) (open|closed) (?:still|already|yet|now|right now|tonight|today)$/, '$1 $2 $3');
+  t = t.replace(/^(?:what time|when) (?:is|does|will) (.{2,40}?) (?:opening|open|reopen|reopening|opens)(?: (?:tonight|today|after shabbos|motzei shabbos|motzi shabbos|motzoei shabbos|tomorrow))?$/, 'when does $1 open');
+  t = t.replace(/^(?:where|how) is ([a-z.&' ]{2,30}?)'?s? stock (?:holding|trading|doing|at)$/, 'how is $1 stock doing');
   // "How do I X?" asked about something Dialjet can just do: do it (night tests).
   t = t.replace(/^(?:i'?m lost,? )/, '');
   t = t.replace(/^how (?:do|can) i (?:add|put) ([a-z0-9' ]{2,40}?) (?:to|on) (?:the|my|da|de) (?:shopping )?list$/, 'add $1 to my list');

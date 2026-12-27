@@ -539,6 +539,13 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     const shown = Math.min(s.ids.length, (Math.floor(s.i / PAGE) + 1) * PAGE);
     const count = s.ids.length > 1 ? `${s.i + 1} of ${shown}. ` : '';
     const kind = d.kind ? `, ${clean(d.kind)}` : '';
+    // Asked about hours: the answer first, then where it is (owner, Dec 27).
+    if (s.hq && s.i === 0) {
+      const ans = hoursAnswer(d, s.hq);
+      const where = `It is ${dist}at ${clean(d.short)}. `;
+      const others = s.ids.length > 1 ? `I found ${s.ids.length} places with that name. This is the closest. ` : '';
+      return ctx.menu({ ...s, hq: undefined }, `${ans} ${where}${others}` + bizKeys(s, ctx));
+    }
     const text = `${intro}${count}${clean(d.name)}${kind}. ${dist}at ${clean(d.short)}. ${openText(d)}${d.rating ? ` Rated ${d.rating.toFixed(1)} out of 5.` : ''} `;
     return ctx.menu(s, text + bizKeys(s, ctx));
   }
@@ -786,7 +793,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case 'vpick': return vpickKey(s, k, ctx);
       case 'cat': return catKey(s, k, ctx);
       case 'what': return whatKey(s, speech, k, ctx);
-      case 'outf': case 'outr': case 'outg': return outings.key(s, k, ctx, outBack(ctx), outHooks(ctx));
+      case 'outf': case 'outr': case 'outg': case 'outreg': return outings.key(s, k, ctx, outBack(ctx), outHooks(ctx));
       case 'catv':
         if (k === '*' || !speech) return catPrompt(s, ctx, speech ? '' : 'I did not catch that. ');
         return findNearby(s, speech.slice(0, 80), ctx);
@@ -811,7 +818,7 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
       case 'vpick': return vpickSay(s, ctx);
       case 'cat': return catPrompt(s, ctx, help);
       case 'what': return whatPrompt(s, ctx, help);
-      case 'outf': case 'outr': case 'outg': case 'outload': return outings.render(s, opt, ctx, outBack(ctx));
+      case 'outf': case 'outr': case 'outg': case 'outload': case 'outreg': return outings.render(s, opt, ctx, outBack(ctx));
       case 'biz': return opt.help ? ctx.menu(s, 'Help. ' + bizKeys(s, ctx)) : bizSay(s, ctx);
       case 'mode': return modePrompt(s, ctx, help);
       case 'sum': return opt.help ? ctx.menu(s, SUM_ALL) : summary(s, ctx);
@@ -1087,6 +1094,26 @@ function openText(d) {
   if (d.openNow === true) return `Open now.${todayHours}`;
   if (d.openNow === false) return `Closed right now.${todayHours}`;
   return todayHours.trim();
+}
+
+// A direct answer to "is it open", "when does it open" or "when does it close".
+function hoursAnswer(d, q) {
+  const name = clean(d.name);
+  if (d.closed) return `${name} is marked as closed for good.`;
+  const today = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'long' }).format(new Date());
+  const line = (d.week || []).find((w) => w.startsWith(today));
+  const h = line ? hours(line.slice(today.length + 1)).replace(/^:\s*/, '') : '';
+  const span = h.match(/^(.+?) to (.+)$/);
+  if (!h) return d.openNow === true ? `Yes, ${name} is open now. I do not have today's hours.` : d.openNow === false ? `No, ${name} is closed right now. I do not have today's hours.` : `I do not have the hours for ${name}.`;
+  if (/closed/i.test(h)) return `${name} is closed today, ${today}.`;
+  if (/open 24 hours/i.test(h)) return `${name} is open 24 hours today.`;
+  if (q === 'now') {
+    if (d.openNow === true) return `Yes, ${name} is open now${span ? `, until ${span[2]}` : ''}. Today's hours: ${h}.`;
+    if (d.openNow === false) return `No, ${name} is closed right now. Today's hours: ${h}.`;
+    return `Today's hours for ${name}: ${h}.`;
+  }
+  if (q === 'close') return span ? `${name} closes today at ${span[2]}.${d.openNow === false ? ' It is closed right now.' : ''} Today's hours: ${h}.` : `Today's hours for ${name}: ${h}.`;
+  return `Today, ${today}, ${name} is open ${h}.${d.openNow === true ? ' It is open now.' : d.openNow === false ? ' It is closed right now.' : ''}`;
 }
 
 function miles(lat1, lng1, lat2, lng2) {

@@ -37,6 +37,26 @@ const latin = (t) => String(t || '').replace(/[^\p{Script=Latin}\p{N}\s.,'&()\/-
 const notFamily = (d) => !/\p{Script=Latin}/u.test(d.name || '') || NOT_FAMILY_KIND.test(d.kind || '') || NOT_FAMILY_NAME.test(d.name || '');
 const SHUL = /synag|shul|chabad|congregation|beth |beit |beis |bais |young israel|agud|kehill|minyan|kollel|orthodox|lubavitch|ohr |ohel |anshei|ahavas/i;
 const TTL = 3 * 24 * 3600;
+// A whole state is too big for one map search (owner, Dec 27: "parks in New
+// Hampshire" found only 10). Ask which area first, the areas frum families
+// visit most first, or search them all.
+const REGIONS = {
+  'new hampshire': { say: 'New Hampshire', areas: [['Bretton Woods and the White Mountains', 44.258, -71.441], ['North Conway', 44.054, -71.128], ['Lincoln and Loon Mountain', 44.046, -71.67], ['Bethlehem and Franconia', 44.28, -71.69], ['Lake Winnipesaukee', 43.6, -71.33], ['Manchester and Nashua', 42.9, -71.46], ['Portsmouth and the seacoast', 43.07, -70.76]] },
+  'new york': { say: 'New York', areas: [['the Catskills, Monticello and South Fallsburg', 41.66, -74.69], ['Monsey and Rockland County', 41.11, -74.07], ['Brooklyn', 40.65, -73.95], ['the Lake George area', 43.43, -73.71], ['Niagara Falls', 43.09, -79.06], ['the Adirondacks and Lake Placid', 44.28, -73.98], ['the Hudson Valley', 41.7, -73.92]] },
+  'pennsylvania': { say: 'Pennsylvania', areas: [['the Poconos', 41.05, -75.3], ['Lancaster and Amish country', 40.04, -76.31], ['Philadelphia', 39.95, -75.16], ['Hershey', 40.29, -76.65], ['Pittsburgh', 40.44, -79.99]] },
+  'new jersey': { say: 'New Jersey', areas: [['Lakewood and Ocean County', 40.08, -74.21], ['Passaic and Clifton', 40.86, -74.13], ['Teaneck and Bergen County', 40.89, -74.01], ['the Jersey Shore and Deal', 40.25, -74.0], ['Cape May and Wildwood', 38.97, -74.88], ['Sussex County and the Delaware Water Gap', 41.12, -74.85]] },
+  'vermont': { say: 'Vermont', areas: [['Stowe', 44.47, -72.69], ['Killington', 43.67, -72.78], ['Burlington and Lake Champlain', 44.48, -73.21], ['Southern Vermont and Mount Snow', 42.96, -72.92]] },
+  'maine': { say: 'Maine', areas: [['Bar Harbor and Acadia', 44.39, -68.2], ['Portland', 43.66, -70.26], ['Old Orchard Beach', 43.52, -70.38], ['Kennebunkport', 43.36, -70.48]] },
+  'massachusetts': { say: 'Massachusetts', areas: [['Boston and Brookline', 42.34, -71.12], ['the Berkshires', 42.33, -73.25], ['Cape Cod', 41.67, -70.3], ['Sturbridge and Worcester', 42.11, -72.08]] },
+  'connecticut': { say: 'Connecticut', areas: [['Stamford and Greenwich', 41.05, -73.54], ['New Haven', 41.31, -72.92], ['Mystic', 41.35, -71.97], ['Hartford and West Hartford', 41.76, -72.74]] },
+  'maryland': { say: 'Maryland', areas: [['Baltimore', 39.36, -76.7], ['Silver Spring and the Washington area', 38.99, -77.03], ['Ocean City', 38.34, -75.08], ['Frederick and western Maryland', 39.41, -77.41]] },
+  'florida': { say: 'Florida', areas: [['Miami Beach and Surfside', 25.88, -80.12], ['Orlando', 28.54, -81.38], ['Boca Raton', 26.37, -80.13], ['Hollywood and Fort Lauderdale', 26.04, -80.17], ['the Florida Keys', 24.9, -80.6]] },
+  'virginia': { say: 'Virginia', areas: [['Williamsburg and Busch Gardens', 37.27, -76.71], ['Luray and the Shenandoah', 38.67, -78.46], ['Virginia Beach', 36.85, -75.98], ['Richmond', 37.54, -77.44]] },
+  'california': { say: 'California', areas: [['Los Angeles, Pico and La Brea', 34.06, -118.36], ['San Diego', 32.72, -117.16], ['San Francisco', 37.77, -122.42], ['Yosemite', 37.75, -119.59]] },
+  'ohio': { say: 'Ohio', areas: [['Cleveland and University Heights', 41.5, -81.54], ['Cincinnati', 39.1, -84.51], ['Columbus', 39.96, -83.0], ['Sandusky and Cedar Point', 41.45, -82.71]] },
+  'illinois': { say: 'Illinois', areas: [['Chicago and West Rogers Park', 41.99, -87.7], ['Skokie', 42.03, -87.73], ['Starved Rock', 41.32, -88.99]] },
+};
+const regionOf = (t) => { const k = String(t || '').toLowerCase().replace(/^(?:the )?(?:state of )?/, '').replace(/ state$/, '').trim(); return REGIONS[k] ? k : null; };
 const hav = (a1, o1, a2, o2) => {
   const r = (x) => (x * Math.PI) / 180;
   const d = Math.sin(r(a2 - a1) / 2) ** 2 + Math.cos(r(a1)) * Math.cos(r(a2)) * Math.sin(r(o2 - o1) / 2) ** 2;
@@ -69,14 +89,34 @@ function curatedNear(lat, lng, f, max = 4) {
 }
 
 function createOutings({ provider, log = () => {}, communityOk = () => true }) {
-  const cacheKey = (s) => `out:${Number(s.ola).toFixed(2)},${Number(s.olo).toFixed(2)}:${s.of}`;
+  const cacheKey = (s) => `out:${s.owhole ? 'all-' + s.oreg : `${Number(s.ola).toFixed(2)},${Number(s.olo).toFixed(2)}`}:${s.of}`;
   const typeOf = (d) => { const t = `${d.name} ${d.kind}`; return /\bindoor\b/i.test(t) || (INDOOR.test(d.kind || '') && !OUTDOOR.test(d.kind || '')) ? 'indoor' : OUTDOOR.test(d.kind || '') ? 'outdoor' : ''; };
 
   // Start: where, then which kind of outing.
+  function regionPrompt(r) {
+    const R = REGIONS[r];
+    return `${R.say} is a whole state. Which area? ${R.areas.map((a, i) => `For ${a[0]}, press ${i + 1}.`).join(' ')} For the whole state, press 8.`;
+  }
   function start(s, ctx, c, pre = '') {
+    const r = c.region || regionOf(c.label);
+    const of = c.kind && FILTERS[c.kind] ? String(c.kind) : undefined;
+    if (r) return ctx.menu({ ...s, s: 'dir', d: 'outreg', oreg: r, ofp: of, of: undefined, oi: undefined, pg: 0 }, paged(`${pre}${regionPrompt(r)}`));
     const st = { ...s, s: 'dir', d: 'outf', ola: c.lat, olo: c.lng, oln: String(c.label || 'there').slice(0, 60), of: undefined, oi: undefined };
     ctx.log('outings', { step: 'start' });
+    if (of) return ctx.goOn({ ...st, d: 'outload', of, oi: 0, go: 1 }, `${pre}One moment. I am looking for ${FILTERS[of].name} near ${st.oln}.`);
     return ctx.menu({ ...st, pg: 0 }, paged(`${pre}Family activities and outings near ${st.oln}. ${FILTER_PROMPT}`));
+  }
+  function regionKey(s, k, ctx, back) {
+    const R = REGIONS[s.oreg];
+    if (!R) return back(s);
+    if (k === '*') return back(s);
+    let st;
+    if (k === '9') return ctx.menu({ ...s, pg: s.pg ? 0 : 1 }, paged(regionPrompt(s.oreg), s.pg ? 0 : 1));
+    if (k === '8') st = { ...s, ola: R.areas[0][1], olo: R.areas[0][2], oln: R.say, owhole: 1 };
+    else { const a = R.areas[Number(k) - 1]; if (!a) return ctx.menu(s, paged(`That key is not an option. ${regionPrompt(s.oreg)}`)); st = { ...s, ola: a[1], olo: a[2], oln: a[0], owhole: undefined }; }
+    st = { ...st, d: 'outf', oreg: st.owhole ? s.oreg : undefined };
+    if (s.ofp) return ctx.goOn({ ...st, d: 'outload', of: s.ofp, ofp: undefined, oi: 0, go: 1 }, `One moment. I am looking for ${FILTERS[s.ofp].name} in ${st.oln}.`);
+    return ctx.menu({ ...st, pg: 0 }, paged(`Family activities and outings in ${st.oln}. ${FILTER_PROMPT}`));
   }
   function filterKey(s, k, ctx, back) {
     if (k === '*') return back(s);
@@ -86,6 +126,13 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   }
 
   async function find(s) {
+    if (s.owhole && REGIONS[s.oreg]) {
+      // The whole state: each area in turn, merged, frum areas first, no repeats.
+      const parts = await Promise.all(REGIONS[s.oreg].areas.map((a) => find({ ...s, owhole: undefined, ola: a[1], olo: a[2] }).catch(() => [])));
+      const seen = new Set(); const out = [];
+      for (let i = 0; out.length < 40 && parts.some((p) => p[i]); i++) for (const p of parts) { const x = p[i]; if (x && !seen.has(x.id || x.name)) { seen.add(x.id || x.name); out.push({ ...x, mi: null }); } }
+      return out.slice(0, 40);
+    }
     const f = FILTERS[s.of];
     const lat = Number(s.ola); const lng = Number(s.olo);
     // 1. Our own checked list, found on Google Maps for the live details.
@@ -214,6 +261,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   // Routing, for maps.js (s.s === 'dir', s.d starting with 'out').
   async function key(s, k, ctx, back, hooks) {
     switch (s.d) {
+      case 'outreg': return regionKey(s, k, ctx, back);
       case 'outf': return k === '8' ? guides(s, ctx) : filterKey(s, k, ctx, back);
       case 'outr': return cardKey(s, k, ctx, back, hooks);
       case 'outg': return guidesKey(s, k, ctx, hooks);
@@ -223,6 +271,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   async function render(s, opt, ctx, back) {
     switch (s.d) {
       case 'outload': return load(s, ctx, back);
+      case 'outreg': return ctx.menu({ ...s, pg: 0 }, paged((opt.help ? 'Help. ' : '') + regionPrompt(s.oreg)));
       case 'outr': { const list = await getList(s, ctx); if (opt.help && list && list.items[s.oi]) return ctx.menu(s, `Help. ${CARD_KEYS}`, { timeout: 8 }); return list && list.items[s.oi] ? card(s, ctx, list) : ctx.menu({ ...s, d: 'outf', pg: 0 }, paged(FILTER_PROMPT)); }
       case 'outg': return guides(s, ctx, opt.help ? 'Help. ' : '');
       default: return ctx.menu({ ...s, d: 'outf', pg: 0 }, paged((opt.help ? 'Help. I find family outings on Google Maps, and frum trip guides for the area. ' : '') + FILTER_PROMPT));
@@ -231,4 +280,4 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
   return { start, key, render };
 }
 
-module.exports = { createOutings, guidesFor, curatedNear, slowPhone, FILTERS };
+module.exports = { createOutings, guidesFor, curatedNear, slowPhone, FILTERS, REGIONS, regionOf };

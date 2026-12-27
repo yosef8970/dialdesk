@@ -189,7 +189,15 @@ function rules(speech0) {
   { const rw = require('./rewrite').rewrite(speech); if (rw) speech = rw; }
   // "reply to Bruchy saying ...": a name, never a davening word (night fixes).
   { const rp = String(speech).match(/^reply to ([a-z' ]{2,30}?) saying\b/); if (rp && !/\b(the|last|this|that|email|message)\b/.test(rp[1])) return { do: 'mailfrom', name: rp[1], reply: 1 }; }
-  return storeFix(speech, rules1(speech));
+  // Parks and trails, and trips to a whole state (owner, Dec 27).
+  { const pk = String(speech).toLowerCase().match(/^(?:find (?:me )?|show me |look for |are there (?:any )?|any |what are (?:some |the )?(?:good )?)?(?:(?:nice |good |the best )?(?:parks?|playgrounds?|nature trails?|hiking trails?|trails|nature centers?)) (?:in|near|around|by) ([a-z' ]{2,40})$/);
+    if (pk) return { do: 'outings', place: pk[1].replace(/^the /, ''), kind: '4' }; }
+  const r0 = storeFix(speech, rules1(speech));
+  if ((r0.do === 'nearby' || r0.do === 'find' || r0.do === 'ask') && !r0.hours) {
+    const m = String(speech).toLowerCase().match(/^(?:find (?:me )?|show me )?(?:trips?|outings?|things to do|places to go|activities|attractions|family activities|fun things to do|where to go|places to visit) (?:in|near|around) ([a-z' ]{2,40})$/);
+    if (m) return { do: 'outings', place: m[1].replace(/^the /, '') };
+  }
+  return r0;
 }
 // A store said by name, maybe heard a little wrong (night fixes, Dec 27).
 function storeFix(speech, r) {
