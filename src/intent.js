@@ -179,13 +179,35 @@ function rulesPass(speech) {
     const dr = require('./speechfix').route(speech);
     if (!dr && r.do === 'shop' && r.item && /\bnear (?!me\b)[a-z]/.test(String(speech).toLowerCase())) r = { do: 'nearby', what: String(r.item).replace(/\s+near\s+.*$/, '') };
     // Money and email only give way to a Jewish calendar or davening answer.
-    if (dr && !(r.do === 'email' && /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech))) && (!/^(money|email|book)$/.test(r.do) || /^(holiday|zmanim|minyan|today|find|nearby)$/.test(dr.do))) r = dr;
+    if (dr && !((r.do === 'mailfrom' && r.reply) || r.do === 'writemail' || r.do === 'orders' || r.do === 'packages') && !(r.do === 'email' && /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech))) && (!/^(money|email|book)$/.test(r.do) || /^(holiday|zmanim|minyan|today|find|nearby)$/.test(dr.do))) r = dr;
   }
   return r;
 }
 
 function rules(speech0) {
-  const speech = require('./pipeline').misheard(speech0);
+  let speech = require('./pipeline').misheard(speech0);
+  { const rw = require('./rewrite').rewrite(speech); if (rw) speech = rw; }
+  // "reply to Bruchy saying ...": a name, never a davening word (night fixes).
+  { const rp = String(speech).match(/^reply to ([a-z' ]{2,30}?) saying\b/); if (rp && !/\b(the|last|this|that|email|message)\b/.test(rp[1])) return { do: 'mailfrom', name: rp[1], reply: 1 }; }
+  return storeFix(speech, rules1(speech));
+}
+// A store said by name, maybe heard a little wrong (night fixes, Dec 27).
+function storeFix(speech, r) {
+  if (!r || ['emergency', 'secret', 'trick', 'dont', 'cant', 'goodbye', 'hangup'].includes(r.do)) return r;
+  if (/\b(hatzol|hatzal|hatzalah|shomrim|chaverim|chaveirim|911|ambulance|police|emergency)/i.test(String(speech))) return r;
+  const { storeIn } = require('./rewrite');
+  const t = String(speech).toLowerCase().replace(/[?!.]+$/, '').trim();
+  const nm = (h) => h.name + (h.town ? ' in ' + h.town : '');
+  let m = t.match(/^(?:please )?(?:call|dial|phone|ring|connect me to|(?:can|could) you (?:call|dial)|get me) (?:the )?(.{3,60}?)(?:,? not the one in [a-z ]+)?$/);
+  if (m && (r.do === 'call' || r.do === 'ask')) { const h = storeIn(m[1]); if (h && (r.do === 'ask' || (m[1].trim().split(/\s+/).length >= 2 && !(h.alias && h.d > 0)))) return { do: 'call', name: nm(h) }; }
+  m = t.match(/^(?:what are |what s |whats |tell me )?(?:the )?(.{3,50}?)(?:'s|s)? hours(?: (?:today|tomorrow|tonight))?$/) || t.match(/^(?:is|are) (.{3,50}?) open\b.*$/) || t.match(/^(?:when|what time) (?:does|do|is) (.{3,50}?) (?:close|open|closing|opening)\b.*$/);
+  if (m && !/^(they|it|that|he|she|them|there)\b/.test(m[1]) && (r.do === 'ask' || r.do === 'nearby')) { const h = storeIn(m[1]); if (h) return { do: 'nearby', what: nm(h), hours: 1 }; }
+  if (m && !/^(they|it|that|he|she|them|there)\b/.test(m[1]) && r.do === 'nearby' && !r.hours && !/^(?:find|is there|are there|any)\b/.test(t)) return { ...r, hours: 1 };
+  if (r.do === 'ask' && r.guess) { const h = storeIn(t); if (h) return { do: 'nearby', what: nm(h) }; }
+  if (r.do === 'nearby' && !r.hours) { const h = storeIn(t); if (h && h.d === 0 && !h.alias && !h.town) return { do: 'nearby', what: nm(h) }; }
+  return r;
+}
+function rules1(speech) {
   // A Yiddish sentence ("koyf challah un grape juice") is turned into
   // English first (owner, P1 step 1).
   if (require('./pipeline').hasYiddish(speech)) { const r0 = rulesMain(require('./pipeline').clean(speech)); if (!(r0.do === 'ask' && r0.guess)) return slots(r0); }

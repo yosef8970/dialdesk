@@ -91,7 +91,7 @@ function everyday(text) {
   const hrs = t.match(/^(?:what are|what s|whats|tell me)? ?(?:the )?([a-z0-9 ]{2,40}?)(?:s)? hours(?: in ([a-z ]{2,30}))?(?: today| tomorrow| on [a-z]+)?$/) || t.match(/^(?:when|what time) (?:does|do|is) ([a-z0-9 ]{2,40}?) (?:close|open|closing|opening)(?: in ([a-z ]{2,30}))?(?: today| tonight| tomorrow| on [a-z]+)?$/) || t.match(/^is ([a-z0-9 ]{2,40}?) open(?: now| today| tonight| on [a-z]+| motzei shabbos)?$/);
   if (hrs && !/^(they|it|that|he|she|them)$/.test(hrs[1])) return { do: 'nearby', what: hrs[1] + (hrs[2] ? ' in ' + hrs[2] : ''), hours: 1 };
   if (/\b(gold|silver|bitcoin|crypto|dow|nasdaq|s and p|s p 500|stock market|the market|markets|dollar to shekel|shekel|euro|oil price)\b/.test(t) && !/\b(buy|order|necklace|ring|jewelry)\b/.test(t)) return { do: 'markets' };
-  const rp = t.match(/^reply to ([a-z ]{2,30}?) (?:saying|say|that|and say|tell (?:him|her|them))\b/);
+  const rp = t.match(/^reply to ([a-z ]{2,30}?) (?:saying|say|that|and say|tell (?:him|her|them))\b/) || t.match(/^reply to ([a-z ]{2,30}?) saying$/);
   if (rp) return { do: 'mailfrom', name: rp[1], reply: 1 };
   if (/^how (is|are) ([a-z ]{2,30}) doing( today| right now| now)?$/.test(t) && !/\b(you|my|he|she|they|it)\b/.test(t)) return { do: 'markets' };
   const PLACE_KIND = '(?:pharmacy|drug ?store|pizza(?: place| store| shop)?|pizzeria|store|stores|shop|restaurant|bakery|grocery(?: store)?|supermarket|hardware store|gas station|bank|atm|hospital|urgent care|dentist|doctor|post office|cafe|coffee shop|dry cleaner|cleaners|shoe store|barber|barbershop|laundromat|seforim store|judaica store|mikvah|mikva|car wash|toy store|bookstore|book store|florist|butcher|fish store|wig store|sheitel macher|tailor|optician|vet|library|park|playground|gym)';
