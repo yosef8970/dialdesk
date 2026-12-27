@@ -10,7 +10,7 @@
 //      lake wood", "world class bake ree") is matched to the store list.
 
 const ZW = "(?:plag(?: hamincha)?|shkia|she kia|sunset|chatzos|licht (?:bentching|benching|bentchen)|lick benching|candle ?lighting|shabbos candles|mincha|minha|maariv|my rib|shacharis|havdalah?|tzeis|motzei (?:shabbos|sha ?bus)|neitz|sunrise)";
-const TIMEW = "(?:half past [a-z]+|quarter (?:after|to|past) [a-z]+|(?:one|two|three|four|five|ten|twenty) (?:after|to|past|of) [a-z]+|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:thirty|fifteen|forty five|o clock))?(?: tonight| this evening| am| pm)?|ten (?:after|to|past) [a-z]+|noon|midnight|\\d{1,2}(?::\\d\\d)?(?: ?[ap]\\.? ?m\\.?)?)";
+const TIMEW = "(?:half past [a-z]+|(?:a )?quarter (?:after|to|past) [a-z]+|(?:one|two|three|four|five|ten|twenty) (?:after|to|past|of) [a-z]+|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?: (?:thirty|fifteen|forty five|o clock))?(?: tonight| this evening| am| pm)?|ten (?:after|to|past) [a-z]+|noon|midnight|\\d{1,2}(?::\\d\\d)?(?: ?[ap]\\.? ?m\\.?)?)";
 const TOPIC = /\b(flight|flights|fly|drive|driving|leaving|directions|rain|raining|snow|snowing|weather|whether|forecast|temperature|cold|hot|e ?mails?|emails?|inbox|order|odor|delivery|deliver|arrive|package|track|bill|bills|due|reply|tell|send|pizza|pharmacy|farm a see|store|shop|open|hours|spend|spent|list|bakery|restaurant|supermarket|grocery|bank|car service|taxi|zinc)\b/;
 const DAVEN = /\b(minyan|minyanim|daven|davening|shul|zmanim|zman)\b/;
 
@@ -24,7 +24,7 @@ function dropZmanTime(t) {
 }
 
 function replies(t) {
-  let m = t.match(/^(?:please )?tell ([a-z]+(?: [a-z]+)?) (?:that )?((?:i'?ll|i ll|i will|i'?m|i m|i am|we'?ll|we will|yes|no|ok|okay|sure|thanks|thank you)\b.{0,120})$/);
+  let m = t.replace(/\bdr\. /, 'dr ').match(/^(?:please )?tell ([a-z]+(?: [a-z]+)?) (?:that )?((?:i'?ll|i ll|i will|i'?m|i m|i am|we'?ll|we will|yes|no|ok|okay|sure|thanks|thank you)\b.{0,120})$/);
   if (m && !/^(me|us|you|him|her|them|my)$/.test(m[1])) return `reply to ${m[1]} saying ${m[2]}`;
   m = t.match(/^reply (?:back )?(?:with )?((?:yes|no|ok|okay|sure|thanks|thank you|i'?ll|i ll|i will)\b.{0,120})$/);
   if (m) return `reply to the last email saying ${m[1]}`;
@@ -111,9 +111,18 @@ function rewrite(text) {
   const orig = String(text || '').replace(/[’]/g, "'").replace(/[?!.]+$/g, '').replace(/\s+/g, ' ').trim();
   let t = orig.toLowerCase();
   if (!t) return text;
-  t = t.replace(/^(?:(?:um+|uh+|okay|ok|alright|hey|wait a second|wait a 2nd|wait|a second|a 2nd|a sec|a minute|hold on|actually|you know|listen|quick question)[ ,]+)*/, '');
+  t = t.replace(/^(?:(?:so,? um+|so,? uh+|um+|uh+|okay|ok|alright|hey|wait a second|wait a 2nd|wait|a second|a 2nd|a sec|a minute|hold on|actually|you know|listen|quick question)[ ,]+)*/, '');
   // Names keep their capitals when nothing else changes ("Jane", "Electric Co").
   const kept = orig.slice(orig.length - t.length), base = t;
+  t = t.replace(/\b(?:[b-hj-z] ){2,}[a-z]\b/g, m => m.replace(/ /g, '')); // spelled letters: n p g s -> npgs
+  t = t.replace(/^(?:say|repeat|read) (?:that|it|this)(?: again)? (?:lower|slower|more slowly|slowly|slow)$/, 'slower');
+  t = t.replace(/^(?:check|see) if ((?:rabbi |dr |mr |mrs )?[a-z]+(?: [a-z]+)?) (?:emailed|e mailed|wrote|sent (?:me )?(?:an )?email)(?: me)?(?:,? and read it(?: to me)?)?$/, 'read my email from $1');
+  { const dn = t.match(/^(?:don'?t|do not) [a-z' ]{2,30},\s*(?:just )?((?:how much|how many|what|where|when|find|call|read my|check my|is there|are there|show me|tell me)\b.{4,80})$/); if (dn) t = dn[1]; }
+  // "How do I X?" asked about something Dialjet can just do: do it (night tests).
+  t = t.replace(/^(?:i'?m lost,? )/, '');
+  t = t.replace(/^how (?:do|can) i (?:add|put) ([a-z0-9' ]{2,40}?) (?:to|on) (?:the|my|da|de) (?:shopping )?list$/, 'add $1 to my list');
+  t = t.replace(/^how (?:do|can) i (read|check|hear) my (e ?mails?|female|messages)$/, '$1 my email');
+  t = t.replace(/^how (?:do|can) i ask about ([a-z0-9' ]{2,40})$/, '$1 hours');
   t = t.replace(/^so,\s*/, '').replace(/,?\s+(?:asap|a s a p|right now|right away|quickly|please hurry|hurry|urgently|its urgent|it s urgent)$/, '');
   t = t.replace(/^(?:roof|ruf|rough|ruff) on\b/, 'call');
   t = t.replace(/^(?:can|could|would|will) you (?:please )?(call|dial|phone|ring)\b/, 'call').replace(/,? not the one (?:in|on|at) [a-z ]+$/, '');
@@ -131,6 +140,7 @@ function rewrite(text) {
   if (/^(?:so )?(?:do|did) i (?:already )?have [a-z' ]{2,40} on (?:my|the) list$/.test(t)) t = "what's on my list";
   t = t.replace(/^(track|where is) my ([a-z' ]{2,30}?) (package|order|delivery) with [a-z' ]{2,40}$/, '$1 my $2 $3');
   t = t.replace(/^shreib es oyf der list$/, 'add it to my list');
+  t = t.replace(/^(?:what'?s|what is|whats|read me what'?s|read) (?:on )?(?:my|the) (?:shopping )?list (?:for|at|from) [a-z0-9' ]{2,40}$/, "what's on my list");
   t = t.replace(/^find (?:a |an )?grocery(?: store)?( near| in| around)/, 'find a supermarket$1');
   t = t.replace(/^(?:uh |um )?how long (?:does it take |will it take |is it )?to (?:drive|get|walk|go) to ([a-z0-9' ]{2,40}?)(?: from [a-z0-9' ]{2,40})?$/, 'directions to $1');
   t = t.replace(/^don'?t read (?:yesterday'?s |the old |old )?(?:emails?|messages?|ones),? (?:just |only )?(?:today'?s?|new ones?|the new ones?)(?: emails?)?$/, 'what emails came today');
@@ -140,7 +150,7 @@ function rewrite(text) {
   t = replies(t).replace(/\b(i|we|you|he|she|they)'ll\b/g, '$1 will').replace(/\bi'm\b/g, 'i am');
   t = t.replace(/^(?:please )?(?:send|write) (?:an? )?(?:email|e mail|message|note|letter) to ([a-z' ]{2,30}?) (?:about|regarding|saying|that) .{2,80}$/, 'write an email to $1');
   t = t.replace(/^don'?t send (?:it|this|that|the email|the message) to ([a-z' ]{2,30}?) yet,? (?:just )?(?:save|keep) (?:it )?(?:as )?(?:a )?draft$/, 'write an email to $1');
-  t = t.replace(/^((?:reply|answer) to [a-z' ]{2,40}?) about [a-z' ]{2,40}?,? don'?t send(?: it)?(?: yet)?$/, '$1');
+  t = t.replace(/^(?:reply|answer) to (?:the )?([a-z' ]{2,30}?) about [a-z0-9' ]{2,40}?,? don'?t send(?: it)?(?: yet)?$/, 'reply to $1');
   t = t.replace(/^(?:reply|answer) to ([a-z' ]{2,40}?),? don'?t send(?: it)?(?: yet)?$/, 'reply to $1');
   { const rp = t.match(/^(?:reply|answer|write back) to ([a-z' ]{2,30})$/); if (rp && !/\b(the|this|that|my last|last|email|message)\b/.test(rp[1]) || (rp && /^my (?!last)/.test(rp[1]))) t = `reply to ${rp[1]} saying`; }
   t = dropZmanTime(t);

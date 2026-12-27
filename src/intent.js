@@ -200,7 +200,7 @@ function storeFix(speech, r) {
   const nm = (h) => h.name + (h.town ? ' in ' + h.town : '');
   let m = t.match(/^(?:please )?(?:call|dial|phone|ring|connect me to|(?:can|could) you (?:call|dial)|get me) (?:the )?(.{3,60}?)(?:,? not the one in [a-z ]+)?$/);
   if (m && (r.do === 'call' || r.do === 'ask')) { const h = storeIn(m[1]); if (h && (r.do === 'ask' || (m[1].trim().split(/\s+/).length >= 2 && !(h.alias && h.d > 0)))) return { do: 'call', name: nm(h) }; }
-  m = t.match(/^(?:what are |what s |whats |tell me )?(?:the )?(.{3,50}?)(?:'s|s)? hours(?: (?:today|tomorrow|tonight))?$/) || t.match(/^(?:is|are) (.{3,50}?) open\b.*$/) || t.match(/^(?:when|what time) (?:does|do|is) (.{3,50}?) (?:close|open|closing|opening)\b.*$/);
+  m = t.match(/^(?:what are |what s |whats |tell me )?(?:the )?(.{3,50}?)(?:'s| s)? hours(?: (?:today|tomorrow|tonight))?$/) || t.match(/^(?:is|are) (.{3,50}?) open\b.*$/) || t.match(/^(?:when|what time) (?:does|do|is) (.{3,50}?) (?:close|open|closing|opening)\b.*$/);
   if (m && !/^(they|it|that|he|she|them|there)\b/.test(m[1]) && (r.do === 'ask' || r.do === 'nearby')) { const h = storeIn(m[1]); if (h) return { do: 'nearby', what: nm(h), hours: 1 }; }
   if (m && !/^(they|it|that|he|she|them|there)\b/.test(m[1]) && r.do === 'nearby' && !r.hours && !/^(?:find|is there|are there|any)\b/.test(t)) return { ...r, hours: 1 };
   if (r.do === 'ask' && r.guess) { const h = storeIn(t); if (h) return { do: 'nearby', what: nm(h) }; }

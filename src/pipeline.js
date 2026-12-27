@@ -59,7 +59,7 @@ function command(text) {
   if (/^(thanks |thank you )?(i m|im|i am) all set$|^that s it( thanks| thank you)?$|^nothing else( thanks)?$/.test(t)) return 'goodbye';
   if (BYE_WORD.test(t) && !t.replace(new RegExp(BYE_WORD.source, 'g'), ' ').replace(FILL, ' ').trim()) return 'goodbye';
   if (/^(main menu|go to (the )?main menu|start (over|again)|from the (beginning|top)|home menu)$/.test(t)) return 'main';
-  if (words.length <= 10 && /\b(slow down|slower|too fast|speak lower|say that lower|more slowly)\b/.test(t)) return 'slower';
+  if (words.length <= 10 && /\b(slow down|slower|too fast|speak lower|say that lower|more slowly|(?:repeat|say|read) (?:that|it)(?: again)? (?:lower|slowly|slow))\b/.test(t)) return 'slower';
   if (/^(forget it|never ?mind|cancel( that)?|stop)( i ll| i will) (handle|do) it myself$/.test(t)) return 'cancel';
   if (/^go back\b/.test(t) && words.length <= 9) return 'back';
   if (/^(don t do (that|it) )?cancel$/.test(t)) return 'cancel';
@@ -84,11 +84,11 @@ const SAY = { goodbye: 'goodbye', main: 'main menu', back: 'go back', cancel: 'c
 // Everyday requests the word rules missed (owner's caller dataset, V7).
 // Only called when the rules could not place the sentence.
 function everyday(text) {
-  const t = clean(text).replace(/[^a-z0-9' ]/g, ' ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
+  const t = clean(text).replace(/[^a-z0-9' ]/g, ' ').replace(/'s (?=hours\b)/g, ' s ').replace(/'/g, '').replace(/\s+/g, ' ').trim();
   if (!t) return null;
   if (/^what time is it( right)?( now)?( in [a-z ]{2,40})?$|^(what s|whats) the time( now)?$|^do you have the time$/.test(t)) return { do: 'clock' };
   if (/\b(where is|wheres|status of|is|track) my [a-z0-9 ]{0,30}order\b|\border status\b|\bmy last order\b|\bhas my order (shipped|come)\b|\bwhen (does|will) my order\b/.test(t)) return { do: 'orders' };
-  const hrs = t.match(/^(?:what are|what s|whats|tell me)? ?(?:the )?([a-z0-9 ]{2,40}?)(?:s)? hours(?: in ([a-z ]{2,30}))?(?: today| tomorrow| on [a-z]+)?$/) || t.match(/^(?:when|what time) (?:does|do|is) ([a-z0-9 ]{2,40}?) (?:close|open|closing|opening)(?: in ([a-z ]{2,30}))?(?: today| tonight| tomorrow| on [a-z]+)?$/) || t.match(/^is ([a-z0-9 ]{2,40}?) open(?: now| today| tonight| on [a-z]+| motzei shabbos)?$/);
+  const hrs = t.match(/^(?:what are|what s|whats|tell me)? ?(?:the )?([a-z0-9 ]{2,40}?)(?: s)? hours(?: in ([a-z ]{2,30}))?(?: today| tomorrow| on [a-z]+)?$/) || t.match(/^(?:when|what time) (?:does|do|is) ([a-z0-9 ]{2,40}?) (?:close|open|closing|opening)(?: in ([a-z ]{2,30}))?(?: today| tonight| tomorrow| on [a-z]+)?$/) || t.match(/^is ([a-z0-9 ]{2,40}?) open(?: now| today| tonight| on [a-z]+| motzei shabbos)?$/);
   if (hrs && !/^(they|it|that|he|she|them)$/.test(hrs[1])) return { do: 'nearby', what: hrs[1] + (hrs[2] ? ' in ' + hrs[2] : ''), hours: 1 };
   if (/\b(gold|silver|bitcoin|crypto|dow|nasdaq|s and p|s p 500|stock market|the market|markets|dollar to shekel|shekel|euro|oil price)\b/.test(t) && !/\b(buy|order|necklace|ring|jewelry)\b/.test(t)) return { do: 'markets' };
   const rp = t.match(/^reply to ([a-z ]{2,30}?) (?:saying|say|that|and say|tell (?:him|her|them))\b/) || t.match(/^reply to ([a-z ]{2,30}?) saying$/);
