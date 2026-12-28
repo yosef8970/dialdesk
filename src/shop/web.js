@@ -116,6 +116,12 @@ const acctLib = require('../connectors/plaid/accounts');
       const seo = require('./seo');
       return { status: 200, body: { robots: seo.ROBOTS, sitemap: seo.SITEMAP, llms: seo.LLMS, indexnow: seo.INDEXNOW_KEY }[params.p] };
     }
+    // Which version answers the phone (owner, Dec 28): the commit, its date
+    // and the data counts in this copy. Public, nothing private in it.
+    if (String(params.p || '') === 'version' && !a) {
+      const V = require('../version'); const cnt = (f, k) => { try { const d = require('../' + f); return (k ? d[k] : d).length; } catch { return 0; } };
+      return { status: 200, body: JSON.stringify({ commit: V.commit || '', built: V.built || '', stores: cnt('community-data', 'stores'), workMincha: cnt('community-data', 'work'), shuls: cnt('shuls-data', 'rows'), trips: cnt('trips-data') }) };
+    }
     if (String(params.p || '') === 'guide' && !a) return guidePage(undefined, DEMO_ON);
     // "Try a call" on the public guide: a sealed-off Dialjet with made-up
     // data (src/demo.js). No PIN or sign-in; nothing private is reachable.

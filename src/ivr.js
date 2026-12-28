@@ -1021,7 +1021,11 @@ function createIvr(deps) {
       case 'wcfail': return chatFailKey(s, digits);
       case 'asksay': return askHeard(s, speech, digits);
       case 'askans': return askAnswerKey(s, digits, speech);
-      case 'pfsay': return phoneHeard(s, speech, digits);
+      case 'pfsay': {
+        // A minyan or zmanim question on the phone-finder screen goes there, not to a phone search (heard on a real call).
+        if (speech && !digits) { try { const it = require('./intent').rules(speech); if (it && (it.do === 'minyan' || it.do === 'zmanim')) return sayHeard({ ...mainOf(s), s: 'main', fs: undefined }, speech, ''); } catch { /* phone search */ } }
+        return phoneHeard(s, speech, digits);
+      }
       case 'trips': return tripsKey(s, digits);
       case 'mix': return mixKey(s, digits, speech);
       case 'unl': return digits === '1' && s.hxa && shopPhone ? shopPhone.removeSaid({ ...mainOf(s) }, ctx, s.hxa) : digits === '*' || !digits ? render(mainOf(s)) : menu(s, `That key is not an option. Remove ${s.hxa} from your list? Press 1. To go back, press star.`);
@@ -4915,7 +4919,10 @@ function createIvr(deps) {
         }
         // A shul by name: say its name into the minyan search.
         if (it.shul && deps.store && deps.directions) {
-          await deps.store.set(SAY_KEY(m), { t: (/\bshul\b/.test(it.shul) ? it.shul : `${it.shul} shul`).slice(0, 80) }, 300).catch(() => {});
+          // "Mincha at Ohr Chaim in Monsey": the town said after the shul goes with it (owner, Dec 28).
+          const twm = String(speech || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim().match(/ (?:in|near|by) ([a-z ]{3,25}?)(?: (?:today|tonight|tomorrow|now|this [a-z]+))?$/);
+          const tws = twm && !String(it.shul).toLowerCase().includes(twm[1]) ? ` in ${twm[1]}` : '';
+          await deps.store.set(SAY_KEY(m), { t: ((/\bshul\b/.test(it.shul) ? it.shul : `${it.shul} shul`) + tws).slice(0, 80) }, 300).catch(() => {});
           return play(m, ['6', '7', '~'], '');
         }
         const p = PRAY[it.prayer] || PRAY.n;
@@ -5095,6 +5102,8 @@ function createIvr(deps) {
   function looksLikePerson(name) {
     const w = String(name || '').trim().split(/\s+/);
     if (!w.length || w.length > 2 || /\d/.test(name)) return false;
+    // A store on the community lists ("Shoe Palace") is a business, not a person (owner, Dec 28).
+    try { const h = require('./rewrite').storeIn(name); if (h && h.d === 0 && !h.alias) return false; } catch { /* the word checks below */ }
     if (/(shop|rite|mart|market|depot|mobile|wireless|bank|pharm|airline|express|fish|flix|insurance|electric|gas|water|cable)/i.test(name)) return false;
     return !/\b(shop|store|rite|mart|market|pharmacy|cvs|walgreens|bank|doctor|dr|clinic|hospital|pizza|restaurant|bakery|deli|taxi|cab|car|service|company|inc|llc|office|post|school|shul|airline|airlines|verizon|amazon|target|walmart|costco|home depot|insurance|the)\b/i.test(name);
   }

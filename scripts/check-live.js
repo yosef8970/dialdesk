@@ -58,4 +58,11 @@ async function tryCall(body) {
   c = await tryCall({ id: c.id, next: c.next, digits: '1' });
   if (!/email|Rivka|message/i.test(c.say || '')) fail('the test call did not open email');
   console.log('test call: ok');
+  // The version that answers the phone is this commit, with today's data (owner, Dec 28).
+  const want = String(process.env.GITHUB_SHA || '').slice(0, 7);
+  r = await get(`${TW}/shop?p=version&deploycheck=${Date.now()}`);
+  const v = r.status === 200 ? JSON.parse(await r.text()) : {};
+  if (want && v.commit !== want) fail(`the live line runs ${v.commit || 'an unknown version'}, not ${want}`);
+  if (!(v.stores >= 9000 && v.shuls >= 4000 && v.trips >= 400)) fail(`the live line has too little data: ${JSON.stringify(v)}`);
+  console.log(`live version: ${v.commit} built ${v.built}, ${v.stores} stores, ${v.shuls} shuls, ${v.trips} trips, ${v.workMincha} workplace Mincha`);
 })().catch((e) => { console.error('live check failed:', e.message); process.exit(1); });

@@ -32,7 +32,9 @@ function placeAfter(t) {
   const m = t.match(/\b(?:in|near|at|by|around|for)\s+(.{2,60})$/);
   if (!m) return '';
   // "in Crown Heights this Friday": the day is not part of the place (night tests, Dec 28).
-  const p = m[1].replace(/\b(please|today|tonight|now|right now)\b/g, '').replace(/\s+(?:(?:this|next|on|the|coming)\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|shabbos|shabbat|week|weekend|tomorrow(?: night| morning)?|motzei shabbos)(?:\s+(?:night|morning|afternoon))?\s*$/, '').trim();
+  // "the Westgate neighborhood in Lakewood": the map finds "Westgate, Lakewood".
+  m[1] = m[1].replace(/^the (.{3,30}?) (?:neighborhood|neighbourhood|section|area) (?:in|of) /, '$1, ');
+  const p = m[1].replace(/\s+(?:still|anymore|yet)(?=\s*(?:today|tonight|now)?\s*$)/g, '').replace(/\b(please|today|tonight|now|right now)\b/g, '').replace(/\s+(?:(?:this|next|on|the|coming)\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|shabbos|shabbat|week|weekend|tomorrow(?: night| morning)?|motzei shabbos)(?:\s+(?:night|morning|afternoon))?\s*$/, '').trim();
   // "at what time" is not a place (owner, T13).
   if (!p || /^(?:what|which|about|around)?\s*(?:time|times|o ?clock)?$/.test(p) || /^what time\b/.test(p)) return '';
   return HOME.test(p) && p.split(/\s+/).length <= 3 ? 'home' : p;

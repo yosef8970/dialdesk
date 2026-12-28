@@ -118,3 +118,24 @@ test('10: "Mincha near my office in Monsey" reads the workplace Mincha list with
     assert.match(r.text, /I do not have a workplace Mincha list for Chicago\./);
   } finally { await srv.close(); }
 });
+
+test('owner, Dec 28: "call Shoe Palace" (a store on the community lists) is a business, not a person; "call Jayne" is still a person', { timeout: 60000 }, async () => {
+  const srv = await startServer(HOME, NOW);
+  try {
+    let { r } = await welcome(srv, 'call Shoe Palace');
+    assert.doesNotMatch(r.text, /To call a person, please dial them/);
+    assert.doesNotMatch(r.xml || '', /<Dial/);
+    ({ r } = await welcome(srv, 'call Jayne'));
+    assert.match(r.text, /To call a person, please dial them/);
+  } finally { await srv.close(); }
+});
+
+test('a minyan question on the phone-finder screen goes to the minyan finder', { timeout: 60000 }, async () => {
+  const srv = await startServer(HOME, NOW);
+  try {
+    let { c, r } = await welcome(srv, 'find the phone number for ShopRite');
+    r = await c.sayWords('Are there any minyanim in Jackson still tonight?');
+    assert.match(r.text, /minyan/i);
+    assert.doesNotMatch(r.text, /phone number for (?:are there|minyanim)/i);
+  } finally { await srv.close(); }
+});
