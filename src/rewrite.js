@@ -137,6 +137,8 @@ function rewrite(text) {
   t = t.replace(/\b([a-z']+(?: [a-z']+){0,3}) ours\b(?= in | on |$)/, '$1 hours');
   t = t.replace(/^(?:don'?t read (?:the )?old ones,? )?(?:check|read|open) my (newest|latest|last|new|most recent) (?:email|e mail|message) (?:about|from|regarding) .{2,60}$/, 'read my $1 email');
   // Yiddish heard as English words (owner's caller dataset).
+  // "plug a minha", "plug ha mincha": plag hamincha, the zman (night tests, Dec 28).
+  t = t.replace(/\bplug (?:a |ha |huh )?(?:minha|mincha|min ha|mean ha|mint ha)\b/g, 'plag hamincha').replace(/\bplug time\b/g, 'plag time');
   t = t.replace(/\bguilt\b/g, 'gelt').replace(/\bsink gelt\b/g, 'zinc gelt').replace(/\bgive a cook (?:off|of|on)\b/g, 'gib a kuk oyf').replace(/\bshribe\b|\bshrive\b/g, 'shreib').replace(/\b(?:is|es) (?:off|of) der list\b/g, 'es oyf der list').replace(/\boff der\b/g, 'oyf der').replace(/\bmine\b(?= (?:zinc|sink|gelt|email|list))/g, 'mein');
   if (/\bmein (?:zinc|sink) gelt\b|\bzinc gelt\b/.test(t)) t = 'my zinc balance';
   t = t.replace(/\bgrow sorry\b|\bgrow sir y\b|\bgrocer ee\b/g, 'grocery');
