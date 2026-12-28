@@ -120,3 +120,17 @@ test('a damaged saved note is left out, never read as a word', async () => {
   await store.set('ph-notes', [null, { id: 'a' }, 7]);
   await phone(async (c) => { await c.press('5'); await c.press('5'); const r = await c.press('1'); assert.match(r.text, /You have no notes/); assert.doesNotMatch(r.text, /undefined/); }, store);
 });
+
+test('a near day is read back with its weekday', () => phone(async (c) => {
+  const r = await c.sayWords('add dentist to my calendar Monday at 3');
+  assert.match(r.text, /^Dentist, Monday, tomorrow, at 3 P M\. To save it, press 1/);
+}));
+
+test("a saved number is read first; an unsaved name goes on as before", () => phone(async (c, store) => {
+  await web(store, 'phperson', { n: 'Avi', ph: '845-555-0177' });
+  let r = await c.sayWords("what is Avi's number");
+  assert.match(r.text, /^Avi: 8 4 5, 5 5 5, 0 1 7 7\./);
+  await c.sayWords('main menu');
+  r = await c.sayWords("what is Moshe's number");
+  assert.doesNotMatch(r.text, /0 1 7 7/);
+}));

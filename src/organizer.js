@@ -195,7 +195,9 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
   async function confirm(s, pre = '') {
     const p = await pend(s);
     if (!p.k) return calendar(s);
-    const say = p.k === 'c' ? `${one({ t: p.t, h: '' })}, ${sayDay(p.d, await dayNow())}${p.h ? ', at ' + sayTime(p.h) : ', with no time'}.` : `I heard: ${dot(p.t)}.`;
+    // "Tuesday, tomorrow": the weekday too, so a wrong day is heard.
+    const near = p.k === 'c' && p.d <= plus(await dayNow(), 1) ? new Date(at0(p.d)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' }) + ', ' : '';
+    const say = p.k === 'c' ? `${one({ t: p.t, h: '' })}, ${near}${sayDay(p.d, await dayNow())}${p.h ? ', at ' + sayTime(p.h) : ', with no time'}.` : `I heard: ${dot(p.t)}.`;
     return menu(at(s, 'obk'), `${pre}${say} To save it, press 1. To say it again, press 2. To cancel, press star.`);
   }
   // ---------- to do ----------
