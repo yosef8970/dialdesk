@@ -28,4 +28,7 @@ function visitorOf(headers, key = '') {
   return crypto.createHash('sha256').update('dialdesk-demo:' + (ip || 'unknown')).digest('hex').slice(0, 32);
 }
 
-module.exports = { visitorOf, proofOf };
+// The Worker's timer (src/worker-code.js) proves itself with the same key.
+function isTimer(headers, key = '') { return !!key && same((headers || {})['x-dd-timer'] || '', crypto.createHmac('sha256', String(key)).update('dd-timer').digest('hex')); }
+
+module.exports = { visitorOf, proofOf, isTimer };

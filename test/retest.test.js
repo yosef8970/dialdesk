@@ -92,7 +92,7 @@ test('R6, R7, R8: the welcome answers, says plainly what it cannot do, and says 
     assert.match(await said('what did Jane write'), /^Jane's last email came .+, subject: Dinner Friday\./);
     assert.match(await said('dollar to shekel'), /^One U S dollar buys 3\.65 Israeli shekels\./);
     assert.match(await said('any bills in my email'), /^Bills in your email\./);
-    for (const [w, re] of [['do I have voicemail', /voicemail/], ['any missed calls', /missed calls/], ['read my texts', /text messages/], ['text Rivka', /text messages/], ['set a reminder', /reminders/], ['wake me up at 6', /wake-up calls/]]) {
+    for (const [w, re] of [['do I have voicemail', /voicemail/], ['any missed calls', /missed calls/], ['read my texts', /text messages/], ['text Rivka', /text messages/]]) {
       const t = await said(w);
       assert.match(t, /^Dialjet cannot /, w);
       assert.match(t, re, w);

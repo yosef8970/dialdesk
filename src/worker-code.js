@@ -27,6 +27,29 @@ async function visitorProof(ip) {
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode('dd-visitor:' + ip)));
   return Array.from(sig, (b) => b.toString(16).padStart(2, '0')).join('');
 }
+// The timer for reminder calls (free; a Cron Trigger every 10 minutes set
+// by scripts/deploy-worker.js). When something is due soon it looks again
+// each minute. Once an hour it also runs the slower checks.
+async function timerProof() {
+  if (!VISITOR_KEY) return '';
+  const enc = new TextEncoder();
+  const k = await crypto.subtle.importKey('raw', enc.encode(VISITOR_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode('dd-timer')));
+  return Array.from(sig, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function timer(at) {
+  const proof = await timerProof();
+  const look = async (q) => {
+    try { const r = await fetch(SITE + '/shop?p=tick' + q, { headers: proof ? { 'x-dd-timer': proof } : {} }); return (await r.text()).slice(0, 20); } catch { return 'error'; }
+  };
+  const start = Date.now();
+  let said = await look('&r=1');
+  for (let i = 1; i < 10 && (said === 'soon' || said === 'error'); i++) {
+    await new Promise((ok) => setTimeout(ok, Math.max(0, start + i * 60000 - Date.now())));
+    said = await look('&r=1');
+  }
+  if (new Date(at).getUTCMinutes() < 10) await look('');
+}
 // A friendly page for an address that does not exist.
 const NOT_FOUND = ${JSON.stringify(require('./shop/pages').notFound())};
 // Safe headers on every page and file.
@@ -97,6 +120,7 @@ function movedTo(url, method) {
   return 'https://' + to + url.pathname + url.search;
 }
 export default {
+  async scheduled(event, env, ctx) { ctx.waitUntil(timer(event.scheduledTime)); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const m = request.method;

@@ -241,11 +241,26 @@ A new one is read back and saved only after pressing 1.
 ### today-calendar: Your calendar
 
 Path: 5 3
-Says: Your calendar. {what is coming} To hear another day, press 1. To add something, press 2. To remove something, press 3. To go back, press star.
+Says: Your calendar. {what is coming} To hear another day, press 1. To add something, press 2. To remove something, press 3. For reminder calls, press 4. To go back, press star.
 
 - 1: hear another day
 - 2: add something
 - 3: remove something
+- 4: reminder calls
+
+### today-remind: Your reminders
+
+Path: 5 3 4
+Says: Your reminders. {what is set} To add one, press 1. To remove one, press 2. Reminder calls are {on or off}. To turn them {off or on}, press 3. To go back, press star.
+
+- 1: add a reminder
+- 2: remove a reminder
+- 3: turn reminder calls on or off
+
+Dialjet rings the owner's phone at the time of a reminder (about 2 cents),
+never on Shabbos or Yom Tov. By phone it can only ring the phone that is
+calling, never a number that was typed or said. Or just say it: "Remind me to
+call the school tomorrow at 3", "Wake me up at 7".
 
 ### today-todo: Your to-do list
 
@@ -262,6 +277,10 @@ Says: Your notes. {how many} To hear them, press 1. To add a note, press 2. To g
 
 - 1: hear your notes
 - 2: add a note
+- 3: a login code (optional)
+
+A login code (from Authenticator, in My phone) is read only after the
+confirmation PIN. Or just say "my login code for Google".
 
 ## minyan: Minyan and zmanim
 

@@ -78,7 +78,7 @@ function createIvr(deps) {
   }
   // Actions that send, order, or move something: "1" on these screens asks
   // for the confirmation PIN, unless it was entered in the last 5 minutes.
-  const STEP_UP = /^(lok|mlok|fwdok|rconf|shc|payok|srmok)$/;
+  const STEP_UP = /^(obq|lok|mlok|fwdok|rconf|shc|payok|srmok)$/;
   const stepUpHash = cfg.stepUpHash || cfg.pinHash;
   const SU_KEY = (s) => 'su:' + s.c;
 
@@ -98,7 +98,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(obs|obk|obd|obx|oby|obw|prepw|alload|balload|balask|balaskgo|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(obs|obk|obg|obi|obz|obq|obd|obx|oby|obw|prepw|alload|balload|balask|balaskgo|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   // Screens where a spoken item or shul name is expected, and the section each is in.
   const OFF_TOPIC_FROM = { sh: 'shop', shpo: 'shop', mncity: 'minyan' };
   const SECTION_OF = { email: 'mail', mailfrom: 'mail', packages: 'mail', weather: 'today', today: 'today', markets: 'today', stock: 'today', zmanim: 'minyan', minyan: 'minyan', flights: 'go', car: 'go', directions: 'go', outings: 'go', balance: 'money', money: 'money', letter: 'mail', writemail: 'mail', alerts: 'mail', shop: 'shop', list: 'shop', unlist: 'shop', bestprice: 'shop', orders: 'shop' };
@@ -926,7 +926,7 @@ function createIvr(deps) {
         deps.gmail.list(NEW_MAIL).then((r) => ({ n: (r.ids || []).length, more: !!r.more }), () => null),
         new Promise((res) => setTimeout(() => res(null), 1200)),
       ]) : null);
-      const [, trip, calls, opts, heardName, pace, vmNew, mailNew] = await Promise.all([
+      const [, trip, calls, opts, heardName, pace, vmNew, mailNew, remMiss] = await Promise.all([
         guard.succeeded(from).catch(() => {}),
         deps.directions && deps.directions.tripStart && deps.store ? deps.directions.tripStart(home, ctx).catch(() => null) : null,
         deps.store ? deps.store.get('call-count').then((c) => Number((c || {}).n) || 0, () => 0) : 0,
@@ -935,6 +935,7 @@ function createIvr(deps) {
         deps.store ? deps.store.get('speech-pace').catch(() => null) : null,
         deps.store ? require('./voicemail').box(deps.store).then((b) => (b.on ? b.list.filter((x) => !x.heard).length : 0), () => 0) : 0,
         newMailCount(),
+        deps.store ? require('./reminders').missedList(deps.store).then((l) => l.length, () => 0) : 0,
       ]);
       // The speed he chose on an earlier call (owner, 6g).
       if (pace && Number.isInteger(pace.r) && pace.r >= 0 && pace.r <= 3) home.r = pace.r;
@@ -955,7 +956,7 @@ function createIvr(deps) {
       const vmSay = vmNew ? `You have ${vmNew} new message${vmNew === 1 ? '' : 's'}. To hear ${vmNew === 1 ? 'it' : 'them'}, say my voicemail. ` : '';
       // How many new emails (owner, 6a): only when the count came back fast.
       const mailSay = mailNew && mailNew.n ? `You have ${mailNew.more ? 'more than ' + mailNew.n : mailNew.n} new email${mailNew.n === 1 && !mailNew.more ? '' : 's'}. ` : '';
-      return menu(home, `${greeting(calls >= 5)} ${named}${mailSay}${vmSay}How may I help? Say what you need, or press a key.`, { ...opts, quick: true });
+      return menu(home, `${greeting(calls >= 5)} ${named}${mailSay}${vmSay}${remMiss ? `You may have missed ${remMiss === 1 ? 'a reminder' : remMiss + ' reminders'}. To hear ${remMiss === 1 ? 'it' : 'them'}, say my reminders. ` : ''}How may I help? Say what you need, or press a key.`, { ...opts, quick: true });
     }
     // A caller who isn't the owner may leave a message (owner, 7d). Star is
     // never part of a PIN, so this changes no PIN try and no lockout.
@@ -976,7 +977,7 @@ function createIvr(deps) {
 
   // ---------- routing ----------
   async function route(s, digits, speech, from = '', line = '') {
-    if (/^ob[a-z]$/.test(s.s || '')) return organizer.key(s, digits, speech);
+    if (/^ob[a-z]$/.test(s.s || '')) return organizer.key(s, digits, speech, from);
     switch (s.s) {
       case 'su': return stepUpKey(s, digits, from);
       case 'dialc': return dialKey(s, digits);
@@ -3872,6 +3873,8 @@ function createIvr(deps) {
     if (k === '*') { await askForget(s); return backOne(s); }
     if (!speech) return askSay(s, 'I did not hear you. ');
     if (decency.badText(speech)) { log('decency', { what: 'ask' }); return askSay(s, 'I am sorry, I cannot help with that on this line. You can ask me anything else. '); }
+    const ready = require('./howto').spoken(speech);
+    if (ready) { log('ask', { step: 'ready' }); return menu({ ...s, s: 'askans' }, `${ready.a} To ask something else, just talk. To go back, press star.`, ASK_LISTEN); }
     const prev = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
     await deps.store.set(ASK_KEY(s), { hist: prev.hist || [], n: prev.n || 0, q: speech.slice(0, 500) }, 600);
     log('ask', { step: 'heard' });
@@ -4698,6 +4701,9 @@ function createIvr(deps) {
     // Their own calendar, to-do list, notes and saved numbers first.
     const mine = await organizer.said(m, speech);
     if (mine) return mine;
+    // "How can I ... without a smartphone?": a ready answer (src/howto.js).
+    const ready = require('./howto').spoken(speech);
+    if (ready) { log('say', { do: 'howto' }); return menu({ ...m, s: 'main' }, `${ready.a} Or say what you need.`, START_OPTS()); }
     // Too unclear to act on or look up ("the thing", "do it", "buy"): a
     // question back, never an action (owner, Part C).
     let it;
@@ -4874,7 +4880,7 @@ function createIvr(deps) {
           lostcard: "If a card is lost or stolen, call the number on the back of another card from that bank, or the bank's main line, right away." + (DESK ? " To call your bank's line, press 7, then 4, then 3." : ''),
           money: "Dialjet can't do that yet." + (DESK ? ' For your cards, accounts and banks, press 7.' : ''),
           texts: 'Dialjet cannot send or read text messages yet. To send an email instead, press 1, then 2.',
-          reminders: 'Dialjet cannot set reminders or wake-up calls yet. It can call you with account alerts you choose on your website.',
+          reminders: 'For a short timer, open Clock in My phone, on your website. For a reminder call, say what and when, like remind me to call the school tomorrow at 3.',
           sendaddr: 'For your safety, Dialjet never sends or forwards email to an address said on the phone. It sends only to contacts saved on your website, after your PIN.',
           people: "Dialjet finds phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. It cannot look up a person's home or cell phone number, because those are private. Dialjet can call businesses by name. To call a person, please dial them from your own phone.",
         }[it.what] || 'Dialjet cannot do that yet.';
@@ -5310,7 +5316,7 @@ function createIvr(deps) {
       case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayWhat(s, opt.help ? 'Help. ' : '');
       case 'td': return todayMenu(s, opt.help ? 'Help. ' : '');
-      case 'obc': case 'obh': case 'obd': case 'obr': case 'obx': case 'obs': case 'obk': case 'obt': case 'obf': case 'obn': case 'obl': case 'obo': case 'oby': case 'obw': case 'obp': return organizer.render(s, opt);
+      case 'obc': case 'obh': case 'obd': case 'obr': case 'obx': case 'obs': case 'obk': case 'obt': case 'obf': case 'obn': case 'obl': case 'obo': case 'oby': case 'obw': case 'obp': case 'oba': case 'obg': case 'obe': case 'obi': case 'obz': case 'obj': case 'obq': return organizer.render(s, opt);
       case 'tdn': case 'tdload': return todayMenu(s);
       case 'tdm': return marketsSay(s, opt.help ? 'Help. ' : '');
       case 'tdsq': return stockAsk(s, opt.help ? 'Help. Say the name of a company or fund, and hear its stock price. ' : '');

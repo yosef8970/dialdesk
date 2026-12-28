@@ -10,6 +10,33 @@ function phoneJs() {
     each('[data-clock]', function (e) { e.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: e.getAttribute('data-clock') === 's' ? '2-digit' : undefined }); });
   };
   if (document.querySelector('[data-clock]')) { tick(); setInterval(tick, 1000); }
+  if (document.querySelector('[data-zone]')) setInterval(function () { each('[data-zone]', function (e) { e.textContent = new Date().toLocaleString('en-US', { timeZone: e.getAttribute('data-zone'), weekday: 'short', hour: 'numeric', minute: '2-digit' }); }); }, 5000);
+  each('[data-watch]', function (box) {
+    var out = box.querySelector('output'), go = box.querySelector('[data-w-go]'), had = 0, from = 0, t = null;
+    var show = function () { var n = Math.floor((had + (t ? Date.now() - from : 0)) / 100), m = Math.floor(n / 600), s = Math.floor(n / 10) % 60; out.textContent = m + ':' + (s < 10 ? '0' : '') + s + '.' + n % 10; };
+    go.addEventListener('click', function () { if (t) { clearInterval(t); had += Date.now() - from; t = null; go.textContent = 'Go on'; } else { from = Date.now(); t = setInterval(show, 100); go.textContent = 'Stop'; } show(); });
+    box.querySelector('[data-w-zero]').addEventListener('click', function () { clearInterval(t); t = null; had = 0; go.textContent = 'Start'; show(); });
+  });
+  each('[data-conv]', function (box) {
+    var U = { Length: { Inches: 0.0254, Feet: 0.3048, Yards: 0.9144, Miles: 1609.344, Centimeters: 0.01, Meters: 1, Kilometers: 1000 }, Weight: { Ounces: 28.349523125, Pounds: 453.59237, Grams: 1, Kilograms: 1000 }, Volume: { Teaspoons: 4.92892159375, Tablespoons: 14.78676478125, 'Fluid ounces': 29.5735295625, Cups: 236.5882365, Pints: 473.176473, Quarts: 946.352946, Gallons: 3785.411784, Milliliters: 1, Liters: 1000 }, Temperature: { Fahrenheit: 0, Celsius: 0 } };
+    var n = box.querySelector('input'), s = box.querySelectorAll('select'), out = box.querySelector('output');
+    s.forEach(function (x) { Object.keys(U).forEach(function (g) { var o = document.createElement('optgroup'); o.label = g; Object.keys(U[g]).forEach(function (k) { var i = document.createElement('option'); i.textContent = k; o.appendChild(i); }); x.appendChild(o); }); });
+    s[0].value = 'Inches'; s[1].value = 'Centimeters';
+    var of = function (k) { return Object.keys(U).filter(function (g) { return k in U[g]; })[0]; };
+    var run = function () {
+      var a = s[0].value, b = s[1].value, g = of(a);
+      s[1].querySelectorAll('option').forEach(function (o) { o.disabled = of(o.textContent) !== g; });
+      if (of(b) !== g) { b = Object.keys(U[g]).filter(function (k) { return k !== a; })[0]; s[1].value = b; }
+      var v = n.value === '' ? NaN : Number(n.value);
+      if (g === 'Temperature') v = a === b ? v : a === 'Celsius' ? v * 9 / 5 + 32 : (v - 32) * 5 / 9; else v = v * U[g][a] / U[g][b];
+      out.textContent = Number.isFinite(v) ? Number(v.toPrecision(6)) + ' ' + b.toLowerCase() : 'Type an amount';
+    };
+    box.addEventListener('input', run); run();
+  });
+  each('[data-tip]', function (box) {
+    var i = box.querySelectorAll('input'), out = box.querySelector('output');
+    box.addEventListener('input', function () { var b = Number(i[0].value) || 0, t = Math.round(b * (Number(i[1].value) || 0)) / 100, p = Math.max(1, Math.floor(Number(i[2].value) || 1)); out.textContent = 'Tip $' + t.toFixed(2) + ', total $' + (b + t).toFixed(2) + (p > 1 ? ', each $' + (Math.ceil((b + t) * 100 / p - 1e-6) / 100).toFixed(2) : ''); });
+  });
   each('[data-calc]', function (box) {
     var out = box.querySelector('output');
     var acc = null, op = null, cur = '0', fresh = true;

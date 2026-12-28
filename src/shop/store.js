@@ -67,6 +67,15 @@ function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl
     if (r.status >= 300) throw fail(r);
   }
 
+  // Saves only when the key is not there yet; true when this call saved it.
+  async function add(key, data, ttl, again = true) {
+    const r = await call('POST', `/Maps/${MAP}/Items`, { Key: key, Data: JSON.stringify(wrap(data)), ...(ttl ? { Ttl: String(ttl) } : {}) });
+    if (r.status === 409) return false;
+    if (r.status === 404 && again) { await ensureMap(); return add(key, data, ttl, false); }
+    if (r.status >= 300) throw fail(r);
+    return true;
+  }
+
   async function del(key) {
     const r = await call('DELETE', item(key));
     if (r.status >= 300 && r.status !== 404) throw fail(r);
@@ -86,7 +95,7 @@ function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl
     return out;
   }
 
-  return { get, set, del, all };
+  return { get, set, add, del, all };
 }
 
 function createMemoryStore(initial = {}) {
@@ -102,6 +111,7 @@ function createMemoryStore(initial = {}) {
       if (w === null || typeof w !== 'object' || Array.isArray(w)) throw Object.assign(new Error('store error'), { kind: 'store', status: 400 });
       m.set(k, w);
     },
+    async add(k, v) { if (m.has(k)) return false; await this.set(k, v); return true; },
     async del(k) { m.delete(k); },
     async all(prefix = '') { const o = {}; for (const [k, v] of m) if (k.startsWith(prefix)) o[k] = unwrap(copy(v)); return o; },
   };

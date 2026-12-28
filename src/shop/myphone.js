@@ -12,6 +12,8 @@ const { lookupZip } = require('../zips');
 const settingsLib = require('../settings');
 const decency = require('../decency');
 const { shortKeys } = require('../menumap');
+const more = require('./phoneapps');
+const reminders = require('../reminders');
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const line = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -25,7 +27,8 @@ const MAX_ITEM = 15000; // a store item holds 16 KB
 const FULL = 'There is no more room. Please delete something first.';
 const NO_CARD = 'That looks like a card number, so it was not saved.';
 
-// [view, name, icon, color]; `to` is another page of this same website.
+// Every app opens on the phone's own screen; none leads to another page
+// of the website (owner, December 28). More apps: src/shop/phoneapps.js.
 const APPS = [
   { v: 'mail', name: 'Email', mi: 'mail', c: '#b83a30' },
   { v: 'people', name: 'Contacts', mi: 'contacts', c: '#1f6b4f' },
@@ -37,12 +40,10 @@ const APPS = [
   { v: 'todo', name: 'To do', mi: 'checklist', c: '#3c6e2f' },
   { v: 'calc', name: 'Calculator', mi: 'calculate', c: '#4a4f57' },
   { v: 'clock', name: 'Clock', mi: 'schedule', c: '#34476b' },
-  { to: 'messages', name: 'Voicemail', mi: 'voicemail', c: '#8c3b6b' },
-  { to: 'accounts', name: 'Bank', mi: 'account_balance', c: '#22577a' },
-  { to: 'list', name: 'Shopping', mi: 'shopping_cart', c: '#a34a16' },
   { v: 'web', name: 'Websites', mi: 'language', c: '#5b6b7a' },
+  ...more.APPS,
 ];
-const NAME = Object.fromEntries(APPS.filter((x) => x.v).map((x) => [x.v, x.name]));
+const NAME = Object.fromEntries(APPS.map((x) => [x.v, x.name]));
 
 async function rows(store, key) { const d = await store.get(key); return Array.isArray(d) ? d.filter((x) => x && x.id) : []; }
 async function put(store, key, list) {
@@ -53,8 +54,13 @@ async function put(store, key, list) {
 const day = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || '')); if (!m || +m[1] < 2000 || +m[1] > 2100) return ''; const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return d.toISOString().slice(0, 10) === m[0] ? m[0] : ''; };
 const clock12 = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 
-async function act(a, p, { store, mail, now, log = () => {} }) {
+async function act(a, p, ctx) {
+  const { store, mail, now, log = () => {} } = ctx;
   const del = async (key) => { const l = await rows(store, key); const k = l.filter((x) => x.id !== p.id); if (k.length === l.length) return 'Already deleted.'; await store.set(key, k); return 'Deleted.'; };
+  if (Object.prototype.hasOwnProperty.call(more.ACTS, a)) {
+    const today = reminders.dayOf(now(), (await reminders.place(store)).tz);
+    return more.ACTS[a](p, { store, now, log, line, para, day, rows, put, newId, okId, del, today, apps: APPS, ctx });
+  }
   switch (a) {
     case 'phnote': {
       const text = para(p.text, 3000);
@@ -81,9 +87,11 @@ async function act(a, p, { store, mail, now, log = () => {} }) {
       const d = day(p.d), t = line(p.t, 100), h = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(p.h || '')) ? p.h : '';
       if (!d || !t) return 'Please choose a day and type what it is.';
       if (hasCard(t)) return NO_CARD;
-      return (await put(store, 'ph-cal', [...await rows(store, 'ph-cal'), { id: newId(), d, h, t }])) ? 'Added.' : FULL;
+      if (!(await put(store, 'ph-cal', [...await rows(store, 'ph-cal'), { id: newId(), d, h, t }]))) return FULL;
+      await reminders.touch(store);
+      return 'Added.';
     }
-    case 'pheventdel': return del('ph-cal');
+    case 'pheventdel': { const r = await del('ph-cal'); await reminders.touch(store); return r; }
     case 'phperson': {
       const n = line(p.n, 50), e = line(p.e, 120), digits = String(p.ph || '').replace(/[^\d+]/g, '').slice(0, 16);
       if (!n) return 'Please type a name.';
@@ -145,13 +153,26 @@ async function view(p, ctx) {
   const nice = (d) => new Date(noon(d)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
   const when = (ms) => new Date(ms).toLocaleString('en-US', { timeZone: tz, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const jew = (d) => Z.dayInfo(at.lat, at.lon, noon(d));
+  // The coming candle lighting and the end of that Shabbos or Yom Tov.
+  const shabbos = () => {
+    const out = [];
+    let lit = false;
+    for (let i = 0; i < 10; i++) {
+      const j = Z.dayInfo(at.lat, at.lon, noon(today) + i * 86400000);
+      const say = (ms) => esc(Z.sayClock(ms, tz).replace(/ ([AP]) M/, ' $1M'));
+      if (Number.isFinite(j.candles)) { out.push(`<tr><td>Candle lighting, ${esc(nice(iso(j.day.y, j.day.m, j.day.d)))}</td><td><b>${say(j.candles)}</b></td></tr>`); lit = true; } else if (lit) { out.push(`<tr><td>Nightfall, ${esc(nice(iso(j.day.y, j.day.m, j.day.d)))}</td><td><b>${say(j.t.tzeis)}</b></td></tr>`); break; }
+    }
+    return out.length ? `<h3>Shabbos and Yom Tov</h3><table class="keys">${out.join('')}</table>` : '';
+  };
   let back = '', body = '', title = NAME[v];
 
   if (v === 'home') {
+    const mine = await more.installed(store);
+    const miss = await reminders.missedList(store);
     const j = jew(today);
     const evs = (await rows(store, 'ph-cal')).filter((e) => e.d === today).sort((a, b) => (a.h < b.h ? -1 : 1));
-    body = `<div class="phtop"><p class="phtime" data-clock="m">&nbsp;</p><p>${esc(nice(today))}<br>${esc(j.hebrew)}</p>${evs.length ? `<p class="phnext">${to('&v=cal', `Today: ${esc(evs[0].t)}${evs[0].h ? ' at ' + clock12(evs[0].h) : ''}${evs.length > 1 ? ` and ${evs.length - 1} more` : ''}`)}</p>` : ''}</div>
-<ul class="phgrid">${APPS.map((a) => `<li><a href="${base}/shop?p=${a.to || 'apps&v=' + a.v}"><span class="appi" style="background:${a.c}">${icon(a.mi)}</span><span>${a.name}</span></a></li>`).join('')}</ul>`;
+    body = `<div class="phtop"><p class="phtime" data-clock="m">&nbsp;</p><p>${esc(nice(today))}<br>${esc(j.hebrew)}</p>${evs.length ? `<p class="phnext">${to('&v=cal', `Today: ${esc(evs[0].t)}${evs[0].h ? ' at ' + clock12(evs[0].h) : ''}${evs.length > 1 ? ` and ${evs.length - 1} more` : ''}`)}</p>` : ''}${miss.length ? `<p class="phnext">${to('&v=rem', `${icon('notifications')} ${miss.length === 1 ? '1 reminder' : miss.length + ' reminders'} you may have missed`)}</p>` : ''}</div>
+<ul class="phgrid">${APPS.filter((a) => more.isOn(mine, a)).map((a) => `<li><a href="${base}/shop?p=apps&v=${a.v}"><span class="appi" style="background:${a.c}">${icon(a.mi)}</span><span>${a.name}</span></a></li>`).join('')}</ul>`;
   } else if (v === 'mail') {
     const fields = (m) => (m.re ? hid({ re: m.re }) + `<p>Reply to <b>${esc(m.to)}</b></p>` + hid({ to: m.to }) : `<label class="f">To <input name="to" type="email" required maxlength="120" list="phto" value="${esc(m.to)}"></label><label class="f">Subject <input name="subject" maxlength="150" value="${esc(m.subject)}"></label>`) + `<label class="f">Your email <textarea name="text" rows="7" required maxlength="${m.re ? 2000 : 8000}">${esc(m.text)}</textarea></label>`;
     const write = async (m) => {
@@ -224,7 +245,7 @@ ${f('phevent', `${hid({ d })}<label class="f">Add to this day <input name="t" re
   } else if (v === 'zmanim') {
     const j = Z.dayInfo(at.lat, at.lon, now());
     const all = Z.upcoming(j, 0);
-    body = `<h3>${esc(j.hebrew)}</h3><p class="muted">${st.homeZip ? 'At home, ZIP code ' + esc(st.homeZip) : 'New York City. Save your home ZIP code in Settings for your own zmanim.'}</p><table class="keys">${all.map((q) => `<tr><td>${esc(q.name.charAt(0).toUpperCase() + q.name.slice(1))}</td><td><b>${esc(Z.sayClock(q.t, j.tz).replace(/ ([AP]) M/, ' $1M'))}</b></td></tr>`).join('')}</table>`;
+    body = `<h3>${esc(j.hebrew)}</h3><p class="muted">${st.homeZip ? 'At home, ZIP code ' + esc(st.homeZip) : 'New York City. Save your home ZIP code in Settings for your own zmanim.'}</p><table class="keys">${all.map((q) => `<tr><td>${esc(q.name.charAt(0).toUpperCase() + q.name.slice(1))}</td><td><b>${esc(Z.sayClock(q.t, j.tz).replace(/ ([AP]) M/, ' $1M'))}</b></td></tr>`).join('')}</table>${shabbos()}`;
   } else if (v === 'notes') {
     const l = await rows(store, 'ph-notes');
     const one = okId(p.i) && !p.a ? l.find((n) => n.id === p.i) : null;
@@ -236,11 +257,18 @@ ${f('phevent', `${hid({ d })}<label class="f">Add to this day <input name="t" re
     const K = [['C', 'Clear'], ['<', 'Delete a digit', '⌫'], ['%', 'Percent'], ['/', 'Divide', '÷'], '7', '8', '9', ['*', 'Times', '×'], '4', '5', '6', ['-', 'Minus', '−'], '1', '2', '3', ['+', 'Plus'], '0', ['.', 'Point'], ['=', 'Equals']];
     body = `<div data-calc tabindex="0" role="group" aria-label="Calculator"><output class="phout" aria-live="polite">0</output><div class="phkeys">${K.map((k) => (Array.isArray(k) ? `<button type="button" data-k="${esc(k[0])}" aria-label="${k[1]}" class="${k[0] === '=' ? 'wide' : 'ghost'}">${esc(k[2] || k[0])}</button>` : `<button type="button" data-k="${k}" class="num">${k}</button>`)).join('')}</div></div>`;
   } else if (v === 'clock') {
-    body = `<p class="phtime" data-clock="s">&nbsp;</p><h3>Timer</h3><div data-timer><label class="f">Minutes <input type="number" min="1" max="600" value="10"></label><output class="phout">0:00</output><p class="row"><button type="button" data-go-timer>Start</button><button type="button" class="ghost" data-stop-timer>Stop</button></p><p class="muted">Keep this page open. It beeps when the time is up.</p></div>`;
+    body = `<p class="phtime" data-clock="s">&nbsp;</p><h3>Timer</h3><div data-timer><label class="f">Minutes <input type="number" min="1" max="600" value="10"></label><output class="phout">0:00</output><p class="row"><button type="button" data-go-timer>Start</button><button type="button" class="ghost" data-stop-timer>Stop</button></p><p class="muted">Keep this page open. It beeps when the time is up.</p></div><h3>Stopwatch</h3><div data-watch><output class="phout">0:00.0</output><p class="row"><button type="button" data-w-go>Start</button><button type="button" class="ghost" data-w-zero>Clear</button></p></div><h3>Other places</h3><table class="keys">${[['Jerusalem', 'Asia/Jerusalem'], ['London', 'Europe/London'], ['Antwerp', 'Europe/Brussels'], ['New York', 'America/New_York'], ['Chicago', 'America/Chicago'], ['Los Angeles', 'America/Los_Angeles'], ['Melbourne', 'Australia/Melbourne']].map(([n, z]) => `<tr><td>${n}</td><td><b data-zone="${z}">${esc(new Date(now()).toLocaleString('en-US', { timeZone: z, weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b></td></tr>`).join('')}</table>`;
   } else if (v === 'web') body = await require('./apps').render({ store, f, base });
+  let scripts = '';
+  if (Object.prototype.hasOwnProperty.call(more.VIEWS, v)) {
+    const u = { store, ctx, apps: APPS, esc, line, para, day, clock12, rows, newId, okId, f, to, hid, x, icon, base, now, today, tz, when, nice, s: /^[a-z]{1,8}$/.test(String(p.s || '')) ? p.s : '' };
+    const r = await more.VIEWS[v](p, u);
+    body = r.body; if (r.title) title = r.title; if (r.back) back = r.back;
+    scripts = r.scripts ? require('./phoneapps-js').tags[r.scripts] : '';
+  }
   const call = { cal: ['calendar', 'What do I have tomorrow?'], todo: ['todo', 'My to-do list'], notes: ['notes', 'My notes'], people: ['hearnumber', "What is Moshe's number?"] }[v];
   if (call) body += `<p class="muted">Away from the computer? Call your Dialjet line and say "${call[1]}" or press ${shortKeys(call[0])}.</p>`;
   const bar = v === 'home' ? '' : `<div class="phbar">${to(back || '', icon('arrow_back') + '<span class="vh">Back</span>', 'phback')}<h2>${esc(title)}</h2></div>`;
-  return `<section class="myph${v === 'home' ? ' phhome' : ''}" aria-label="My phone"><div class="phsc">${bar}<div class="phin">${ctx.msg ? `<p class="msg" role="status">${esc(ctx.msg)}</p>` : ''}${body}</div></div>${to('', '<span class="vh">Home screen</span>', 'phbtn')}</section>${v === 'home' ? '<p class="muted">This phone is yours alone. It opens only with your PIN, and what you save stays in your own Dialjet.</p>' : ''}`;
+  return `<section class="myph${v === 'home' ? ' phhome' : ''}" aria-label="My phone"><div class="phsc">${bar}<div class="phin">${ctx.msg ? `<p class="msg" role="status">${esc(ctx.msg)}</p>` : ''}${body}</div></div>${to('', '<span class="vh">Home screen</span>', 'phbtn')}</section>${scripts}${v === 'home' ? '<p class="muted">This phone is yours alone. It opens only with your PIN, and what you save stays in your own Dialjet.</p>' : ''}`;
 }
 module.exports = { APPS, act, view };

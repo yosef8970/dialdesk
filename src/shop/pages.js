@@ -243,7 +243,7 @@ const PAGES = {
 ${require('./appcatalog').CATALOG.map(([name, list]) => `<h2>${esc(name)}</h2>
 <div class="grid related">${list.map(([n, u, s]) => `<a class="card out" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><h3>${esc(n)}</h3><p>${esc(s)}</p></a>`).join('')}</div>`).join('\n')}
 <h2>Your own apps, on your own website</h2>
-<p>With your own Dialjet you get a private website that opens with your PIN. It has your own private phone on the page: email, contacts, calendar, directions, weather, zmanim, notes and more. What you save stays only in your own Dialjet and never mixes with anyone else's.</p>
+<p>With your own Dialjet you get a private website that opens with your PIN. It has your own private phone on the page: email, contacts, calendar, directions, weather, zmanim, notes, shopping, your bank balances, reminders that ring your regular phone, a QR code reader, login codes and more. What you save stays only in your own Dialjet and never mixes with anyone else's.</p>
 <p><a class="cta" href="/">Start the free setup</a></p>`,
     faq: [
       ['Do these need a smartphone?', 'No. Each one opens as a website on a computer. Some ask you to make an account or to confirm a code by phone or email.'],

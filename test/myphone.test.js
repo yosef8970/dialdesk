@@ -38,13 +38,13 @@ function site(pin, { mail = true, sendFails = false } = {}) {
 test('My phone: every app opens inside the page, with no outside links', async () => {
   const s = site('48291573'); await s.login();
   const home = await s.go({});
-  for (const a of APPS) assert.ok(home.includes(`>${a.name}<`), a.name);
+  for (const a of APPS.filter((x) => !x.opt)) assert.ok(home.includes(`>${a.name}<`), a.name);
   const { ICONS, sprite } = require('../src/shop/theme');
   for (const a of APPS) assert.ok(ICONS[a.mi] && sprite(`#i-${a.mi}"`).includes(`id="i-${a.mi}"`), `${a.name} has its picture`);
   for (const a of APPS.filter((x) => x.v && x.v !== 'web')) {
     const b = await s.go({ v: a.v });
     assert.match(b, /class="phbar"/, a.v);
-    assert.doesNotMatch(b, /target="_blank"/, a.v);
+    if (a.v !== 'qr') assert.doesNotMatch(b, /target="_blank"/, a.v);
     for (const m of b.matchAll(/href="([^"]+)"/g)) assert.match(m[1], /^(https:\/\/dd\.example\/|#|tel:)/, `${a.v}: ${m[1]}`);
     assert.doesNotMatch(b, /undefined|\[object|NaN/, a.v);
   }

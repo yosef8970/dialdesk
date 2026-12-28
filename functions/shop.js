@@ -35,8 +35,10 @@ exports.handler = async function (context, event, callback) {
     // the address the owner's Worker passes on, else Twilio's own.
     const hd = req.headers || {};
     const visitor = require(Runtime.getAssets()['/dialdesk.js'].path).visitorOf(hd, context.DIALDESK_VISITOR_KEY || '');
+    // The website's own timer (the Worker), known by its proof.
+    const timer = require(Runtime.getAssets()['/dialdesk.js'].path).isTimer(hd, context.DIALDESK_VISITOR_KEY || '');
     let out;
-    try { out = await web.handle({ params, cookie, posted, visitor }); } catch (e) {
+    try { out = await web.handle({ params, cookie, posted, visitor, timer }); } catch (e) {
       console.log(JSON.stringify({ dialdesk: 'shop-retry', kind: e.kind || e.name || 'error', at: where(e) }));
       out = await web.handle({ params, cookie, posted, visitor });
     }

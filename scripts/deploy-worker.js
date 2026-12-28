@@ -84,7 +84,27 @@ async function main(argv, env, fetchImpl = globalThis.fetch) {
   if (to) for (const h of olds.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) moved[h] = to.trim().toLowerCase();
   await put({ fetchImpl, token, account, name, code: workerCode(base, vk, { moved }) });
   const notes = await attachDomains({ fetchImpl, token, account, name, hosts: String(env.WORKER_DOMAINS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean) });
+  notes.push(await setTimer({ fetchImpl, token, account, name }));
   return ['worker updated', ...notes].join('\n');
+}
+
+// The free timer for reminder calls: every 10 minutes (Cloudflare's free
+// plan allows 5 timers). Any timer already there stays. Never fails the
+// deploy: without it, reminders are only checked every few hours.
+const TIMER = '*/10 * * * *';
+async function setTimer({ fetchImpl, token, account, name }) {
+  const url = `${API(account, name)}/schedules`;
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const why = 'reminder calls will be late until it is on. Give the Cloudflare token "Workers Scripts: Edit".';
+  try {
+    const r = await fetchImpl(url, { headers });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return `timer: could not be read (Cloudflare said ${r.status}); ${why}`;
+    const have = ((j.result && j.result.schedules) || []).map((x) => ({ cron: String(x.cron) }));
+    if (have.some((x) => x.cron === TIMER)) return 'timer: already on';
+    const w = await fetchImpl(url, { method: 'PUT', headers, body: JSON.stringify([...have, { cron: TIMER }]) });
+    return w.ok ? 'timer: turned on, every 10 minutes' : `timer: could not be turned on (Cloudflare said ${w.status}); ${why}`;
+  } catch { return `timer: Cloudflare did not answer; ${why}`; }
 }
 
 // The new address (owner, Part 0: godialjet.com and www.godialjet.com) on
@@ -123,4 +143,4 @@ async function attachDomains({ fetchImpl, token, account, name, hosts }) {
 if (require.main === module) {
   main(process.argv.slice(2), process.env).then((m) => console.log(m)).catch((e) => { console.error(e.message); process.exit(e instanceof KeysError ? 3 : 1); });
 }
-module.exports = { main, KeysError, attachDomains };
+module.exports = { main, KeysError, attachDomains, setTimer, TIMER };

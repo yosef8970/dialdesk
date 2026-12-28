@@ -97,7 +97,7 @@ async function serpSearch(q, { serpKey, place, fetchImpl, timeoutMs = 3000 }) {
 
 // history: [{ q, a }] from this conversation, oldest first (up to the 6 before
 // it; a conversation is 7 questions, then a new one starts).
-async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history = [], place = '', now = Date.now(), timeoutMs = 8000, search = true } = {}) {
+async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history = [], place = '', now = Date.now(), timeoutMs = 8000, search = true, about = '' } = {}) {
   const t0 = Date.now();
   const q = String(question || '').trim().slice(0, 500);
   if (!q) return { text: 'I did not catch that. Please say your question again.', ok: false };
@@ -122,7 +122,7 @@ async function ask(question, { apiKey, serpKey = '', fetchImpl = fetch, history 
     : isLive ? '\nThis question needs current information: search the web before you answer.' : '';
   messages.push({ role: 'user', content: `It is now ${when}, New York time.${place ? ` The caller lives near ${place}.` : ''}${live}\n<question>${q}</question>` });
   // No extended thinking and a short answer keep it fast enough for a phone.
-  const body = { model: MODEL, max_tokens: MAX_TOKENS, system: SYSTEM, messages, thinking: { type: 'disabled' }, output_config: { effort: 'low' } };
+  const body = { model: MODEL, max_tokens: MAX_TOKENS, system: about ? `${SYSTEM}\n\n${about}` : SYSTEM, messages, thinking: { type: 'disabled' }, output_config: { effort: 'low' } };
   const useTool = search && !found;
   if (useTool) body.tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 2, user_location: { type: 'approximate', country: 'US', timezone: 'America/New_York' } }];
   if (useTool && isLive) body.tool_choice = { type: 'any' };
