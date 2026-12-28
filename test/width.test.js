@@ -17,7 +17,7 @@ const WIDTHS = Array.from({ length: 58 }, (_, i) => 300 + i * 20);
 test('public pages fit every screen width, from a small phone to a wide computer', { skip: !chromium && 'no browser here' }, async () => {
   const { createWebApp } = require('../src/app');
   const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: require('../src/shop/store').createMemoryStore() });
-  const pages = { home: {}, gmail: { p: 'gmail' }, landline: { p: 'landline' }, how: { p: 'how' } };
+  const pages = { home: {}, gmail: { p: 'gmail' }, landline: { p: 'landline' }, how: { p: 'how' }, apps: { p: 'web-apps' } };
   const html = {};
   for (const [name, params] of Object.entries(pages)) html[name] = (await web.handle({ params, cookie: '' })).body;
   // The Worker's page for an address that does not exist.
