@@ -4609,6 +4609,25 @@ function createIvr(deps) {
   // or "December 30". -1: a day too far or too vague ("next week").
   const WDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
   const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  // Workplace Mincha minyanim from the owner's list: by the town said, up to 5, with the list's date.
+  function workMincha(speech) {
+    let W = []; try { W = require('./community-data').work || []; } catch { W = []; }
+    if (!W.length) return '';
+    const t = ' ' + String(speech || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    const m = t.match(/ (?:in|near|around|by) ([a-z ]{3,30}?) ?$/);
+    let town = m ? m[1].replace(/^(?:my )?(?:office|work|workplace|business)(?: in| near)? ?/, '').trim() : '';
+    if (!town) return 'I have a list of Mincha minyanim in offices, stores and factories in Monsey, Rockland and Monroe. Say the town, for example: Mincha near my office in Monsey.';
+    const norm = (x) => String(x).toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ');
+    const hits = W.filter((w) => norm(w[1] + ' ' + w[3]).includes(town));
+    const Town = town.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    if (!hits.length) return `I do not have a workplace Mincha list for ${Town}. The list covers Monsey, Rockland and Monroe.`;
+    const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const newest = hits.map((w) => w[4]).sort().pop() || '';
+    const d = newest.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const when = d ? ` of ${MON[Number(d[2]) - 1]} ${Number(d[3])}, ${d[1]}` : '';
+    const list = hits.slice(0, 5).map((w) => `${w[0]}, ${w[1]}, Mincha at ${w[2]}`).join('. ');
+    return `Workplace Mincha minyanim near ${Town}, from a list${when}: ${list}.${hits.length > 5 ? ` There are ${hits.length - 5} more on the list.` : ''} Times change, so please confirm before you go.`;
+  }
   function dayAsked(speech) {
     const t = ' ' + String(speech || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ') + ' ';
     if (/ day after tomorrow /.test(t)) return 2;
@@ -4889,6 +4908,11 @@ function createIvr(deps) {
         return r || play(m, ['2', '2'], '');
       }
       case 'minyan': {
+        // "Mincha near my office in Monsey": the workplace Mincha list (item 10), with its date.
+        if (/\b(office|work|workplace|business|factory|warehouse)\b/.test(String(speech || '').toLowerCase()) && (it.prayer === 'm' || /\bmincha\b/i.test(String(speech || '')))) {
+          const wm = workMincha(speech);
+          if (wm) return menu({ ...m, s: 'main' }, `${wm} ${MAIN_KEYS}`, START_OPTS());
+        }
         // A shul by name: say its name into the minyan search.
         if (it.shul && deps.store && deps.directions) {
           await deps.store.set(SAY_KEY(m), { t: (/\bshul\b/.test(it.shul) ? it.shul : `${it.shul} shul`).slice(0, 80) }, 300).catch(() => {});

@@ -106,3 +106,15 @@ test('E: "that word was wrong" saves the line for the website; "pronunciation te
     assert.match(r.text, /Email, 1\./, 'the main menu keys follow');
   } finally { await srv.close(); }
 });
+
+test('10: "Mincha near my office in Monsey" reads the workplace Mincha list with its date; no town asks for one', { timeout: 60000 }, async () => {
+  const srv = await startServer(HOME, NOW);
+  try {
+    let { r } = await welcome(srv, 'mincha near my office in monsey');
+    assert.match(r.text, /^Workplace Mincha minyanim near Monsey, from a list of [A-Z][a-z]+ \d{1,2}, 20\d\d: .+Mincha at \d{1,2}:\d\d.+please confirm before you go\./);
+    ({ r } = await welcome(srv, 'is there a mincha near my office'));
+    assert.match(r.text, /Say the town, for example: Mincha near my office in Monsey\./);
+    ({ r } = await welcome(srv, 'mincha near my office in chicago'));
+    assert.match(r.text, /I do not have a workplace Mincha list for Chicago\./);
+  } finally { await srv.close(); }
+});
