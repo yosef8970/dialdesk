@@ -39,6 +39,8 @@ test('My phone: every app opens inside the page, with no outside links', async (
   const s = site('48291573'); await s.login();
   const home = await s.go({});
   for (const a of APPS) assert.ok(home.includes(`>${a.name}<`), a.name);
+  const { ICONS, sprite } = require('../src/shop/theme');
+  for (const a of APPS) assert.ok(ICONS[a.mi] && sprite(`#i-${a.mi}"`).includes(`id="i-${a.mi}"`), `${a.name} has its picture`);
   for (const a of APPS.filter((x) => x.v && x.v !== 'web')) {
     const b = await s.go({ v: a.v });
     assert.match(b, /class="phbar"/, a.v);

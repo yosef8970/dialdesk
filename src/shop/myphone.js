@@ -31,7 +31,7 @@ const APPS = [
   { v: 'maps', name: 'Maps', mi: 'map', c: '#2f6fc4' },
   { v: 'weather', name: 'Weather', mi: 'partly_cloudy_day', c: '#24729b' },
   { v: 'zmanim', name: 'Zmanim', mi: 'synagogue', c: '#8a5a12' },
-  { v: 'notes', name: 'Notes', mi: 'sticky_note_2', c: '#80620a' },
+  { v: 'notes', name: 'Notes', mi: 'sticky_note', c: '#80620a' },
   { v: 'todo', name: 'To do', mi: 'checklist', c: '#3c6e2f' },
   { v: 'calc', name: 'Calculator', mi: 'calculate', c: '#4a4f57' },
   { v: 'clock', name: 'Clock', mi: 'schedule', c: '#34476b' },
