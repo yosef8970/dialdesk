@@ -321,7 +321,7 @@ const VIEWS = {
       const q = u.line(p.q, 60);
       if (/^[A-Za-z0-9_-]{10,300}$/.test(String(p.i || '')) && !p.a) {
         const x = await maps.details(p.i).catch(() => null);
-        if (!x || decency.badName(x.name)) return { back: '&v=maps&s=near', body: '<p>That place could not be opened right now.</p>' };
+        if (!x || decency.badPlace(x)) return { back: '&v=maps&s=near', body: '<p>That place could not be opened right now.</p>' };
         return { back: '&v=maps&s=near', title: 'Place', body: `<div class="phero"><b style="font-size:26px;line-height:32px">${esc(x.name)}</b><p>${esc(x.kind)}${x.rating ? `, ${x.rating} out of 5 stars (${x.ratings})` : ''}</p><p><b>${x.closed ? 'Closed for good or for now' : x.openNow === true ? 'Open now' : x.openNow === false ? 'Closed now' : ''}</b></p></div><div class="pact">${to('&v=maps&dest=' + encodeURIComponent(x.address), icon('directions_car') + 'Directions')}${f('phplace', `${hid({ n: String(x.name).slice(0, 60), addr: x.address })}<button>${icon('star')}Save it</button>`)}</div><div class="pcard"><p>${icon('location_on')} ${esc(x.address)}</p>${x.phone ? `<p>${icon('call')} <a href="tel:${esc(x.phone.replace(/[^\d+]/g, ''))}">${esc(x.phone)}</a></p>` : ''}</div>${x.week.length ? `<h3>Hours</h3><div class="pcard">${x.week.map((w) => `<p>${esc(w)}</p>`).join('')}</div>` : ''}<p class="muted">From Google Maps. Hours can be wrong, so call first.</p>` };
       }
       let out = '';
@@ -330,7 +330,7 @@ const VIEWS = {
         else {
           const r = await maps.searchLite(q, { lat: u.at.lat, lng: u.at.lon, pages: 1 }).catch(() => null);
           const far = (x) => { const k = Math.PI / 180; const a = (x.lat - u.at.lat) * k, b = (x.lng - u.at.lon) * k * Math.cos(u.at.lat * k); return Math.sqrt(a * a + b * b) * 3959; };
-          const l = (r || []).filter((x) => x.name && !decency.badName(x.name)).slice(0, 15);
+          const l = (r || []).filter((x) => x.name && !decency.badPlace(x)).slice(0, 15);
           out = !r ? '<p>The search did not answer. Please try again.</p>' : l.length ? `<h3>${esc(q)}</h3><ul class="phlist">${l.map((x) => `<li>${to('&v=maps&s=near&i=' + x.id, `${UI.dot('#1f6b4f', 'location_on')}<span class="g"><b>${esc(x.name)}</b><span class="muted">${esc(x.short || x.address)}</span></span>${Number.isFinite(x.lat) ? `<span class="end">${far(x).toFixed(1)} mi</span>` : ''}`, 'prow')}</li>`).join('')}</ul>` : '<p>Nothing was found near you.</p>';
         }
       }

@@ -277,9 +277,12 @@ Says: Your notes. {how many} To hear them, press 1. To add a note, press 2. To g
 
 - 1: hear your notes
 - 2: add a note
+- 3: a login code (optional)
 
-Login codes are never said by phone. They are only on the website, in My
-phone, Authenticator, which keeps them on that computer.
+Login codes are off until the owner turns on "Hear codes by phone" on the
+website (My phone, Authenticator). A code is read only to a trusted number,
+and only after the confirmation PIN each time. Or just say "my login code
+for Google".
 
 ## minyan: Minyan and zmanim
 

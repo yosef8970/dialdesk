@@ -78,7 +78,7 @@ function createIvr(deps) {
   }
   // Actions that send, order, or move something: "1" on these screens asks
   // for the confirmation PIN, unless it was entered in the last 5 minutes.
-  const STEP_UP = /^(lok|mlok|fwdok|rconf|shc|payok|srmok)$/;
+  const STEP_UP = /^(obq|lok|mlok|fwdok|rconf|shc|payok|srmok)$/;
   const stepUpHash = cfg.stepUpHash || cfg.pinHash;
   const SU_KEY = (s) => 'su:' + s.c;
 
@@ -738,7 +738,7 @@ function createIvr(deps) {
       return render({ ...s, hp: 1 }, { help: true });
     }
     // Sending, ordering or paying: the confirmation PIN first.
-    if (digits === '1' && STEP_UP.test(s.s || '') && !stepUpFresh(s, now()) && deps.store) {
+    if (digits === '1' && STEP_UP.test(s.s || '') && !(s.s === 'obq' && !(await guard.isTrusted(String(req.From || '')))) && !stepUpFresh(s, now()) && deps.store) {
       await deps.store.set(SU_KEY(s), { back: { ...s, bs: undefined } }, 600);
       return stepUpAsk({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'su', sa: 0 });
     }
@@ -5150,7 +5150,7 @@ function createIvr(deps) {
   // ---------- Today (main menu 5): weather, markets (src/today.js) ----------
   const TODAY_PROMPT = 'For the weather, press 1. For the markets and dollar rates, press 2. For your calendar, press 3. For your to-do list, press 4. For your notes, press 5. To go back, press star.';
   // The calendar, to-do list, notes and saved numbers (src/organizer.js).
-  const organizer = require('./organizer').createOrganizer({ store: deps.store, now, menu, log, today: (s, pre) => todayMenu(s, pre), book: (s, pre) => bookMenu(s, pre) });
+  const organizer = require('./organizer').createOrganizer({ store: deps.store, now, menu, log, trusted: (n) => guard.isTrusted(n), today: (s, pre) => todayMenu(s, pre), book: (s, pre) => bookMenu(s, pre) });
   function todayLine({ parsha = false } = {}) {
     try {
       const Z = require('./zmanim');
@@ -5326,7 +5326,7 @@ function createIvr(deps) {
       case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayWhat(s, opt.help ? 'Help. ' : '');
       case 'td': return todayMenu(s, opt.help ? 'Help. ' : '');
-      case 'obc': case 'obh': case 'obd': case 'obr': case 'obx': case 'obs': case 'obk': case 'obt': case 'obf': case 'obn': case 'obl': case 'obo': case 'oby': case 'obw': case 'obp': case 'oba': case 'obg': case 'obe': case 'obi': case 'obz': return organizer.render(s, opt);
+      case 'obc': case 'obh': case 'obd': case 'obr': case 'obx': case 'obs': case 'obk': case 'obt': case 'obf': case 'obn': case 'obl': case 'obo': case 'oby': case 'obw': case 'obp': case 'oba': case 'obg': case 'obe': case 'obi': case 'obz': case 'obj': case 'obq': return organizer.render(s, opt);
       case 'tdn': case 'tdload': return todayMenu(s);
       case 'tdm': return marketsSay(s, opt.help ? 'Help. ' : '');
       case 'tdsq': return stockAsk(s, opt.help ? 'Help. Say the name of a company or fund, and hear its stock price. ' : '');

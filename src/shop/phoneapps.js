@@ -12,6 +12,7 @@ const { hasCard } = require('../cardcheck');
 const decency = require('../decency');
 const Z = require('../zmanim');
 const R = require('../reminders');
+const totp = require('../totp');
 const howto = require('../howto');
 const calls = require('../alertcalls');
 
@@ -142,6 +143,25 @@ const ACTS = {
   },
   async phremtest(p, u) { return u.ctx.ring ? u.ctx.ring() : 'That is not set up on this website.'; },
   async phremclear(p, u) { await R.clearMissed(u.store); return ''; },
+  // Authenticator: only the logins to be heard by phone come here.
+  async phcodes(p, u) {
+    if (p.on === '1' && !u.ctx.sealed) return 'Turn on encryption first, on the Security page.';
+    if (p.on === '1' && p.sure !== '1') return 'Please check the box first.';
+    await totp.turn(u.store, p.on === '1');
+    u.log('codes-set', { on: p.on === '1' });
+    return p.on === '1' ? 'Saved. Now add the logins to hear by phone.' : 'Saved. Codes are not read by phone, and their keys were deleted from Dialjet.';
+  },
+  async photp(p, u) {
+    if (!u.ctx.sealed || !(await totp.isOn(u.store))) return 'Hearing codes by phone is off. Turn it on first.';
+    const x = totp.read(p.key, p.n);
+    if (x.bad) return x.bad;
+    const l = await totp.list(u.store);
+    if (l.some((y) => y.s === x.s)) return 'That one is already here.';
+    if (l.length >= totp.MAX) return FULL;
+    await u.store.set(totp.KEY, [...l, { id: u.newId(), ...x }]);
+    return `Added ${x.n}. Now type its code on the other website to finish.`;
+  },
+  async photpdel(p, u) { if (p.sure !== '1') return 'Please check the box first.'; const l = await totp.list(u.store); await u.store.set(totp.KEY, l.filter((x) => x.id !== p.id)); return 'Deleted.'; },
   // Ask
   phask: async () => '',
   phmake: async () => '',
@@ -279,6 +299,7 @@ const VIEWS = {
     if (p.a === 'phfind') {
       const q = u.line(p.q, 60); let out;
       if (hasCard(q)) out = `<p class="warn">${CARD}</p>`;
+      else if (decency.badText(q)) out = '<p class="warn">That item is not sold here.</p>';
       else if (!sh.connected) out = `<div class="pcard"><p><b>${esc(q)}</b></p><p>Prices start once a store account is connected. You can still keep it in your cart.</p>${u.f('phcart', `${u.hid({ name: q, qty: 1 })}<button>${icon('shopping_cart')} Add to cart</button>`)}</div>`;
       else {
         const r = await Promise.race([sh.priceChoices(q, {}, ['cheap', 'rated', 'pop'].includes(p.by) ? p.by : 'value').catch(() => null), new Promise((ok) => setTimeout(() => ok('slow'), 8000))]);
@@ -376,22 +397,23 @@ ${t1.length ? `<h3>Today</h3><ul class="prems">${t1.map(row).join('')}</ul>` : '
       if (p.a === 'phmake') {
         const e = (t) => String(t).replace(/([\\;,":])/g, '\\$1');
         const raw = u.para(p.t, 600), t = !raw ? '' : k === 'wifi' ? `WIFI:T:${p.pw ? 'WPA' : 'nopass'};S:${e(raw)};${p.pw ? `P:${e(u.line(p.pw, 80))};` : ''};` : k === 'call' ? 'tel:' + raw.replace(/[^\d+]/g, '') : raw;
-        made = !t ? '<p class="warn">Please type something first.</p>' : hasCard(t) ? '<p class="warn">That looks like a card number, so no code was made.</p>' : `<div class="pcard">${UI.qrSvg(t, 'Your QR code')}<p>${UI.printBtn('Print it')}</p></div>`;
+        made = !t ? '<p class="warn">Please type something first.</p>' : decency.badText(t) ? '<p class="warn">That cannot be made here.</p>' : hasCard(t) ? '<p class="warn">That looks like a card number, so no code was made.</p>' : `<div class="pcard">${UI.qrSvg(t, 'Your QR code')}<p>${UI.printBtn('Print it')}</p></div>`;
       }
       const v = p.a === 'phmake' ? u.para(p.t, 600) : '';
       return { title: 'Make a code', tab: ['qr', QRTAB, '&v=qr&s=make'], body: `${UI.chips(u.to, Object.entries(K).map(([x, [n]]) => ['&v=qr&s=make&kind=' + x, n]), '&v=qr&s=make&kind=' + k)}${made}${u.f('phmake', `${u.hid({ kind: k })}${k === 'text' ? `<label class="f">Words or a web address <textarea name="t" rows="3" maxlength="600" required>${esc(v)}</textarea></label>` : k === 'wifi' ? `<label class="f">Network name <input name="t" required maxlength="60" value="${esc(v)}"></label><label class="f">Its password <input name="pw" maxlength="80" autocomplete="off"></label><p class="muted">It is not saved. Visitors scan the code to get on.</p>` : `<label class="f">Phone number <input name="t" type="tel" required maxlength="25" value="${esc(v)}"></label>`}<button>Make the code</button>`)}` };
     }
-    return { scripts: 'qr', tab: ['qr', QRTAB, '&v=qr'], body: `<div data-qr data-block="${esc(require('./apps').BLOCKED.source)}"><div class="phero" style="text-align:center">${icon('qr_code_scanner')}<p>Someone sent you a square code, or it is on your screen?</p><label class="btn big phfile">Choose a picture of the code <input type="file" accept="image/*"></label></div><p class="row"><button type="button" class="ghost" data-qr-cam>Use this computer's camera</button></p><p class="muted">You can also paste a screenshot here with Control and V. The picture stays on this computer.</p><video hidden muted playsinline></video><p role="status" data-qr-msg></p><div class="phnote" data-qr-out hidden><b data-qr-kind></b><div class="phtext" data-qr-text></div><p class="row"><button type="button" class="small" data-qr-copy>Copy</button><a class="btn small" data-qr-open target="_blank" rel="noopener noreferrer" hidden>Open this website</a></p><p class="row" data-qr-otp hidden><button type="button">Add it to Authenticator</button></p></div><h3>Codes you read before</h3><ul class="phlist" data-qr-old></ul><p class="muted">Kept only in this browser. Login codes are never kept here.</p></div>` };
+    return { scripts: 'qr', tab: ['qr', QRTAB, '&v=qr'], body: `<div data-qr data-block="${esc(require('./apps').BLOCKED.source)}" data-host="${esc(decency.HOST.source)}" data-words="${esc(decency.BAD_TEXT.source)}"><div class="phero" style="text-align:center">${icon('qr_code_scanner')}<p>Someone sent you a square code, or it is on your screen?</p><label class="btn big phfile">Choose a picture of the code <input type="file" accept="image/*"></label></div><p class="row"><button type="button" class="ghost" data-qr-cam>Use this computer's camera</button></p><p class="muted">You can also paste a screenshot here with Control and V. The picture stays on this computer.</p><video hidden muted playsinline></video><p role="status" data-qr-msg></p><div class="phnote" data-qr-out hidden><b data-qr-kind></b><div class="phtext" data-qr-text></div><p class="row"><button type="button" class="small" data-qr-copy>Copy</button><a class="btn small" data-qr-open target="_blank" rel="noopener noreferrer" hidden>Open this website</a></p><p class="row" data-qr-otp hidden><button type="button">Add it to Authenticator</button></p></div><h3>Codes you read before</h3><ul class="phlist" data-qr-old></ul><p class="muted">Kept only in this browser. Login codes are never kept here.</p></div>` };
   },
 
-  // Login codes: all of it happens in the browser (src/shop/phoneapps-js.js).
-  // The setup keys stay on that computer; nothing here is ever sent. So
+  // Login codes: this page happens in the browser (src/shop/phoneapps-js.js).
+  // The setup keys stay on that computer; nothing on it is ever sent. So
   // there is no form: the fields have no names and the button only a script.
-  auth: (p, u) => ({ scripts: 'qr', body: `<div data-auth data-now="${u.now()}"><noscript><p class="warn">This app needs scripts to be on in your browser.</p></noscript><div class="psrch" data-au-find hidden><input type="search" autocomplete="off" placeholder="Search" aria-label="Search your logins"></div><ul class="phlist" data-au-list></ul>
+  // Only "By phone", off until the owner turns it on, keeps a key here.
+  auth: (p, u) => (u.s === 'phone' ? codesByPhone(p, u) : { scripts: 'qr', tab: ['auth', AUTHTAB, '&v=auth'], body: `<div data-auth data-now="${u.now()}"><noscript><p class="warn">This app needs scripts to be on in your browser.</p></noscript><div class="psrch" data-au-find hidden><input type="search" autocomplete="off" placeholder="Search" aria-label="Search your logins"></div><ul class="phlist" data-au-list></ul>
 <div data-au-first hidden>${UI.empty('key', 'When a website asks for an "authenticator app", use this one.')}</div>
 <details data-au-new><summary>Add a login</summary><ol class="psteps"><li><b>1</b><span>On that website, choose "authenticator app".</span></li><li><b>2</b><span>It shows a square code. Take a screenshot of it, or press "can't scan" to see a setup key.</span></li><li><b>3</b><span>Add it here. Then type the 6 digits on that website.</span></li></ol>
 <div data-qr data-otp-add><label class="btn big phfile">Choose the picture of the code <input type="file" accept="image/*"></label><p class="muted">Or paste a screenshot here with Control and V.</p><p role="status" data-qr-msg></p><label class="f">Or type its setup key <input data-au-key autocomplete="off" spellcheck="false" maxlength="600"></label><label class="f">Name <input data-au-name maxlength="40" placeholder="Google" autocomplete="off"></label><button type="button" data-au-add>Add</button></div></details>
-<p role="status" data-au-msg></p><div class="phnote"><p><b>Only on this computer.</b> Dialjet never gets your keys or codes, and never says them by phone. Clearing this browser deletes them, so save each website's backup codes on paper.</p></div><p class="muted">Never tell a code to someone who called you.</p></div>` }),
+<p role="status" data-au-msg></p><div class="phnote"><p><b>Only on this computer.</b> Dialjet never gets the keys or codes on this page. Clearing this browser deletes them, so save each website's backup codes on paper.</p></div><p class="muted">Never tell a code to someone who called you.</p></div>` }),
 
   async help(p, u) {
     const q = u.para(p.q, 300);
@@ -483,6 +505,19 @@ ${t1.length ? `<h3>Today</h3><ul class="prems">${t1.map(row).join('')}</ul>` : '
     return { scripts: 'more', title: G[s][0], tab: ['puzzles', Object.entries(G).map(([k, [n, i]]) => ['&v=puzzles' + (k ? '&s=' + k : ''), n, i]), '&v=puzzles' + (s ? '&s=' + s : '')], body };
   },
 };
+const AUTHTAB = [['&v=auth', 'Codes', 'key'], ['&v=auth&s=phone', 'By phone', 'call']];
+async function codesByPhone(p, u) {
+  const on = u.ctx.sealed && await totp.isOn(u.store), l = on ? (await totp.list(u.store)).sort((a, b) => a.n.localeCompare(b.n)) : [];
+  const own = await R.owned(u.store, u.ctx.trusted, {});
+  const warn = '<ul><li>Dialjet then keeps the key of each login you add below, locked with encryption. Someone who breaks into Dialjet could get your codes too.</li><li><b>Do not add your bank, or the email that resets your other passwords.</b></li><li>A code is read only to your trusted numbers, and only after your confirmation PIN each time.</li><li>Dialjet writes no code in its records. The phone company that runs the line may keep the words of a call. A code stops working in about a minute.</li></ul>';
+  const page = (body) => ({ scripts: 'qr', tab: ['auth', AUTHTAB, '&v=auth&s=phone'], title: 'Hear codes by phone', body });
+  if (!u.ctx.sealed) return page(UI.empty('lock', 'This needs encryption, and it is not on yet for this Dialjet.', '<p>Turn it on first, on the Security page.</p>'));
+  if (!on) return page(`<p><b>This is off.</b> Turn it on to call Dialjet and hear a login code when you are away from the computer.</p><div class="phnote"><p><b>Before you turn it on</b></p>${warn}</div>${u.f('phcodes', `${u.hid({ s: 'phone', on: '1' })}<label class="chk"><input type="checkbox" name="sure" value="1" required> I understand</label><button>Turn it on</button>`)}`);
+  return page(`<p><b>This is on.</b> Call Dialjet from a trusted number and say "my login code for Google", or press 5, 5, then 3.</p>${own.length ? '' : '<p class="warn">You have no trusted numbers yet, so no phone can hear a code. Add yours on the Security page.</p>'}
+${l.length ? `<ul class="phlist">${l.map((x) => `<li><b>${esc(x.n)}</b><details><summary>Delete</summary>${u.f('photpdel', `${u.hid({ s: 'phone', id: x.id })}<label class="chk"><input type="checkbox" name="sure" value="1" required> I have another way to get this code</label><button class="ghost small">Delete ${esc(x.n)}</button>`)}</details></li>`).join('')}</ul>` : '<p>No logins to hear by phone yet.</p>'}
+<h3>Add a login</h3><p class="muted">It is added to this computer's codes too. To add one that is already there, get a new square code from its website.</p><div data-qr data-otp-add><label class="btn big phfile">Choose the picture of the code <input type="file" accept="image/*"></label><p role="status" data-qr-msg></p>${u.f('photp', `${u.hid({ s: 'phone' })}<label class="f">Or type its setup key <input name="key" required autocomplete="off" spellcheck="false" maxlength="600"></label><label class="f">Name <input name="n" maxlength="40" placeholder="Google" autocomplete="off"></label><button>Add</button>`, 'potpadd')}</div>
+<details><summary>What to know</summary>${warn}</details>${u.f('phcodes', `${u.hid({ s: 'phone', on: '0' })}<button class="ghost">Turn it off and delete these keys</button>`)}`);
+}
 const QRTAB = [['&v=qr', 'Read', 'qr_code_scanner'], ['&v=qr&s=make', 'Make', 'edit']];
 const BASIC = { mail: 'Read, search, write, answer and forward your email.', people: 'Names, phone numbers, emails and groups.', cal: 'Your plans, with the Hebrew date.', maps: 'Directions, and places near you.', weather: 'Every hour, the whole week, and warnings.', zmanim: 'Zmanim and Shabbos times, any day and any place.', notes: 'Colored notes you can search, print and email.', todo: 'What you have to do, and by when.', calc: 'Regular and advanced, with a memory.', clock: 'World clock, alarms, timer and stopwatch.', web: 'Useful company websites, checked and kept short.' };
 const FEATURES = {

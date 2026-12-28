@@ -525,6 +525,11 @@ module.exports = [
    {
     "key": "2",
     "what": "add a note"
+   },
+   {
+    "key": "3",
+    "what": "a login code",
+    "optional": true
    }
   ]
  },

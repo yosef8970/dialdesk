@@ -362,10 +362,45 @@ test('by phone: a wake-up call, and a time asked for when it is missing', () => 
   r = await c.sayWords('remind me to pick up the kids'); assert.match(r.text, /What time\?/);
   r = await c.sayWords('4 pm'); assert.match(r.text, /^Remind you: Pick up the kids, Monday, today, at 4 P M/);
 }));
-test('by phone: a login code is never said', () => phone(async (c) => {
+test('by phone: login codes are off until the owner turns them on', () => phone(async (c, store) => {
   const r = await c.sayWords('my login code for google');
-  assert.match(r.text, /^Dialjet never says login codes by phone/); assert.doesNotMatch(r.text, /\d,? \d,? \d/);
+  assert.match(r.text, /^Login codes are not read by phone unless you turn that on/); assert.doesNotMatch((await c.sayWords('my notes')).text, /login code/);
 }));
+const codesOn = async (store) => { await store.set('otpset', { on: true }); await store.set('otp', [{ id: 'aa11bb22cc33', n: 'Google', s: UP, a: 'sha1', g: 6, p: 30 }]); };
+test('by phone: a login code only to a trusted number, after the PIN each time, and never in a record', async () => {
+  const lines = [], keep = {}; for (const k of ['log', 'warn', 'error', 'info']) { keep[k] = console[k]; console[k] = (...a) => { lines.push(a.map(String).join(' ')); }; }
+  try {
+    await phone(async (c, store) => {
+      const totp = require('../src/totp'), want = totp.code({ s: UP }, NOW), said = `${want.slice(0, 3).split('').join(', ')}. ${want.slice(3).split('').join(', ')}.`;
+      await codesOn(store);
+      let r = await c.sayWords('my login code for google');
+      assert.match(r.text, /^The login code for Google\. To hear it, press 1\./);
+      r = await c.press('1'); assert.match(r.text, /only to your trusted numbers/); assert.ok(!r.text.includes(said));
+      await store.set('security', { trusted: ['7325550142'], allow: [] });
+      const hear = async () => { r = await c.sayWords('my login code for google'); r = await c.press('1'); assert.match(r.text, /PIN/); assert.ok(!r.text.includes(said)); r = await c.press(PIN); assert.ok(r.text.includes(said), r.text); };
+      await hear();
+      assert.ok(!decodeURIComponent(String(c.next)).includes(want) && !String(c.next).includes(UP), 'not in the web address');
+      await c.press('*'); await hear(); // the PIN again, seconds later
+      const kept = {}; for (const [k, v] of Object.entries(await store.all(''))) if (k !== 'otp') kept[k] = v;
+      const all = JSON.stringify(kept) + lines.join('\n');
+      for (const x of [want, said, want.split('').join(' '), UP]) assert.ok(!all.includes(x), 'kept: ' + x);
+      // Wrong PINs: nothing is read, and it stops.
+      r = await c.sayWords('my login code for google'); r = await c.press('1'); r = await c.press('11112222'); assert.match(r.text, /not correct/); r = await c.press('11112222'); assert.match(r.text, /^Not confirmed/); assert.ok(!r.text.includes(said));
+    });
+  } finally { Object.assign(console, keep); }
+});
+test('Hear codes by phone: off at first, needs encryption and a yes, and off deletes the keys', async () => {
+  const no = await signed(); await no.go({ v: 'auth', s: 'phone', a: 'phcodes', on: '1', sure: '1' }); assert.equal(await no.store.get('otpset'), null);
+  const s = await signed({ env: { DIALDESK_MASTER_KEY: MK } });
+  assert.match(await s.look({ v: 'auth', s: 'phone' }), /This is off[\s\S]*Do not add your bank, or the email/);
+  await s.go({ v: 'auth', s: 'phone', a: 'photp', key: UP, n: 'Google' }); assert.equal(await s.store.get('otp'), null);
+  await s.go({ v: 'auth', s: 'phone', a: 'phcodes', on: '1' }); assert.equal(await s.store.get('otpset'), null, 'the box first');
+  await s.go({ v: 'auth', s: 'phone', a: 'phcodes', on: '1', sure: '1' });
+  assert.match(await s.go({ v: 'auth', s: 'phone', a: 'photp', key: UP, n: 'Google' }), /Added Google/);
+  assert.ok(await s.store.get('otp')); assert.doesNotMatch(JSON.stringify(await s.store.get('otp')), /JBSWY3DP/);
+  const b = await s.look({ v: 'auth', s: 'phone' }); assert.match(b, /Google/); assert.doesNotMatch(b, /JBSWY3DP|class="phcode"/);
+  await s.go({ v: 'auth', s: 'phone', a: 'phcodes', on: '0' }); assert.equal(await s.store.get('otp'), null);
+});
 test('by phone: calls ring the phone that signed in, and only that one', () => phone(async (c, store) => {
   await c.sayWords('my reminders'); await c.press('3'); const r = await c.press('1');
   assert.match(r.text, /Reminder calls are on/);

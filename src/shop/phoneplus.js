@@ -45,6 +45,7 @@ const ACTS = {
     if (p.drop) { await u.store.set('ph-stocks', on.filter((x) => x !== p.sym)); return 'Removed.'; }
     const n = u.line(p.name, 40);
     if (!n) return 'Please type a company.';
+    if (decency.badName(n)) return 'That cannot be added here.';
     if (on.length >= 15) return FULL;
     const q = await u.ctx.today.stock(n).catch(() => null);
     if (!q || !/^[A-Z0-9.^=-]{1,10}$/.test(q.sym)) return 'That company was not found. Try its full name.';

@@ -77,6 +77,8 @@ function qrJs(otp) {
       return '';
     };
     var stop = function () { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; $('video').hidden = true; } };
+    // Improper words are never shown, wherever the code came from.
+    var dirty = function (t) { var w = box.getAttribute('data-words'), s = t; try { s = decodeURIComponent(t); } catch (e) { s = t; } return !!w && new RegExp(w, 'i').test(s.replace(/[’`]/g, "'").replace(/[\/_+=&?*.-]+/g, ' ').replace(/\s+/g, ' ')); };
     var kindOf = function (t) {
       if (/^otpauth(-migration)?:/i.test(t)) return ['A login code for an authenticator app', 'This is private. Add it, and do not show it to anyone.'];
       var w = /^WIFI:/i.test(t), f = function (k) { var m = new RegExp('(?:^WIFI:|;)' + k + ':((?:\\\\.|[^;\\\\])*)', 'i').exec(t); return m ? m[1].replace(/\\(.)/g, '$1') : ''; };
@@ -97,10 +99,15 @@ function qrJs(otp) {
     if (old) { try { had = (JSON.parse(localStorage.getItem('dialjet-qr')) || []).filter(function (x) { return typeof x === 'string'; }).slice(0, 10); } catch (e) { had = []; } drawOld(); }
     var show = function (t, again) {
       stop();
+      if (!add && !/^(otpauth|WIFI)/i.test(t) && dirty(t)) { out.hidden = true; say('This code is not shown here.'); return; }
       if (old && !again && !/^otpauth/i.test(t) && !/^WIFI:/i.test(t)) { had = [t].concat(had.filter(function (x) { return x !== t; })).slice(0, 10); keepOld(); drawOld(); }
       if (add) {
         if (!/^otpauth:/i.test(t)) { say(/^otpauth-migration:/i.test(t) ? 'That is an export from another app. Please add each account from its own website.' : 'That is a different kind of code, not a login code.'); return; }
-        say(''); box.closest('[data-auth]').dispatchEvent(new CustomEvent('dj-otp', { detail: t })); return;
+        say('');
+        var page = box.closest('[data-auth]'), sendForm = $('form.potpadd');
+        if (page) page.dispatchEvent(new CustomEvent('dj-otp', { detail: t }));
+        else { sendForm.querySelector('[name=key]').value = t; sendForm.requestSubmit(); }
+        return;
       }
       var k = kindOf(t), open = $('[data-qr-open]'), form = $('[data-qr-otp]'), isOtp = /^otpauth:/i.test(t);
       say(''); out.hidden = false; $('[data-qr-kind]').textContent = k[0]; $('[data-qr-text]').textContent = k[1];
@@ -109,7 +116,7 @@ function qrJs(otp) {
       open.hidden = true;
       if (/^https?:\/\//i.test(t)) {
         var u = null; try { u = new URL(t); } catch (e) { u = null; }
-        if (u && new RegExp(box.getAttribute('data-block'), 'i').test(u.hostname)) say('This website is not opened from here.');
+        if (u && (new RegExp(box.getAttribute('data-block'), 'i').test(u.hostname) || new RegExp(box.getAttribute('data-host'), 'i').test(u.hostname) || dirty(u.pathname + u.search))) say('This website is not opened from here.');
         else if (u) { open.hidden = false; open.href = u.href; say('This goes to ' + u.hostname + '. Open it only if you trust where the code came from.'); }
       }
     };
@@ -137,6 +144,13 @@ function qrJs(otp) {
         var step = function () { if (!stream) return; if (v.videoWidth) { var t = look(v, v.videoWidth, v.videoHeight, [640]); if (t) { cam.textContent = 'Use this computer\'s camera'; show(t); return; } } setTimeout(step, 200); };
         step();
       }).catch(function () { say('The camera could not be used. Choose a picture instead.'); });
+    });
+  });
+  // By phone: the login is kept on this computer too, then sent.
+  document.querySelectorAll('form.potpadd').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); var go = function () { f.submit(); };
+      otp.add(f.querySelector('[name=key]').value, f.querySelector('[name=n]').value).then(go, go);
     });
   });
   var au = document.querySelector('[data-auth]');

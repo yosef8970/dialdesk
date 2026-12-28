@@ -23,7 +23,7 @@ const START = [
 // Only useful websites (owner, December 28): no videos, social media,
 // games of chance, music, dating or open web search, by address or name.
 const BLOCKED = /(^|\.)(youtube|youtu|youtube-nocookie|vimeo|dailymotion|tiktok|instagram|facebook|fb|messenger|threads|twitter|x|snapchat|reddit|tumblr|pinterest|discord|twitch|telegram|t|whatsapp|omegle|netflix|hulu|disneyplus|primevideo|max|hbomax|peacocktv|paramountplus|crunchyroll|roku|tubitv|spotify|soundcloud|pandora|deezer|tinder|bumble|match|hinge|okcupid|draftkings|fanduel|bet365|betmgm|stake|pokerstars|bovada|roblox|steampowered|steamcommunity|epicgames|chatroulette|imdb|espn)\.[a-z]{2,6}(\.[a-z]{2})?$|^(www\.|images\.)?(google|bing|yahoo|duckduckgo|yandex|baidu)\.[a-z.]{2,6}$/i;
-const okSite = (url) => { try { const u = new URL(url); return !BLOCKED.test(u.hostname) || (/^(www\.)?google\.com$/i.test(u.hostname) && /^\/maps\b/.test(u.pathname)); } catch { return false; } };
+const okSite = (url) => { try { const u = new URL(url); return !decency.badHost(u.hostname) && !decency.badText(decodeURIComponent(u.pathname + u.search).replace(/[\/_+=&?.-]+/g, ' ')) && !BLOCKED.test(u.hostname) || (/^(www\.)?google\.com$/i.test(u.hostname) && /^\/maps\b/.test(u.pathname)); } catch { return false; } };
 const COLORS = ['#1f6b4f', '#2f6fc4', '#34476b', '#b83a30', '#7a52b8', '#24729b', '#5b6b7a'];
 
 // A safe https address, or ''. A user name or password in it is refused.

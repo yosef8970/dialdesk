@@ -38,7 +38,7 @@ const FEE = 100; // Zinc's fee per order, in cents
 
 // Walmart-style strictness: nothing sexual is ever searched, offered or bought.
 const BLOCKED = /\b(sex|sexy|sexual|erotic|porn|porno|xxx|nude|nudity|fetish|bdsm|vibrator|dildo|lingerie|condoms?|lubricant|lube|aphrodisiac|adult toys?|escort|strip ?club|kink\w*|orgasm\w*|viagra|cialis)\b/i;
-const blocked = (text) => BLOCKED.test(String(text || ''));
+const blocked = (text) => BLOCKED.test(String(text || '')) || require('../decency').badText(text);
 
 const storeName = (r) => {
   if (STORES[r]) return STORES[r].name;

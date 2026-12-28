@@ -16,6 +16,13 @@ const WORDS = [
   'sex (shop|store|toys?|line|chat|club)', 'phone sex', 'chat lines?', 'party lines?', 'singles (line|chat)', 'live chat girls?',
   'dating (line|app|site|service)', 'lingerie', 'vibrators?', 'dildos?', 'condoms?', 'aphrodisiac\\w*', 'viagra', 'cialis',
   'body ?rubs?', 'happy endings?', 'erotic massage', 'asian massage', 'nuru', 'tantric', 'massage parlou?rs?', 'night ?clubs?',
+  // crude words and immodest clothing or pictures (owner, Dec 28: "everything
+  // filtered"). Medical words are not here: a doctor's email must open.
+  'puss(y|ies)(?! ?willow)', 'boob\\w*', 'boobies', 'titt(y|ies)', '(big|nice|hot) tits', 'cleavage', 'camel ?toes?', 'up ?skirts?', 'down ?blouse', 'crotchless',
+  'blow ?jobs?', 'hand ?jobs?', 'masturbat\\w*', 'jerk(ing)? off', 'hentai', 'milfs?', 'threesomes?', 'gang ?bang\\w*', 'cum ?shots?', 'creampie', 'camgirls?', 'sugar (daddy|daddies|baby|babies)', 'sluts?', 'slutty', 'whores?',
+  'fuck\\w*', 'motherfuck\\w*', 'bikinis?', 'thongs?', 'negligees?', 'babydoll (lingerie|nightie|nightwear)', 'boudoir', 'see ?through (dress|blouse|shirt|top|gown|clothing|underwear)\\w*',
+  '(swimsuit|swimwear|underwear|bikini|glamou?r) (models?|calendars?|photos?|pictures?|pics)', 'pin ?up (girls?|models?|calendars?)', '(hot|sexy|naughty|dirty) (girls?|women|ladies|chicks|babes|pictures?|pics|photos?|videos?|movies?|jokes?)',
+  'centerfolds?', 'adult (magazines?|films?|movies?|pictures?|photos?|cam|cams)', 'penthouse (magazine|letters)', 'personal lubricants?', 'sexual wellness', 'love dolls?',
   // gambling, fortune telling, drugs
   'casinos?', 'sportsbooks?', 'sports betting', 'betting', 'bookies?', 'gambling', 'poker room', 'slot (machines|parlou?r)',
   'psychics?', 'tarot', 'fortune tell\\w*', 'palm read\\w*', 'mediums?', 'astrolog\\w*', 'witch\\w*', 'occult',
@@ -51,4 +58,9 @@ function badNumber(d10) {
   return !/^[2-9]\d{2}[2-9]\d{6}$/.test(d) || /^(900|976|911|555)/.test(d) || /^\d{3}976/.test(d) || NOT_US.test(d) || /^[2-9]11/.test(d) || /5551212$/.test(d);
 }
 
-module.exports = { badName, badPlace, badText, badNumber };
+// A website's name, where words run together. Towns and plain words that
+// only look alike (Sussex, Essex, unisex) are fine.
+const HOST = /porn|xxx|hentai|xvideos?|xnxx|xhamster|redtube|youjizz|spankbang|chaturbate|stripchat|livejasmin|bongacams|camsoda|myfreecams|(?:^|[.-])cam4|brazzers|bangbros|onlyfans|fansly|playboy|hustler|penthousemag|ashleymadison|adultfriend|eroti[ck]|hotgirls|sexy|nudes?(?=[.-]|$)|naked|escorts|rule34|e621|motherless|eporner|tnaflix|(?:^|[.-])beeg\.|(^|[.-])sex(?!ton)|(free|live|video|cam|phone)sex|\.(xxx|porn|adult|sex|sexy|cam|dating|webcam|casino|bet|poker)$|casino|gambl/i;
+function badHost(host) { return HOST.test(String(host || '').replace(/\.$/, '')); }
+
+module.exports = { HOST, BAD_TEXT, badHost, badName, badPlace, badText, badNumber };
