@@ -18,3 +18,25 @@ test('dec28: "plug a minha" is plag hamincha', () => {
     assert.equal(r.which, 'plag', t);
   }
 });
+
+// The owner's real calls, Dec 27-28.
+test('dec28: "are there still being any minyonim in Lakewood today" is a minyan question', () => {
+  const r = rules('are there still being any minyonim in lakewood today');
+  assert.equal(r.do, 'minyan');
+  assert.equal(r.place, 'lakewood');
+  assert.equal(rules('any minyans in monsey now').do, 'minyan');
+});
+
+test('dec28: "the next minyan in Tzanz Kloyzeburg" goes to that shul, not a place', () => {
+  for (const t of ['what time is the next minyan in tzanz kloyzeburg', 'what time is the next minyan in sanz klausenburg', 'when is mincha in sanz klausenburg']) {
+    const r = rules(t);
+    assert.equal(r.do, 'minyan', t);
+    assert.equal(r.shul, 'klausenburg', t);
+  }
+});
+
+test('dec28: "what is X\'s phone number" keeps only the name', () => {
+  assert.deepEqual(rules("what is moshe klein's phone number"), { do: 'find', name: 'moshe klein', who: 1 });
+  assert.equal(rules("what is shoprite's phone number").name, 'shoprite');
+  assert.equal(rules('what is the phone number for cvs').name, 'cvs');
+});

@@ -4985,7 +4985,8 @@ function createIvr(deps) {
         log('say', { do: 'unfinished' });
         return sayWhat(s, `${ex} `, true);
       }
-      case 'find': return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
+      case 'find': if (it.who && it.name && looksLikePerson(it.name) && (() => { try { const N = require('./names-data'); const w = String(it.name).toLowerCase().trim().split(/\s+/); return w.length === 2 || [N.b, N.g, N.lb, N.lg].some((x) => x && x[w[0]]) || (N.s && N.s[w[w.length - 1]]); } catch { return false; } })()) { log('say', { step: 'person-number' }); return menu({ ...m, s: 'main' }, `Finding a person's phone number, like 411, is not ready yet. Dialjet can find the number of a business or a shul. ` + MAIN_KEYS); }
+        return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
       case 'chat': return it.name ? support.key({ ...m, s: 'sr' }, sctx, '', String(it.name).replace(/\b[a-z]/g, (c) => c.toUpperCase())) : play(m, ['4', '3']);
       case 'ask': return askHeard({ ...m, s: 'asksay' }, it.q || speech, '');
       default: return sayWhat(s, 'I did not understand that. ');
