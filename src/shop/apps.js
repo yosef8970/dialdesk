@@ -58,7 +58,7 @@ async function add(store, { name, url }) {
   if (decency.badName(n) || decency.badName(host)) return 'That app is not allowed.';
   const d = await load(store);
   if (d.mine.length >= MAX) return `You already have ${MAX} apps of your own, the most allowed.`;
-  if (d.mine.some((x) => cleanUrl(x.url) === u)) return 'That app is already in your App Center.';
+  if (d.mine.some((x) => cleanUrl(x.url) === u)) return 'That app is already in your list.';
   d.mine.push({ id: 'a' + randomBytes(5).toString('hex'), name: n, url: u });
   await store.set(KEY, d);
   return `Added ${n}.`;
@@ -84,14 +84,14 @@ async function render({ store, f, base }) {
   const tile = (x) => `<li data-name="${esc((x.name + ' ' + x.sub).toLowerCase())}">${x.to ? `<a class="appt" href="${base}/shop?p=${x.to}">` : `<a class="appt" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">`}${pic(x)}</a></li>`;
   const have = new Set(apps.map((x) => x.url).filter(Boolean));
   const more = CATALOG.map(([cat, rows]) => [cat, rows.filter(([, u]) => !have.has(cleanUrl(u)))]).filter(([, rows]) => rows.length).map(([cat, rows]) => `<h3>${esc(cat)}</h3>${rows.map(([n, u]) => f('appadd', `<input type="hidden" name="name" value="${esc(n)}"><input type="hidden" name="url" value="${esc(u)}"><button class="ghost small" aria-label="Add ${esc(n)}">+ ${esc(n)}</button>`, 'inline')).join('')}`).join('');
-  return `<section class="card"><h2>Your apps</h2><p>Open your apps from your computer. No smartphone needed.</p>
-<label class="f">Search your apps <input type="search" data-find="apps" autocomplete="off"></label>
-<ul class="appg" id="apps">${apps.map(tile).join('')}<li><a class="appt" href="#addapp"><span class="appi" style="background:#5b6b7a">${icon('apps')}</span><b>More apps</b><span class="muted">Add your own</span></a></li></ul>
+  return `<section class="card"><h2>Websites</h2><p>These open on the company's own website, in a new tab. Everything else on your phone stays right here.</p>
+<label class="f">Search <input type="search" data-find="apps" autocomplete="off"></label>
+<ul class="appg" id="apps">${apps.map(tile).join('')}<li><a class="appt" href="#addapp"><span class="appi" style="background:#5b6b7a">${icon('apps')}</span><b>Add more</b><span class="muted">Add your own</span></a></li></ul>
 <p class="muted" id="apps-none" role="status" hidden>No app with that name. You can add it below.</p></section>
-<section class="card" id="addapp"><h2>Add an app</h2>${f('appadd', '<label class="f">Name <input name="name" maxlength="30" required placeholder="My bank"></label><label class="f">Web address <input name="url" maxlength="300" required inputmode="url" autocapitalize="off" spellcheck="false" placeholder="mybank.com"></label><button>Add app</button>')}
-<p class="muted">Works with any app that also has a website. An app made only for smartphones will not open here.</p></section>
-${more ? `<details class="card"><summary><b>Add well-known apps</b></summary>${more}</details>` : ''}
-<details class="card"><summary><b>Remove apps</b></summary>${apps.map((x) => `<div class="item">${f('appdel', `<input type="hidden" name="id" value="${esc(x.id)}">${esc(x.name)} <button class="ghost small" aria-label="Remove ${esc(x.name)}">Remove</button>`)}</div>`).join('')}${hidden ? f('appback', '<button class="ghost">Add back the starting apps</button>') : ''}</details>
+<section class="card" id="addapp"><h2>Add a website</h2>${f('appadd', '<label class="f">Name <input name="name" maxlength="30" required placeholder="My bank"></label><label class="f">Web address <input name="url" maxlength="300" required inputmode="url" autocapitalize="off" spellcheck="false" placeholder="mybank.com"></label><button>Add</button>')}
+<p class="muted">An app made only for smartphones has no website, so it will not open here.</p></section>
+${more ? `<details class="card"><summary><b>Add well-known ones</b></summary>${more}</details>` : ''}
+<details class="card"><summary><b>Remove</b></summary>${apps.map((x) => `<div class="item">${f('appdel', `<input type="hidden" name="id" value="${esc(x.id)}">${esc(x.name)} <button class="ghost small" aria-label="Remove ${esc(x.name)}">Remove</button>`)}</div>`).join('')}${hidden ? f('appback', '<button class="ghost">Add back the starting apps</button>') : ''}</details>
 <section class="card"><h2>Depositing a check</h2><p>${esc(CHECKS)}</p></section>
 <section class="card"><h2>Only yours</h2><p>This list is saved in your own Dialjet, behind your PIN. Other people's Dialjets have their own lists. Dialjet saves only the name and web address, never a password.</p><p class="muted">You sign in on each app's own website, and your browser remembers that. If several people share this computer, each should use their own computer user or browser profile, and sign out when done.</p></section>`;
 }

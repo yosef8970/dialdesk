@@ -23,7 +23,7 @@ test('App Center: two people\'s apps never mix, and one sign-in does not open th
   await a.login(); await b.login();
   assert.match(await a.go({ a: 'appadd', name: 'My clinic', url: 'clinic.example.com' }), /Added My clinic\./);
   await a.go({ a: 'appdel', id: 'parking' });
-  const pa = await a.go({ p: 'apps' }); const pb = await b.go({ p: 'apps' });
+  const pa = await a.go({ p: 'apps', v: 'web' }); const pb = await b.go({ p: 'apps', v: 'web' });
   assert.match(pa, /href="https:\/\/clinic\.example\.com\/" target="_blank" rel="noopener noreferrer"/);
   assert.doesNotMatch(pa, /class="appt" href="https:\/\/parkmobile/);
   assert.doesNotMatch(pb, /clinic/);
@@ -35,7 +35,7 @@ test('App Center: two people\'s apps never mix, and one sign-in does not open th
 
 test('App Center: nothing shows or saves without signing in', async () => {
   const s = site('48291573');
-  assert.doesNotMatch(await s.go({ p: 'apps' }), /Your apps/);
+  assert.doesNotMatch(await s.go({ p: 'apps', v: 'web' }), /class="myph/);
   await s.go({ a: 'appadd', name: 'X', url: 'x.com' });
   assert.equal(await s.store.get('apps'), null);
   await s.login();
@@ -48,27 +48,27 @@ test('App Center: only plain https addresses; names are escaped; limits and add 
   assert.equal(apps.cleanUrl('mybank.com'), 'https://mybank.com/');
   const s = site('48291573'); await s.login();
   assert.match(await s.go({ a: 'appadd', name: '<img src=x>&', url: 'ok.example.com/?a="b"&c=1' }), /img src=x &amp;/);
-  assert.doesNotMatch(await s.go({ p: 'apps' }), /<img src=x/);
-  assert.match(await s.go({ a: 'appadd', name: 'again', url: 'ok.example.com/?a="b"&c=1' }), /already in your App Center/);
+  assert.doesNotMatch(await s.go({ p: 'apps', v: 'web' }), /<img src=x/);
+  assert.match(await s.go({ a: 'appadd', name: 'again', url: 'ok.example.com/?a="b"&c=1' }), /already in your list/);
   assert.match(await s.go({ a: 'appadd', name: 'porn', url: 'x.com' }), /not allowed/);
   for (let i = 0; i < 40; i++) await apps.add(s.store, { name: 'App ' + i, url: `https://a${i}.example.com/${'a'.repeat(260)}` });
   const saved = await s.store.get('apps');
   assert.equal(saved.mine.length, apps.MAX);
   assert.ok(JSON.stringify(saved).length < 16000, 'fits in one store item');
   await s.go({ a: 'appdel', id: 'maps' });
-  assert.match(await s.go({ p: 'apps' }), /Add back the starting apps/);
+  assert.match(await s.go({ p: 'apps', v: 'web' }), /Add back the starting apps/);
   await s.go({ a: 'appback' });
-  assert.match(await s.go({ p: 'apps' }), /google\.com\/maps/);
+  assert.match(await s.go({ p: 'apps', v: 'web' }), /google\.com\/maps/);
 });
 
 test('App Center: well-known apps and banks add in one click, only for that owner', async () => {
   const a = site('48291573'); const b = site('59302684');
   await a.login(); await b.login();
   await a.go({ a: 'appadd', name: 'Chase', url: 'https://www.chase.com/' });
-  const pa = await a.go({ p: 'apps' });
+  const pa = await a.go({ p: 'apps', v: 'web' });
   assert.match(pa, /class="appt" href="https:\/\/www\.chase\.com\/"/);
   assert.doesNotMatch(pa, /aria-label="Add Chase"/, 'not offered twice');
-  const pb = await b.go({ p: 'apps' });
+  const pb = await b.go({ p: 'apps', v: 'web' });
   assert.doesNotMatch(pb, /class="appt" href="https:\/\/www\.chase\.com\/"/);
   assert.match(pb, /aria-label="Add Chase"/);
   assert.doesNotMatch(pa, /cloud phone/i);

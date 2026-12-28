@@ -41,6 +41,31 @@ test('dec28: "what is X\'s phone number" keeps only the name', () => {
   assert.equal(rules('what is the phone number for cvs').name, 'cvs');
 });
 
+// Mishearings like those in the turn log (made-up sentences; real call words stay private).
+test('mishearings: minyan words, towns and shul names go to the right place', () => {
+  const { rules } = require('../src/intent');
+  const clean = (s) => s.toLowerCase().replace(/[?.,]/g, '').replace(/'/g, ' ').replace(/\s+/g, ' ').trim();
+  const cases = [
+    ['What time is my room in Jackson today', (r) => r.do === 'minyan' && r.prayer === 'm'],
+    ['what time is the next minion in the Westgate neighborhood in Lakewood New Jersey', (r) => r.do === 'minyan' && r.place === 'westgate, lakewood new jersey'],
+    ['Is there a list of Minorama Lakewood', (r) => r.do === 'minyan' && r.place === 'lakewood'],
+    ['Are there any Mignonan liquid still tonight?', (r) => r.do === 'minyan' && r.place === 'lakewood'],
+    ["What's the Dovid Testman's phone number?", (r) => r.do === 'find' && r.name === 'dovid testman' && r.who],
+    ['When is the next minyan if St. Clisbury?', (r) => r.do === 'minyan' && r.shul === 'klausenburg'],
+    ['mincha in still river', (r) => r.place === 'still river'],
+  ];
+  for (const [said, ok] of cases) { const r = rules(clean(said)); assert.ok(ok(r), `${said} => ${JSON.stringify(r)}`); }
+});
+
+test('turn log: a question to Ask anything is logged; a dictated message is not', async () => {
+  const T = require('../src/turnlog');
+  const st = require('../src/shop/store').createMemoryStore();
+  await T.record(st, { screen: 'asksay', heard: 'what time is the next minyan', conf: 0.9, did: 'ask' });
+  await T.record(st, { screen: 'reply', heard: 'my private message', conf: 0.9, did: 'reply' });
+  const items = await T.list(st, 1);
+  assert.deepEqual(items.map((i) => i.s), ['asksay']);
+});
+
 test('dec28: lead phrases, store numbers with digits, "anything from X"', () => {
   assert.notEqual(rules('can you tell me what time does shoprite close tonight').do, 'ask');
   assert.notEqual(rules('do you know what time does cvs close tonight').do, 'ask');

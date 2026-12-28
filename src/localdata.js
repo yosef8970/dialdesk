@@ -55,7 +55,8 @@ function listTimes(name, lat, lng) {
   const w = sig(name);
   if (!w.length) return null;
   const hits = shuls().filter((x) => x.times && x.updated && w.filter((t) => x.k.includes(t)).length / Math.max(w.length, x.k.length) >= 0.6)
-    .filter((x) => !(Number.isFinite(lat) && x.lat != null) || hav(lat, lng, x.lat, x.lng) <= 15);
+    // The same place only: a row with no address or ZIP, or no place to compare, is never used (tester, Dec 28, 3f).
+    .filter((x) => x.address && x.lat != null && Number.isFinite(lat) && Number.isFinite(lng) && hav(lat, lng, x.lat, x.lng) <= 15);
   if (!hits.length) return null;
   const best = hits.sort((a, b) => String(b.updated).localeCompare(String(a.updated)))[0];
   const m = String(best.updated).match(/^(\d{4})-(\d{2})-(\d{2})\s*(?:\(([^)]*)\))?/);
@@ -64,6 +65,56 @@ function listTimes(name, lat, lng) {
   // GoDaven is not used without the owner's OK, so its notes are not read out.
   const times = String(best.times).replace(/\s*\([^)]*godaven[^)]*\)/gi, '');
   return { times, date, from: /godaven|web search|verified/i.test(from) ? '' : from, older: /check/i.test(best.updated) };
+}
+// A list row's davening times, as the minyan finder's times (owner, Dec 28:
+// "why doesn't it ever search our lists"). Plain weekday times only: a part
+// about summer, winter, Shabbos, Rosh Chodesh, Yom Tov or a fast is left
+// out, so a time is never read for the wrong day. [{ p, t:'HH:MM' | rel, days }]
+const PW = { shacharis: 's', shachris: 's', shacharit: 's', mincha: 'm', minchah: 'm', maariv: 'a', maariv: 'a', arvit: 'a' };
+const SKIP_PART = /summer|winter|shabbos|shabbat|motzei|motzaei|rosh chodesh|yom tov|erev|fast|chanukah|purim|sukkos|pesach|holiday|legal|sat\b|friday night|leil|vasikin|neitz|sunrise|winter|dst|daylight|\bdec\b|\bjan\b|\bnov\b/i;
+function daysOf(seg) {
+  const t = seg.toLowerCase();
+  if (/\b(sun|mon|tue|wed|thu|fri)[a-z]*\s*(?:-|to|through)\s*(thu|fri)[a-z]*/.test(t)) return /^\s*sun|\bsun[a-z]*\s*(?:-|to|through)/.test(t) ? 'wd' : 'wk';
+  const named = t.match(/\b(sun|mon|tue|wed|thu|fri)(?:day)?\b/g) || [];
+  if (!named.length) return 'wd';
+  if (named.length === 1 && named[0].startsWith('sun')) return 'sun';
+  if (named.length === 1 && named[0].startsWith('fri')) return 'fri';
+  return null;
+}
+function rowTimes(text) {
+  const out = []; let p = null;
+  for (const part0 of String(text || '').split(/;/)) {
+    let part = part0.trim();
+    const pm = part.match(/^(shacharis|shachris|shacharit|mincha|minchah|maariv|arvit)\b\s*/i);
+    if (pm) { p = PW[pm[1].toLowerCase()]; part = part.slice(pm[0].length); }
+    if (!p || !part || SKIP_PART.test(part)) continue;
+    const days = daysOf(part);
+    if (!days) continue;
+    // "every half hour 6:30 to 10:30"
+    const ev = part.match(/every (half hour|hour|30 min(?:utes)?|15 min(?:utes)?) (\d{1,2}):(\d\d) to (\d{1,2}):(\d\d)/i);
+    const clock = (h, mi) => { let H = Number(h); if (p === 's') { if (H === 12 || H < 4) return null; } else if (H < 12) H += 12; if (p === 'a' && H === 24) return null; return `${String(H).padStart(2, '0')}:${mi}`; };
+    if (ev) {
+      const step = /15/.test(ev[1]) ? 15 : /^hour/i.test(ev[1]) ? 60 : 30;
+      for (let m = Number(ev[2]) * 60 + Number(ev[3]), end = Number(ev[4]) * 60 + Number(ev[5]); m <= end && out.length < 60; m += step) {
+        const c = clock(Math.floor(m / 60), String(m % 60).padStart(2, '0')); if (c) out.push({ p, t: c, days });
+      }
+      continue;
+    }
+    for (const m of part.matchAll(/(\d{1,2}) ?min(?:utes)? (before|after) (shkia|sunset)/gi)) out.push({ p, rel: { z: 'shkia', min: Number(m[1]) * (/before/i.test(m[2]) ? -1 : 1) }, days });
+    for (const m of part.matchAll(/(?<![\d:])(\d{1,2}):(\d\d)(?!\d)/g)) { const c = clock(m[1], m[2]); if (c) out.push({ p, t: c, days }); }
+  }
+  return out;
+}
+// The list's shuls near a point, each with its times (if any), its list's
+// name and date. Only rows with a street address and a ZIP: a row with no
+// address is never matched to another shul (tester, Dec 28, 3f).
+function listShulsNear(lat, lng, km = 15, max = 80) {
+  return shulsNear(lat, lng, km, 5000).filter((x) => x.address && /^\d{5}/.test(String(x.zip || ''))).map((x) => {
+    const m = String(x.updated || '').match(/^(\d{4})-(\d{2})-(\d{2})\s*(?:\(([^)]*)\))?/);
+    const from = m && m[4] && !/godaven|web search|verified/i.test(m[4]) ? m[4].replace(/,?\s*older list:?\s*check/i, '').trim() : '';
+    return { ...x, listTimes: /check/i.test(String(x.updated || '')) ? [] : rowTimes(String(x.times || '').replace(/\s*\([^)]*godaven[^)]*\)/gi, '')),
+      listDate: m ? `${MON[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : '', listFrom: from };
+  }).sort((a, b) => (b.listTimes.length ? 1 : 0) - (a.listTimes.length ? 1 : 0) || a.km - b.km).slice(0, max);
 }
 // Is there a list for this town? ("Lakewood", "Boro Park", "Monsey")
 function hasTown(t) { const n = norm(t); return !!n && shuls().some((x) => norm(`${x.city} ${x.community}`).includes(n)); }
@@ -126,4 +177,4 @@ function counts() {
   const N = names(); const S = shop();
   return { shuls: shuls().length, shulTowns: [...new Set(shuls().map((x) => x.community).filter(Boolean))].length, stores: stores().length, shopItems: S.top.size + S.every.size, brands: S.brands.size, firstNames: Object.keys(N.b).length + Object.keys(N.g).length, surnames: N.s.length };
 }
-module.exports = { listTimes, shulsNear, shulsNamed, hasTown, storeIn, shopItem, mainName, isName, counts, norm };
+module.exports = { listTimes, listShulsNear, rowTimes, shulsNear, shulsNamed, hasTown, storeIn, shopItem, mainName, isName, counts, norm };

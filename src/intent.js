@@ -32,7 +32,9 @@ function placeAfter(t) {
   const m = t.match(/\b(?:in|near|at|by|around|for)\s+(.{2,60})$/);
   if (!m) return '';
   // "in Crown Heights this Friday": the day is not part of the place (night tests, Dec 28).
-  const p = m[1].replace(/\b(please|today|tonight|now|right now)\b/g, '').replace(/\s+(?:(?:this|next|on|the|coming)\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|shabbos|shabbat|week|weekend|tomorrow(?: night| morning)?|motzei shabbos)(?:\s+(?:night|morning|afternoon))?\s*$/, '').trim();
+  // "the Westgate neighborhood in Lakewood": the map finds "Westgate, Lakewood".
+  m[1] = m[1].replace(/^the (.{3,30}?) (?:neighborhood|neighbourhood|section|area) (?:in|of) /, '$1, ');
+  const p = m[1].replace(/\s+(?:still|anymore|yet)(?=\s*(?:today|tonight|now)?\s*$)/g, '').replace(/\b(please|today|tonight|now|right now)\b/g, '').replace(/\s+(?:(?:this|next|on|the|coming)\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|shabbos|shabbat|week|weekend|tomorrow(?: night| morning)?|motzei shabbos)(?:\s+(?:night|morning|afternoon))?\s*$/, '').trim();
   // "at what time" is not a place (owner, T13).
   if (!p || /^(?:what|which|about|around)?\s*(?:time|times|o ?clock)?$/.test(p) || /^what time\b/.test(p)) return '';
   return HOME.test(p) && p.split(/\s+/).length <= 3 ? 'home' : p;
@@ -192,6 +194,11 @@ const OTHER_TOPIC = /\b(?:emails?|mail|open|bill|bills|due|pharmacy|store|stores
 function rules(speech0) {
   // A word said twice ("before before") counts once.
   speech0 = String(speech0 || '').replace(/\b(\w+)(\s+\1\b)+/gi, '$1');
+  // A lead-in before the request ("can you tell me pharmacy in Airmont", "please what time is it"): the request itself (Dec 28 tests).
+  { const li = speech0.match(/^(?:(?:um|uh|hey|ok|okay|please),?\s+)*(?:(?:can you tell me|could you tell me|can you please tell me|i want to know|i wanna know|i would like to know|do you know|tell me)\b)?\s*(.{3,})$/i); if (li && li[1].length < speech0.length && !/^(?:a joke|about|me|you|him|her|them|it|that|this)\b/i.test(li[1])) speech0 = li[1]; }
+  // "a pizza store near me": near home is the default (Dec 28 tests).
+  { const nm0 = speech0.replace(/ (?:near|around|close to) (?:me|here|my house|my home)(?= open| now| tonight|[?.!]*$)/i, '');
+    if (nm0 !== speech0) { const rn = rules(nm0); if (!(rn.do === 'ask' && rn.guess)) return rn; } }
   // "Is Evergreen still open": still, already and yet are not part of a name.
   speech0 = speech0.replace(/^(is|are) (.{2,40}?) (?:still|already|yet) (open|opened|closed?)\b/i, '$1 $2 $3');
   if (ZMAN_AS_TIME.test(speech0) && OTHER_TOPIC.test(speech0.replace(ZMAN_AS_TIME, ''))) {
@@ -392,9 +399,12 @@ function mailOrderRule(speech) {
   if (/^what (?:commands|words|things) (?:work|can i say)\b/.test(t)) return { do: 'help' };
   m = t.match(/^(?:is there|are there|where is|where'?s|find me) (?:a |an |any )?([a-z' ]{3,30}?) open(?: now| today| tonight| late| (?!in |near |around )[a-z0-9' -]+?)?(?: (?:in|near|around) ([a-z' ]{2,30}))?$/);
   if (m) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
+  // "What are the hours of the post office" (Dec 28 tests).
+  m = t.match(/^(?:what are|what s|whats|what is) the (?:hours|opening hours|store hours) (?:of|for|at) (?:the )?([a-z0-9'&. ]{2,40}?)(?: in ([a-z' ]{2,25}))?(?: today| tomorrow| tonight| now)?$/);
+  if (m) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
   // "Is Moisha's in Midwood open half past seven", "what are Berry's hours".
   m = t.match(/^is ([a-z0-9'&.! ]{2,40}?)(?: in ([a-z' ]{2,25}))? open\b(?: .*)?$/) || t.match(/^what are ([a-z0-9'&.! ]{2,40}?)(?:'s)? hours(?: in ([a-z' ]{2,25}))?(?: .*)?$/);
-  if (m && !/^(?:there|it|that|this|they|he|she|the store|a |an |any )/.test(m[1])) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
+  if (m && !/^(?:there|it|that|this|they|he|she|the|the store|a |an |any )$|^(?:there|it|that|this|they|he|she|the store|a |an |any )/.test(m[1])) return { do: 'nearby', what: m[2] ? `${m[1]} in ${m[2]}` : m[1], hours: 1 };
   // A store name said alone, or with its town ("Eichler's Boro Park"):
   // that store. Names from the owner's dataset, for recognition only (V7).
   const bare = t.replace(/[’']/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -504,6 +514,11 @@ function rulesInner(speech) {
       if (item.split(' ').length <= 6 && item.length >= 2) return { do: 'shop', item, ...(cheap ? { sort: 'cheap' } : {}), ...(under ? { under: Number(under[1]) } : {}) };
     }
   }
+  // "a pizza store near me": near home.
+  if (r.do === 'nearby' && /\s+in (?:me|here|my house|my area|home)$/.test(String(r.what || ''))) r = { ...r, what: String(r.what).replace(/\s+in (?:me|here|my house|my area|home)$/, '') };
+  // "candle lighting for Shabbos": Shabbos is the day, not a place.
+  if (r.place && /^(?:this |next )?(?:shabbos|shabbat|yom tov|pesach|passover|sukkos|shavuos|rosh hashana|yom kippur|chanukah|purim|friday|erev shabbos)$/.test(String(r.place))) r = { ...r, place: 'home' };
+  if (r.do === 'shop' && r.item && PURPOSE_RE.test(` ${r.item}`)) { const it = ` ${r.item}`.replace(PURPOSE_RE, '').trim(); if (it) r = { ...r, item: it }; }
   if (r.do === 'ask' && r.guess) { const ev = require('./pipeline').everyday(speech); if (ev) return ev; }
   if (r.do !== 'ask' || !r.guess) return r;
   const t = String(speech || '').toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ').trim();
@@ -512,12 +527,29 @@ function rulesInner(speech) {
   const r2 = rules0(fixed);
   return r2.do === 'ask' ? r : { ...r2, near: 1 };
 }
+// An item with what it is for: "duct tape to seal the boxes", "I need bubble
+// wrap for packing", "paper plates for Shabbos" (owner, Dec 28). Shopping
+// for the item; the purpose is left out of the search.
+const PURPOSE_RE = /\s+(?:to|for)\s+(?:tape|wrap|pack|packing|seal|tie|hang|clean|cleaning|fix|glue|cut|mail|ship|send|move|moving|label|cover|store|organize|carry|close|wash|paint|baking|cooking|the kitchen|the house|the office|the bathroom|school|shabbos|shabbat|yom tov|pesach|passover|sukkos|purim|chanukah|the car|the baby|kids|boxes|my boxes|a party|the party|gifts?|presents?)\b.*$/;
+function shopPurpose(t) {
+  const m = t.match(/^(?:(?:i need to buy|i want to buy|i would like to buy|i need|i want|we need|i m looking for|im looking for|looking for|get me|find me|buy|order|shop for)\s+)?(?:some |a |an |the |new )?([a-z][a-z' -]{1,40}?)(\s+(?:to|for)\s+.*)$/);
+  if (!m || !PURPOSE_RE.test(m[2])) return null;
+  const item = m[1].trim();
+  if (item.split(' ').length > 5 || /\b(minyan|minyanim|mincha|maariv|shacharis|shul|taxi|car service|ride|flight|doctor|directions?|number|email|call|money|bank|candle lighting|zmanim|shkia|time|what|when|where|how|is|are)\b/.test(item)) return null;
+  const V = require('./shop/spell').WORDS;
+  let known = item.split(' ').some((w) => V.includes(w));
+  try { known = known || !!require('./localdata').shopItem(item); } catch { /* none */ }
+  return known ? { do: 'shop', item } : null;
+}
 function rules0(speech) {
   const raw = String(speech || '').trim();
   // Misheard Jewish words first ("mint cha", "shabbis", "zemanim"), so they
   // work even when the AI is slow or down.
   let t = fixHeard(raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/\s+/g, ' ')).toLowerCase();
   if (!t) return { do: '' };
+  { const sp = shopPurpose(t); if (sp) return sp; }
+  // "Who is the rav of ...": a question, not a minyan (Dec 28 tests).
+  if (/^(?:who is|who s|whos) the (?:rav|rov|rabbi|rebbe|moreh d'?asra)\b/.test(t)) return { do: 'ask', q: t };
   // Common misspellings and slips ("wether", "tomorow", "costumer service").
   for (const [re, w] of TYPOS) t = t.replace(re, w);
   // Things Dialjet cannot do yet (owner, R7): said plainly, with the
@@ -713,7 +745,8 @@ function rules0(speech) {
     // "the best price for paper towels", "how much is Tide": that item.
     const pr = t.match(/\b(?:best price|cheapest price|lowest price|best deal|price|prices|cost)\s+(?:for|of|on)\s+(?:a |an |the |some )?(.{2,50}?)(?:\s+(?:please|now|today))?$/)
       || t.match(/\bhow much (?:is|are|does|do|would)\s+(?:a |an |the |some )?(.{2,50}?)(?:\s+cost)?(?:\s+(?:please|now|today))?$/)
-      || t.match(/\b(?:the )?cheapest\s+(?!price\b)(.{2,50}?)$/);
+      || t.match(/\b(?:the )?cheapest\s+(?!price\b)(.{2,50}?)$/)
+      || t.match(/^(?:where (?:can|could|do) i (?:get|buy|find)|where is|who has|who sells)\s+(?:a |an |the |some )?(.{2,50}?)\s+(?:the )?(?:cheapest|for the best price|for less|for cheap)$/);
     const item = pr && !/^(?:my |the )?(?:shopping |grocery )?(?:list|order|everything|it|that|this|all)$/.test(pr[1]) ? pr[1] : '';
     return item ? { do: 'bestprice', item } : { do: 'bestprice' };
   }

@@ -92,7 +92,22 @@ function dist(a, b, max) {
   return prev[b.length];
 }
 // "gourmet glad south in lake wood" -> { name: 'gourmet glatt south', town: 'lakewood' }
+// "Aisle nine market" is Aisle 9 Market (owner, Dec 28): when the words as
+// heard find no store, number words are tried as digits ("Capital One" stays).
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+let SHUL_TOWNS = null;
+function townSet() {
+  if (SHUL_TOWNS) return SHUL_TOWNS;
+  SHUL_TOWNS = new Set();
+  try { const d = require('./shuls-data'); const ci = d.cols.indexOf('city'), co = d.cols.indexOf('community'); for (const r of d.rows) for (const x of [r[ci], r[co]]) if (x && !/[\/\d]/.test(x)) SHUL_TOWNS.add(String(x).toLowerCase().trim()); } catch { /* none */ }
+  return SHUL_TOWNS;
+}
 function storeIn(text) {
+  const r = storeIn0(text);
+  if (r || String(text).trim().split(/\s+/).length > 4 || !/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(String(text))) return r;
+  return storeIn0(String(text).replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, (w) => String(NUMW[w.toLowerCase()])));
+}
+function storeIn0(text) {
   load();
   const q = squash(String(text).toLowerCase().replace(/\bjude a ca\b|\bjew deca\b|\bjudy ca\b/g, 'judaica').replace(/\bike lers\b|\beye clers\b/g, 'eichlers').replace(/\bslow me'?s\b/g, 'shloimys').replace(/\bcrown kites\b/g, 'crown heights').replace(/\bave\b/g, 'avenue').replace(/\bda\b/g, 'the').replace(/\bbake ree\b/g, 'bakery'));
   if (q.length < 5) return null;
@@ -144,7 +159,18 @@ function rewrite(text) {
   // Yiddish heard as English words (owner's caller dataset).
   // "can you tell me what time ...", "do you know where ...": the question itself (tester, Dec 28).
   t = t.replace(/^(?:(?:so|um|uh|okay|ok) )?(?:can you tell me|could you tell me|can you please tell me|do you know|do you happen to know|i want to know|i wanna know|i would like to know|please tell me|tell me)\s+(?=(?:what|when|where|is|are|how|which|until|till)\b)/, '');
+  // "what time ShopRite closes": the question "what time does ShopRite close" (Dec 28 tests).
+  t = t.replace(/^(what time|when) ((?:[a-z0-9'&]+ ){0,3}[a-z0-9'&]+) (closes|opens)\b/, (m, w, n, v) => (/^(does|do|is|will) /.test(n) ? m : `${w} does ${n} ${v.slice(0, -1)}`));
   // "minyonim", "minyans", "are there still being any" (owner's real call, Dec 28).
+  // Common mishearings: "minorama", "mignonan" and "my room in" are minyanim / mincha;
+  // "liquid" is Lakewood; "St. Clisbury" is Klausenburg.
+  t = t.replace(/\bminorama\b|\bmignon[ae]n\b|\bminyonan\b|\bminionim\b/g, 'minyanim').replace(/\bwhat time is my room in\b/g, 'what time is mincha in')
+    .replace(/\b(minyanim|minyan|mincha) liquid\b/g, '$1 lakewood').replace(/\b(?:if |in |at )?(?:st\.? |saint )?clis?bury\b/g, ' in klausenburg').replace(/\s+/g, ' ').trim();
+  // "a list of minyanim Lakewood": a town from the shul list right after the word gets its "in".
+  t = t.replace(/\b(minyanim|minyan|mincha|maariv|shacharis) ([a-z]+(?: [a-z]+)?)\b/g, (all, w, rest) => {
+    const T = townSet(); const two = rest; const one = rest.split(' ')[0];
+    if (T.has(two)) return `${w} in ${two}`; if (T.has(one)) return `${w} in ${rest}`; return all;
+  });
   t = t.replace(/\bminy[ao]n(?:im|em|om|s)\b|\bminyonim\b|\bminions\b/g, 'minyanim').replace(/\bstill being any\b/g, 'still any').replace(/\bthere still being\b/g, 'there still');
   // "plug a minha", "plug ha mincha": plag hamincha, the zman (night tests, Dec 28).
   t = t.replace(/\bplug (?:a |ha |huh )?(?:minha|mincha|min ha|mean ha|mint ha)\b/g, 'plag hamincha').replace(/\bplug time\b/g, 'plag time');
@@ -188,4 +214,4 @@ function rewrite(text) {
   return t === base ? kept : t;
 }
 
-module.exports = { rewrite, storeIn, nameAndTown, dropZmanTime, replies };
+module.exports = { rewrite, townSet, storeIn, nameAndTown, dropZmanTime, replies };

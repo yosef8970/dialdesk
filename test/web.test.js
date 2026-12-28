@@ -365,7 +365,7 @@ test('share picture and questions: in the HTML for crawlers, FAQ JSON-LD word fo
   const web = createWebApp({ DIALDESK_PIN_HASH: 'a'.repeat(32) + ':' + 'b'.repeat(64), DIALDESK_SESSION_SECRET: 'x'.repeat(40), DIALDESK_BASE_URL: 'https://example.twil.io' }, { store: require('../src/shop/store').createMemoryStore() });
   const home = (await web.handle({ params: {}, cookie: '' })).body;
   const qs = [...home.matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/g)].map((m) => [m[1], m[2]]);
-  assert.equal(qs.length, 11);
+  assert.equal(qs.length, 12);
   assert.ok(!/const faqs=/.test(home));
   // The main menu has 7 sections and 0 for help (MENUS.md): never "five".
   assert.ok(!/Five keys|only five choices|press 1-5/.test(home));

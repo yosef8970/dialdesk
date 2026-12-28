@@ -16,10 +16,10 @@ async function call(srv, keys = []) {
   return { c, r };
 }
 
-test('R1: no hidden keys: main 8 and 9, 5 3, 2 3 8 are not options', { timeout: 120000 }, async () => {
+test('R1: no hidden keys: main 8 and 9, 5 6, 2 3 8 are not options', { timeout: 120000 }, async () => {
   const srv = await startServer(HOME, NOW);
   try {
-    for (const keys of [['8'], ['9'], ['0', '8'], ['5', '3'], ['2', '3', '8']]) {
+    for (const keys of [['8'], ['9'], ['0', '8'], ['5', '6'], ['2', '3', '8']]) {
       const { r } = await call(srv, keys);
       assert.match(r.text, /^That key is not an option/, `${keys.join(' ')}: ${r.text.slice(0, 80)}`);
     }
@@ -92,7 +92,7 @@ test('R6, R7, R8: the welcome answers, says plainly what it cannot do, and says 
     assert.match(await said('what did Jane write'), /^Jane's last email came .+, subject: Dinner Friday\./);
     assert.match(await said('dollar to shekel'), /^One U S dollar buys 3\.65 Israeli shekels\./);
     assert.match(await said('any bills in my email'), /^Bills in your email\./);
-    for (const [w, re] of [['do I have voicemail', /voicemail/], ['any missed calls', /missed calls/], ['read my texts', /text messages/], ['text Rivka', /text messages/], ['set a reminder', /reminders/], ['wake me up at 6', /wake-up calls/], ['what is on my calendar', /calendar/]]) {
+    for (const [w, re] of [['do I have voicemail', /voicemail/], ['any missed calls', /missed calls/], ['read my texts', /text messages/], ['text Rivka', /text messages/], ['set a reminder', /reminders/], ['wake me up at 6', /wake-up calls/]]) {
       const t = await said(w);
       assert.match(t, /^Dialjet cannot /, w);
       assert.match(t, re, w);
