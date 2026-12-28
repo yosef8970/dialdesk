@@ -73,3 +73,16 @@ test('dec28: lead phrases, store numbers with digits, "anything from X"', () => 
   assert.deepEqual(rules('anything from rivky today'), { do: 'mailfrom', name: 'rivky' });
   assert.equal(rules('any emails from chaim this morning').name, 'chaim');
 });
+
+// Yiddish in every accent, as the owner asked (Dec 28): Litvish, Chassidish, and as the phone hears it.
+test('dec28: Yiddish weather, time, parsha, call and email in Litvish and Chassidish', () => {
+  const { stripFillers } = require('../src/heard');
+  const r = (s) => rules(stripFillers(s));
+  for (const t of ['vos iz der veter', 'vus iz di veter', 'voss is dare vetter', 'voss is dare better', 'vus is de vetter haynt']) assert.equal(r(t).do, 'weather', t);
+  assert.equal(r('vos iz der veter morgn').day, 'tomorrow');
+  for (const t of ['vi shpet iz es', 'vee shpeet is es']) assert.equal(r(t).do, 'clock', t);
+  assert.equal(r('vus iz di parshe').parsha, 1);
+  assert.equal(r('ven iz lecht bentchen').do, 'zmanim');
+  assert.deepEqual(r('rif un shoprite'), { do: 'call', name: 'shoprite' });
+  assert.equal(r('vu iz mein pekl').do, 'packages');
+});

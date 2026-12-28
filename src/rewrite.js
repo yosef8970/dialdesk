@@ -172,6 +172,19 @@ function rewrite(text) {
     if (T.has(two)) return `${w} in ${two}`; if (T.has(one)) return `${w} in ${rest}`; return all;
   });
   t = t.replace(/\bminy[ao]n(?:im|em|om|s)\b|\bminyonim\b|\bminions\b/g, 'minyanim').replace(/\bstill being any\b/g, 'still any').replace(/\bthere still being\b/g, 'there still');
+  // Yiddish in every accent: Litvish, Chassidish (Hungarian, Polish, Galitzianer), and
+  // as the phone hears them ("voss is dare vetter", "vus iz di veter") (owner, Dec 28).
+  { const VOS = '(?:vos|vus|voss|vuss|wus|wos|woss|vas|was|vuz)', IZ = '(?:iz|is|es|ist|izz)', DER = '(?:der|dare|dear|di|de|dee|die|das|the|da)';
+    const DAY = (x) => (/^(?:haynt|heint|hint|haint|hynt|today)$/.test(x || '') ? ' today' : /^(?:morgn|morgen|morgin|morgan|tomorrow)$/.test(x || '') ? ' tomorrow' : '');
+    t = t.replace(new RegExp(`\\b${VOS} ${IZ} ${DER} (?:veter|vetter|wetter|better|fetter|weather|vedder|weter|vetteh)(?: (haynt|heint|hint|haint|hynt|morgn|morgen|morgin|morgan))?\\b`), (m, d) => `what is the weather${DAY(d)}`);
+    t = t.replace(/\b(?:vi|vee|vie|wie|vy) (?:shpet|shpeet|shpayt|shpait|spate|spat|shpeit|shpit) (?:iz|is|es|ist) (?:es|is|it|s)\b/, 'what time is it');
+    t = t.replace(new RegExp(`\\b${VOS} ${IZ} ${DER} (?:parshe|parsha|parshah|porshe|parsheh|sedra|sedre)\\b`), 'what is the parsha');
+    t = t.replace(/\b(?:ven|vehn|vehen|vin|wen) (?:iz|is|es|ist) /, 'when is ');
+    t = t.replace(/\b(?:lecht|likht|lekht|lichd) ?(bentchen|benchen|bentshen|bentchn|bentching|benching|bentsching)\b/, 'licht $1');
+    t = t.replace(/\b(?:rif|ruf|roof|reef) (?:un|on|own|in) /, 'call ');
+    t = t.replace(/\b(?:shik|shick|shic) (?:an?|en) (?:e ?mail|imeyl|email)(?: (?:tsu|tzu|tsi|tzi|to) ([a-z][a-z ]{1,30}))?$/, (m, w) => (w ? `send an email to ${w}` : 'write an email'));
+    t = t.replace(/\b(?:vu|voo|vi|wo) (?:iz|is|es) (?:mein|main|mine|my) (?:pekl|pekel|package|peckel)\b/, 'where is my package');
+  }
   // "plug a minha", "plug ha mincha": plag hamincha, the zman (night tests, Dec 28).
   t = t.replace(/\bplug (?:a |ha |huh )?(?:minha|mincha|min ha|mean ha|mint ha)\b/g, 'plag hamincha').replace(/\bplug time\b/g, 'plag time');
   t = t.replace(/\bguilt\b/g, 'gelt').replace(/\bsink gelt\b/g, 'zinc gelt').replace(/\bgive a cook (?:off|of|on)\b/g, 'gib a kuk oyf').replace(/\bshribe\b|\bshrive\b/g, 'shreib').replace(/\b(?:is|es) (?:off|of) der list\b/g, 'es oyf der list').replace(/\boff der\b/g, 'oyf der').replace(/\bmine\b(?= (?:zinc|sink|gelt|email|list))/g, 'mein');
