@@ -7,7 +7,7 @@
 // runs are blanked, so no message, PIN, code or account number is kept.
 // Not 'asksay': a question to Ask anything is a question, not a message (owner, Dec 28:
 // his 9 AM questions on Dec 27 were missing from the log).
-const DICTATING = /^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody)$/;
+const DICTATING = /^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody)$/;
 const KEEP_S = 30 * 24 * 3600;
 const MAX = 400;
 
