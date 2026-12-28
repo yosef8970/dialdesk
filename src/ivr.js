@@ -2454,7 +2454,7 @@ function createIvr(deps) {
   };
 
   // ---------- minyan finder (src/minyan.js) ----------
-  const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, searchArea: deps.searchArea || null, scanPages: deps.scanPages || null, osmShuls: deps.osmShuls || null, now });
+  const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, searchArea: deps.searchArea || null, findShulSite: deps.findShulSite || null, noShulList: !!deps.noShulList, scanPages: deps.scanPages || null, osmShuls: deps.osmShuls || null, now });
   const mctx = { ...fctx, back: (s) => backOne(s) };
   // Maps hands off to the minyan finder (shuls near a place) and back.
   ctx.goOn = goOn;
@@ -4933,7 +4933,9 @@ function createIvr(deps) {
         if (it.shul && deps.store && deps.directions) {
           // "Mincha at Ohr Chaim in Monsey": the town said after the shul goes with it (owner, Dec 28).
           const twm = String(speech || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim().match(/ (?:in|near|by) ([a-z ]{3,25}?)(?: (?:today|tonight|tomorrow|now|this [a-z]+))?$/);
-          const tws = twm && !String(it.shul).toLowerCase().includes(twm[1]) ? ` in ${twm[1]}` : '';
+          // Only a real town: "the next minyan in Kloyzeburg" is a shul, not a town (owner, Dec 28).
+          const realTown = (w) => { try { return require('./rewrite').townSet().has(w) || !!require('./zips').findTown(w, 'NJ') || !!require('./zips').findTown(w, 'NY'); } catch { return false; } };
+          const tws = twm && !String(it.shul).toLowerCase().includes(twm[1]) && realTown(twm[1]) ? ` in ${twm[1]}` : '';
           await deps.store.set(SAY_KEY(m), { t: ((/\bshul\b/.test(it.shul) ? it.shul : `${it.shul} shul`) + tws).slice(0, 80) }, 300).catch(() => {});
           return play(m, ['6', '7', '~'], '');
         }
@@ -5104,6 +5106,12 @@ function createIvr(deps) {
     // phone numbers): said so, and the number is looked up only on 1.
     // A person (owner, B3): Dialjet keeps no people's numbers and never
     // looks for them anywhere, so it says so plainly.
+    // "Call them" / "call it" where the screen had no number to call (a shul
+    // from the shul lists has no phone number): said plainly, not "a person".
+    if (/^(?:them|it|there|that|this|that place|this place|the shul|that shul|this shul|the place)$/i.test(String(name).trim())) {
+      log('say', { step: 'call-pronoun' });
+      return menu({ ...m, s: 'main' }, 'I do not have a phone number for that place, so I cannot call it. To find a phone number, say find the number for, and the name. ' + MAIN_KEYS);
+    }
     if (looksLikePerson(name) || /^my\s+/i.test(String(name).trim())) {
       log('say', { step: 'call-person' });
       return menu({ ...m, s: 'main' }, PERSON_LINE + MAIN_KEYS);

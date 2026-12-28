@@ -157,6 +157,10 @@ function rewrite(text) {
   t = t.replace(/\b([a-z']+(?: [a-z']+){0,3}) ours\b(?= in | on |$)/, '$1 hours');
   t = t.replace(/^(?:don'?t read (?:the )?old ones,? )?(?:check|read|open) my (newest|latest|last|new|most recent) (?:email|e mail|message) (?:about|from|regarding) .{2,60}$/, 'read my $1 email');
   // Yiddish heard as English words (owner's caller dataset).
+  // "can you tell me what time ...", "do you know where ...": the question itself (tester, Dec 28).
+  t = t.replace(/^(?:(?:so|um|uh|okay|ok) )?(?:can you tell me|could you tell me|can you please tell me|do you know|do you happen to know|i want to know|i wanna know|i would like to know|please tell me|tell me)\s+(?=(?:what|when|where|is|are|how|which|until|till)\b)/, '');
+  // "what time ShopRite closes": the question "what time does ShopRite close" (Dec 28 tests).
+  t = t.replace(/^(what time|when) ((?:[a-z0-9'&]+ ){0,3}[a-z0-9'&]+) (closes|opens)\b/, (m, w, n, v) => (/^(does|do|is|will) /.test(n) ? m : `${w} does ${n} ${v.slice(0, -1)}`));
   // "minyonim", "minyans", "are there still being any" (owner's real call, Dec 28).
   // Common mishearings: "minorama", "mignonan" and "my room in" are minyanim / mincha;
   // "liquid" is Lakewood; "St. Clisbury" is Klausenburg.
@@ -210,4 +214,4 @@ function rewrite(text) {
   return t === base ? kept : t;
 }
 
-module.exports = { rewrite, storeIn, nameAndTown, dropZmanTime, replies };
+module.exports = { rewrite, townSet, storeIn, nameAndTown, dropZmanTime, replies };

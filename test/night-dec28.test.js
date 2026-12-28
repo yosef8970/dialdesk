@@ -65,3 +65,11 @@ test('turn log: a question to Ask anything is logged; a dictated message is not'
   const items = await T.list(st, 1);
   assert.deepEqual(items.map((i) => i.s), ['asksay']);
 });
+
+test('dec28: lead phrases, store numbers with digits, "anything from X"', () => {
+  assert.notEqual(rules('can you tell me what time does shoprite close tonight').do, 'ask');
+  assert.notEqual(rules('do you know what time does cvs close tonight').do, 'ask');
+  assert.equal(rules("what's aisle 9's number").name, 'aisle 9');
+  assert.deepEqual(rules('anything from rivky today'), { do: 'mailfrom', name: 'rivky' });
+  assert.equal(rules('any emails from chaim this morning').name, 'chaim');
+});

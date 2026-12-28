@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const { startServer, Call, PIN } = require('./sim');
 const { keyFromWords } = require('../src/menumap');
 
-const HOME = { DIALDESK_CONNECT: 'on', DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' };
+const HOME = { DIALDESK_CONNECT: 'on', DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1', DIALDESK_NO_SHUL_LIST: '1' };
 const NOW = { now: () => Date.parse('2026-12-17T19:00:00Z') };
 async function signIn(srv) {
   const c = new Call(srv); c.classic = false; c.autoDial = false; c.autoStepUp = false;

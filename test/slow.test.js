@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const { startServer, Call, PIN } = require('./sim');
 const { timed, within, wasSlow } = require('../src/net');
 
-const HOME = { DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1', DIALDESK_MAIL_URL: '', GMAIL_CLIENT_ID: '' };
+const HOME = { DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1', DIALDESK_NO_SHUL_LIST: '1', DIALDESK_MAIL_URL: '', GMAIL_CLIENT_ID: '' };
 // Every outside request never answers (and ignores being cancelled).
 const hang = () => () => new Promise(() => {});
 

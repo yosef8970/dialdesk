@@ -54,7 +54,7 @@ function rig(nowMs, opts = {}) {
   }));
   const pages = { 'https://yil.example/': YIL_SITE, 'https://ohrchaim.example/': SHUL_SITE, 'https://minyanpage.example/lakewood': '<p>Mincha at the Route 9 office park: 1:30 pm daily</p>' };
   const scanPages = (urls, o) => W.scanPages(urls, { ...o, fetchImpl: async (u) => (pages[u] ? { ok: true, headers: { get: () => 'text/html' }, text: async () => pages[u] } : { ok: false }) });
-  const ph = createMinyanPhone({ store, directions: maps, searchArea, scanPages, osmShuls: opts.osm || null, now: () => nowMs });
+  const ph = createMinyanPhone({ store, directions: maps, searchArea, scanPages, osmShuls: opts.osm || null, noShulList: true, now: () => nowMs });
   let last = null;
   const calls = [];
   const ctx = { cfg: { homeLat: LKW.lat, homeLng: LKW.lng, homeName: 'Lakewood' }, log: () => {},
@@ -95,7 +95,7 @@ test('next minyan: Maps, web search and websites together, soonest first, with w
   const r = rig(Date.parse('2026-12-17T19:00:00Z')); // Thursday 2:00 PM in Lakewood
   await r.begin();
   const res = await r.run('1');
-  assert.ok(r.said.some((t) => /searching Google Maps, OpenStreetMap and the web/.test(t)));
+  assert.ok(r.said.some((t) => /searching the Dialjet shul lists, Google Maps, OpenStreetMap and the web/.test(t)));
   assert.ok(r.said.some((t) => /I found 3 shuls and minyanim\. Now I am reading their websites/.test(t)));
   // 4:17 PM Mincha (15 before shkia) from the shul website comes first.
   assert.match(res.t, /1 place list a minyan still coming up today/);
@@ -397,7 +397,7 @@ test('every shul nearby: Google Maps, the web and OpenStreetMap together, far mo
 });
 
 test('main menu 6, a ZIP code, then a shul name said out loud is heard and found', async () => {
-  const srv = await startServer({ DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' }, { now: () => Date.parse('2026-12-17T19:00:00Z') });
+  const srv = await startServer({ DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1', DIALDESK_NO_SHUL_LIST: '1' }, { now: () => Date.parse('2026-12-17T19:00:00Z') });
   try {
     const c = new Call(srv);
     c.classic = false;
