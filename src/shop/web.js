@@ -64,7 +64,7 @@ const CLEAN_URL_JS = "if(location.pathname==='/shop'&&!location.search){history.
 const PAGE_JS_HASH = jsHash(PAGE_JS) + (GUIDE_JS ? ' ' + jsHash(GUIDE_JS) : '') + ' ' + jsHash(CLEAN_URL_JS) + require('./phoneapps-js').scripts.map((x) => ' ' + jsHash(x)).join('');
 // The pages' security rule. img-src 'self' lets the site icon and share
 // picture load; without it browsers block the tab icon.
-const CSP = `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${PAGE_JS_HASH}; connect-src 'self'; media-src https://api.twilio.com; form-action 'self'; base-uri 'none'`;
+const CSP = `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${PAGE_JS_HASH}; connect-src 'self'; media-src https://api.twilio.com blob:; form-action 'self'; base-uri 'none'`;
 const SESSION_MS = 60 * 60 * 1000;
 
 // What the assistant is told when it is asked from My phone.
@@ -114,6 +114,7 @@ const acctLib = require('../connectors/plaid/accounts');
     const z = st.homeZip && lookupZip(st.homeZip);
     return {
       store, now, log, mail: mailClient(), cart, sealed: !!env.DIALDESK_MASTER_KEY,
+      today: require('../today').createToday({ fetchImpl, store, now, log }),
       ring: () => require('../reminders').test({ env, store, fetchImpl, now, log }),
       ask: aiKey ? (q) => require('../ask').ask(q, { apiKey: aiKey, serpKey, fetchImpl, place: z ? `${z.city} ${z.state}` : '', now: now(), timeoutMs: 8000, about: PHONE_ABOUT }) : null,
       bank: {
@@ -1747,7 +1748,7 @@ function guidePage(signIn, demo = false) {
 
 async function page(body) {
   const theme = require('./theme');
-  return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialjet</title><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${theme.CSS}${theme.APP_CSS}</style></head><body>${theme.sprite(body)}${body}<script>${PAGE_JS}</script></body></html>` };
+  return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialjet</title><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${theme.CSS}${theme.APP_CSS}${body.includes('class="myph') ? theme.PHONE_CSS : ''}</style></head><body>${theme.sprite(body)}${body}<script>${PAGE_JS}</script></body></html>` };
 }
 
 module.exports = { createWeb, PAGES, COOKIE, SESSION_MS, PAGE_JS, PAGE_JS_HASH, CSP, newsOrder };

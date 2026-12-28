@@ -54,8 +54,9 @@ test('My phone: notes, plans, contacts and to do are saved for this owner only',
   const a = site('48291573'), b = site('59302684'); await a.login(); await b.login();
   assert.match(await a.go({ a: 'phnote', v: 'notes', text: 'Buy <b>esrog</b> box' }), /Buy &lt;b&gt;esrog/);
   assert.match(await a.go({ a: 'phtodo', v: 'todo', t: 'Call the school' }), /Call the school/);
-  assert.match(await a.go({ a: 'phevent', v: 'cal', d: '2027-01-05', h: '14:30', t: 'Dentist' }), /Dentist<\/b><span>2:30 PM/);
-  assert.match(await a.go({ a: 'phperson', v: 'people', n: 'Avi', ph: '(732) 555-0100', e: 'avi@example.com' }), /tel:7325550100/);
+  assert.match(await a.go({ a: 'phevent', v: 'cal', d: '2027-01-05', h: '14:30', t: 'Dentist' }), /Dentist<\/b>[\s\S]{0,40}2:30 PM/);
+  assert.match(await a.go({ a: 'phperson', v: 'people', n: 'Avi', ph: '(732) 555-0100', e: 'avi@example.com' }), /\(732\) 555-0100/);
+  assert.match(await a.go({ v: 'people', i: (await a.store.get('ph-people'))[0].id }), /tel:7325550100/);
   for (const v of ['notes', 'todo', 'people']) assert.doesNotMatch(await b.go({ v }), /esrog|school|Avi/);
   assert.doesNotMatch(await b.go({ v: 'cal', d: '2027-01-05' }), /Dentist/);
   const id = (await a.store.get('ph-notes'))[0].id;
@@ -100,7 +101,7 @@ test('My phone: email is read safely, checked first, and sent once', async () =>
 test('My phone: directions, weather and zmanim', async () => {
   const s = site('48291573'); await s.login();
   const r = await s.go({ a: 'phroute', v: 'maps', from: '1 Main St', dest: '2 Main St', mode: 'drive' });
-  assert.match(r, /Route 59/); assert.match(r, /<li>[^<]*Turn right/i);
-  assert.match(await s.go({ v: 'weather', zip: '10952' }), /Tonight: 31°/);
+  assert.match(r, /Route 59/); assert.match(r, /<li>[\s\S]{0,40}Turn right/i);
+  assert.match(await s.go({ v: 'weather', zip: '10952' }), /31°/);
   assert.match(await s.go({ v: 'zmanim' }), /Shkia/);
 });

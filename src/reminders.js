@@ -125,6 +125,8 @@ function rings(x, d) {
     case 'week': return dow(d) === dow(x.d);
     // The 31st rings on the last day of a shorter month.
     case 'month': { const last = new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 0)).getUTCDate(); return +d.slice(8) === Math.min(+x.d.slice(8), last); }
+    // Only calendar plans repeat by the year. February 29 is the 28th in a short year.
+    case 'year': return d.slice(5) === x.d.slice(5) || (x.d.endsWith('-02-29') && d.endsWith('-02-28') && !okDay(d.slice(0, 4) + '-02-29'));
     default: return false;
   }
 }
@@ -147,12 +149,17 @@ function due({ rem = [], cal = [], days = [], set, home, tz }, from, to) {
   const when = (t, d) => { const n = dayOf(t, tz); return n === d ? '' : plus(n, 1) === d ? 'Tomorrow, ' : `On ${weekday(d)}, `; };
   if (set.cal) {
     for (const e of cal) {
-      if (!e.t || !okDay(e.d) || !span.includes(e.d)) continue;
-      const own = okTime(e.h) ? at(e.d, e.h, tz) : 0;
-      const t = shift(e.d, own ? own - set.lead * MIN : at(e.d, '09:00', tz));
-      if (!(t > from && t <= to)) continue;
-      const w = when(t, e.d);
-      add(e.id, t, own || t + 10 * HOUR, `${own ? `${w ? w + 'at' : 'At'} ${Z.sayClock(own, tz)}: ` : w || 'Today: '}${dot(e.t)}.`);
+      if (!e.t || !okDay(e.d)) continue;
+      for (const d of span) {
+        if (!rings(e, d)) continue;
+        const own = okTime(e.h) ? at(d, e.h, tz) : 0;
+        const t = shift(d, own ? own - set.lead * MIN : at(d, '09:00', tz));
+        if (!(t > from && t <= to)) continue;
+        const w = when(t, d);
+        // A plan of every day that was moved off Shabbos: its own day says it.
+        if (e.r === 'day' && dayOf(t, tz) !== d) continue;
+        add(e.id, t, own || t + 10 * HOUR, `${own ? `${w ? w + 'at' : 'At'} ${Z.sayClock(own, tz)}: ` : w || 'Today: '}${dot(e.t)}.`);
+      }
     }
   }
   if (set.days) {

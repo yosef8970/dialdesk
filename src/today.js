@@ -127,6 +127,18 @@ function createToday({ fetchImpl = globalThis.fetch, store = null, now = () => D
     return { sym, price: m.regularMarketPrice, prev: Number.isFinite(prev) ? prev : null, name: m.shortName || m.longName || '', time: (m.regularMarketTime || 0) * 1000, cur: m.currency || 'USD' };
   }
 
+  // The closing prices of the last months, for the line in My phone's Stocks.
+  const RANGES = { '1mo': '1d', '6mo': '1d', '1y': '1wk' };
+  async function history(sym, range = '1mo') {
+    if (!/^[A-Z0-9.^=-]{1,10}$/.test(sym) || !RANGES[range]) return null;
+    return cached(`today:h:${range}:${sym}`, 60 * 60, async () => {
+      const j = JSON.parse(await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${range}&interval=${RANGES[range]}`, 3500));
+      const r = j && j.chart && j.chart.result && j.chart.result[0];
+      const c = ((r && r.indicators && r.indicators.quote && r.indicators.quote[0] && r.indicators.quote[0].close) || []).filter(Number.isFinite).map((x) => Math.round(x * 100) / 100);
+      return c.length > 1 ? c : null;
+    });
+  }
+
   async function rates() {
     const to = Object.keys(CURRENCIES).join(',');
     let txt;
@@ -173,7 +185,7 @@ function createToday({ fetchImpl = globalThis.fetch, store = null, now = () => D
     return cached('today:q:' + sym, 5 * 60, () => quote(sym));
   }
 
-  return { news, markets, quote, rates, lookup, stock };
+  return { news, markets, history, quote, rates, lookup, stock };
 }
 
 // Common names said on the phone, so they need no lookup.

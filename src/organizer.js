@@ -193,7 +193,12 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
   const one = (e) => `${dot(e.t)}${e.h ? ' at ' + sayTime(e.h) : ''}`;
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const order = (a, b) => (a.d + a.h < b.d + b.h ? -1 : 1);
-  const events = async () => (await list('ph-cal')).filter((e) => e.d && e.t).map((e) => ({ ...e, h: e.h || '' })).sort(order);
+  // A plan that repeats is listed once, on the next day it comes out.
+  const events = async (on = '') => {
+    const t = on || await dayNow();
+    const nextDay = (e) => { if (!e.r || e.d >= t) return e.d; for (let i = 0; i < 367; i++) if (R.rings(e, plus(t, i))) return plus(t, i); return e.d; };
+    return (await list('ph-cal')).filter((e) => e.d && e.t).map((e) => ({ ...e, d: nextDay(e), h: e.h || '' })).sort(order);
+  };
   const numbered = (rows, p, what) => { const show = rows.slice(p * 8, p * 8 + 8); return `${show.map((x, i) => `${i + 1}. ${dot(x)}.`).join(' ')}${what}${rows.length > (p + 1) * 8 ? ' For more, press 9.' : ''} To go back, press star.`; };
   const pick = (s, k, rows) => (/^[1-8]$/.test(k) ? rows[(s.op || 0) * 8 + Number(k) - 1] : undefined);
   const nextPage = (s, rows) => (rows.length > ((s.op || 0) + 1) * 8 ? (s.op || 0) + 1 : 0);
@@ -209,7 +214,7 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
   }
   async function readDay(s, d, pre = '') {
     const t = await dayNow();
-    const l = (await events()).filter((e) => e.d === d);
+    const l = (await events(d)).filter((e) => e.d === d);
     return calendarKeys(s, `${pre}${cap(sayDay(d, t))}: ${l.length ? l.slice(0, 10).map(one).join('. ') : 'nothing on your calendar'}.`, d);
   }
   const calendarKeys = (s, say, d) => menu(at(s, 'obh', { od: d }), `${say} To hear another day, press 1. To add something, press 2. To go back, press star.`);

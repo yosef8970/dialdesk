@@ -66,7 +66,7 @@ test('no app leads to another page: Shopping, Bank and Voicemail work inside the
   for (const m of grid.matchAll(/<a href="([^"]+)"/g)) assert.match(m[1], /^https:\/\/dd\.example\/shop\?p=apps&(amp;)?v=[a-z]+$/);
   for (const v of ['shop', 'bank', 'vm']) {
     const b = await s.go({ v });
-    const phone = b.slice(b.indexOf('class="myph"'));
+    const phone = b.slice(b.indexOf('<section class="myph'));
     assert.match(phone, /class="phbar"/);
     assert.doesNotMatch(phone.slice(0, phone.indexOf('</section>')), /p=(list|order|accounts|money|messages|stores)\b/, v);
   }
@@ -75,7 +75,7 @@ test('no app leads to another page: Shopping, Bank and Voicemail work inside the
 
 test('Shopping: its own cart, prices, and an order only from the order button', async () => {
   const s = await signed({ env: { ZINC_API_KEY: 'zn_test_x' } });
-  assert.match(await s.go({ v: 'shop', a: 'phfind', q: 'paper towels' }), /Bounty Paper Towels 6 Rolls[\s\S]*Walmart: \$5\.99/);
+  assert.match(await s.go({ v: 'shop', a: 'phfind', q: 'paper towels' }), /Bounty Paper Towels 6 Rolls[\s\S]*\$5\.99<\/span> at Walmart/);
   assert.match(await s.go({ v: 'shop', a: 'phcart', name: 'paper towels', qty: '2' }), /Added to your cart/);
   assert.equal(((await s.store.get('list')) || { items: [] }).items.length, 0, 'the list on the phone line is another one');
   const cart = await s.go({ v: 'shop', s: 'cart', go: '1' });
@@ -87,7 +87,7 @@ test('Shopping: its own cart, prices, and an order only from the order button', 
   assert.match(await s.go({ v: 'shop', s: 'cart', a: 'phorder', total, n }), /Ordered: Walmart/);
   assert.equal(s.orders.length, 1);
   assert.ok(s.orders[0].idempotency_key.length <= 36);
-  assert.match(await s.go({ v: 'shop', s: 'orders' }), /Walmart, \$/);
+  assert.match(await s.go({ v: 'shop', s: 'orders' }), /Walmart<\/b>[\s\S]*\$/);
   assert.match(await s.go({ v: 'shop', a: 'phcart', name: '4111 1111 1111 1111', qty: '1' }), /card number/);
   assert.match(await s.go({ v: 'shop', s: 'set', a: 'phaddr', first: 'A' }), /Please fill in every line/);
   assert.match(await s.go({ v: 'shop', s: 'set', a: 'phaddr', first: 'A', last: 'B', line1: '1 Main St', city: 'Lakewood', state: 'nj', zip: '08701', phone: '7325550100' }), /Address saved/);
@@ -107,7 +107,7 @@ test('Bank: linked, seen and unlinked inside the phone; nothing can move money',
   await s.go({ v: 'bank', a: 'phbank', do: 'bankcheck' });
   const b = await s.go({ v: 'bank' });
   assert.match(b, /1,200/); assert.match(b, /1234/); assert.doesNotMatch(b, /access-sandbox|<b>\s*<\/b>|Checking <b>/);
-  assert.match(await s.go({ v: 'bank', s: 'act' }), /Evergreen<\/b><span>\$84\.20/);
+  assert.match(await s.go({ v: 'bank', s: 'act' }), /Evergreen<\/b>[\s\S]{0,200}\$84\.20/);
   assert.match(await s.go({ v: 'bank', s: 'spend' }), /This month: \$84\.20/);
   for (const x of ['bills', 'banks']) assert.doesNotMatch(await s.look({ v: 'bank', s: x }), /undefined|NaN|\[object/);
   const id = (await s.go({ v: 'bank', s: 'banks' })).match(/name="do" value="bankdel"><input type="hidden" name="id" value="([^"]+)"/)[1];
@@ -175,7 +175,7 @@ test('Authenticator: the standard codes, saved only encrypted', async () => {
 
 test('Ask: ready answers for the ways people really ask', async () => {
   const s = await signed();
-  assert.match(await s.go({ v: 'help', a: 'phask', q: 'how can i creat an email addrass with out a smartphone' }), /<details open><summary><b>[^<]*email/i);
+  assert.match(await s.go({ v: 'help', a: 'phask', q: 'how can i creat an email addrass with out a smartphone' }), /class="pbub it"><b>[^<]*email/i);
   assert.match(await s.go({ v: 'help', a: 'phask', q: 'how can i scan QR cod' }), /v=qr/);
   assert.equal(howto.spoken('what is the weather'), null);
   for (const [q, , a, v] of howto.LIST) { assert.ok(a.length < 700, q); assert.ok(!v || APPS.some((x) => x.v === v), `${q}: ${v}`); }
@@ -187,13 +187,46 @@ test('Lists, birthdays, spending, learning and the converter', async () => {
   const id = (await s.store.get('ph-lists'))[0].id;
   assert.match(await s.go({ v: 'lists', a: 'phlist', do: 'add', id, t: 'matzah, <i>wine</i>' }), /matzah[\s\S]*&lt;i&gt;wine/);
   const i = (await s.store.get('ph-lists'))[0].items[0].id;
-  assert.match(await s.go({ v: 'lists', a: 'phlist', do: 'tick', id, i }), /class="phdone">matzah/);
-  assert.match(await s.go({ v: 'days', a: 'phday', n: 'Zaidy', kind: 'y', d: '2000-01-12', c: 'h' }), /Yahrzeit: /);
+  assert.match(await s.go({ v: 'lists', a: 'phlist', do: 'tick', id, i }), /phdone">matzah/);
+  assert.match(await s.go({ v: 'days', a: 'phday', n: 'Zaidy', kind: 'y', d: '2000-01-12', c: 'h' }), /Yahrzeit, 2\d years/);
   assert.match(await s.go({ v: 'spend', a: 'phspend', t: 'Groceries', c: '$24.50' }), /\$24\.50/);
   assert.match(await s.go({ v: 'spend', a: 'phspend', t: 'Bad', c: 'abc' }), /how much/);
   await s.go({ v: 'learn', a: 'phlearn', do: 'new', n: 'Berachos', total: '64', unit: 'pages' });
   assert.match(await s.go({ v: 'learn', a: 'phlearn', do: 'done', id: (await s.store.get('ph-learn'))[0].id }), /1 of 64 pages, 63 left/);
-  assert.match(await s.go({ v: 'conv', d: '2027-01-04' }), /25(th)? of Tevet|Tevet/);
+  assert.match(await s.go({ v: 'conv', d: '2027-01-04' }), /Hebrew|centi|data-conv/);
+});
+
+test('Converter: Hebrew dates both ways, and dollars to shekels', async () => {
+  const s = await signed();
+  assert.match(await s.go({ v: 'conv', s: 'heb', d: '2027-01-04' }), /25th of Teves, 5787/);
+  assert.match(await s.go({ v: 'conv', s: 'heb', hn: '15', hm: '1', hy: '5787' }), /Thursday, April 22, 2027/);
+  assert.match(await s.go({ v: 'conv', s: 'heb', hn: '30', hm: '10', hy: '5787' }), /no such day/);
+  assert.match(await s.look({ v: 'conv', s: 'cur' }), /could not be read/);
+});
+
+test('Reminders: a repeating plan, and changing one that is there', async () => {
+  const s = await signed({ env: { DIALDESK_MASTER_KEY: MK } });
+  await s.go({ v: 'rem', a: 'phrem', t: 'Learn', d: '2027-01-04', h: '20:00', r: 'day' });
+  const id = (await s.store.get('ph-rem'))[0].id;
+  assert.match(await s.look({ v: 'rem', s: 'new', i: id }), /value="Learn"/);
+  await s.go({ v: 'rem', a: 'phrem', id, t: 'Learn more', d: '2027-01-04', h: '21:00', r: 'day' });
+  const l = await s.store.get('ph-rem'); assert.equal(l.length, 1); assert.equal(l[0].h, '21:00');
+  assert.match(await s.look({ v: 'rem', a: 'phrem', s: 'new', t: 'Kept words', d: '2027-01-04', h: '' }), /value="Kept words"/, 'a mistake keeps what was typed');
+  await s.go({ v: 'cal', a: 'phevent', t: 'Shiur', d: '2027-01-05', h: '20:30', r: 'week' });
+  assert.match(await s.look({ v: 'cal', d: '2027-01-19' }), /Shiur/);
+  assert.doesNotMatch(await s.look({ v: 'cal', s: 'week', d: '2027-01-01' }), /Shiur/);
+});
+
+test('Spending keeps its budget and kinds; Learning knows how much a day', async () => {
+  const s = await signed();
+  await s.go({ v: 'spend', a: 'phspend', t: 'Gas', c: '40', g: 'Car' }); await s.go({ v: 'spend', a: 'phspend', t: 'Bad kind', c: '1', g: '<b>' });
+  assert.match(await s.go({ v: 'spend', a: 'phbudget', c: '100' }), /Saved/);
+  const b = await s.look({ v: 'spend' }); assert.match(b, /\$59\.00 left/); assert.match(b, /Car<\/b>/);
+  const csv = Buffer.from(/spending\.csv" href="data:text\/csv;base64,([^"]+)/.exec(b)[1], 'base64').toString();
+  assert.match(csv, /"2027-01-04","Gas","Car","40\.00"/);
+  await s.go({ v: 'learn', a: 'phlearn', do: 'new', n: 'Shabbos', total: '20', unit: 'pages', by: '2027-01-13' });
+  await s.go({ v: 'learn', a: 'phlearn', do: 'five', id: (await s.store.get('ph-learn'))[0].id });
+  assert.match(await s.look({ v: 'learn' }), /5 learned this week[\s\S]*2 a day to finish/);
 });
 
 // ---------- reminder calls ----------
@@ -216,10 +249,10 @@ test('no answer: one more ring, then it is listed as missed', async () => {
   await s.go({ v: 'rem', a: 'phrem', t: 'Take out the soup', d: '2027-01-04', h: '10:20' });
   for (let m = 1; m < 60; m++) { s.now.t = NOW + m * 60000; await s.tick(); }
   assert.equal(s.calls.length, 2);
-  assert.match(await s.go({}), /1 reminder you may have missed/);
+  assert.match(await s.go({}), /Missed<\/span><b>1 reminder/);
   assert.match(await s.go({ v: 'rem' }), /Take out the soup/);
   await s.go({ v: 'rem', a: 'phremclear' });
-  assert.doesNotMatch(await s.go({}), /may have missed/);
+  assert.doesNotMatch(await s.go({}), /Missed<\/span>/);
 });
 test('calendar and birthdays ring too; off, Shabbos and the month limit do not', async () => {
   const s = await signed({ env: { DIALDESK_MASTER_KEY: MK } }); await on(s);
@@ -315,4 +348,10 @@ test('by phone: a login code only after the confirmation PIN', () => phone(async
   r = await c.press(PIN);
   if (!r.text.includes(spoken.slice(0, 3).join(', '))) r = await c.press('1');
   assert.ok(r.text.includes(`${spoken.slice(0, 3).join(', ')}. ${spoken.slice(3).join(', ')}.`), r.text);
+}));
+
+test('by phone: a plan that repeats is heard on its next day', () => phone(async (c, store) => {
+  await store.set('ph-cal', [{ id: 'aaaaaaaaaaa1', d: '2026-12-29', h: '20:30', t: 'Shiur', r: 'week' }]);
+  assert.match((await c.sayWords('what is on my calendar tomorrow')).text, /Shiur/);
+  assert.doesNotMatch((await c.sayWords('what is on my calendar on wednesday')).text, /^[^.]*Shiur/);
 }));
