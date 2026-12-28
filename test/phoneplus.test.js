@@ -115,9 +115,8 @@ test('Settings: the wallpaper, big words, the bottom apps, and a copy without se
   assert.match(await s.go({}), /data-size="x"/);
   await s.go({ v: 'set', a: 'phset', do: 'look', wall: '"><script>', size: 'zzz' });
   assert.doesNotMatch(await s.go({}), /"><script>|data-size="zzz"/);
-  await s.go({ v: 'auth', a: 'photp', key: 'JBSWY3DPEHPK3PXP', n: 'Google' });
   const b = await s.go({ v: 'set', s: 'copy' }), f = Buffer.from(/base64,([^"]+)/.exec(b)[1], 'base64').toString();
-  assert.ok(JSON.parse(f).people); assert.doesNotMatch(f, /JBSWY3DP/);
+  assert.ok(JSON.parse(f).people);
 });
 
 test('weather for the app: every hour, the week and warnings, or only the week', async () => {

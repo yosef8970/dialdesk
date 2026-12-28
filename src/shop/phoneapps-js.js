@@ -2,8 +2,64 @@
 // The browser parts of some My phone apps (src/shop/phoneapps.js). Only the
 // pages that need them carry them, each allowed by its own hash
 // (src/shop/web.js). Pictures are read and kept on this computer only.
-/* global document, window, navigator, indexedDB, createImageBitmap, jsQR, location, localStorage, Blob */
-function qrJs() {
+/* global document, window, navigator, indexedDB, createImageBitmap, jsQR, location, localStorage, Blob, CustomEvent, URLSearchParams, globalThis */
+// Login codes, like an authenticator app (RFC 6238). Everything stays on
+// this computer. A setup key is kept as a browser key that can make codes
+// but can never be read out again, not even by this page.
+function otpJs() {
+  var C = (typeof window === 'undefined' ? globalThis : window).crypto;
+  var ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', bad = function (t) { return { bad: t }; };
+  var bytes = function (s) { var b = 0, n = 0, o = []; for (var i = 0; i < s.length; i++) { n = (n << 5) | ABC.indexOf(s[i]); b += 5; if (b >= 8) { b -= 8; o.push((n >> b) & 255); n &= (1 << b) - 1; } } return new Uint8Array(o); };
+  var clean = function (v) { return String(v || '').toUpperCase().replace(/[\s-]/g, '').replace(/=+$/, ''); }, good = function (k) { return /^[A-Z2-7]{16,128}$/.test(k); };
+  var tidy = function (n) { return String(n || '').replace(/\s+/g, ' ').trim().slice(0, 40); };
+  var read = function (v, name) {
+    var t = String(v || '').trim(), s;
+    if (/^otpauth-migration:/i.test(t)) return bad('That is an export from another authenticator app. Please add each account from its own website instead.');
+    if (!/^otpauth:/i.test(t)) {
+      s = clean(t);
+      if (!good(s)) return bad('That setup key does not look right. It is usually 16 to 32 letters and numbers.');
+      return tidy(name) ? { n: tidy(name), s: s, a: 'SHA-1', g: 6, p: 30 } : bad('Please type a name, like Google.');
+    }
+    var m = /^otpauth:\/\/([^/?#]+)\/?([^?#]*)\??([^#]*)/i.exec(t);
+    if (!m) return bad('That code could not be read.');
+    if (m[1].toLowerCase() !== 'totp') return bad('That kind of code is not supported. Choose "authenticator app" on the website.');
+    var q = new URLSearchParams(m[3]), a = { SHA1: 'SHA-1', SHA256: 'SHA-256', SHA512: 'SHA-512' }[(q.get('algorithm') || 'SHA1').toUpperCase().replace('-', '')], g = Number(q.get('digits') || 6), p = Number(q.get('period') || 30), label = '';
+    s = clean(q.get('secret'));
+    if (!good(s) || !a || [6, 7, 8].indexOf(g) < 0 || !(p >= 15 && p <= 120)) return bad('That code could not be read.');
+    try { label = decodeURIComponent(m[2]); } catch (e) { label = ''; }
+    var i = label.indexOf(':'), n = tidy(name) || tidy([q.get('issuer') || label.slice(0, Math.max(0, i)), label.slice(i + 1)].join(' '));
+    return n ? { n: n, s: s, a: a, g: g, p: p } : bad('Please type a name, like Google.');
+  };
+  var key = function (x) { return C.subtle.importKey('raw', bytes(x.s), { name: 'HMAC', hash: x.a }, false, ['sign']); };
+  var code = function (x, ms) {
+    var d = new DataView(new ArrayBuffer(8)), c = Math.floor(ms / 1000 / x.p); d.setUint32(0, Math.floor(c / 4294967296)); d.setUint32(4, c >>> 0);
+    return C.subtle.sign('HMAC', x.key, d.buffer).then(function (r) { var h = new DataView(r), o = h.getUint8(h.byteLength - 1) & 15; return ('00000000' + (h.getUint32(o) & 0x7fffffff) % Math.pow(10, x.g)).slice(-x.g); });
+  };
+  var db = function (mode, run) {
+    return new Promise(function (yes, no) {
+      var o = indexedDB.open('dialjet-codes', 1);
+      o.onupgradeneeded = function () { o.result.createObjectStore('k', { keyPath: 'id', autoIncrement: true }); };
+      o.onerror = o.onblocked = no;
+      o.onsuccess = function () { var t = o.result.transaction('k', mode), r = run(t.objectStore('k')); t.oncomplete = function () { o.result.close(); yes(r.result); }; t.onerror = t.onabort = function () { o.result.close(); no(t.error || {}); }; };
+    });
+  };
+  var all = function () { return db('readonly', function (s) { return s.getAll(); }); };
+  var add = function (text, name) {
+    var x = read(text, name), stop = function (t) { return Promise.reject({ say: t }); };
+    if (x.bad) return stop(x.bad);
+    return Promise.all([all(), key(x)]).then(function (r) {
+      var y = { n: x.n, a: x.a, g: x.g, p: x.p, key: r[1] };
+      if (r[0].length >= 60) return stop('This list is full. Delete one first.');
+      // The same key makes the same code.
+      return Promise.all([code(y, 1e12)].concat(r[0].map(function (z) { return z.p === y.p && z.g === y.g ? code(z, 1e12) : ''; }))).then(function (c) {
+        if (c.indexOf(c[0], 1) > 0) return stop('That one is already here.');
+        return db('readwrite', function (s) { return s.add(y); }).then(function () { return x.n; });
+      });
+    });
+  };
+  return { read: read, key: key, code: code, all: all, add: add, del: function (id) { return db('readwrite', function (s) { return s.delete(id); }); } };
+}
+function qrJs(otp) {
   document.querySelectorAll('[data-qr]').forEach(function (box) {
     var $ = function (q) { return box.querySelector(q); };
     var msg = $('[data-qr-msg]'), out = $('[data-qr-out]'), add = box.hasAttribute('data-otp-add'), stream = null;
@@ -44,12 +100,12 @@ function qrJs() {
       if (old && !again && !/^otpauth/i.test(t) && !/^WIFI:/i.test(t)) { had = [t].concat(had.filter(function (x) { return x !== t; })).slice(0, 10); keepOld(); drawOld(); }
       if (add) {
         if (!/^otpauth:/i.test(t)) { say(/^otpauth-migration:/i.test(t) ? 'That is an export from another app. Please add each account from its own website.' : 'That is a different kind of code, not a login code.'); return; }
-        $('form [name=key]').value = t; say('Got it. Adding...'); $('form').submit(); return;
+        say(''); box.closest('[data-auth]').dispatchEvent(new CustomEvent('dj-otp', { detail: t })); return;
       }
-      var k = kindOf(t), open = $('[data-qr-open]'), form = $('form.photpadd'), otp = /^otpauth:/i.test(t);
+      var k = kindOf(t), open = $('[data-qr-open]'), form = $('[data-qr-otp]'), isOtp = /^otpauth:/i.test(t);
       say(''); out.hidden = false; $('[data-qr-kind]').textContent = k[0]; $('[data-qr-text]').textContent = k[1];
-      $('[data-qr-copy]').hidden = otp; $('[data-qr-copy]').onclick = function () { navigator.clipboard.writeText(k[1]).then(function () { say('Copied.'); }, function () { say('Mark the words and copy them.'); }); };
-      form.hidden = !otp; if (otp) form.querySelector('[name=key]').value = t;
+      $('[data-qr-copy]').hidden = isOtp; $('[data-qr-copy]').onclick = function () { navigator.clipboard.writeText(k[1]).then(function () { say('Copied.'); }, function () { say('Mark the words and copy them.'); }); };
+      form.hidden = !isOtp; form.querySelector('button').onclick = function () { otp.add(t, '').then(function (n) { form.hidden = true; say('Added ' + n + '. Open Authenticator to see its code.'); }, function (e) { say(e.say || 'It could not be saved in this browser.'); }); };
       open.hidden = true;
       if (/^https?:\/\//i.test(t)) {
         var u = null; try { u = new URL(t); } catch (e) { u = null; }
@@ -83,24 +139,51 @@ function qrJs() {
       }).catch(function () { say('The camera could not be used. Choose a picture instead.'); });
     });
   });
-  var otps = document.querySelector('[data-otps]');
-  if (otps) {
-    otps.addEventListener('click', function (e) { var b = e.target.closest('[data-otp-copy]'); if (!b) return; var c = b.closest('li').querySelector('[data-otp]').textContent.replace(/\s/g, ''), done = function (w) { b.textContent = w; setTimeout(function () { b.textContent = 'Copy'; }, 2000); }; try { navigator.clipboard.writeText(c).then(function () { done('Copied'); }, function () { done('Not copied'); }); } catch (x) { done('Not copied'); } });
-    // Timed by the website's clock, so a computer with a wrong clock is fine.
-    var off = Number(otps.getAttribute('data-now')) - Date.now();
-    var turn = 0, tickOtp = function () {
-      var n = Date.now() + off, done = false;
-      otps.querySelectorAll('[data-otp]').forEach(function (o) {
-        var end = Number(o.getAttribute('data-end')), p = Number(o.getAttribute('data-p')), left = end - n;
-        if (left <= 0) { o.textContent = o.getAttribute('data-next'); left += p; }
-        if (left <= 0) { done = true; o.textContent = '- - -'; }
-        o.parentNode.querySelector('[data-left]').textContent = 'New code in ' + Math.max(0, Math.ceil(left / 1000)) + ' seconds';
-        var cd = o.closest('li').querySelector('[data-cd]'); if (cd) { cd.setAttribute('stroke-dasharray', Math.max(0, left / p * 100).toFixed(1) + ' 100'); cd.parentNode.setAttribute('class', left < 6000 ? 'cd low' : 'cd'); }
+  var au = document.querySelector('[data-auth]');
+  if (!au) return;
+  var A = function (q) { return au.querySelector(q); }, list = A('[data-au-list]'), rows = [], turn = 0;
+  // Timed by the website's clock, so a computer with a wrong clock is fine.
+  var off = Number(au.getAttribute('data-now')) - Date.now(), tell = function (t) { A('[data-au-msg]').textContent = t; };
+  var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  var split = function (c) { return c.length === 6 ? c.slice(0, 3) + ' ' + c.slice(3) : c; };
+  var draw = function () {
+    otp.all().then(function (l) {
+      l.sort(function (a, b) { return a.n.localeCompare(b.n); }); list.textContent = ''; rows = [];
+      A('[data-au-first]').hidden = !!l.length; A('[data-au-find]').hidden = l.length < 5;
+      if (!l.length) A('[data-au-new]').open = true;
+      l.forEach(function (x) {
+        var li = el('li'), box = el('div', 'potp'), mid = el('span'), code = el('output', 'phcode', '- - -'), left = el('span', 'muted'), side = el('span', 'pside'), copy = el('button', 'ghost small', 'Copy'), ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), cs = [0, 1].map(function () { var c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', '60'); c.setAttribute('cy', '60'); c.setAttribute('r', '50'); svg.appendChild(c); return c; });
+        svg.setAttribute('viewBox', '0 0 120 120'); svg.setAttribute('class', 'cd'); svg.setAttribute('aria-hidden', 'true'); cs[1].setAttribute('pathLength', '100');
+        li.setAttribute('data-name', x.n.toLowerCase());
+        copy.type = 'button'; copy.setAttribute('aria-label', 'Copy the code for ' + x.n);
+        copy.onclick = function () { var done = function (w) { copy.textContent = w; setTimeout(function () { copy.textContent = 'Copy'; }, 2000); }; try { navigator.clipboard.writeText(code.textContent.replace(/\s/g, '')).then(function () { done('Copied'); }, function () { done('Not copied'); }); } catch (e) { done('Not copied'); } };
+        mid.appendChild(el('b', '', x.n)); mid.appendChild(el('br')); mid.appendChild(code); mid.appendChild(el('br')); mid.appendChild(left);
+        side.appendChild(svg); side.appendChild(copy);
+        box.appendChild(el('span', 'pdot', x.n.charAt(0).toUpperCase())); box.appendChild(mid); box.appendChild(side); li.appendChild(box);
+        var d = el('details'), lab = el('label', 'chk'), chk = el('input'), del = el('button', 'ghost small', 'Delete ' + x.n);
+        chk.type = 'checkbox'; del.type = 'button'; lab.appendChild(chk); lab.appendChild(document.createTextNode(' I turned off 2-step login on that website, or I have another way in'));
+        del.onclick = function () { if (!chk.checked) { tell('Please check the box first.'); return; } otp.del(x.id).then(function () { tell('Deleted.'); draw(); }); };
+        d.appendChild(el('summary', '', 'Delete')); d.appendChild(lab); d.appendChild(del); li.appendChild(d); list.appendChild(li);
+        rows.push({ x: x, code: code, left: left, svg: svg, ring: cs[1], at: -1 });
       });
-      if (done && document.visibilityState === 'visible') { clearInterval(turn); location.href = location.pathname + '?p=apps&v=auth'; }
-    };
-    turn = setInterval(tickOtp, 500); tickOtp();
-  }
+      clearInterval(turn); turn = setInterval(step, 500); step();
+    }).catch(function () { tell('This browser does not keep login codes. A private window may be the reason.'); });
+  };
+  var step = function () {
+    rows.forEach(function (r) {
+      var p = r.x.p * 1000, now = Date.now() + off, n = Math.floor(now / p), left = (n + 1) * p - now;
+      if (n !== r.at) { r.at = n; otp.code(r.x, now).then(function (c) { if (r.at === n) r.code.textContent = split(c); }, function () { r.code.textContent = '- - -'; }); }
+      r.left.textContent = 'New code in ' + Math.ceil(left / 1000) + ' seconds';
+      r.ring.setAttribute('stroke-dasharray', (left / p * 100).toFixed(1) + ' 100'); r.svg.setAttribute('class', left < 6000 ? 'cd low' : 'cd');
+    });
+  };
+  var added = function (text, name) {
+    otp.add(text, name).then(function (n) { A('[data-au-key]').value = A('[data-au-name]').value = ''; A('[data-qr-msg]').textContent = ''; A('[data-au-new]').open = false; tell('Added ' + n + '. Now type its code on the other website to finish.'); draw(); }, function (e) { tell(''); A('[data-qr-msg]').textContent = e.say || 'It could not be saved in this browser.'; });
+  };
+  au.addEventListener('dj-otp', function (e) { added(e.detail, ''); });
+  A('[data-au-add]').onclick = function () { added(A('[data-au-key]').value, A('[data-au-name]').value); };
+  A('[data-au-find] input').oninput = function () { var q = this.value.toLowerCase().trim(); list.querySelectorAll('li').forEach(function (li) { li.hidden = li.getAttribute('data-name').indexOf(q) < 0; }); };
+  draw();
 }
 function moreJs() {
   document.querySelectorAll('[data-photos]').forEach(function (box) {
@@ -330,7 +413,7 @@ function audioJs() {
   });
 }
 const AUDIO = `(${audioJs.toString()})();`;
-const QR = `(${qrJs.toString()})();`;
+const QR = `(${qrJs.toString()})((${otpJs.toString()})());`;
 const MORE = `(${moreJs.toString()})();`;
 const LIB = require('../vendor/jsqr');
-module.exports = { QR, MORE, LIB, tags: { qr: `<script>${LIB}</script><script>${QR}</script>`, more: `<script>${MORE}</script>`, audio: `<script>${AUDIO}</script>` }, scripts: [LIB, QR, MORE, AUDIO] };
+module.exports = { otpJs, QR, MORE, LIB, tags: { qr: `<script>${LIB}</script><script>${QR}</script>`, more: `<script>${MORE}</script>`, audio: `<script>${AUDIO}</script>` }, scripts: [LIB, QR, MORE, AUDIO] };

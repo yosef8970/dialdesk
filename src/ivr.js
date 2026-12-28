@@ -78,7 +78,7 @@ function createIvr(deps) {
   }
   // Actions that send, order, or move something: "1" on these screens asks
   // for the confirmation PIN, unless it was entered in the last 5 minutes.
-  const STEP_UP = /^(obq|lok|mlok|fwdok|rconf|shc|payok|srmok)$/;
+  const STEP_UP = /^(lok|mlok|fwdok|rconf|shc|payok|srmok)$/;
   const stepUpHash = cfg.stepUpHash || cfg.pinHash;
   const SU_KEY = (s) => 'su:' + s.c;
 
@@ -5326,7 +5326,7 @@ function createIvr(deps) {
       case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayWhat(s, opt.help ? 'Help. ' : '');
       case 'td': return todayMenu(s, opt.help ? 'Help. ' : '');
-      case 'obc': case 'obh': case 'obd': case 'obr': case 'obx': case 'obs': case 'obk': case 'obt': case 'obf': case 'obn': case 'obl': case 'obo': case 'oby': case 'obw': case 'obp': case 'oba': case 'obg': case 'obe': case 'obi': case 'obz': case 'obj': case 'obq': return organizer.render(s, opt);
+      case 'obc': case 'obh': case 'obd': case 'obr': case 'obx': case 'obs': case 'obk': case 'obt': case 'obf': case 'obn': case 'obl': case 'obo': case 'oby': case 'obw': case 'obp': case 'oba': case 'obg': case 'obe': case 'obi': case 'obz': return organizer.render(s, opt);
       case 'tdn': case 'tdload': return todayMenu(s);
       case 'tdm': return marketsSay(s, opt.help ? 'Help. ' : '');
       case 'tdsq': return stockAsk(s, opt.help ? 'Help. Say the name of a company or fund, and hear its stock price. ' : '');

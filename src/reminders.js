@@ -10,6 +10,9 @@
 // read one small item and stop, so they cost next to nothing.
 // Each call is about 2 cents. No answer: it rings once more. Never on
 // Shabbos or Yom Tov. The call only speaks; it takes no keys.
+// From 11 PM to 7 AM only a time the owner set himself rings (a wake-up
+// call); all the others are said earlier or at 7. It rings only the owner's
+// own phones: a trusted number, or one that called and signed in.
 // Logs hold no words, names or phone numbers.
 const crypto = require('crypto');
 const Z = require('./zmanim');
@@ -24,6 +27,7 @@ const ST = 'remst';         // what was called and what was missed
 const NEXT = 'remnext';     // { on, at, calc, hb, v }: when to look again
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const SOON = 10 * MIN, RECALC = 6 * HOUR, RETRY = 3 * MIN, MAIL_EVERY = 30 * MIN;
+const NIGHT = 23, MORNING = 7;
 const MAX_DAY = 12;
 const MAXES = [30, 60, 100];
 const LEADS = [0, 10, 30, 60, 120];
@@ -64,11 +68,11 @@ async function settings(store) {
   const v = (store && await store.get(SET).catch(() => null)) || {};
   const num = (n) => (/^\+1\d{10}$/.test(n || '') ? n : '');
   return {
-    on: v.on === true, to: num(v.to), from: num(v.from),
+    on: v.on === true, to: num(v.to), from: num(v.from), mine: num(v.mine),
     lead: LEADS.includes(v.lead) ? v.lead : 30,
     cal: v.cal !== false, days: v.days !== false,
     shab: [0, 2, 3].includes(v.shab) ? v.shab : 0,
-    max: MAXES.includes(v.max) ? v.max : 60,
+    max: MAXES.includes(v.max) ? v.max : 30,
     mail: (Array.isArray(v.mail) ? v.mail : []).filter((x) => x && x.e && x.n).slice(0, 5),
     t: Number(v.t) || 0,
   };
@@ -76,11 +80,20 @@ async function settings(store) {
 async function save(store, s, now = Date.now()) {
   // Turned on just now: what was due before that does not ring late.
   if (s.on && !(await settings(store)).on) await store.set(ST, { ...((await store.get(ST)) || {}), last: now, open: [] });
-  await store.set(SET, { on: !!s.on, to: s.to || '', from: s.from || '', lead: s.lead, cal: !!s.cal, days: !!s.days, shab: s.shab, max: s.max, mail: s.mail || [], t: s.t || now });
+  await store.set(SET, { on: !!s.on, to: s.to || '', from: s.from || '', mine: s.mine || '', lead: s.lead, cal: !!s.cal, days: !!s.days, shab: s.shab, max: s.max, mail: s.mail || [], t: s.t || now });
   await touch(store);
 }
 // A phone number that may be rung, or ''.
 function goodNumber(v) { const n = calls.usNumber(v); return n && !decency.badNumber(n.slice(2)) ? n : ''; }
+// The owner's own phones: the trusted numbers (Security), and the one that
+// signed in by phone and turned the calls on.
+async function owned(store, env, set) {
+  const { norm, parseAllow } = require('./security');
+  const sec = (await store.get('security').catch(() => null)) || {};
+  const all = [set.mine, ...(Array.isArray(sec.trusted) ? sec.trusted : []), ...parseAllow(env || '')];
+  return [...new Set(all.map((x) => goodNumber(norm(x))).filter(Boolean))];
+}
+const NOT_MINE = 'Dialjet rings only your own phone. Call Dialjet from that phone, press 5, 3, 4, then 3, or add it to your trusted numbers on the Security page.';
 // Something changed: look again at the next check.
 async function touch(store) {
   const n = (await store.get(NEXT).catch(() => null)) || {};
@@ -146,6 +159,14 @@ function due({ rem = [], cal = [], days = [], set, home, tz }, from, to) {
   }
   // A day that falls on Shabbos or Yom Tov is said on the last day before it.
   const shift = (d, t) => { for (let k = 0; k < 4; k++) { const u = k ? at(plus(d, -k), '10:00', tz) : t; if (!rest(u)) return u; } return NaN; };
+  // At night: a plan before 7 is said the evening before, others at 7.
+  const night = (t, own) => {
+    const h = Number(new Date(t).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: tz })) % 24, d0 = dayOf(t, tz);
+    if (h >= NIGHT) return at(d0, '22:50', tz);
+    if (h >= MORNING) return t;
+    const seven = at(d0, '07:00', tz);
+    return own && own <= seven ? at(plus(d0, -1), '21:00', tz) : seven;
+  };
   const when = (t, d) => { const n = dayOf(t, tz); return n === d ? '' : plus(n, 1) === d ? 'Tomorrow, ' : `On ${weekday(d)}, `; };
   if (set.cal) {
     for (const e of cal) {
@@ -153,7 +174,7 @@ function due({ rem = [], cal = [], days = [], set, home, tz }, from, to) {
       for (const d of span) {
         if (!rings(e, d)) continue;
         const own = okTime(e.h) ? at(d, e.h, tz) : 0;
-        const t = shift(d, own ? own - set.lead * MIN : at(d, '09:00', tz));
+        const t = shift(d, own ? night(own - set.lead * MIN, own) : at(d, '09:00', tz));
         if (!(t > from && t <= to)) continue;
         const w = when(t, d);
         // A plan of every day that was moved off Shabbos: its own day says it.
@@ -253,7 +274,7 @@ async function tick({ env, store, gmail = () => null, fetchImpl = fetch, now = (
     return { r: 'wait', soon: nx.at - t <= SOON };
   }
   const set = await settings(store);
-  if (!set.on || !set.to) { await store.set(NEXT, { ...nx, on: 0 }); return { r: 'off' }; }
+  if (!set.on || !set.to || !(await owned(store, env.DIALDESK_TRUSTED_CALLERS, set)).includes(set.to)) { await store.set(NEXT, { ...nx, on: 0 }); return { r: 'off' }; }
   const st = (await store.get(ST)) || {};
   const data = await load(store, set);
   const from = Math.max(Number(st.last) || t - MIN, t - 2 * HOUR);
@@ -262,11 +283,16 @@ async function tick({ env, store, gmail = () => null, fetchImpl = fetch, now = (
   let r = 'none';
   const resting = calls.restDay(t, data.home);
   const words = [];
+  const hr = Number(new Date(t).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: data.tz })) % 24, dark = hr >= NIGHT || hr < MORNING;
+  let mineNow = false;
   for (const x of due(data, from, t)) {
     // Each one is claimed once, even if two timers look at the same moment.
     const id = crypto.createHash('sha256').update(x.key).digest('hex').slice(0, 24);
     if (!(await store.add('remf:' + id, { t }, 3 * 24 * 3600))) continue;
     if (t > x.by || resting) { if (x.own) missed(x.text); continue; }
+    // A late timer never rings at night for what the owner did not set.
+    if (dark && !x.own) { missed(x.text); continue; }
+    if (x.own) mineNow = true;
     words.push(x.text);
   }
   // A call that was not answered rings once more.
@@ -276,11 +302,11 @@ async function tick({ env, store, gmail = () => null, fetchImpl = fetch, now = (
     const s = c.sid ? await status({ env, fetchImpl, sid: c.sid }).catch(() => 'unknown') : 'failed';
     if (/^(queued|initiated|ringing|in-progress)$/.test(s) && t - c.at < 15 * MIN) { open.push(c); continue; }
     if (!/^(no-answer|busy|failed|canceled)$/.test(s)) continue;
-    if (c.again || resting || t - c.at > HOUR) { missed(c.text); continue; }
+    if (c.again || resting || (dark && !c.own) || t - c.at > HOUR) { missed(c.text); continue; }
     if (!(await store.add('remf:' + (c.sid || crypto.createHash('sha256').update(c.at + c.text).digest('hex').slice(0, 24)), { t }, 24 * 3600))) continue;
     const out = await callNow({ env, store, set, st, fetchImpl, t, tz: data.tz, text: c.text, log });
     r = out.ok ? 'called' : out.why;
-    if (out.ok) open.push({ sid: out.sid, at: t, text: c.text, again: 1 }); else missed(c.text);
+    if (out.ok) open.push({ sid: out.sid, at: t, text: c.text, again: 1, own: c.own }); else missed(c.text);
   }
   // New email from the people the owner chose, by day only.
   let mailNext = Infinity;
@@ -307,7 +333,7 @@ async function tick({ env, store, gmail = () => null, fetchImpl = fetch, now = (
     const text = words.length === 1 ? words[0] : words.slice(0, 5).map((w, i) => `${i + 1}. ${w}`).join(' ') + (words.length > 5 ? ` And ${words.length - 5} more. Call Dialjet to hear your reminders.` : '');
     const out = await callNow({ env, store, set, st, fetchImpl, t, tz: data.tz, text, log });
     r = out.ok ? 'called' : out.why;
-    if (out.ok || out.why === 'not-placed') open.push({ sid: out.sid || '', at: t, text: text.slice(0, 600) }); else words.forEach(missed);
+    if (out.ok || out.why === 'not-placed') open.push({ sid: out.sid || '', at: t, text: text.slice(0, 600), own: mineNow ? 1 : 0 }); else words.forEach(missed);
   }
   const later = due(data, t, t + RECALC)[0];
   const next = Math.min(later ? later.at : Infinity, ...open.map((c) => Math.max(t + MIN, c.at + RETRY)), mailNext, t + RECALC);
@@ -326,6 +352,7 @@ function upcoming(rem, where, now) {
 }
 async function test({ env, store, fetchImpl, now, log = () => {} }) {
   const set = await settings(store);
+  if (set.to && !(await owned(store, env.DIALDESK_TRUSTED_CALLERS, set)).includes(set.to)) return NOT_MINE;
   if (!set.on || !set.to) return 'Please turn on reminder calls and save your phone number first.';
   const t = now();
   const { home, tz } = await place(store);
@@ -335,4 +362,4 @@ async function test({ env, store, fetchImpl, now, log = () => {} }) {
   await store.set(ST, st);
   return out.ok ? 'Your phone should ring in a few seconds.' : /limit/.test(out.why) ? 'You reached the most calls you allow.' : 'The call could not be placed right now. Please try again in a minute.';
 }
-module.exports = { KEY, SET, ST, NEXT, MAXES, LEADS, REPEATS, KIND, settings, save, touch, goodNumber, nextSpecial, rings, due, check, place, at, dayOf, plus, tick, test, used, missedList, clearMissed, upcoming, okDay, okTime };
+module.exports = { KEY, SET, ST, NEXT, MAXES, LEADS, REPEATS, KIND, settings, save, touch, goodNumber, owned, NOT_MINE, nextSpecial, rings, due, check, place, at, dayOf, plus, tick, test, used, missedList, clearMissed, upcoming, okDay, okTime };

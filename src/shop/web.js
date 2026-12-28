@@ -115,6 +115,7 @@ const acctLib = require('../connectors/plaid/accounts');
     return {
       store, now, log, mail: mailClient(), cart, sealed: !!env.DIALDESK_MASTER_KEY,
       today: require('../today').createToday({ fetchImpl, store, now, log }),
+      trusted: String(env.DIALDESK_TRUSTED_CALLERS || ''),
       ring: () => require('../reminders').test({ env, store, fetchImpl, now, log }),
       ask: aiKey ? (q) => require('../ask').ask(q, { apiKey: aiKey, serpKey, fetchImpl, place: z ? `${z.city} ${z.state}` : '', now: now(), timeoutMs: 8000, about: PHONE_ABOUT }) : null,
       bank: {

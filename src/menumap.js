@@ -33,7 +33,6 @@ const PATHS = {
   todo: [['5', '4'], 'your to-do list'],
   notes: [['5', '5'], 'your notes'],
   reminders: [['5', '3', '4'], 'reminder calls'],
-  codes: [['5', '5', '3'], 'a login code', 'optional'],
   minyan: [['6'], 'Minyan and zmanim'],
   zmanim: [['6', '5'], 'zmanim'],
   money: [['7'], 'Money'],

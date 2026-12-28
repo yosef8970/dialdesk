@@ -1,7 +1,7 @@
 'use strict';
 // The owner's calendar, to-do list, notes and contacts by phone (MENUS.md:
-// 5, then 3, 4 or 5; and 4, 4, then 3), with reminder calls (5, 3, 4) and
-// login codes (5, 5, 3). The same saved things as My phone
+// 5, then 3, 4 or 5; and 4, 4, then 3), with reminder calls (5, 3, 4). The
+// same saved things as My phone
 // on the website (src/shop/myphone.js), which also does every save, so both
 // sides keep the same rules. A new one is read back and saved only after 1.
 // What is said here is never put in a web address or a log.
@@ -13,7 +13,6 @@ const decency = require('./decency');
 const heard = require('./heard');
 const calls = require('./alertcalls');
 const R = require('./reminders');
-const totp = require('./totp');
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -147,7 +146,7 @@ function understand(speech, today) {
   if ((m = /^(?:set (?:up )?an? )?(?:reminder|remind me)(?: call)?(?: (?:to|about|that|for))?\b\s*(.*)$/i.exec(said)) || (m = /^(?:set|add|make|create|give me|new)(?: me)? (?:an? )?(?:new )?reminder(?: call)?(?: (?:to|about|that|for))?\b\s*(.*)$/i.exec(said))) return { k: 'r', add: m[1] };
   if ((m = /^(?:wake me(?: up)?|(?:set (?:up )?an? |i need an? |give me an? )?(?:alarm(?: clock)?|wake[ -]?up call))(?: (?:for))?\b\s*(.*)$/i.exec(said))) return { k: 'r', wake: 1, add: m[1] };
   if (/^(?:(?:whats|what are|read|hear|open|check|list|show|do i have any|turn on|turn off|remove|delete|cancel|change)(?: me)? )?(?:all )?(?:my |the )?(?:reminders?|reminder calls?|alarms?|wake[ -]?up calls?)$/.test(t)) return { k: 'r' };
-  // Login codes, like an authenticator app
+  // Login codes: never by phone, only on the website
   if ((m = /^(?:(?:whats|what is|tell me|read|hear|get|give me|i need)(?: me)? )?(?:my |the |a )?(?:login|log in|sign in|authenticator|two step|2 step) codes?(?: (?:for|of|from) (.+))?$/.exec(t)) || (m = /^(?:(?:whats|what is|tell me|read|hear|get|give me|i need)(?: me)? )?(?:my |the )(.+?) (?:login|log in|sign in|authenticator) code$/.exec(t))) return { k: 'a', name: m[1] || '' };
   // Notes
   if ((m = /^(?:take|make|add|save|write|new|leave)(?: down)?(?: me)? ?(?:an? |a new )?note\b(?: that says| that| saying| to self)?\s*(.*)$/i.exec(said))) return { k: 'n', add: m[1] };
@@ -257,19 +256,8 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
     if (set.on && set.to) return menu(at(s, 'obz'), `${pre}To turn reminder calls off, press 1. To leave them on, press star.`);
     const mine = R.goodNumber(from);
     if (!mine) return reminders(s, `${pre}I cannot see which phone you are calling from. Please turn reminder calls on from your website, in My phone, Reminders. `);
-    return menu(at(s, 'obz'), `${pre}To ring this phone, ending in ${calls.said4(mine)}, when a reminder is due, press 1. Each call costs about 2 cents. It never rings on Shabbos or Yom Tov. To leave it off, press star.`);
+    return menu(at(s, 'obz'), `${pre}To ring this phone, ending in ${calls.said4(mine)}, when a reminder is due, press 1. Each call costs about 2 cents. It never rings on Shabbos or Yom Tov, and at night only for a time that you set yourself. To leave it off, press star.`);
   }
-  // ---------- login codes (src/totp.js) ----------
-  async function codes(s, name = '', pre = '') {
-    const l = (await totp.list(store)).sort((a, b) => a.n.localeCompare(b.n));
-    if (!l.length) return notes(s, `${pre}No login codes are saved. Add them on your website, in My phone, Authenticator. `);
-    const q = String(name).toLowerCase().trim();
-    const hit = q && (l.find((x) => x.n.toLowerCase().includes(q)) || heard.matchName(q, l, (x) => x.n));
-    if (hit || l.length === 1) return codeAsk(s, hit || l[0], pre);
-    return menu({ ...s, s: 'obj', oi: undefined }, `${pre}Your login codes. ${numbered(l.map((x) => x.n), s.op || 0, ' Press its number.')}`);
-  }
-  // Key 1 here asks for the confirmation PIN first (STEP_UP, src/ivr.js).
-  const codeAsk = (s, x, pre = '') => menu(at(s, 'obq', { oi: x.id }), `${pre}The login code for ${x.n}. To hear it, press 1. To go back, press star. Never tell a code to someone who called you.`);
   const askNew = (s, k, pre = '') => menu(at(s, 'obs', { ok: k }), pre + ASK[k], { ...SAY, long: true });
   async function heardNew(s, k, speech, wake = false) {
     const text = String(speech || '').replace(/\s+/g, ' ').trim();
@@ -322,7 +310,7 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
   // ---------- notes ----------
   async function notes(s, pre = '') {
     const l = await noteRows();
-    return menu(at(s, 'obn'), `${pre}Your notes. ${l.length ? `You have ${l.length} note${l.length === 1 ? '' : 's'}.` : 'You have no notes.'} To hear them, press 1. To add a note, press 2. ${(await totp.list(store).catch(() => [])).length ? 'For a login code, press 3. ' : ''}To go back, press star.`);
+    return menu(at(s, 'obn'), `${pre}Your notes. ${l.length ? `You have ${l.length} note${l.length === 1 ? '' : 's'}.` : 'You have no notes.'} To hear them, press 1. To add a note, press 2. To go back, press star.`);
   }
   async function noteList(s, pre = '') {
     const l = await noteRows();
@@ -428,7 +416,6 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
         if (k === '*') return today(s);
         if (k === '1') return noteList(at(s, 'obl'));
         if (k === '2') return askNew(s, 'n');
-        if (k === '3' && (await totp.list(store)).length) return codes(at(s, 'obj'));
         return notes(s, NO);
       case 'obl': {
         if (k === '*') return notes(s);
@@ -489,28 +476,9 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
         const mine = R.goodNumber(from);
         const turnOn = !(set.on && set.to);
         if (turnOn && !mine) return callsAsk(s, from);
-        await R.save(store, { ...set, on: turnOn, to: turnOn ? mine : set.to }, now());
+        await R.save(store, { ...set, on: turnOn, to: turnOn ? mine : set.to, mine: turnOn ? mine : set.mine }, now());
         log('reminder-set', { on: turnOn });
         return reminders(s, turnOn ? 'Reminder calls are on. ' : 'Reminder calls are off. ');
-      }
-      case 'obj': {
-        if (k === '*') return notes(s);
-        const l = (await totp.list(store)).sort((a, b) => a.n.localeCompare(b.n));
-        if (k === '9') return codes({ ...s, op: nextPage(s, l) });
-        const x = pick(s, k, l);
-        return x ? codeAsk(s, x) : codes(s, speech, speech ? '' : NO);
-      }
-      case 'obq': {
-        if (k === '*') return codes(at(s, 'obj'));
-        const x = (await totp.list(store)).find((y) => y.id === s.oi);
-        if (!x) return codes(at(s, 'obj'));
-        if (k !== '1') return codeAsk(s, x, NO);
-        // Close to its end, the next code is read: there is time to type it.
-        const p = (x.p || 30) * 1000, left = p - (now() % p);
-        const c = totp.code(x, left < 14000 ? now() + p : now()).split('');
-        const say = `${c.slice(0, 3).join(', ')}. ${c.slice(3).join(', ')}.`;
-        log('organizer', { step: 'code' });
-        return menu(at(s, 'obq', { oi: x.id }), `${say} Again: ${say} For a new code, press 1. To go back, press star.`);
       }
       default: return today(s);
     }
@@ -537,8 +505,6 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
       case 'obe': return remindList(s, h);
       case 'obi': return menu(s, `${h}To remove it, press 1. To keep it, press star.`);
       case 'obz': return menu(s, `${h}To say yes, press 1. To leave it as it is, press star.`);
-      case 'obj': return codes(s, '', h);
-      case 'obq': { const x = (await totp.list(store)).find((y) => y.id === s.oi); return x ? codeAsk(s, x, h) : notes(s, h); }
       case 'obx': return menu(s, `${h}To remove it, press 1. To keep it, press star.`);
       case 'oby': return menu(s, `${h}To delete it, press 1. To keep it, press star.`);
       default: return today(s);
@@ -554,7 +520,7 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
     const it = understand(speech, t);
     if (!it) return null;
     log('say', { do: 'organizer', kind: it.k });
-    if (it.k === 'a') return codes(at(s, 'obj'), it.name);
+    if (it.k === 'a') return today(s, 'Dialjet never says login codes by phone. They are on your website, in My phone, Authenticator. ');
     if (it.k === 'r' && it.wake && !it.add.trim()) { await store.set(PEND(s), { k: 'r', t: 'Good morning. This is your wake-up call', d: '', h: '', r: '' }, 900); return askTime(s, 'A wake-up call. '); }
     if (it.k === 'w') { const l = await whoIs(it.name); return l.length ? people(s, l) : null; }
     if (it.add !== undefined) return it.add.trim() ? heardNew(s, it.k, it.add, !!it.wake) : askNew(s, it.k);

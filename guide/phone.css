@@ -148,7 +148,8 @@
 /* Reminders */
 .prem{display:flex;gap:12px;align-items:center;padding:14px;border-radius:20px;background:var(--s2);margin:0 0 10px;list-style:none}.prem .t{font-size:22px;line-height:26px;font-weight:700;white-space:nowrap}.prem .g{flex:1;min-width:0;display:grid}.prems{list-style:none;margin:0;padding:0}
 /* Authenticator */
-.potp{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 12px!important;align-items:center;padding:6px 0}.potp .phcode{font-size:34px;color:var(--pt)}.potp svg.cd{width:36px;height:36px;transform:rotate(-90deg)}.potp svg.cd circle{fill:none;stroke:var(--s3);stroke-width:16}.potp svg.cd circle+circle{stroke:var(--p);stroke-width:16}
+.myph [hidden]{display:none!important}
+.potp{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 12px!important;align-items:center;padding:6px 0}.potp .phcode{font-size:34px;color:var(--pt)}.pside{display:grid;justify-items:center;gap:8px}.pdot{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--p);color:var(--on-p);font-weight:700;font-size:20px}.potp svg.cd{width:36px;height:36px;transform:rotate(-90deg)}.potp svg.cd circle{fill:none;stroke:var(--s3);stroke-width:16}.potp svg.cd circle+circle{stroke:var(--p);stroke-width:16}
 /* Wallet */
 .pwal{display:grid;gap:6px;padding:18px;border-radius:22px;color:#fff;background:linear-gradient(130deg,var(--c),#17171b 190%);text-decoration:none;margin:0 0 -34px;min-height:120px;align-content:start;box-shadow:0 -3px 12px rgba(0,0,0,.25)}.pwals{padding-bottom:44px}.pwal b{font-size:21px}
 /* Ask: like a conversation */

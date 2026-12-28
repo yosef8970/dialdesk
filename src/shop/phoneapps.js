@@ -12,7 +12,6 @@ const { hasCard } = require('../cardcheck');
 const decency = require('../decency');
 const Z = require('../zmanim');
 const R = require('../reminders');
-const totp = require('../totp');
 const howto = require('../howto');
 const calls = require('../alertcalls');
 
@@ -132,7 +131,8 @@ const ACTS = {
     const old = await R.settings(u.store);
     const to = p.to ? R.goodNumber(p.to) : '';
     if (p.to && !to) return 'Please type a 10 digit phone number in the United States.';
-    if (p.on === '1' && !to) return 'Please type the phone number to ring.';
+    if (p.on === '1' && !to) return 'Please choose the phone to ring.';
+    if (to && !(await R.owned(u.store, u.ctx.trusted, old)).includes(to)) return R.NOT_MINE;
     const ppl = await u.rows(u.store, 'ph-people');
     const mail = ppl.filter((x) => x.e && p['m_' + x.id] === '1').slice(0, 5).map((x) => ({ n: x.n, e: x.e }));
     const n = (v, ok, d) => (ok.includes(Number(v)) ? Number(v) : d);
@@ -142,18 +142,6 @@ const ACTS = {
   },
   async phremtest(p, u) { return u.ctx.ring ? u.ctx.ring() : 'That is not set up on this website.'; },
   async phremclear(p, u) { await R.clearMissed(u.store); return ''; },
-  // Authenticator
-  async photp(p, u) {
-    if (!u.ctx.sealed) return 'Turn on encryption first, on the Security page. Login keys are saved only encrypted.';
-    const x = totp.read(p.key, p.n);
-    if (x.bad) return x.bad;
-    const l = await totp.list(u.store);
-    if (l.some((y) => y.s === x.s)) return 'That one is already here.';
-    if (l.length >= totp.MAX) return FULL;
-    await u.store.set(totp.KEY, [...l, { id: u.newId(), ...x }]);
-    return `Added ${x.n}. Now type its code on the other website to finish.`;
-  },
-  async photpdel(p, u) { if (p.sure !== '1') return 'Please check the box first.'; const l = await totp.list(u.store); await u.store.set(totp.KEY, l.filter((x) => x.id !== p.id)); return 'Deleted.'; },
   // Ask
   phask: async () => '',
   phmake: async () => '',
@@ -353,7 +341,7 @@ const VIEWS = {
   },
 
   async rem(p, u) {
-    const [s, l, where, miss, nx, ac] = await Promise.all([R.settings(u.store), u.rows(u.store, R.KEY), R.place(u.store), R.missedList(u.store), u.store.get(R.NEXT).catch(() => null), calls.settings(u.store)]);
+    const [s, l, where, miss, nx] = await Promise.all([R.settings(u.store), u.rows(u.store, R.KEY), R.place(u.store), R.missedList(u.store), u.store.get(R.NEXT).catch(() => null)]);
     const up = R.upcoming(l, where, u.now()), gone = l.filter((x) => !up.some((y) => y.x.id === x.id)), n = await R.used(u.store, u.now());
     const page = u.s === 'set' ? 'set' : u.s === 'new' && (!p.a || u.bad) ? 'new' : '';
     const tab = ['rem', [['&v=rem', 'Reminders', 'notifications'], ['&v=rem&s=set', 'My phone', 'call']], page === 'set' ? '&v=rem&s=set' : '&v=rem'];
@@ -365,11 +353,11 @@ const VIEWS = {
       return { back: '&v=rem', title: one ? 'Change reminder' : k === 'wake' ? 'Wake-up call' : k === 'med' ? 'Medicine' : 'New reminder', body: `${u.f('phrem', `${u.hid({ s: 'new', ...(k ? { kind: k } : {}), ...(one ? { id: one.id } : {}) })}${k === 'wake' ? '' : `<label class="f">${k ? 'Which medicine (optional)' : 'Remind me to'} <input name="t" maxlength="120"${k ? '' : ' required'} value="${esc(v.t)}" placeholder="${k ? 'Take the white pill' : 'Call the school'}"></label>`}<label class="f">Time <input name="h" id="remh" type="time" required value="${esc(R.okTime(v.h) ? v.h : '')}"></label><p class="row">${T.map(([n2, h]) => `<button type="button" class="ghost small" data-put="remh" data-val="${h}">${n2}</button>`).join('')}</p><label class="f">Day <input name="d" type="date" min="${u.today}" value="${esc(v.d < u.today ? u.today : v.d)}" required></label><label class="f">How often <select name="r">${opt(Object.entries(R.REPEATS), v.r)}</select></label><button>Save</button>`)}${k === 'med' ? '<p class="muted">Dialjet does not call on Shabbos or Yom Tov, and a call can fail. Do not depend on it alone for medicine you must not miss.</p>' : ''}` };
     }
     if (page === 'set') {
-      const ppl = (await u.rows(u.store, 'ph-people')).filter((x) => x.e);
-      return { tab, title: 'Reminder calls', body: `${u.f('phremset', `${u.hid({ s: 'set' })}<div class="pcard">${chk('on', s.on, '<b>Ring my phone</b>')}<label class="f">Phone number to ring (a flip phone or a home phone) <input name="to" type="tel" maxlength="20" value="${esc((s.to || ac.to || '').replace(/^\+1/, ''))}"></label></div>
+      const ppl = (await u.rows(u.store, 'ph-people')).filter((x) => x.e), own = await R.owned(u.store, u.ctx.trusted, s);
+      return { tab, title: 'Reminder calls', body: `${u.f('phremset', `${u.hid({ s: 'set' })}<div class="pcard">${chk('on', s.on, '<b>Ring my phone</b>')}${own.length ? `<label class="f">Your phone <select name="to">${opt(own.map((x) => [x, x.replace(/^\+1(\d{3})(\d{3})/, '$1-$2-')]), s.to || own[0])}</select></label>` : ''}<p class="muted">${own.length ? 'To ring another phone of yours, c' : 'First show Dialjet which phone is yours. C'}all Dialjet from that phone, press 5, 3, 4, then 3. Your trusted numbers are here too.</p></div>
 <h3>Also ring me for</h3><div class="pcard">${chk('cal', s.cal, 'My calendar')}<label class="f">How long before <select name="lead">${opt([[0, 'At the time'], [10, '10 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours']], s.lead)}</select></label>${chk('days', s.days, 'Birthdays and yahrzeits, at 9 in the morning')}<label class="f">Before candle lighting <select name="shab">${opt([[0, 'No call'], [2, '2 hours before'], [3, '3 hours before']], s.shab)}</select></label></div>
 <h3>New email from</h3><div class="pcard">${ppl.length ? `<p class="muted">Up to 5 people</p>${ppl.slice(0, 40).map((x) => chk('m_' + x.id, s.mail.some((m) => m.e === x.e), esc(x.n))).join('')}` : '<p class="muted">To be called about emails from someone, add them in Contacts with an email address.</p>'}</div>
-<label class="f">Most calls in a month <select name="max">${opt(R.MAXES.map((m) => [m, `${m} (about $${(m * 0.02).toFixed(2)})`]), s.max)}</select></label><button>Save</button>`)}<h3>This month</h3>${UI.bar((n / s.max) * 100)}<p>${n} of ${s.max} calls</p><p class="muted">Each call costs about 2 cents, from your own Twilio account. The call says the reminder out loud to whoever answers. It rings once more if nobody does. It never calls on Shabbos or Yom Tov.</p>${s.on && s.to ? u.f('phremtest', `${u.hid({ s: 'set' })}<button class="ghost">Ring my phone now, to try it</button>`) : ''}` };
+<label class="f">Most calls in a month <select name="max">${opt(R.MAXES.map((m) => [m, `${m} (about $${(m * 0.02).toFixed(2)})`]), s.max)}</select></label><button>Save</button>`)}<h3>This month</h3>${UI.bar((n / s.max) * 100)}<p>${n} of ${s.max} calls</p><p class="muted">Each call costs about 2 cents, from your own Twilio account. The call says the reminder out loud to whoever answers. It rings once more if nobody does. From 11 at night to 7 in the morning it rings only for a time you set yourself, like a wake-up call. It never calls on Shabbos or Yom Tov.</p>${s.on && s.to ? u.f('phremtest', `${u.hid({ s: 'set' })}<button class="ghost">Ring my phone now, to try it</button>`) : ''}` };
     }
     const late = s.on && nx && nx.hb && u.now() - nx.hb > 3 * 3600000;
     const t12 = (ms) => new Date(ms).toLocaleTimeString('en-US', { timeZone: u.tz, hour: 'numeric', minute: '2-digit' });
@@ -393,16 +381,17 @@ ${t1.length ? `<h3>Today</h3><ul class="prems">${t1.map(row).join('')}</ul>` : '
       const v = p.a === 'phmake' ? u.para(p.t, 600) : '';
       return { title: 'Make a code', tab: ['qr', QRTAB, '&v=qr&s=make'], body: `${UI.chips(u.to, Object.entries(K).map(([x, [n]]) => ['&v=qr&s=make&kind=' + x, n]), '&v=qr&s=make&kind=' + k)}${made}${u.f('phmake', `${u.hid({ kind: k })}${k === 'text' ? `<label class="f">Words or a web address <textarea name="t" rows="3" maxlength="600" required>${esc(v)}</textarea></label>` : k === 'wifi' ? `<label class="f">Network name <input name="t" required maxlength="60" value="${esc(v)}"></label><label class="f">Its password <input name="pw" maxlength="80" autocomplete="off"></label><p class="muted">It is not saved. Visitors scan the code to get on.</p>` : `<label class="f">Phone number <input name="t" type="tel" required maxlength="25" value="${esc(v)}"></label>`}<button>Make the code</button>`)}` };
     }
-    return { scripts: 'qr', tab: ['qr', QRTAB, '&v=qr'], body: `<div data-qr data-block="${esc(require('./apps').BLOCKED.source)}"><div class="phero" style="text-align:center">${icon('qr_code_scanner')}<p>Someone sent you a square code, or it is on your screen?</p><label class="btn big phfile">Choose a picture of the code <input type="file" accept="image/*"></label></div><p class="row"><button type="button" class="ghost" data-qr-cam>Use this computer's camera</button></p><p class="muted">You can also paste a screenshot here with Control and V. The picture stays on this computer.</p><video hidden muted playsinline></video><p role="status" data-qr-msg></p><div class="phnote" data-qr-out hidden><b data-qr-kind></b><div class="phtext" data-qr-text></div><p class="row"><button type="button" class="small" data-qr-copy>Copy</button><a class="btn small" data-qr-open target="_blank" rel="noopener noreferrer" hidden>Open this website</a></p>${u.f('photp', '<input type="hidden" name="key"><button>Add it to Authenticator</button>', 'photpadd').replace('name="v" value="qr"', 'name="v" value="auth"').replace('<form ', '<form hidden ')}</div><h3>Codes you read before</h3><ul class="phlist" data-qr-old></ul><p class="muted">Kept only in this browser. Login codes are never kept here.</p></div>` };
+    return { scripts: 'qr', tab: ['qr', QRTAB, '&v=qr'], body: `<div data-qr data-block="${esc(require('./apps').BLOCKED.source)}"><div class="phero" style="text-align:center">${icon('qr_code_scanner')}<p>Someone sent you a square code, or it is on your screen?</p><label class="btn big phfile">Choose a picture of the code <input type="file" accept="image/*"></label></div><p class="row"><button type="button" class="ghost" data-qr-cam>Use this computer's camera</button></p><p class="muted">You can also paste a screenshot here with Control and V. The picture stays on this computer.</p><video hidden muted playsinline></video><p role="status" data-qr-msg></p><div class="phnote" data-qr-out hidden><b data-qr-kind></b><div class="phtext" data-qr-text></div><p class="row"><button type="button" class="small" data-qr-copy>Copy</button><a class="btn small" data-qr-open target="_blank" rel="noopener noreferrer" hidden>Open this website</a></p><p class="row" data-qr-otp hidden><button type="button">Add it to Authenticator</button></p></div><h3>Codes you read before</h3><ul class="phlist" data-qr-old></ul><p class="muted">Kept only in this browser. Login codes are never kept here.</p></div>` };
   },
 
-  async auth(p, u) {
-    if (!u.ctx.sealed) return { body: UI.empty('lock', 'Login keys are saved only encrypted, and encryption is not on yet for this Dialjet.', '<p>Turn it on first, on the Security page.</p>') };
-    const l = (await totp.list(u.store)).sort((a, b) => a.n.localeCompare(b.n)), t = u.now(), sp = (c) => (c.length === 6 ? c.slice(0, 3) + ' ' + c.slice(3) : c);
-    const add = `<div data-qr data-otp-add><label class="btn big phfile">Choose the picture of the code <input type="file" accept="image/*"></label><p class="muted">Or paste a screenshot here with Control and V.</p><p role="status" data-qr-msg></p>${u.f('photp', `${u.hid({ s: 'new' })}<label class="f">Or type its setup key <input name="key" required autocomplete="off" spellcheck="false" maxlength="600"></label><label class="f">Name <input name="n" maxlength="40" placeholder="Google" autocomplete="off"></label><button>Add</button>`)}</div>`;
-    if ((u.s === 'new' && (!p.a || u.bad)) || !l.length) return { scripts: 'qr', back: l.length ? '&v=auth' : '', title: 'Add a login', body: `${l.length ? '' : UI.empty('key', 'When a website asks for an "authenticator app", use this one.')}<ol class="psteps"><li><b>1</b><span>On that website, choose "authenticator app".</span></li><li><b>2</b><span>It shows a square code. Take a screenshot of it, or press "can't scan" to see a setup key.</span></li><li><b>3</b><span>Add it here. Then type the 6 digits on that website.</span></li></ol>${add}` };
-    return { scripts: 'qr', fab: ['&v=auth&s=new', 'Add', 'add'], body: `${l.length > 4 ? '<div class="psrch"><input type="search" data-find="photps" autocomplete="off" placeholder="Search" aria-label="Search your logins"></div>' : ''}<ul class="phlist" id="photps" data-otps data-now="${t}">${l.map((x) => { const p1 = (x.p || 30) * 1000; return `<li data-name="${esc(x.n.toLowerCase())}"><div class="potp">${UI.ava(x.n)}<span><b>${esc(x.n)}</b><br><output class="phcode" data-otp="${sp(totp.code(x, t))}" data-next="${sp(totp.code(x, t + p1))}" data-end="${(Math.floor(t / p1) + 1) * p1}" data-p="${p1}">${sp(totp.code(x, t))}</output><br><span class="muted" data-left>&nbsp;</span></span><span style="display:grid;justify-items:center;gap:8px"><svg class="cd" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50"/><circle cx="60" cy="60" r="50" pathLength="100" stroke-dasharray="100 100" data-cd/></svg><button type="button" class="ghost small" data-otp-copy aria-label="Copy the code for ${esc(x.n)}">Copy</button></span></div><details><summary>Delete</summary>${u.f('photpdel', `${u.hid({ id: x.id })}<label class="chk"><input type="checkbox" name="sure" value="1" required> I turned off 2-step login on that website, or I have another way in</label><button class="ghost small">Delete ${esc(x.n)}</button>`)}</details></li>`; }).join('')}</ul><p id="photps-none" role="status" hidden>Nothing with that name.</p><p class="muted">Save each website's backup codes on paper too. Never tell a code to someone who called you. Away from the computer? Call Dialjet and say "my login code".</p>` };
-  },
+  // Login codes: all of it happens in the browser (src/shop/phoneapps-js.js).
+  // The setup keys stay on that computer; nothing here is ever sent. So
+  // there is no form: the fields have no names and the button only a script.
+  auth: (p, u) => ({ scripts: 'qr', body: `<div data-auth data-now="${u.now()}"><noscript><p class="warn">This app needs scripts to be on in your browser.</p></noscript><div class="psrch" data-au-find hidden><input type="search" autocomplete="off" placeholder="Search" aria-label="Search your logins"></div><ul class="phlist" data-au-list></ul>
+<div data-au-first hidden>${UI.empty('key', 'When a website asks for an "authenticator app", use this one.')}</div>
+<details data-au-new><summary>Add a login</summary><ol class="psteps"><li><b>1</b><span>On that website, choose "authenticator app".</span></li><li><b>2</b><span>It shows a square code. Take a screenshot of it, or press "can't scan" to see a setup key.</span></li><li><b>3</b><span>Add it here. Then type the 6 digits on that website.</span></li></ol>
+<div data-qr data-otp-add><label class="btn big phfile">Choose the picture of the code <input type="file" accept="image/*"></label><p class="muted">Or paste a screenshot here with Control and V.</p><p role="status" data-qr-msg></p><label class="f">Or type its setup key <input data-au-key autocomplete="off" spellcheck="false" maxlength="600"></label><label class="f">Name <input data-au-name maxlength="40" placeholder="Google" autocomplete="off"></label><button type="button" data-au-add>Add</button></div></details>
+<p role="status" data-au-msg></p><div class="phnote"><p><b>Only on this computer.</b> Dialjet never gets your keys or codes, and never says them by phone. Clearing this browser deletes them, so save each website's backup codes on paper.</p></div><p class="muted">Never tell a code to someone who called you.</p></div>` }),
 
   async help(p, u) {
     const q = u.para(p.q, 300);

@@ -9,7 +9,6 @@ const { createMemoryStore } = require('../src/shop/store');
 const { hashPin } = require('../src/session');
 const { APPS } = require('../src/shop/myphone');
 const R = require('../src/reminders');
-const totp = require('../src/totp');
 const howto = require('../src/howto');
 const { reminderOf, understand } = require('../src/organizer');
 const { startServer, Call, PIN } = require('./sim');
@@ -158,19 +157,25 @@ test('Make a code: the picture says what was typed', async () => {
   assert.match(await s.go({ v: 'qr', a: 'phmake', t: '4111 1111 1111 1111' }), /no code was made/);
 });
 
-test('Authenticator: the standard codes, saved only encrypted', async () => {
-  const seed = totp.read('otpauth://totp/x?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8', 't');
-  assert.equal(totp.code(seed, 59000), '94287082'); assert.equal(totp.code(seed, 1111111109000), '07081804');
-  const off = await signed();
-  await off.go({ v: 'auth', a: 'photp', key: UP, n: 'Google' });
-  assert.equal(await off.store.get('otp'), null, 'never saved without encryption');
+test('Authenticator: standard codes, made only in the browser', async () => {
+  const lib = require('../src/shop/phoneapps-js').otpJs();
+  const codeOf = async (v, ms) => { const x = lib.read(v, 't'); assert.ok(!x.bad, x.bad); const k = await lib.key(x); assert.equal(k.extractable, false); return lib.code({ ...x, key: k }, ms); };
+  const seed = (n, a) => { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let b = ''; for (const c of Buffer.from('1234567890'.repeat(7).slice(0, n))) b += c.toString(2).padStart(8, '0'); return `otpauth://totp/x?digits=8&algorithm=${a}&secret=${b.match(/.{1,5}/g).map((y) => A[parseInt(y.padEnd(5, '0'), 2)]).join('')}`; };
+  // The test codes of RFC 6238.
+  assert.equal(await codeOf(seed(20, 'SHA1'), 59000), '94287082');
+  assert.equal(await codeOf(seed(20, 'SHA1'), 1111111109000), '07081804');
+  assert.equal(await codeOf(seed(20, 'SHA1'), 20000000000000), '65353130');
+  assert.equal(await codeOf(seed(32, 'SHA256'), 59000), '46119246');
+  assert.equal(await codeOf(seed(64, 'SHA512'), 59000), '90693936');
+  assert.equal(lib.read('otpauth://totp/Shop:me%20too?secret=' + UP + '&issuer=Shop').n, 'Shop me too');
+  assert.equal(lib.read('jbsw y3dp ehpk 3pxp', 'Google').s, UP);
+  for (const v of ['not a key!', '', 'otpauth://hotp/x?secret=' + UP, 'otpauth://totp/x?secret=1', 'otpauth-migration://offline?data=x']) assert.ok(lib.read(v, 'x').bad, v);
+  // The website never takes one: no form on the page, and the old action does nothing.
   const s = await signed({ env: { DIALDESK_MASTER_KEY: MK } });
-  assert.match(await s.go({ v: 'auth', a: 'photp', key: 'jbsw y3dp ehpk 3pxp', n: 'Google' }), /Added Google/);
-  assert.doesNotMatch(JSON.stringify(await s.store.get('otp')), /JBSWY3DP/i);
-  const b = await s.go({ v: 'auth' });
-  assert.ok(b.includes(totp.code({ s: UP }, NOW).replace(/^(...)/, '$1 ')));
-  assert.doesNotMatch(b, /JBSWY3DP/i);
-  assert.match(await s.go({ v: 'auth', a: 'photp', key: 'not a key!', n: 'x' }), /class="phmsg"|role="status"/);
+  const b = await s.look({ v: 'auth' }), app = b.slice(b.indexOf('data-auth'), b.indexOf('Never tell a code'));
+  assert.ok(app.length > 500); assert.doesNotMatch(app, /<form|name="/);
+  await s.go({ v: 'auth', a: 'photp', key: UP, n: 'Google' });
+  assert.equal(await s.store.get('otp'), null);
 });
 
 test('Ask: ready answers for the ways people really ask', async () => {
@@ -230,7 +235,8 @@ test('Spending keeps its budget and kinds; Learning knows how much a day', async
 });
 
 // ---------- reminder calls ----------
-const on = async (s) => { s.now.t = NOW; await s.go({ v: 'rem', a: 'phremset', on: '1', to: '732-555-0142', cal: '1', days: '1', lead: '30', max: '30' }); };
+const own = (s) => s.store.set('security', { trusted: ['7325550142'], allow: [] });
+const on = async (s) => { s.now.t = NOW; await own(s); await s.go({ v: 'rem', a: 'phremset', on: '1', to: '732-555-0142', cal: '1', days: '1', lead: '30', max: '30' }); };
 test('a reminder rings the owner\'s phone once, at its time', async () => {
   const s = await signed({ env: { DIALDESK_MASTER_KEY: MK } }); await on(s);
   assert.match(await s.go({ v: 'rem', a: 'phrem', t: 'Call the school & ask', d: '2027-01-04', h: '10:30' }), /Your phone will ring/);
@@ -277,10 +283,29 @@ test('calendar and birthdays ring too; off, Shabbos and the month limit do not',
 test('turning calls on does not ring for what is already over', async () => {
   const s = await signed({ env: { DIALDESK_MASTER_KEY: MK } });
   await s.go({ v: 'rem', a: 'phrem', t: 'Early', d: '2027-01-04', h: '10:20' });
-  s.now.t = NOW + 40 * 60000;
+  s.now.t = NOW + 40 * 60000; await own(s);
   await s.go({ v: 'rem', a: 'phremset', on: '1', to: '7325550142', max: '30' });
   s.now.t += 60000; await s.tick();
   assert.equal(s.calls.length, 0);
+});
+test('only the owner\'s own phone rings', async () => {
+  const s = await signed();
+  for (const to of ['7325550199', '911', '9005551234', '9765551234']) await s.go({ v: 'rem', a: 'phremset', on: '1', to });
+  assert.equal((await R.settings(s.store)).to, '');
+  assert.match(await s.look({ v: 'rem', s: 'set' }), /First show Dialjet which phone is yours/);
+  await on(s); assert.equal((await R.settings(s.store)).to, '+17325550142');
+  await s.go({ v: 'rem', a: 'phrem', t: 'x', d: '2027-01-04', h: '10:30' });
+  await s.store.set('security', { trusted: [] });
+  s.now.t = NOW + 30 * 60000 + 5000; await s.tick();
+  assert.equal(s.calls.length, 0, 'no longer a trusted number');
+});
+test('at night only a time the owner set rings', () => {
+  const home = { lat: 40.7128, lng: -74.006 }, tz = 'America/New_York';
+  const set = { cal: true, days: true, shab: 0, lead: 30 }, t = (x) => Date.parse(x);
+  const l = R.due({ set, home, tz, rem: [{ id: 'r', t: 'Wake up', d: '2027-01-05', h: '05:30', r: '' }],
+    cal: [{ id: 'a', t: 'Bus', d: '2027-01-05', h: '06:15' }, { id: 'b', t: 'Clinic', d: '2027-01-05', h: '07:20' }, { id: 'c', t: 'Flight', d: '2027-01-05', h: '23:45' }] }, t('2027-01-04T17:00:00Z'), t('2027-01-06T17:00:00Z'));
+  assert.deepEqual(l.map((x) => [new Date(x.at).toLocaleString('en-US', { timeZone: tz, day: 'numeric', hour: 'numeric', minute: '2-digit' }), x.text]), [
+    ['4, 9:00 PM', 'Tomorrow, at 6:15 A M: Bus.'], ['5, 5:30 AM', 'Wake up.'], ['5, 7:00 AM', 'At 7:20 A M: Clinic.'], ['5, 10:50 PM', 'At 11:45 P M: Flight.']]);
 });
 test('only the timer hears when something is due', async () => {
   const s = await signed({ env: { DIALDESK_MASTER_KEY: MK } }); await on(s);
@@ -337,17 +362,15 @@ test('by phone: a wake-up call, and a time asked for when it is missing', () => 
   r = await c.sayWords('remind me to pick up the kids'); assert.match(r.text, /What time\?/);
   r = await c.sayWords('4 pm'); assert.match(r.text, /^Remind you: Pick up the kids, Monday, today, at 4 P M/);
 }));
-test('by phone: a login code only after the confirmation PIN', () => phone(async (c, store) => {
-  await store.set('otp', [{ id: 'aa11bb22cc33', n: 'Google', s: UP, a: 'sha1', g: 6, p: 30 }]);
-  let r = await c.sayWords('my login code for google');
-  assert.match(r.text, /^The login code for Google\. To hear it, press 1\./);
-  r = await c.press('1');
-  const spoken = totp.code({ s: UP }, NOW).split('');
-  assert.ok(!r.text.includes(spoken.slice(0, 3).join(', ')), 'the PIN is asked first');
-  assert.match(r.text, /PIN/);
-  r = await c.press(PIN);
-  if (!r.text.includes(spoken.slice(0, 3).join(', '))) r = await c.press('1');
-  assert.ok(r.text.includes(`${spoken.slice(0, 3).join(', ')}. ${spoken.slice(3).join(', ')}.`), r.text);
+test('by phone: a login code is never said', () => phone(async (c) => {
+  const r = await c.sayWords('my login code for google');
+  assert.match(r.text, /^Dialjet never says login codes by phone/); assert.doesNotMatch(r.text, /\d,? \d,? \d/);
+}));
+test('by phone: calls ring the phone that signed in, and only that one', () => phone(async (c, store) => {
+  await c.sayWords('my reminders'); await c.press('3'); const r = await c.press('1');
+  assert.match(r.text, /Reminder calls are on/);
+  const set = await R.settings(store);
+  assert.equal(set.to, '+17325550142'); assert.deepEqual(await R.owned(store, '', set), ['+17325550142']);
 }));
 
 test('by phone: a plan that repeats is heard on its next day', () => phone(async (c, store) => {

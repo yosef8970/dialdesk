@@ -277,10 +277,9 @@ Says: Your notes. {how many} To hear them, press 1. To add a note, press 2. To g
 
 - 1: hear your notes
 - 2: add a note
-- 3: a login code (optional)
 
-A login code (from Authenticator, in My phone) is read only after the
-confirmation PIN. Or just say "my login code for Google".
+Login codes are never said by phone. They are only on the website, in My
+phone, Authenticator, which keeps them on that computer.
 
 ## minyan: Minyan and zmanim
 
