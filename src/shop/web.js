@@ -15,6 +15,7 @@ const { hasCard, CARD_TYPE } = require('../cardcheck');
 const kosher = require('./kosher');
 const settingsLib = require('../settings');
 const appsLib = require('./apps');
+const myPhone = require('./myphone');
 
 const { SECTIONS } = require('./sections');
 const PAGES = { ...Object.fromEntries(SECTIONS.flatMap((x) => x.tabs)), guide: 'Guide' };
@@ -54,7 +55,7 @@ const COOKIE = 'dd_shop';
 // The login helper's script: makes its key and locks each password in the
 // owner's browser (src/sites.js). Nothing it locks is sent unlocked.
 const LOGIN_JS = "(function(){var C=window.crypto&&window.crypto.subtle;function b64(buf){var s='',a=new Uint8Array(buf);for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s);}function unb64(t){var s=atob(t),a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a;}\ndocument.querySelectorAll('form[data-lk=keys]').forEach(function(f){var g=f.querySelector('#lkgen');if(!g)return;g.onclick=function(){if(!C){alert('This browser cannot make the key. Please use a current Chrome, Edge or Firefox.');return;}g.disabled=true;Promise.all([C.generateKey({name:'RSA-OAEP',modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['encrypt','decrypt']),C.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify'])]).then(function(k){return Promise.all([C.exportKey('spki',k[0].publicKey),C.exportKey('spki',k[1].publicKey),C.exportKey('pkcs8',k[0].privateKey),C.exportKey('pkcs8',k[1].privateKey)]);}).then(function(x){f.querySelector('[name=enc]').value=b64(x[0]);f.querySelector('[name=sig]').value=b64(x[1]);f.querySelector('#lkout').value=btoa(JSON.stringify({e:b64(x[2]),s:b64(x[3])}));f.querySelector('#lkbox').hidden=false;g.hidden=true;}).catch(function(){g.disabled=false;alert('The key was not made. Please try again.');});};var cp=f.querySelector('#lkcopy');if(cp)cp.onclick=function(){var t=f.querySelector('#lkout');var no=function(){t.select();cp.textContent='Select and copy (Ctrl+C)';};try{navigator.clipboard.writeText(t.value).then(function(){cp.textContent='Copied \\u2713';},no);}catch(e){no();}};});\ndocument.querySelectorAll('form[data-lk=add]').forEach(function(f){f.addEventListener('submit',function(e){e.preventDefault();var m=f.querySelector('.lkmsg'),u=f.querySelector('.lku'),p=f.querySelector('.lkp'),h;try{var x=new URL(f.querySelector('[name=url]').value.trim());if(x.protocol!=='https:')throw 0;h=x.hostname;}catch(_){m.textContent='The sign-in page must start with https://';return;}if(!C||!window.TextEncoder){m.textContent='This browser cannot lock the password, so nothing was sent.';return;}var iv=crypto.getRandomValues(new Uint8Array(12)),data=new TextEncoder().encode(JSON.stringify({u:u.value,p:p.value,h:h}));m.textContent='Locking...';Promise.all([C.importKey('spki',unb64(f.getAttribute('data-pub')),{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']),C.generateKey({name:'AES-GCM',length:256},true,['encrypt'])]).then(function(k){return Promise.all([C.encrypt({name:'AES-GCM',iv:iv},k[1],data),C.exportKey('raw',k[1]).then(function(r){return C.encrypt({name:'RSA-OAEP'},k[0],r);})]);}).then(function(r){f.querySelector('[name=ct]').value=btoa(JSON.stringify({v:1,k:b64(r[1]),iv:b64(iv),d:b64(r[0])}));u.value='';p.value='';f.submit();}).catch(function(){m.textContent='The password was not locked, so nothing was sent.';});});});})();";
-const PAGE_JS = "document.querySelectorAll('input[data-find]').forEach(function(i){i.addEventListener('input',function(){var g=document.getElementById(i.getAttribute('data-find')),n=document.getElementById(g.id+'-none'),q=i.value.trim().toLowerCase(),c=0;g.querySelectorAll('li[data-name]').forEach(function(l){l.hidden=l.getAttribute('data-name').indexOf(q)<0;if(!l.hidden)c++;});n.hidden=c>0;});});document.querySelectorAll('.side details').forEach(function(d){if(window.innerWidth>860)d.open=true;});document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){var no=function(){t.select();b.textContent='Select and copy (Ctrl+C)';};try{navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},no);}catch(e){no();}};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-csv]').forEach(function(i){i.addEventListener('change',function(){var f=i.files&&i.files[0];if(!f)return;var r=new FileReader();r.onload=function(){var t=document.getElementById(i.getAttribute('data-csv'));if(t)t.value=r.result;};r.readAsText(f);});});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});document.querySelectorAll('select[data-by]').forEach(function(b){var m=JSON.parse(b.getAttribute('data-by'));var z=b.form.querySelector('select[name=details]');if(!z)return;var all=JSON.parse(z.getAttribute('data-all')||'[]');function f(){var l=m[b.value.toLowerCase()];l=(l&&l.length)?l:all;var v=z.value;z.innerHTML='';var o=document.createElement('option');o.value='';o.textContent='Any size';z.appendChild(o);l.forEach(function(x){var q=document.createElement('option');q.textContent=x;if(x===v)q.selected=true;z.appendChild(q);});var c=b.form.querySelector('.zc');if(c)c.textContent='('+l.length+' found'+(b.value?' for '+b.value:'')+')';}b.addEventListener('change',f);});" + LOGIN_JS;
+const PAGE_JS = "document.querySelectorAll('input[data-find]').forEach(function(i){i.addEventListener('input',function(){var g=document.getElementById(i.getAttribute('data-find')),n=document.getElementById(g.id+'-none'),q=i.value.trim().toLowerCase(),c=0;g.querySelectorAll('li[data-name]').forEach(function(l){l.hidden=l.getAttribute('data-name').indexOf(q)<0;if(!l.hidden)c++;});n.hidden=c>0;});});" + require('./myphone-js') + "document.querySelectorAll('.side details').forEach(function(d){if(window.innerWidth>860)d.open=true;});document.querySelectorAll('textarea.code').forEach(function(t){var b=document.createElement('button');b.type='button';b.className='big';b.textContent='Copy the code';b.onclick=function(){var no=function(){t.select();b.textContent='Select and copy (Ctrl+C)';};try{navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied \\u2713 Now paste it (Ctrl+V)';},no);}catch(e){no();}};t.parentNode.insertBefore(b,t);});document.querySelectorAll('input[data-csv]').forEach(function(i){i.addEventListener('change',function(){var f=i.files&&i.files[0];if(!f)return;var r=new FileReader();r.onload=function(){var t=document.getElementById(i.getAttribute('data-csv'));if(t)t.value=r.result;};r.readAsText(f);});});document.querySelectorAll('input[data-go]').forEach(function(i){i.addEventListener('paste',function(){setTimeout(function(){if(i.value.trim().length>20){i.form.requestSubmit();}},150);});});document.querySelectorAll('select[data-by]').forEach(function(b){var m=JSON.parse(b.getAttribute('data-by'));var z=b.form.querySelector('select[name=details]');if(!z)return;var all=JSON.parse(z.getAttribute('data-all')||'[]');function f(){var l=m[b.value.toLowerCase()];l=(l&&l.length)?l:all;var v=z.value;z.innerHTML='';var o=document.createElement('option');o.value='';o.textContent='Any size';z.appendChild(o);l.forEach(function(x){var q=document.createElement('option');q.textContent=x;if(x===v)q.selected=true;z.appendChild(q);});var c=b.form.querySelector('.zc');if(c)c.textContent='('+l.length+' found'+(b.value?' for '+b.value:'')+')';}b.addEventListener('change',f);});" + LOGIN_JS;
 const jsHash = (js) => "'sha256-" + require('crypto').createHash('sha256').update(js).digest('base64') + "'";
 // The guide page's own script is allowed by its hash too.
 const GUIDE_JS = (require('./guide').match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
@@ -146,8 +147,8 @@ const acctLib = require('../connectors/plaid/accounts');
     }
     if (a === 'logout') return { ...(await page(loginForm('Signed out.'))), clearCookie: true };
     const want = OLD_PAGE[String(params.p || '')] || String(params.p || '');
-    const pg = PAGES[want] ? want : (AFTER[a] || 'home');
-    return page(await main(k, msg, pg));
+    const pg = PAGES[want] ? want : (AFTER[a] || (/^ph[a-z]+$/.test(a) ? 'apps' : 'home'));
+    return page(await main(k, msg, pg, params));
   }
 
   async function login(params) {
@@ -170,6 +171,7 @@ const acctLib = require('../connectors/plaid/accounts');
       log('card-refused', {});
       return CARD_TYPE;
     }
+    if (/^ph[a-z]+$/.test(a)) return myPhone.act(a, p, { store, mail: mailClient(), now, log });
     switch (a) {
       case 'accounts': {
         // One-time setup: which account alerts the phone reads, and the
@@ -841,7 +843,7 @@ const acctLib = require('../connectors/plaid/accounts');
     }
   }
 
-  async function main(k, msg, pg) {
+  async function main(k, msg, pg, params = {}) {
     const l = await shop.getList();
     const f = (a, inner, cls = '', at = '') => `<form method="post" action="${base}/shop" class="${cls}"${at}><input type="hidden" name="a" value="${a}"><input type="hidden" name="k" value="${k}"><input type="hidden" name="p" value="${pg}">${inner}</form>`;
     const go = (to, text, cls = '') => `<a href="${base}/shop?p=${to}" class="${cls}">${text}</a>`;
@@ -866,7 +868,7 @@ const acctLib = require('../connectors/plaid/accounts');
       const cur = x === here && !(keyed && top) && !(x.id === 'money' && (pg === 'sites') !== (to === 'sites'));
       return `<li><a href="${base}/shop?p=${to}" class="ri"${cur ? ' aria-current="page"' : ''}>${icon(mi)}<span class="rl">${keyed ? `<span class="k">${x.key}</span> ` : ''}${esc(label)}${offPill(x)}</span></a></li>`;
     };
-    const main = [[S('home'), 'Home'], [S('mail'), 'Email'], [S('shop'), 'Lists'], [S('money'), 'Money', 'accounts'], [S('money'), 'Accounts', 'sites', 'account_balance'], [S('apps'), 'App Center']];
+    const main = [[S('home'), 'Home'], [S('mail'), 'Email'], [S('shop'), 'Lists'], [S('money'), 'Money', 'accounts'], [S('money'), 'Accounts', 'sites', 'account_balance'], [S('apps'), 'My phone']];
     const list = `<ul>${main.map(([x, n, to, mi]) => dest(x, n, to, false, mi)).join('')}<li class="grp">Phone menu</li>${SECTIONS.filter((x) => x.key).map((x) => dest(x, x.name, undefined, true)).join('')}<li class="grp">Your account</li>${dest(S('connect'), 'Connect')}${dest(S('security'), 'Security')}${dest(S('features'), 'Settings')}<li class="grp">Help</li><li><a href="${base}/shop?p=guide" class="ri">${icon('help')}<span class="rl">Guide</span></a></li></ul>`;
     const nav = `<nav class="rail" aria-label="Menu">${list}</nav>`;
     const bottom = `<nav class="bnav" aria-label="Menu, short">${main.slice(0, 4).map(([x, n, to]) => `<a href="${base}/shop?p=${to || x.tabs[0][0]}"${x === here && pg !== 'sites' ? ' aria-current="page"' : ''}>${icon(x.mi)}<span>${n}</span></a>`).join('')}<details class="bmore"><summary>${icon('menu')}<span>More</span></summary><div class="bsheet">${list}</div></details></nav>`;
@@ -893,7 +895,10 @@ const acctLib = require('../connectors/plaid/accounts');
     else if (pg === 'money') body = sf.bank + await moneyPage(f) + sv.agents;
     else if (pg === 'accounts') body = await accountsPage(f, on);
     else if (pg === 'sites') body = await siteSection(f);
-    else if (pg === 'apps') body = await appsLib.render({ store, f, base });
+    else if (pg === 'apps') {
+      const key = String(env.GOOGLE_MAPS_KEY || '').trim();
+      body = await myPhone.view(params, { store, f, base, now, icon, msg, mail: mailClient(), maps: key ? require('../providers/google-maps').createGoogleMaps({ apiKey: key, fetchImpl }) : null, weather: require('../weather').createWeather({ fetchImpl, now }) });
+    }
     else if (pg === 'ask') body = sf.ask;
     else if (pg === 'features') body = sf.features + await pronSection(f); // Part E: Settings, Pronunciation
     else if (pg === 'gemachs') body = await gemachsPage(f);
@@ -902,8 +907,8 @@ const acctLib = require('../connectors/plaid/accounts');
     else if (pg === 'security') body = await securityPage(f);
     else if (pg === 'connect') body = addShowMe(await connectSection(f, sec, on));
     const lostNote = lost.length ? `<p class="warn">Your saved keys can't be opened, because the master key changed. Please enter them again on the ${go('connect', 'Connections page')}.${lost.includes('banks') ? ' Bank links need to be linked again under Money, Banks and budget.' : ''}</p>` : '';
-    const say = msg ? (/saved|added|removed|updated|deleted|turned (on|off)/i.test(msg) ? `<p class="msg snack" role="status">${esc(msg)}</p>` : `<p class="msg">${esc(msg)}</p>`) : '';
-    return `<a class="skip" href="#main">Skip to main content</a><header class="pbar"><a class="mark" href="${base}/shop?p=home"><img class="logo" src="${base}/logo-192.png" width="32" height="32" alt=""><h1>My Dialjet</h1></a>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header><div class="app">${nav}<main id="main">${here.id === 'home' ? '' : `<h2 class="sec">${here.id === 'ask' ? 'Assistant: just talk after your PIN' : `${here.key ? `Phone key ${here.key}: ` : ''}${esc(here.name)}`}</h2>`}${tabs}${say}${lostNote}${offNote}${banner}${body}${footNote()}</main></div>${bottom}`;
+    const say = msg && pg !== 'apps' ? (/saved|added|removed|updated|deleted|turned (on|off)/i.test(msg) ? `<p class="msg snack" role="status">${esc(msg)}</p>` : `<p class="msg">${esc(msg)}</p>`) : '';
+    return `<a class="skip" href="#main">Skip to main content</a><header class="pbar"><a class="mark" href="${base}/shop?p=home"><img class="logo" src="${base}/logo-192.png" width="32" height="32" alt=""><h1>My Dialjet</h1></a>${f('logout', '<button class="ghost small">Sign out</button>', 'out')}</header><div class="app">${nav}<main id="main">${here.id === 'home' || here.id === 'apps' ? '' : `<h2 class="sec">${here.id === 'ask' ? 'Assistant: just talk after your PIN' : `${here.key ? `Phone key ${here.key}: ` : ''}${esc(here.name)}`}</h2>`}${tabs}${say}${lostNote}${offNote}${banner}${body}${footNote()}</main></div>${bottom}`;
   }
 
   // ---------- Accounts: one-time setup, then everything by phone ----------
@@ -1284,7 +1289,7 @@ ${mg.length || (bg.skip || []).length || Object.keys(bg.tx || {}).length || Obje
 ${SECTIONS.filter((x) => x.key).map((x) => tile(x.tabs[0][0], x.mi, `${x.key}. ${esc(x.name)} ${pill(!off.has(x.id))}`, esc(x.tabs.map(([, n]) => n).join(' · ')))).join('\n')}
 </div>
 <div class="tiles">
-${tile('apps', 'apps', 'App Center', 'Your apps, from your computer')}
+${tile('apps', 'smartphone', 'My phone', 'Email, contacts, calendar, maps and more')}
 ${tile('features', 'settings', 'Turn features on or off', 'Phone menu parts, talking, voice')}
 ${tile('security', 'security', 'Security', 'PIN, caller list, pausing the line')}
 ${tile('connect', 'link', 'Connections', `${3 - todo.length} of 3 main parts connected`)}
