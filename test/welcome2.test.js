@@ -139,3 +139,12 @@ test('a minyan question on the phone-finder screen goes to the minyan finder', {
     assert.doesNotMatch(r.text, /phone number for (?:are there|minyanim)/i);
   } finally { await srv.close(); }
 });
+
+test('item 5c: "pharmacy in Airmont" is centered on Airmont, not home', { timeout: 60000 }, async () => {
+  const srv = await startServer(HOME, NOW);
+  try {
+    const { r } = await welcome(srv, 'pharmacy in Airmont');
+    assert.match(r.text, /near airmont\b/i);
+    assert.doesNotMatch(r.text, /near home/i);
+  } finally { await srv.close(); }
+});

@@ -372,7 +372,9 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
   // Said anywhere a request is taken ("what do I have tomorrow"). Null
   // when it is about something else.
   async function said(s, speech) {
-    if (!store) return null;
+    // Words about something else stop here, before the store is read: this
+    // runs on every spoken request.
+    if (!store || !understand(speech, '2027-01-01')) return null;
     const t = await dayNow();
     const it = understand(speech, t);
     if (!it) return null;
