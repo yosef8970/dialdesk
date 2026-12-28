@@ -631,7 +631,10 @@ function createMinyanPhone(deps = {}) {
     const nus = shul.nusach ? ` Its website says ${shul.nusach}.` : /sephard|sefard|edot|mizrach/i.test(shul.name) ? ' Its name says it is Sephardic.' : '';
     const where = shul.address ? ` ${shul.address}.` : '';
     const ph = shul.phone ? ` Phone: ${slowNum(shul.phone)}.` : ' I did not find a phone number for it.';
-    const times = shul.times.length ? ` Minyan times: ${allTimes(shul)}` : shul.website ? ' I did not find minyan times on its website, so call to ask.' : ' It has no website, so I could not find its minyan times. Call to ask.';
+    // No times from its website: the newest of the owner's shul lists, with its date.
+    const lt = shul.times.length ? null : require('./localdata').listTimes(shul.name, s.mla, s.mlo);
+    const listSay = lt ? ` ${lt.from ? 'The ' + lt.from + ' list' : 'A shul list'}${lt.date ? ' of ' + lt.date : ''} says: ${String(lt.times).replace(/;/g, '.')}.${lt.older ? ' That list is older.' : ''} Times change, so please confirm with the shul.` : '';
+    const times = shul.times.length ? ` Minyan times: ${allTimes(shul)}` : listSay ? listSay : shul.website ? ' I did not find minyan times on its website, so call to ask.' : ' It has no website, so I could not find its minyan times. Call to ask.';
     ctx.log('minyan', { step: 'shul-card' });
     return ctx.menu({ ...s, s: 'mns' }, `${pre}${shul.name}.${where}${ph}${nus}${times} ${SHUL_KEYS}`, { timeout: 8 });
   }

@@ -54,3 +54,23 @@ test('dec27: "pharmacy in Airmont" searches around Airmont, not home', async () 
   assert.ok(seen.some((x) => Math.abs(x.lat - 41.1) < 0.01), 'centered on Airmont');
   assert.match(said, /near Airmont/i);
 });
+
+test('owner, Dec 27: "is Evergreen still / already open" asks the hours of Evergreen', () => {
+  const { rules } = require('../src/intent');
+  for (const s of ['is evergreen still open', 'is evergreen already open', 'is evergreen yet open']) {
+    const r = rules(s);
+    assert.equal(r.do, 'nearby', s);
+    assert.equal(r.hours, 1, s);
+    assert.doesNotMatch(r.what, /still|already|yet/, s);
+  }
+});
+
+test('10e: a shul list\'s davening times come with the list\'s date, the newest only, no GoDaven notes', () => {
+  const L = require('../src/localdata');
+  const a = L.listTimes('Bais Hamedrish Netzach Yisrael Forshay Shul');
+  assert.ok(a && /Mincha/.test(a.times), 'times');
+  assert.match(a.date, /^[A-Z][a-z]+ \d{1,2}, 20\d\d$/);
+  const k = L.listTimes('Congregation Young Israel of Kew Gardens Hills');
+  if (k) assert.doesNotMatch(k.times, /godaven/i);
+  assert.equal(L.listTimes('No Such Shul Anywhere Zzz'), null);
+});

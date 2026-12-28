@@ -203,7 +203,8 @@ test('flow 1b: a shul with no website says so and never makes up times', async (
   const r = rig(Date.parse('2026-12-17T19:00:00Z'));
   await r.begin(); await r.run('7');
   const c = await r.run('', 'Young Israel of Flatbush');
-  assert.match(c.t, /^Young Israel of Flatbush\. 1012 Ave I, Brooklyn, NY 11230\. Phone: 7 1 8, 5 5 5, 0 1 0 9\. It has no website, so I could not find its minyan times\. Call to ask\./);
+  // No website: the owner's shul list, with its date and "please confirm" (item 10e), or "call to ask". Never made up.
+  assert.match(c.t, /^Young Israel of Flatbush\. 1012 Ave I, Brooklyn, NY 11230\. Phone: 7 1 8, 5 5 5, 0 1 0 9\. (?:(?:The [A-Za-z ]+ list|A shul list) of [A-Z][a-z]+ \d{1,2}, 20\d\d says: .+ Times change, so please confirm with the shul\.|It has no website, so I could not find its minyan times\. Call to ask\.)/);
   assert.doesNotMatch(c.t, /Nusach/);
   assert.match((await r.run('4')).t, /CONNECT Young Israel of Flatbush/);
   assert.deepEqual(r.calls, ['7185550109']);

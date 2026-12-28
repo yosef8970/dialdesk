@@ -57,7 +57,9 @@ sizes.shop = out('shop-data.js', "Shopping words from the owner's lists (data/sh
 const seenStore = new Set();
 // Names from newspapers and directories get a 4th field 1: matched by their full name only, never by a first word alone ("purple" is not Purple Petals).
 const stores = [...read('community/community-stores.csv').map((r) => [norm(r.store), r.type, r.area]), ...read('community/newspaper-stores.csv').map((r) => [norm(r.store), r.type, r.area, 1])].filter((r) => r[0].length >= 3 && !seenStore.has(r[0] + '|' + norm(r[2])) && seenStore.add(r[0] + '|' + norm(r[2])));
-sizes.community = out('community-data.js', "Local store names from the owner's community list (data/community/). Names only, for understanding; never a phone number.", { stores });
+// Workplace Mincha minyanim (offices, stores, factories): place, address, time, area, date of the list, source. No phone numbers.
+const work = read('community/workplace-minyanim.csv').filter((r) => r.place && r.mincha).map((r) => [r.place, r.address || '', r.mincha, r.area || '', r.as_of || '', r.source || '']);
+sizes.community = out('community-data.js', "Local store names from the owner's community list (data/community/). Names only, for understanding; never a phone number.", { stores, work });
 
 // Trips from the frum trip guides (data/community/trip-directory.csv: The Voice, The Monsey View).
 // Each gets a map point from its ZIP code (or its town), so the outings menu can offer it near the caller.

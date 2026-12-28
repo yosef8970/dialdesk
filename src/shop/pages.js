@@ -232,6 +232,28 @@ const PAGES = {
     button: 'Start the free setup',
     link: 'An assistant for older parents',
   },
+  // Not "apps": that is the private App Center's page name (sections.js).
+  'web-apps': {
+    path: '/apps',
+    updated: '2026-12-27',
+    title: 'Well-known apps on your computer, no smartphone | Dialjet',
+    desc: 'Maps, email, rides, parking, shopping and more: well-known apps that also open as a website on a computer. No smartphone and nothing to install.',
+    body: `<h1>Well-known apps on your computer</h1>
+<p class="lead">No smartphone? Many apps also work as a website. Pick one below and it opens on its own official website, with nothing to install.</p>
+${require('./appcatalog').CATALOG.map(([name, list]) => `<h2>${esc(name)}</h2>
+<div class="grid related">${list.map(([n, u, s]) => `<a class="card out" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><h3>${esc(n)}</h3><p>${esc(s)}</p></a>`).join('')}</div>`).join('\n')}
+<h2>Your own apps, on your own website</h2>
+<p>With your own Dialjet you get a private website that opens with your PIN. Its App Center keeps the apps you choose. The list is saved only in your own Dialjet and never mixes with anyone else's.</p>
+<p><a class="cta" href="/">Start the free setup</a></p>`,
+    faq: [
+      ['Do these need a smartphone?', 'No. Each one opens as a website on a computer. Some ask you to make an account or to confirm a code by phone or email.'],
+      ['Can I deposit a check from my computer?', require('./appcatalog').CHECKS],
+      ['Is every phone app here?', 'No. Some apps are made only for smartphones and have no website.'],
+      ['Does Dialjet see my passwords?', 'No. You sign in on the company\'s own website, not on Dialjet.'],
+    ],
+    button: 'Start the free setup',
+    link: 'Apps on your computer',
+  },
   // The privacy page (W8). Every line comes from the code: src/shop/store.js
   // (Twilio Sync), src/connectors/vault.js (the master key), src/app.js
   // (logs), src/shop/visitor.js and src/demo.js (the try-it phone),
@@ -280,7 +302,7 @@ const PAGES = {
   },
 };
 
-const ART_CSS = '.art{padding:0 0 48px}.art .lead{font-size:22px;line-height:32px}.sum{margin:24px 0 8px}.sum p{margin:0}.art .cta{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;background:var(--p);color:var(--on-p);font-weight:600;font-size:16px;text-decoration:none}.related{padding:48px 0;background:var(--s1)}.related h3{margin-bottom:4px}.related p{margin:0;font-size:16px;line-height:24px;color:var(--on2)}.nf{display:grid;gap:24px;justify-items:start;padding:48px 0 64px}.nf svg.ill{width:200px;height:auto}';
+const ART_CSS = '.art{padding:0 0 48px}.art .lead{font-size:22px;line-height:32px}.sum{margin:24px 0 8px}.sum p{margin:0}.art .cta{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;background:var(--p);color:var(--on-p);font-weight:600;font-size:16px;text-decoration:none}.related{padding:48px 0;background:var(--s1)}.related h3{margin-bottom:4px}.art .grid.related{padding:0;background:none}.related p{margin:0;font-size:16px;line-height:24px;color:var(--on2)}.nf{display:grid;gap:24px;justify-items:start;padding:48px 0 64px}.nf svg.ill{width:200px;height:auto}';
 // Each h2 gets an id and a small # link, so a section can be linked to.
 const slug = (t) => t.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const anchors = (html) => html.replace(/<h2>([\s\S]*?)<\/h2>/g, (m, t) => `<h2 id="${slug(t)}">${t}<a class="anc" href="#${slug(t)}" aria-label="Link to this section">#</a></h2>`);
