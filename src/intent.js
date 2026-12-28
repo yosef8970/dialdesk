@@ -31,7 +31,10 @@ const HOME = /\b(home|my house|me|here|nearby|near by|around here|close by|my ar
 function placeAfter(t) {
   const m = t.match(/\b(?:in|near|at|by|around|for)\s+(.{2,60})$/);
   if (!m) return '';
-  const p = m[1].replace(/\b(please|today|tonight|now|right now)\b/g, '').trim();
+  // "in Crown Heights this Friday": the day is not part of the place (night tests, Dec 28).
+  // "the Westgate neighborhood in Lakewood": the map finds "Westgate, Lakewood".
+  m[1] = m[1].replace(/^the (.{3,30}?) (?:neighborhood|neighbourhood|section|area) (?:in|of) /, '$1, ');
+  const p = m[1].replace(/\s+(?:still|anymore|yet)(?=\s*(?:today|tonight|now)?\s*$)/g, '').replace(/\b(please|today|tonight|now|right now)\b/g, '').replace(/\s+(?:(?:this|next|on|the|coming)\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|shabbos|shabbat|week|weekend|tomorrow(?: night| morning)?|motzei shabbos)(?:\s+(?:night|morning|afternoon))?\s*$/, '').trim();
   // "at what time" is not a place (owner, T13).
   if (!p || /^(?:what|which|about|around)?\s*(?:time|times|o ?clock)?$/.test(p) || /^what time\b/.test(p)) return '';
   return HOME.test(p) && p.split(/\s+/).length <= 3 ? 'home' : p;
@@ -206,12 +209,13 @@ function rules(speech0) {
   { const rp = String(speech).match(/^reply to ([a-z' ]{2,30}?) saying\b/); if (rp && !/\b(the|last|this|that|email|message)\b/.test(rp[1])) return { do: 'mailfrom', name: rp[1], reply: 1 }; }
   // A chassidus or shul said by name ("Klausenburg", "minyan at Klozenburg"):
   // a shul, never a town to look up on the map or a question for the AI (owner, Dec 27).
-  { const CH = /\b(?:sanz[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
+  { const CH = /\b(?:(?:t?[sz]anz|tsanz|sanz)[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|kl[ao][iy]?ze?n? ?b[eu]rg|kl[ao]uzen ?b[eu]rg|t?[sz]anz|tsanz|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
     const low = String(speech).toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim();
     const m = low.match(CH);
-    if (m && low.split(' ').length <= 8 && !/\b(call|email|e mail|reply|text|tell|order|buy|news|weather|flights?|fly|directions|drive|trip|hotel)\b/.test(low)) {
-      let name = m[0].replace(/^sanz[- ]?/, '');
+    if (m && low.split(' ').length <= 12 && !/\b(call|email|e mail|reply|text|tell|order|buy|news|weather|flights?|fly|directions|drive|trip|hotel)\b/.test(low)) {
+      let name = m[0].replace(/^(?:t?[sz]anz|tsanz)[- ]?(?=kl|cl)/, '');
       if (/^kl|^clau/.test(name)) name = 'klausenburg';
+      else if (/^t?[sz]anz$/.test(name)) name = 'sanz';
       const pr = /\bshach|\bshac|morning/.test(low) ? 's' : /\bmin(?:cha|chah|ha)\b/.test(low) ? 'm' : /\bma ?ariv|\bmariv|\bevening/.test(low) ? 'a' : 'n';
       return { do: 'minyan', prayer: pr, shul: name };
     } }
@@ -603,6 +607,8 @@ function rules0(speech) {
     return one && !/\bzmanim\b/.test(t) ? { do: 'zmanim', place: placeAfter(t) || 'home', which: one[0] } : { do: 'zmanim', place: placeAfter(t) || 'home' };
   }
 
+  { const pn = t.match(/^(?:what(?: is|'s| s)|whats|do you have|can you (?:find|give me|tell me)|tell me|give me|find(?: me)?|i need|get me|look up)?\s*(?:the )?([a-z][a-z' -]{1,40}?)(?:'s| s|s')\s+(?:cell |home |office |phone |telephone )?(?:phone )?number\b/);
+    if (pn && !/\b(the|a|my|your|their)$/.test(pn[1])) return { do: 'find', name: pn[1].trim(), who: 1 }; }
   if (/\b(phone number|number for|number of)\b/.test(t)) return { do: 'find', name: t.replace(/.*\b(?:phone number|number) (?:for|of)\s+/, '').replace(/^(what is |what's |the |a )/, '').slice(0, 60) };
   const call = t.match(/^(?:please )?(?:call|phone|dial|ring|connect me (?:to|with)|get me|(?:i (?:want|would like|need) to |let me |can i )?(?:talk|speak) (?:to|with))\s+(?:to\s+)?(.{2,60})$/);
   if (call && !/\b(taxi|cab|car service|uber|lyft|ride|car)\b/.test(call[1]) && !/^(a |an |the )?(person|someone|somebody|human|agent|operator|assistant|shopping assistant|representative)\b/.test(call[1])) return { do: 'call', name: call[1].replace(/\b(please|now|for me)\b/g, '').trim() };

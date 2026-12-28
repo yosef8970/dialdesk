@@ -168,3 +168,13 @@ test('C5: the try-it phone has made-up prices, so shopping choices can be tried;
   r = await steps(d, ['123456#', '3', { speech: 'aa batteries' }, { speech: 'good quality but not too expensive' }]);
   assert.match(r.say, /Good quality at a good price first/);
 });
+
+test('owner, Dec 28: the public version check shows the commit and the data counts, nothing private', async () => {
+  const { createWebApp } = require('../src/app');
+  const { hashPin } = require('../src/session');
+  const web = createWebApp({ DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: crypto.randomBytes(32).toString('hex'), DIALDESK_PIN_HASH: hashPin('48291573') }, { store: require('../src/shop/store').createMemoryStore(), fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }), client: null, log: () => {} });
+  const o = await web.handle({ params: { p: 'version' }, cookie: '' });
+  const v = JSON.parse(o.body);
+  assert.deepEqual(Object.keys(v).sort(), ['built', 'commit', 'shuls', 'stores', 'trips', 'workMincha']);
+  assert.ok(v.stores >= 9000 && v.shuls >= 4000 && v.trips >= 400 && v.workMincha >= 70, JSON.stringify(v));
+});
