@@ -31,6 +31,8 @@ function yiddish(t) { let o = t; for (const [re, to] of YIDDISH) o = o.replace(r
 const MISHEARD = [
   [/\bfemales?\b(?! (?:doctor|dentist|teacher|nurse|therapist|driver|tutor|lawyer|cousin|voice|staff))/gi, 'email'], [/\be[ -]mails?\b/gi, 'email'], [/\bodor\b/gi, 'order'],
   [/\b(?:go|get|guh|ga) ?mock\b|\bgemak\b|\bgame ach\b/gi, 'gemach'], [/\bshe ?ore\b(?= (?:line|lines|by phone))/gi, 'shiur'],
+  // Yiddish heard as English words: "voss is dare better" (tester, Dec 28).
+  [/\b(?:vos|voss|vaws|wus) (?:iz|is|es) (?:der|dare|dear|there) (?:veter|better|vetter|wetter|weather)\b/gi, 'what is the weather'], [/\bto morrow\b/gi, 'tomorrow'], [/\blake wood\b/gi, 'lakewood'],
   [/\bcan sell\b/gi, 'cancel'], [/\bfind lights\b/gi, 'find flights'], [/\bbank ballads?\b/gi, 'bank balance'], [/\bnum ber\b/gi, 'number'],
   [/\bshe kia\b/gi, 'shkia'], [/\bmotzei sha ?bus\b/gi, 'motzei shabbos'], [/\bgut sha ?bus\b/gi, 'gut shabbos'], [/\bgood sha ?bus\b/gi, 'good shabbos'], [/\blick benching\b/gi, 'licht benching'], [/\bbefore (before|after)\b/gi, '$1'],
   [/\bdont\b/gi, "don't"], [/\bda (?=(?:list|last|call|hours|email|landlord|message|number|menu|results)\b)/gi, 'the '], [/[, ]+bees[.!?]*$/i, ' please'],

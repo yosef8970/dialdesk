@@ -638,6 +638,8 @@ function createIvr(deps) {
       // used as a name, a place or an item (owner, R4, R10, R11).
       else if (!/^(reply|obs|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(help|i need help|help me|what are (my|the) choices|what can i (say|do)|options)( please)?$/.test(w)) { digits = '0'; speech = ''; }
       else if (!/^(reply|obs|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(whats |what is )?(the )?(weather|whether)( (today|tomorrow|this week|now))?( like)?$/.test(w)) return sayHeard(mainOf(s), speech, '');
+      // A day said on the weather screen ("and tomorrow?", "what about Shabbos"): that day's weather (tester, Dec 28).
+      else if (s.s === 'wx' && /^(?:and |what about |how about |and what about )?(?:for )?(tomorrow|to morrow|today|tonight|the day after tomorrow|shabbos|sunday|monday|tuesday|wednesday|thursday|friday|saturday|this week|next week)( please)?$/.test(w)) return sayHeard(mainOf(s), `what is the weather ${w.replace(/^(?:and |what about |how about |and what about )?(?:for )?/, '').replace(/ please$/, '').replace(/^to morrow$/, 'tomorrow')}`, '');
     }
     // Short follow-ups on a screen with choices (night tests): "the second
     // one" on a numbered list, "next", "summary", "reply", "the cheapest",

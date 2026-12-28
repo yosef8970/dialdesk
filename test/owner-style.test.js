@@ -123,3 +123,20 @@ test('owner calls: "call them" on a list shul with no phone number says so, not 
     assert.doesNotMatch(r.text, /To call a person/);
   } finally { await srv.close(); }
 });
+
+test('tester Dec 28: "voss is dare better", "lake wood" and "and to morrow" on the weather screen', { timeout: 60000 }, async () => {
+  assert.equal(rules('voss is dare better').do, 'weather');
+  assert.deepEqual(rules('voss is dare better haynt in lake wood'), { do: 'weather', day: 'today', place: 'lakewood' });
+  const srv = await startServer(HOME, { now: () => Date.parse('2026-12-10T17:30:00Z') });
+  try {
+    const r = await say(srv, 'voss is dare better haynt in lake wood');
+    assert.match(r.text, /^Weather for Lakewood\./);
+    const c = new Call(srv); c.classic = false; c.autoStepUp = false;
+    await c.dial(); await c.press(PIN);
+    const a = await c.sayWords('what is the weather');
+    const b = await c.sayWords('and to morrow');
+    assert.doesNotMatch(b.text, /did not catch/);
+    assert.notEqual(b.text, a.text);
+    assert.match(b.text, /^Weather for Lakewood\./);
+  } finally { await srv.close(); }
+});
