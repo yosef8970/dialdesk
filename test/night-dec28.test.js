@@ -86,3 +86,12 @@ test('dec28: Yiddish weather, time, parsha, call and email in Litvish and Chassi
   assert.deepEqual(r('rif un shoprite'), { do: 'call', name: 'shoprite' });
   assert.equal(r('vu iz mein pekl').do, 'packages');
 });
+
+test('dec28: towns named like a chassidus are not shuls (Kiryas Tosh, Bnei Brak)', () => {
+  assert.notEqual(rules('traffic kiryas tosh').do, 'minyan');
+  assert.notEqual(rules('when does the bus leave to kiryas tosh').do, 'minyan');
+  assert.notEqual(rules('where do i get butter in bnei brak').do, 'minyan');
+  assert.equal(rules('mincha in bnei brak').place, 'bnei brak');
+  assert.equal(rules('mincha at tosh').shul, 'tosh');
+  assert.equal(rules('klausenburg').shul, 'klausenburg');
+});
