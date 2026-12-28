@@ -444,6 +444,12 @@ function createMaps({ provider: rawProvider, places = [], log = () => {}, now = 
     // "Help me find a store in Midwood": no kind of store yet, so ask (night tests).
     const gen = String(what).toLowerCase().match(/^(?:a |an |any |some )?(store|stores|shop|shops|place|places|business|businesses)(?: (?:in|near|around|by) ([a-z0-9' ]{2,40}))?$/);
     if (gen) { const where = gen[2] ? ` in ${clean(gen[2])}` : ''; return ctx.menu({ ...fresh(s, { ctr: `h${c.homeLat},${c.homeLng}` }), s: 'dir', d: 'what' }, `What kind of ${gen[1].replace(/s$/, '').replace(/^place$/, 'place').replace(/^busines$/, 'business')}${where}? Say it, like a pharmacy, a bakery or a supermarket. For the list, press 1. To go back, press star.`, WHAT_OPTS); }
+    // "Pharmacy in Airmont": centered on that town, not home (owner, item 5c).
+    const tw = String(what).toLowerCase().match(/^(.{3,50}?) (?:in|near|around|by) ([a-z' .]{3,30})$/);
+    if (tw && !/^(?:me|here|home|my house)$/.test(tw[2].trim())) {
+      const g = await provider.geocode(tw[2].trim(), { lat: c.homeLat, lng: c.homeLng }).then((r) => r && r[0]).catch(() => null);
+      if (g && Number.isFinite(g.lat)) return whatKey(fresh(s, { ctr: `h${g.lat},${g.lng}`, ctn: clean(tw[2]).slice(0, 30) }), String(what).slice(0, 80), '', ctx);
+    }
     return whatKey(fresh(s, { ctr: `h${c.homeLat},${c.homeLng}` }), String(what).slice(0, 80), '', ctx);
   }
 

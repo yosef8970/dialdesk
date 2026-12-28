@@ -650,7 +650,8 @@ test('ask anything: a spoken question gets a short spoken answer, kept out of th
   // Main menu 8 is gone (owner, R1): the main menu itself listens.
   assert.match(c.last.xml, /input="dtmf speech"/);
   let r = await c.sayWords('how many people live in monsey');
-  assert.match(r.text, /One moment, I am looking that up\. Tomorrow in Monsey it will be sunny, with a high of 41 degrees/);
+  // The made-up assistant gives a neutral answer, not the weather (item 5h).
+  assert.match(r.text, /One moment, I am looking that up\. Here is a short test answer from the made-up assistant\./);
   assert.doesNotMatch(r.text, /\*/, 'no markdown read aloud');
   assert.match(r.text, /To continue, just talk\. To go back, press star\.$/);
   assert.match(r.xml, /input="dtmf speech"/, 'it listens for the next question right away');
@@ -659,7 +660,7 @@ test('ask anything: a spoken question gets a short spoken answer, kept out of th
   assert.equal(body.tools[0].type, 'web_search_20260318');
   assert.equal(body.tools[0].max_uses, 2);
   r = await c.press('5');
-  assert.match(r.text, /^Tomorrow in Monsey/);
+  assert.match(r.text, /^Here is a short test answer from the made-up assistant\./);
   r = await c.sayWords('should I go to school today');
   assert.match(r.text, /That choice is yours to make/);
   assert.equal(srv.calls.asks.length, 1, 'a personal choice is stopped before any paid call');

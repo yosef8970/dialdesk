@@ -104,7 +104,7 @@ function townSet() {
 }
 function storeIn(text) {
   const r = storeIn0(text);
-  if (r || !/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(String(text))) return r;
+  if (r || String(text).trim().split(/\s+/).length > 4 || !/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(String(text))) return r;
   return storeIn0(String(text).replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, (w) => String(NUMW[w.toLowerCase()])));
 }
 function storeIn0(text) {

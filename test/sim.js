@@ -196,6 +196,8 @@ function fakeGoogle(mailbox, calls) {
         (calls.asks = calls.asks || []).push(b);
         if (JSON.stringify(b.messages || '').includes('start a live chat') || String(b.system || '').includes('live chat web page')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'https://www.acme.com/help/chat' }], usage: {} });
         if (JSON.stringify(b.messages || '').includes('official customer service phone number for: trump account')) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'The Trump Accounts program line at the Treasury is 844-555-0142, from its official .gov website.' }], usage: {} });
+        // A neutral answer unless the question is about the weather (item 5h).
+        if (!calls.aiFail && !/weather|forecast|sunny|rain|snow|temperature|cold|warm|hot/i.test(JSON.stringify(b.messages || ''))) return json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Here is a short test answer from the made-up assistant.' }], usage: { input_tokens: 500, output_tokens: 20 } });
         return calls.aiFail ? json({}, 500) : json({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tomorrow in **Monsey** it will be sunny, with a high of 41 degrees, says the National Weather Service.' }], usage: { server_tool_use: { web_search_requests: 1 } } });
       }
       return calls.aiFail ? json({}, 500) : json({ content: [{ type: 'text', text: 'Jane asks whether dinner on Friday at 7 is still on.' }] });
@@ -299,6 +301,11 @@ const PLACES = {
   PLACE_bbv_shul1: { name: 'Bobov Beis Medrash', kind: 'Synagogue', short: '1533 48th St, Brooklyn', addr: '1533 48th St, Brooklyn, NY 11219, USA', lat: 40.633, lng: -73.988, phone: '(718) 555-0444', rating: 4.9, web: '', open: null },
   PLACE_lon_city1: { name: 'London', kind: 'City', short: 'London, UK', addr: 'London, UK', lat: 51.507, lng: -0.1278, phone: '', rating: null, web: '', open: null },
   PLACE_lon_zoo01: { name: 'Regents Test Zoo', kind: 'Zoo', short: 'Outer Circle, London', addr: 'Outer Circle, London NW1 4RY, UK', lat: 51.535, lng: -0.1534, phone: '020 7946 0000', rating: 4.5, ratings: 9000, web: '', open: true },
+  // Real-style stores for follow-up tests (item 5h); made-up 555 numbers.
+  PLACE_shr_lkwd1: { name: 'ShopRite of Lakewood', kind: 'Supermarket', short: '1700 Madison Ave, Lakewood', addr: '1700 Madison Ave, Lakewood, NJ 08701, USA', lat: 40.0700, lng: -74.2000, phone: '(732) 555-0401', rating: 4.3, ratings: 2000, web: '', open: true },
+  PLACE_cvs_lkwd1: { name: 'CVS Pharmacy', kind: 'Pharmacy', short: '230 Clifton Ave, Lakewood', addr: '230 Clifton Ave, Lakewood, NJ 08701, USA', lat: 40.0960, lng: -74.2170, phone: '(732) 555-0402', rating: 3.9, ratings: 300, web: '', open: true },
+  PLACE_ai9_lkwd1: { name: 'Aisle 9 Market', kind: 'Supermarket', short: '951 Madison Ave, Lakewood', addr: '951 Madison Ave, Lakewood, NJ 08701, USA', lat: 40.0890, lng: -74.2160, phone: '(732) 555-0403', rating: 4.5, ratings: 150, web: '', open: true },
+  PLACE_cvs_arm01: { name: 'CVS Pharmacy', kind: 'Pharmacy', short: '230 Route 59, Airmont', addr: '230 Route 59, Airmont, NY 10901, USA', lat: 41.1100, lng: -74.1000, phone: '(845) 555-0404', rating: 3.8, ratings: 200, web: '', open: true },
   PLACE_shoe_0005: { name: 'Shoe Town', kind: 'Shoe store', short: '2 Ave M, Brooklyn', addr: '2 Ave M, Brooklyn, NY 11230, USA', lat: 40.6180, lng: -73.9600, phone: '(718) 555-4444', rating: 4.0, open: true },
 };
 
@@ -309,6 +316,9 @@ function fakeMaps(u, init, calls) {
   if (calls.mapsFail) return json({}, 503);
   if (u.host === 'maps.googleapis.com') {
     const a = u.searchParams.get('address') || '';
+    const TOWNS = { monsey: [41.1112, -74.0685, 'Monsey, NY, USA'], airmont: [41.1009, -74.1029, 'Airmont, NY, USA'], lakewood: [40.0821, -74.2097, 'Lakewood, NJ, USA'] };
+    const tk = Object.keys(TOWNS).find((t) => a.toLowerCase().trim().replace(/,.*$/, '') === t);
+    if (tk) return json({ status: 'OK', results: [{ formatted_address: TOWNS[tk][2], geometry: { location: { lat: TOWNS[tk][0], lng: TOWNS[tk][1] } } }] });
     if (/main street/i.test(a)) return json({ status: 'OK', results: [{ formatted_address: '12 Main St, Lakewood, NJ 08701, USA', geometry: { location: { lat: 40.09, lng: -74.21 } } }] });
     return json({ status: 'OK', results: [{ formatted_address: 'Somewhere, Brooklyn, NY', geometry: { location: { lat: 40.62, lng: -73.96 } } }] });
   }
@@ -318,6 +328,10 @@ function fakeMaps(u, init, calls) {
     (calls.placeQueries = calls.placeQueries || []).push({ q, near: b.locationBias ? b.locationBias.circle.center : null });
     let ids = [];
     if (q === '+17185551234') ids = ['PLACE_cvs_00001'];
+    else if (q.includes('pharmacy') && /airmont/.test(q)) ids = ['PLACE_cvs_arm01'];
+    else if (q.includes('pharmacy') && /lakewood/.test(q)) ids = ['PLACE_cvs_lkwd1'];
+    else if (q.includes('shoprite')) ids = ['PLACE_shr_lkwd1'];
+    else if (/aisle (?:9|nine)/.test(q)) ids = ['PLACE_ai9_lkwd1'];
     else if (q.includes('pharmacy')) ids = ['PLACE_cvs_00001', 'PLACE_rite_0002', 'PLACE_wal_00003'];
     else if (q.includes('kings plaza')) ids = ['PLACE_kpz_00004'];
     else if (q.includes('shoe')) ids = ['PLACE_shoe_0005', 'PLACE_kpz_00004'];
