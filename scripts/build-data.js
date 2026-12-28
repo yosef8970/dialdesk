@@ -55,7 +55,8 @@ sizes.shop = out('shop-data.js', "Shopping words from the owner's lists (data/sh
 // Plus the store names from the community papers' ads (names, kind and
 // area only; no phone numbers in the file).
 const seenStore = new Set();
-const stores = [...read('community/community-stores.csv'), ...read('community/newspaper-stores.csv')].map((r) => [norm(r.store), r.type, r.area]).filter((r) => r[0].length >= 3 && !seenStore.has(r[0] + '|' + norm(r[2])) && seenStore.add(r[0] + '|' + norm(r[2])));
+// Names from newspapers and directories get a 4th field 1: matched by their full name only, never by a first word alone ("purple" is not Purple Petals).
+const stores = [...read('community/community-stores.csv').map((r) => [norm(r.store), r.type, r.area]), ...read('community/newspaper-stores.csv').map((r) => [norm(r.store), r.type, r.area, 1])].filter((r) => r[0].length >= 3 && !seenStore.has(r[0] + '|' + norm(r[2])) && seenStore.add(r[0] + '|' + norm(r[2])));
 sizes.community = out('community-data.js', "Local store names from the owner's community list (data/community/). Names only, for understanding; never a phone number.", { stores });
 
 // Trips from the frum trip guides (data/community/trip-directory.csv: The Voice, The Monsey View).

@@ -47,6 +47,24 @@ function shulsNamed(said, opts = {}) {
     return { x, s: hit / Math.max(w.length, x.k.length) + (town && norm(`${x.city} ${x.community} ${x.area}`).includes(town) ? 0.2 : 0) };
   }).filter((y) => y.s >= 0.5).sort((a, b) => b.s - a.s).slice(0, opts.max || 9).map((y) => y.x);
 }
+// Davening times from the owner's shul lists for one shul (item 10e): the
+// newest list only, with its date and where it came from. Said with
+// "please confirm with the shul".
+const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function listTimes(name, lat, lng) {
+  const w = sig(name);
+  if (!w.length) return null;
+  const hits = shuls().filter((x) => x.times && x.updated && w.filter((t) => x.k.includes(t)).length / Math.max(w.length, x.k.length) >= 0.6)
+    .filter((x) => !(Number.isFinite(lat) && x.lat != null) || hav(lat, lng, x.lat, x.lng) <= 15);
+  if (!hits.length) return null;
+  const best = hits.sort((a, b) => String(b.updated).localeCompare(String(a.updated)))[0];
+  const m = String(best.updated).match(/^(\d{4})-(\d{2})-(\d{2})\s*(?:\(([^)]*)\))?/);
+  const date = m ? `${MON[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : '';
+  const from = m && m[4] ? m[4].replace(/,?\s*older list:?\s*check/i, '').replace(/,\s*(?:Mincha )?weekdays?$/i, '').trim() : '';
+  // GoDaven is not used without the owner's OK, so its notes are not read out.
+  const times = String(best.times).replace(/\s*\([^)]*godaven[^)]*\)/gi, '');
+  return { times, date, from: /godaven|web search|verified/i.test(from) ? '' : from, older: /check/i.test(best.updated) };
+}
 // Is there a list for this town? ("Lakewood", "Boro Park", "Monsey")
 function hasTown(t) { const n = norm(t); return !!n && shuls().some((x) => norm(`${x.city} ${x.community}`).includes(n)); }
 
@@ -108,4 +126,4 @@ function counts() {
   const N = names(); const S = shop();
   return { shuls: shuls().length, shulTowns: [...new Set(shuls().map((x) => x.community).filter(Boolean))].length, stores: stores().length, shopItems: S.top.size + S.every.size, brands: S.brands.size, firstNames: Object.keys(N.b).length + Object.keys(N.g).length, surnames: N.s.length };
 }
-module.exports = { shulsNear, shulsNamed, hasTown, storeIn, shopItem, mainName, isName, counts, norm };
+module.exports = { listTimes, shulsNear, shulsNamed, hasTown, storeIn, shopItem, mainName, isName, counts, norm };

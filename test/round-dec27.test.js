@@ -64,3 +64,13 @@ test('owner, Dec 27: "is Evergreen still / already open" asks the hours of Everg
     assert.doesNotMatch(r.what, /still|already|yet/, s);
   }
 });
+
+test('10e: a shul list\'s davening times come with the list\'s date, the newest only, no GoDaven notes', () => {
+  const L = require('../src/localdata');
+  const a = L.listTimes('Bais Hamedrish Netzach Yisrael Forshay Shul');
+  assert.ok(a && /Mincha/.test(a.times), 'times');
+  assert.match(a.date, /^[A-Z][a-z]+ \d{1,2}, 20\d\d$/);
+  const k = L.listTimes('Congregation Young Israel of Kew Gardens Hills');
+  if (k) assert.doesNotMatch(k.times, /godaven/i);
+  assert.equal(L.listTimes('No Such Shul Anywhere Zzz'), null);
+});

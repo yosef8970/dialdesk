@@ -39,8 +39,8 @@ const squash = (x) => String(x).toLowerCase().replace(/\b(kosher|inc|llc|the|of)
 function load() {
   if (STORES) return;
   const sd = require('./speech-data');
-  let cs = [];
-  try { cs = require('./community-data').stores.filter((s) => !/organization|emergency|gemach/i.test(s[1] || '')).map((s) => s[0]); } catch { cs = []; }
+  let cs = [], full = new Set();
+  try { const all = require('./community-data').stores.filter((s) => !/organization|emergency|gemach/i.test(s[1] || '')); cs = all.filter((s) => !(s[3] && !/\s/.test(s[0].trim()))).map((s) => s[0]); full = new Set(all.filter((s) => s[3]).map((s) => s[0])); } catch { cs = []; }
   const seen = new Set(); STORES = [];
   for (const n of [...sd.st, ...cs]) { const q = squash(n); if (q.length >= 5 && !seen.has(q)) { seen.add(q); STORES.push([n, q]); } }
   const BASE = ['lakewood', 'jackson', 'toms river', 'howell', 'brick', 'monsey', 'spring valley', 'suffern', 'pomona', 'new city', 'nanuet', 'airmont', 'new square', 'monroe', 'kiryas joel', 'borough park', 'boro park', 'flatbush', 'midwood', 'williamsburg', 'crown heights', 'brooklyn', 'queens', 'five towns', 'cedarhurst', 'lawrence', 'woodmere', 'hewlett', 'inwood', 'far rockaway', 'passaic', 'teaneck', 'bergenfield', 'englewood', 'baltimore', 'staten island', 'westgate', 'pine river', 'sunset road', 'oak and vine', 'route 9', 'the 9', 'river avenue', 'clifton avenue', 'county line'];
@@ -52,8 +52,8 @@ function load() {
   // Not a first word that is an everyday English word ("purple" for Purple Petals, Dec 27):
   // the words in the shopping item names stand in for a dictionary.
   let EN = new Set(); try { for (const it of require('./shop-data').all) for (const x of String(it).split(' ')) EN.add(x); } catch { EN = new Set(); }
-  for (const [n] of STORES) { const w = n.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9 ]/g, '').trim().split(' '); if (w[0] && w[0].length >= 5 && !GEN.test(w[0]) && !EN.has(w[0]) && w.length > 1) extra.push([n, w[0]]); if (w.length > 2 && !GEN.test(w[0]) && (w[0] + w[1]).length >= 7) extra.push([n, squash(w[0] + ' ' + w[1])]); }
-  for (const [n] of [...STORES]) { const b = n.toLowerCase().replace(/\s+(north|south|east|west|express|uptown|downtown|\d+)$/, ''); if (b !== n.toLowerCase()) extra.push([n, squash(b)]); }
+  for (const [n] of STORES) { if (full.has(n)) continue; const w = n.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9 ]/g, '').trim().split(' '); if (w[0] && w[0].length >= 5 && !GEN.test(w[0]) && !EN.has(w[0]) && w.length > 1) extra.push([n, w[0]]); if (w.length > 2 && !GEN.test(w[0]) && (w[0] + w[1]).length >= 7) extra.push([n, squash(w[0] + ' ' + w[1])]); }
+  for (const [n] of [...STORES]) { if (full.has(n)) continue; const b = n.toLowerCase().replace(/\s+(north|south|east|west|express|uptown|downtown|\d+)$/, ''); if (b !== n.toLowerCase()) extra.push([n, squash(b)]); }
   // Our own store list wins a shared shortcut over the newer community names, then the shorter name.
   const own = new Set(sd.st);
   extra.sort((x, y) => (own.has(y[0]) - own.has(x[0])) || x[0].length - y[0].length);
