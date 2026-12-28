@@ -40,3 +40,11 @@ test('dec28: "what is X\'s phone number" keeps only the name', () => {
   assert.equal(rules("what is shoprite's phone number").name, 'shoprite');
   assert.equal(rules('what is the phone number for cvs').name, 'cvs');
 });
+
+test('dec28: lead phrases, store numbers with digits, "anything from X"', () => {
+  assert.notEqual(rules('can you tell me what time does shoprite close tonight').do, 'ask');
+  assert.notEqual(rules('do you know what time does cvs close tonight').do, 'ask');
+  assert.equal(rules("what's aisle 9's number").name, 'aisle 9');
+  assert.deepEqual(rules('anything from rivky today'), { do: 'mailfrom', name: 'rivky' });
+  assert.equal(rules('any emails from chaim this morning').name, 'chaim');
+});

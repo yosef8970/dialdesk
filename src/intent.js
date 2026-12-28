@@ -83,7 +83,7 @@ function mailQuestion(raw, t) {
 }
 function mailQuestion0(raw, t) {
   const when = (t.match(MAIL_WHEN) || [])[1] || '';
-  const T2 = t.replace(/\s+(?:today|yesterday|this week|this month|lately|recently)\b/g, '').replace(/\b(?:e-mail|e mail)\b/g, 'email').trim();
+  const T2 = t.replace(/\s+(?:today|yesterday|this week|this month|this morning|this afternoon|tonight|last night|lately|recently)\b/g, '').replace(/\b(?:e-mail|e mail)\b/g, 'email').trim();
   const NOT = /^(?:i|you|we|they|it|he|she|someone|anyone|anybody|somebody)$/;
   let m;
   // Replies: "did Avi reply (to my latest email)", "has Avi answered my email", "did Avi get back to me".
@@ -605,7 +605,10 @@ function rules0(speech) {
     return one && !/\bzmanim\b/.test(t) ? { do: 'zmanim', place: placeAfter(t) || 'home', which: one[0] } : { do: 'zmanim', place: placeAfter(t) || 'home' };
   }
 
-  { const pn = t.match(/^(?:what(?: is|'s| s)|whats|do you have|can you (?:find|give me|tell me)|tell me|give me|find(?: me)?|i need|get me|look up)?\s*(?:the )?([a-z][a-z' -]{1,40}?)(?:'s| s|s')\s+(?:cell |home |office |phone |telephone )?(?:phone )?number\b/);
+  // "anything from Rivky today": email from that person (tester, Dec 28).
+  { const af = t.match(/^(?:is there |was there |did i get |do i have |any )?(?:anything|something|any(?: new)? (?:e ?mails?|mail|messages?)) (?:new )?from ([a-z][a-z' ]{1,30}?)(?: today| yesterday| this week| this morning| tonight)?$/);
+    if (af && !/^(the |my )?(store|shul|amazon|ups|fedex)$/.test(af[1])) return { do: 'mailfrom', name: af[1].trim() }; }
+  { const pn = t.match(/^(?:what(?: is|'s| s)|whats|do you have|can you (?:find|give me|tell me)|tell me|give me|find(?: me)?|i need|get me|look up)?\s*(?:the )?([a-z0-9][a-z0-9' -]{1,40}?)(?:'s| s|s')\s+(?:cell |home |office |phone |telephone )?(?:phone )?number\b/);
     if (pn && !/\b(the|a|my|your|their)$/.test(pn[1])) return { do: 'find', name: pn[1].trim(), who: 1 }; }
   if (/\b(phone number|number for|number of)\b/.test(t)) return { do: 'find', name: t.replace(/.*\b(?:phone number|number) (?:for|of)\s+/, '').replace(/^(what is |what's |the |a )/, '').slice(0, 60) };
   const call = t.match(/^(?:please )?(?:call|phone|dial|ring|connect me (?:to|with)|get me|(?:i (?:want|would like|need) to |let me |can i )?(?:talk|speak) (?:to|with))\s+(?:to\s+)?(.{2,60})$/);
