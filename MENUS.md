@@ -216,52 +216,18 @@ It reads the numbers it finds, and each one can be called with one key.
 ### calls-book: Address book
 
 Path: 4 4
-Says: Address book. To add a person or place, press 1. To hear your contacts and change or remove one, press 2. To hear a phone number you saved on your website, press 3. To go back, press star.
+Says: Address book. To add a person or place, press 1. To hear your contacts and change or remove one, press 2. To go back, press star.
 
 - 1: add a person or place
 - 2: hear, change or remove a contact
-- 3: hear a phone number
 
 ## today: Today
 
 Path: 5
-Says: Today is {date}. For the weather, press 1. For the markets and dollar rates, press 2. For your calendar, press 3. For your to-do list, press 4. For your notes, press 5. To go back, press star.
+Says: Today is {date}. For the weather, press 1. For the markets and dollar rates, press 2. To go back, press star.
 
 - 1: weather
 - 2: markets and dollar rates
-- 3: your calendar
-- 4: your to-do list
-- 5: your notes
-
-The calendar, to-do list and notes are the same ones as in My phone on the
-website. Or just say it from the main menu: "What do I have tomorrow?", "Add
-dentist to my calendar, Tuesday at 3", "Take a note", "What is Avi's number?".
-A new one is read back and saved only after pressing 1.
-
-### today-calendar: Your calendar
-
-Path: 5 3
-Says: Your calendar. {what is coming} To hear another day, press 1. To add something, press 2. To remove something, press 3. To go back, press star.
-
-- 1: hear another day
-- 2: add something
-- 3: remove something
-
-### today-todo: Your to-do list
-
-Path: 5 4
-Says: Your to-do list. {what is on it} To mark one done, press 1. To add something, press 2. To go back, press star.
-
-- 1: mark one done
-- 2: add something
-
-### today-notes: Your notes
-
-Path: 5 5
-Says: Your notes. {how many} To hear them, press 1. To add a note, press 2. To go back, press star.
-
-- 1: hear your notes
-- 2: add a note
 
 ## minyan: Minyan and zmanim
 

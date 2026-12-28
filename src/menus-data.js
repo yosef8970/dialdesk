@@ -381,7 +381,7 @@ module.exports = [
    "4",
    "4"
   ],
-  "says": "Address book. To add a person or place, press 1. To hear your contacts and change or remove one, press 2. To hear a phone number you saved on your website, press 3. To go back, press star.",
+  "says": "Address book. To add a person or place, press 1. To hear your contacts and change or remove one, press 2. To go back, press star.",
   "help": "",
   "needs": "",
   "keys": [
@@ -392,10 +392,6 @@ module.exports = [
    {
     "key": "2",
     "what": "hear, change or remove a contact"
-   },
-   {
-    "key": "3",
-    "what": "hear a phone number"
    }
   ]
  },
@@ -405,7 +401,7 @@ module.exports = [
   "path": [
    "5"
   ],
-  "says": "Today is {date}. For the weather, press 1. For the markets and dollar rates, press 2. For your calendar, press 3. For your to-do list, press 4. For your notes, press 5. To go back, press star.",
+  "says": "Today is {date}. For the weather, press 1. For the markets and dollar rates, press 2. To go back, press star.",
   "help": "",
   "needs": "",
   "keys": [
@@ -416,85 +412,6 @@ module.exports = [
    {
     "key": "2",
     "what": "markets and dollar rates"
-   },
-   {
-    "key": "3",
-    "what": "your calendar"
-   },
-   {
-    "key": "4",
-    "what": "your to-do list"
-   },
-   {
-    "key": "5",
-    "what": "your notes"
-   }
-  ]
- },
- {
-  "id": "today-calendar",
-  "name": "Your calendar",
-  "path": [
-   "5",
-   "3"
-  ],
-  "says": "Your calendar. {what is coming} To hear another day, press 1. To add something, press 2. To remove something, press 3. To go back, press star.",
-  "help": "",
-  "needs": "",
-  "keys": [
-   {
-    "key": "1",
-    "what": "hear another day"
-   },
-   {
-    "key": "2",
-    "what": "add something"
-   },
-   {
-    "key": "3",
-    "what": "remove something"
-   }
-  ]
- },
- {
-  "id": "today-todo",
-  "name": "Your to-do list",
-  "path": [
-   "5",
-   "4"
-  ],
-  "says": "Your to-do list. {what is on it} To mark one done, press 1. To add something, press 2. To go back, press star.",
-  "help": "",
-  "needs": "",
-  "keys": [
-   {
-    "key": "1",
-    "what": "mark one done"
-   },
-   {
-    "key": "2",
-    "what": "add something"
-   }
-  ]
- },
- {
-  "id": "today-notes",
-  "name": "Your notes",
-  "path": [
-   "5",
-   "5"
-  ],
-  "says": "Your notes. {how many} To hear them, press 1. To add a note, press 2. To go back, press star.",
-  "help": "",
-  "needs": "",
-  "keys": [
-   {
-    "key": "1",
-    "what": "hear your notes"
-   },
-   {
-    "key": "2",
-    "what": "add a note"
    }
   ]
  },

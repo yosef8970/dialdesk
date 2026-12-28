@@ -144,6 +144,8 @@ function samePlace(o, x) {
   if (x.phone && o.phone === x.phone) return true;
   if (x.website && o.website && hostOf(o.website) === hostOf(x.website)) return true;
   if (keyOf(x.name).length <= 3 || keyOf(o.name) !== keyOf(x.name)) return false;
+  // A list row's place is its ZIP code's middle: the same name within 3 km is the same shul.
+  if ((o.approx || x.approx) && placed(o) && placed(x) && hav(o.lat, o.lng, x.lat, x.lng) <= 3) return true;
   // Same name: one with no place at all (a name from the web) is the same
   // shul; otherwise only the same spot or the same address. If that cannot
   // be told, they stay separate.
@@ -159,13 +161,15 @@ function merge(groups) {
   for (const p of groups.flat()) {
     if (!p || !p.name || decency.badName(p.name)) continue;
     const phone = usNum(p.phone);
-    const x = { id: p.id || '', name: sayShul(p.name), phone, phoneSrc: phone ? String(p.phoneSrc || p.phoneFrom || (p.id ? 'Google Maps listing ' + p.id : '') || p.website || p.link || '').slice(0, 200) : '', address: p.address || '', website: p.website || '', lat: p.lat, lng: p.lng, kind: p.kind || '', note: p.note || '', src: [p.src], times: [] };
+    const x = { id: p.id || '', name: sayShul(p.name), phone, phoneSrc: phone ? String(p.phoneSrc || p.phoneFrom || (p.id ? 'Google Maps listing ' + p.id : '') || p.website || p.link || '').slice(0, 200) : '', address: p.address || '', website: p.website || '', lat: p.lat, lng: p.lng, kind: p.kind || '', note: p.note || '', src: [p.src], times: Array.isArray(p.times) ? p.times.slice() : [], approx: !!p.approx };
     const o = find(x);
     if (!o) { out.push(x); continue; }
     if (!o.phone && x.phone) o.phoneSrc = x.phoneSrc;
     for (const k of ['id', 'phone', 'address', 'website', 'note']) if (!o[k] && x[k]) o[k] = x[k];
     if (!Number.isFinite(o.lat) && Number.isFinite(x.lat)) { o.lat = x.lat; o.lng = x.lng; }
     if (!o.src.includes(p.src)) o.src.push(p.src);
+    if (x.times.length) o.times = [...o.times, ...x.times];
+    if (o.approx && !x.approx && Number.isFinite(x.lat)) { o.lat = x.lat; o.lng = x.lng; o.approx = false; if (x.address) o.address = x.address; }
   }
   return out;
 }
@@ -322,6 +326,19 @@ function createMinyanPhone(deps = {}) {
       const tw = findTown(speech.replace(/^(?:in|near|by)\s+/i, ''), hz ? hz.state : '');
       if (tw && hav(h.lat, h.lng, tw.lat, tw.lon) <= 60) p = { lat: tw.lat, lng: tw.lon, label: tw.name, name: tw.city, kind: 'locality' };
     }
+    // A town in the Dialjet shul lists ("Monsey", "Passaic", "Teaneck") is a
+    // town, wherever it is: no shul-or-city question (owner, Dec 28: "it's all messed up").
+    const said0 = speech.replace(/^(?:in|near|by)\s+/i, '').toLowerCase().trim();
+    let listTown = false;
+    try { listTown = !shulWord && said0.split(' ').length <= 3 && (require('./rewrite').townSet().has(said0) || require('./localdata').hasTown(said0)); } catch { listTown = false; }
+    if (listTown && (!p || !(!p.kind || TOWN.test(p.kind)))) {
+      const tw = findTown(said0, 'NY') || findTown(said0, 'NJ') || findTown(said0);
+      if (tw) p = { lat: tw.lat, lng: tw.lon, label: tw.name, name: tw.city, kind: 'locality' };
+    }
+    if (listTown && p && !near.some((x) => x.miles != null && x.miles <= 3)) {
+      ctx.log('minyan', { step: 'place', listTown: 1 });
+      return place(s, ctx, p, `${p.label}. If that is wrong, press star. `);
+    }
     const placeFar = !p || (h && hav(h.lat, h.lng, p.lat, p.lng) > 30);
     const close = near.filter((x) => x.miles != null && x.miles <= 30);
     if (close.length) {
@@ -399,7 +416,7 @@ function createMinyanPhone(deps = {}) {
       const cached = store ? await store.get(AREA(s)).catch(() => null) : null;
       const st = { ...s, mp, mi: 0, ml: k === '6' ? 1 : undefined, pg: 0, go: 1 };
       if (cached && cached.done) return ctx.goOn({ ...st, s: 'mnlist' }, 'One moment.');
-      return ctx.goOn({ ...st, s: 'mnload' }, 'One moment. I am searching Google Maps, OpenStreetMap and the web for every shul and minyan there.');
+      return ctx.goOn({ ...st, s: 'mnload' }, 'One moment. I am searching the Dialjet shul lists, Google Maps, OpenStreetMap and the web for every shul and minyan there.');
     }
     // Near home, a name said is any shul or place (the full search).
     if (s.top && speech) return heard({ ...s, top: undefined }, speech, '', ctx);
@@ -609,12 +626,19 @@ function createMinyanPhone(deps = {}) {
     if (shul.id || shul.address) await DB.learn(store, shul).catch(() => {});
     const st = { ...s, mla: Number.isFinite(d.lat) ? d.lat : s.mla, mlo: Number.isFinite(d.lng) ? d.lng : s.mlo, mln: shul.town || s.mln };
     if (shul.website && !shul.scanned && deps.scanPages && store) return ctx.goOn({ ...st, s: 'mnshl', go: 1 }, `${shul.name}. One moment, I am reading its website for minyan times.`);
+    if (!shul.website && !shul.scanned && !shul.looked && deps.findShulSite && deps.scanPages && store) return ctx.goOn({ ...st, s: 'mnshl', go: 1 }, `${shul.name}. One moment, I am looking for its website and minyan times.`);
     return shulCard({ ...st, s: 'mns' }, ctx, shul);
   }
   async function shulLoad(s, ctx) {
     const shul = store ? await store.get(SHULK(s)).catch(() => null) : null;
     if (!shul) return start(s, ctx, 'Sorry, that expired. ');
-    const read = await cap(deps.scanPages([shul.website], { ms: 6000 }), 7000, {});
+    if (!shul.website && deps.findShulSite) {
+      shul.looked = true;
+      const u = await cap(deps.findShulSite(shul.name, shul.town || s.mln || '').catch(() => ''), 4500, '');
+      if (u) { shul.website = u; shul.siteFound = 1; }
+      ctx.log('minyan', { step: 'shul-site-search', found: u ? 1 : 0 });
+    }
+    const read = shul.website ? await cap(deps.scanPages([shul.website], { ms: 5000 }), 5500, {}) : {};
     const r = Object.values(read || {})[0];
     if (r) {
       shul.times = [...shul.times, ...stamp(r.times, 'website')];
@@ -634,7 +658,7 @@ function createMinyanPhone(deps = {}) {
     // No times from its website: the newest of the owner's shul lists, with its date.
     const lt = shul.times.length ? null : require('./localdata').listTimes(shul.name, s.mla, s.mlo);
     const listSay = lt ? ` ${lt.from ? 'The ' + lt.from + ' list' : 'A shul list'}${lt.date ? ' of ' + lt.date : ''} says: ${String(lt.times).replace(/;/g, '.')}.${lt.older ? ' That list is older.' : ''} Times change, so please confirm with the shul.` : '';
-    const times = shul.times.length ? ` Minyan times: ${allTimes(shul)}` : listSay ? listSay : shul.website ? ' I did not find minyan times on its website, so call to ask.' : ' It has no website, so I could not find its minyan times. Call to ask.';
+    const times = shul.times.length ? ` Minyan times: ${allTimes(shul)}` : listSay ? listSay : shul.website ? ' I did not find minyan times on its website, so call to ask.' : shul.looked ? ' I did not find a website for it, so I could not find its minyan times. Call to ask.' : ' It has no website, so I could not find its minyan times. Call to ask.';
     ctx.log('minyan', { step: 'shul-card' });
     return ctx.menu({ ...s, s: 'mns' }, `${pre}${shul.name}.${where}${ph}${nus}${times} ${SHUL_KEYS}`, { timeout: 8 });
   }
@@ -746,10 +770,21 @@ function createMinyanPhone(deps = {}) {
     // Every other shul known there (OpenStreetMap, Google's long list,
     // shuls callers found): name and address, for the full list.
     const m3 = (more || []).map((x) => ({ id: x.id, name: x.name, address: x.address, lat: x.lat, lng: x.lng, kind: x.kind, src: x.src || 'Google Maps and OpenStreetMap' }));
-    const all = merge([m1, m2, m3]).map((p) => ({ ...p, miles: Number.isFinite(p.lat) ? Math.round(hav(s.mla, s.mlo, p.lat, p.lng) * 10) / 10 : null }))
+    // The Dialjet shul lists (owner, Dec 28: "why doesn't it ever search our
+    // lists"): every listed shul there, with the davening times its list
+    // gives, said with the list's name and date. No phone number from them.
+    let m0 = [];
+    try {
+      if (!deps.noShulList) m0 = require('./localdata').listShulsNear(s.mla, s.mlo, 15, 80).map((x) => ({
+        name: x.name, address: [x.address, x.city, x.zip].filter(Boolean).join(', '), lat: x.lat, lng: x.lng, kind: 'Synagogue', src: 'list', approx: true,
+        phone: '', website: '', note: '',
+        times: stamp(x.listTimes.map((t) => ({ ...t, src: x.listFrom || 'the Dialjet shul list', ldate: x.listDate })), 'list'),
+      }));
+    } catch { m0 = []; }
+    const all = merge([m1, m2, m0, m3]).map((p) => ({ ...p, miles: Number.isFinite(p.lat) ? Math.round(hav(s.mla, s.mlo, p.lat, p.lng) * 10) / 10 : null }))
       .filter((p) => p.miles === null || p.miles <= 25);
     // With a phone or website first (they can have times), then nearest.
-    const rich = (p) => (p.phone || p.website || p.note ? 0 : 1);
+    const rich = (p) => ((p.times && p.times.length) || p.phone || p.website || p.note ? 0 : 1);
     all.sort((a, b) => rich(a) - rich(b) || (a.miles ?? 99) - (b.miles ?? 99));
     const places = all.slice(0, 30);
     // The rest, short, so the whole list fits in one store key.
@@ -833,7 +868,7 @@ function createMinyanPhone(deps = {}) {
     const what = s.mp === 'n' ? 'minyan' : PRAYER[s.mp];
     const withTime = r.items.filter((x) => x.next).length;
     const head = s.mp === 'x' ? `${r.items.length} shuls and minyanim near ${s.mln}, nearest first. `
-      : withTime ? `${withTime} place${withTime === 1 ? '' : 's'} list a ${what} still coming up today, soonest first. The times are from their websites, so call to confirm. `
+      : withTime ? `${withTime} place${withTime === 1 ? '' : 's'} list a ${what} still coming up today, soonest first. The times are from shul lists and websites, so call to confirm. `
         : `No minyan time found for a ${what} still coming up today. ${estimateFor(s)}Here are the shuls nearby, so you can call and ask. `;
     const quota = r.webErr === 'quota' ? 'The web search is out of searches for this month, so this is from Google Maps only. ' : '';
     return one({ ...s, s: 'mnr', mi: 0 }, ctx, r, quota + head);
@@ -870,6 +905,7 @@ function createMinyanPhone(deps = {}) {
   function srcSay(t, place, tz) {
     const host = String((t && t.src) || '').trim();
     const own = host && place && place.website && hostOf(place.website) === host;
+    if (t && t.kind === 'list') return `from ${host || 'the Dialjet shul list'}${t.ldate ? `, a list dated ${t.ldate}` : ''}`;
     const from = t && t.kind === 'search' ? `from a web search result${host ? ' on ' + host : ''}`
       : t && t.kind === 'page' ? `from a minyan page on ${host || 'the web'}`
         : own ? "from the shul's website"

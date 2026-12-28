@@ -98,7 +98,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(obs|obk|obd|obx|oby|obw|prepw|alload|balload|balask|balaskgo|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(prepw|alload|balload|balask|balaskgo|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   // Screens where a spoken item or shul name is expected, and the section each is in.
   const OFF_TOPIC_FROM = { sh: 'shop', shpo: 'shop', mncity: 'minyan' };
   const SECTION_OF = { email: 'mail', mailfrom: 'mail', packages: 'mail', weather: 'today', today: 'today', markets: 'today', stock: 'today', zmanim: 'minyan', minyan: 'minyan', flights: 'go', car: 'go', directions: 'go', outings: 'go', balance: 'money', money: 'money', letter: 'mail', writemail: 'mail', alerts: 'mail', shop: 'shop', list: 'shop', unlist: 'shop', bestprice: 'shop', orders: 'shop' };
@@ -139,7 +139,7 @@ function createIvr(deps) {
   const speak = (state, text) => T.say(text, { voice: cfg.voice, rate: state.r ?? cfg.defaultRate ?? 2, volume: state.v || 0, hebrewVoice: cfg.hebrewVoice, dialect: cfg.pron, fixes: cfg.pronFixes });
 
   // Screens where answers are long (addresses, emails, questions, messages).
-  const LONG_SAY = /^(obs|msg|reply|fwd|ask|asksay|askans|balask|balaskgo|abaddr|abmail|dir|carat|tripat|ml|mlsay|mlm|wcsay|wcw|wcs|pfsay|mattsay|lsay|ltsay|say|main|sr|wc|shan|shab|shaf)$/;
+  const LONG_SAY = /^(msg|reply|fwd|ask|asksay|askans|balask|balaskgo|abaddr|abmail|dir|carat|tripat|ml|mlsay|mlm|wcsay|wcw|wcs|pfsay|mattsay|lsay|ltsay|say|main|sr|wc|shan|shab|shaf)$/;
   // Screens read letter by letter: an email address, a tracking number.
   const SPELL_SAY = /^(abmail|pktype)$/;
   // A prompt the caller can interrupt with one key. Silence comes back to
@@ -282,7 +282,7 @@ function createIvr(deps) {
   // error has occurred" (Twilio stops a Function after 10 seconds).
   const SLOW_SAY = 'That took too long. Please try again.';
   // Screens where speech is answered at once (no AI, no lookups).
-  const SPEECH_NOW = /^(obs|pin|su|wcs|wcw)$/;
+  const SPEECH_NOW = /^(pin|su|wcs|wcw)$/;
   // Spoken requests the menu words settle, with no need to wait for the AI.
   const QUICK_SAY = new Set(['email', 'writemail', 'main', 'help', 'hangup', 'today', 'repeat', 'clock', 'hello', 'cant', 'secret', 'trick', 'dont', 'holiday', 'jumble']);
   // The waiting sound (owner, R3, src/prep.js): a lookup started as a
@@ -537,18 +537,18 @@ function createIvr(deps) {
     // Filler at the start and end ("um", "okay so", "hey Dialjet", "real
     // quick", "thanks") comes off first (tester T1, T24, T25), except while
     // dictating a message or typing to a company's chat.
-    if (speech && !/^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody)$/.test(s.s || '')) speech = heard.stripFillers(speech);
+    if (speech && !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody)$/.test(s.s || '')) speech = heard.stripFillers(speech);
     // Emergencies first, on every screen, before anything else (owner, T32).
     if (speech && s.s !== 'emerg') {
-      const em = require('./emergency').detect(speech, { dictating: /^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') });
+      const em = require('./emergency').detect(speech, { dictating: /^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') });
       if (em) return emergencyAnswer(s, { ...em, said: speech });
-      const rd = !/^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') && require('./emergency').roadside(speech);
+      const rd = !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '') && require('./emergency').roadside(speech);
       if (rd) return emergencyAnswer(s, rd);
     }
     // The global words in any wording ("a dank, gut Shabbos", "take me back
     // to the list", "stop, never mind"): turned into the words every screen
     // already knows (owner, P1 step 3). Not while dictating or in a chat.
-    if (speech && !/^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '')) {
+    if (speech && !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '')) {
       const g = require('./pipeline').command(speech);
       if (g && !(g === 'goodbye' && !require('./pipeline').strongBye(speech) && /^sh/.test(s.s || ''))) { log('global', { w: g }); speech = require('./pipeline').SAY[g]; }
     }
@@ -597,7 +597,7 @@ function createIvr(deps) {
       }
     }
     // Plain words that work on every screen that listens: "go back",
-    if (speech && !/^(asksay|askans|wcs|wcw|wcsay|say|reply|obs|mlsay|ltsay|lsay|read|mread)$/.test(s.s || '')) {
+    if (speech && !/^(asksay|askans|wcs|wcw|wcsay|say|reply|mlsay|ltsay|lsay|read|mread)$/.test(s.s || '')) {
       // "Speak slower" / "faster" / "louder", on any screen, remembered
       // for the next call (owner, 6g). Twilio has no volume setting for
       // speech, so "louder" says that and slows down a little instead.
@@ -627,7 +627,7 @@ function createIvr(deps) {
       const cancelWord = /^(cancel|stop|never ?mind|forget it|cancel that)( please)?$/.test(w) || /^(no )?(wait )?(dont|do not)( do (it|that)| send( it)?| call| order( it)?| buy( it)?| delete( it)?)?( please)?$/.test(w); // owner, T28
       // While dictating (a reply, an email, a letter), "never mind" is that
       // screen's own star: "Not sent." Elsewhere it goes back one step.
-      if (cancelWord && /^(reply|obs|mlsay|ltsay|lsay)$/.test(s.s || '')) { digits = '*'; speech = ''; w = ''; }
+      if (cancelWord && /^(reply|mlsay|ltsay|lsay)$/.test(s.s || '')) { digits = '*'; speech = ''; w = ''; }
       else if (cancelWord && s.s !== 'msg' && s.s !== 'elist') w = 'go back';
       if (/^(please )?(go )?back( please)?$|^previous( menu)?$/.test(w)) { digits = '*'; speech = ''; if (bctx && bctx.inBs && bctx.inBs.length && !bctx.q && !bctx.inBs[0].x) { bctx.pop = bctx.inBs.slice(1); return render({ ...bctx.inBs[0], c: s.c, st: s.st, auth: s.auth, r: s.r, n: 0 }); } }
       else if (/^(the )?main menu$|^start over$|^go (to the )?main menu$/.test(w)) return render(mainOf(s));
@@ -636,13 +636,13 @@ function createIvr(deps) {
       else if (/^(hang up|good ?bye|bye)$/.test(w)) { log('hangup', { reason: 'caller' }); return goodbye(s); }
       // "Help", and the weather, work on every prompt before the words are
       // used as a name, a place or an item (owner, R4, R10, R11).
-      else if (!/^(reply|obs|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(help|i need help|help me|what are (my|the) choices|what can i (say|do)|options)( please)?$/.test(w)) { digits = '0'; speech = ''; }
-      else if (!/^(reply|obs|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(whats |what is )?(the )?(weather|whether)( (today|tomorrow|this week|now))?( like)?$/.test(w)) return sayHeard(mainOf(s), speech, '');
+      else if (!/^(reply|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(help|i need help|help me|what are (my|the) choices|what can i (say|do)|options)( please)?$/.test(w)) { digits = '0'; speech = ''; }
+      else if (!/^(reply|mlsay|ltsay|lsay)$/.test(s.s || '') && /^(whats |what is )?(the )?(weather|whether)( (today|tomorrow|this week|now))?( like)?$/.test(w)) return sayHeard(mainOf(s), speech, '');
     }
     // Short follow-ups on a screen with choices (night tests): "the second
     // one" on a numbered list, "next", "summary", "reply", "the cheapest",
     // "remove the milk": the key that screen names for it.
-    if (speech && !digits && s.s && s.s !== 'main' && !/^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s) && !confirmLib.kindOf(s)) {
+    if (speech && !digits && s.s && s.s !== 'main' && !/^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s) && !confirmLib.kindOf(s)) {
       const fw = String(speech).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\s+(please|bees|thanks)$/, '');
       const ORD = { first: '1', '1st': '1', second: '2', '2nd': '2', third: '3', '3rd': '3', fourth: '4', '4th': '4', fifth: '5', '5th': '5' };
       const om = fw.match(/^(?:the |open |read |play |hear )?(?:the )?(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th)(?: one| message| email| story| package| item| choice| result)?$/);
@@ -976,7 +976,6 @@ function createIvr(deps) {
 
   // ---------- routing ----------
   async function route(s, digits, speech, from = '', line = '') {
-    if (/^ob[a-z]$/.test(s.s || '')) return organizer.key(s, digits, speech);
     switch (s.s) {
       case 'su': return stepUpKey(s, digits, from);
       case 'dialc': return dialKey(s, digits);
@@ -2453,7 +2452,7 @@ function createIvr(deps) {
   };
 
   // ---------- minyan finder (src/minyan.js) ----------
-  const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, searchArea: deps.searchArea || null, scanPages: deps.scanPages || null, osmShuls: deps.osmShuls || null, now });
+  const minyanPhone = require('./minyan').createMinyanPhone({ store: deps.store || null, directions: deps.directions || null, searchArea: deps.searchArea || null, findShulSite: deps.findShulSite || null, noShulList: !!deps.noShulList, scanPages: deps.scanPages || null, osmShuls: deps.osmShuls || null, now });
   const mctx = { ...fctx, back: (s) => backOne(s) };
   // Maps hands off to the minyan finder (shuls near a place) and back.
   ctx.goOn = goOn;
@@ -3170,7 +3169,7 @@ function createIvr(deps) {
     // Anywhere else: say it, then pick up that menu again.
     return goOn(x.s, (pre || 'OK.').trim());
   }
-  const AB_PROMPT = 'Address book. To add a person or place, press 1. To hear your contacts and change or remove one, press 2. To hear a phone number you saved on your website, press 3. To go back, press star.';
+  const AB_PROMPT = 'Address book. To add a person or place, press 1. To hear your contacts and change or remove one, press 2. To go back, press star.';
   function bookMenu(s, pre = '') {
     if (!deps.store) return askMenu(s, 'The address book is not set up on this line. ');
     return menu({ ...s, s: 'ab', ai: undefined }, pre + AB_PROMPT);
@@ -3182,7 +3181,6 @@ function createIvr(deps) {
       return menu({ ...s, s: 'abname' }, 'Say the name of the person or place, like Mom, or Shoprite. Just the name for now.', ASK_SAY);
     }
     if (k === '2') return bookList(s);
-    if (k === '3') return organizer.askWho(s);
     return bookMenu(s, 'That key is not an option. ');
   }
   async function bookName(s, speech, k) {
@@ -4479,8 +4477,8 @@ function createIvr(deps) {
   // Names the caller uses: the address book, car services, agents and
   // people on the website. "Call Shloimie" is then heard right.
   async function myNames() {
-    const [book, people, cars, agents] = await Promise.all([getBook().catch(() => []), deps.store ? deps.store.get('ph-people').then((l) => (Array.isArray(l) ? l.map((x) => ({ name: x && x.n })) : []), () => []) : [], getCars().catch(() => []), AGENTS ? getAgents().catch(() => []) : []]);
-    const all = [...book, ...people, ...cars, ...agents, ...(cfg.favoriteSenders || [])].map((x) => String((x && x.name) || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').trim()).filter((x) => x && x.length <= 40);
+    const [book, cars, agents] = await Promise.all([getBook().catch(() => []), getCars().catch(() => []), AGENTS ? getAgents().catch(() => []) : []]);
+    const all = [...book, ...cars, ...agents, ...(cfg.favoriteSenders || [])].map((x) => String((x && x.name) || '').replace(/[^\p{L}\p{N} .'&-]/gu, '').trim()).filter((x) => x && x.length <= 40);
     return [...new Set(all)].slice(0, 40);
   }
   const hintsOf = (...parts) => parts.flat().filter(Boolean).join(', ').slice(0, 1800);
@@ -4695,9 +4693,6 @@ function createIvr(deps) {
     if (CALL_WORD.test(speech) && (blocklist.blockedName(speech.replace(CALL_WORD, '')) || decency.badText(speech))) { log('decency', { what: 'blocked-line' }); return menu(m, blocklist.SAY + MAIN_KEYS); }
     if (decency.badText(speech)) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_KEYS); }
     if (is911(speech)) { log('say', { do: 'emergency' }); return menu(m, EMERGENCY + MAIN_KEYS); }
-    // Their own calendar, to-do list, notes and saved numbers first.
-    const mine = await organizer.said(m, speech);
-    if (mine) return mine;
     // Too unclear to act on or look up ("the thing", "do it", "buy"): a
     // question back, never an action (owner, Part C).
     let it;
@@ -4864,8 +4859,6 @@ function createIvr(deps) {
         return menu({ ...m, s: 'main' }, `${say || 'I could not find that date in the Jewish calendar.'} For today's date and zmanim, press 5. Or say what you need.`, START_OPTS());
       }
       case 'cant': {
-        // Any other words about the calendar (src/organizer.js).
-        if (it.what === 'calendar' && deps.store) return organizer.calendar(m);
         log('say', { do: 'cant', what: it.what });
         const say = {
           calls: 'Dialjet cannot hear your voicemail or missed calls yet. To have other callers leave you messages, turn on Messages on your website, under Calls and contacts. To call a business, press 4, then 1.',
@@ -4875,6 +4868,7 @@ function createIvr(deps) {
           money: "Dialjet can't do that yet." + (DESK ? ' For your cards, accounts and banks, press 7.' : ''),
           texts: 'Dialjet cannot send or read text messages yet. To send an email instead, press 1, then 2.',
           reminders: 'Dialjet cannot set reminders or wake-up calls yet. It can call you with account alerts you choose on your website.',
+          calendar: 'Dialjet cannot read a calendar yet. For today\'s date and the Hebrew date, press 5.',
           sendaddr: 'For your safety, Dialjet never sends or forwards email to an address said on the phone. It sends only to contacts saved on your website, after your PIN.',
           people: "Dialjet finds phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. It cannot look up a person's home or cell phone number, because those are private. Dialjet can call businesses by name. To call a person, please dial them from your own phone.",
         }[it.what] || 'Dialjet cannot do that yet.';
@@ -4927,7 +4921,9 @@ function createIvr(deps) {
         if (it.shul && deps.store && deps.directions) {
           // "Mincha at Ohr Chaim in Monsey": the town said after the shul goes with it (owner, Dec 28).
           const twm = String(speech || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim().match(/ (?:in|near|by) ([a-z ]{3,25}?)(?: (?:today|tonight|tomorrow|now|this [a-z]+))?$/);
-          const tws = twm && !String(it.shul).toLowerCase().includes(twm[1]) ? ` in ${twm[1]}` : '';
+          // Only a real town: "the next minyan in Kloyzeburg" is a shul, not a town (owner, Dec 28).
+          const realTown = (w) => { try { return require('./rewrite').townSet().has(w) || !!require('./zips').findTown(w, 'NJ') || !!require('./zips').findTown(w, 'NY'); } catch { return false; } };
+          const tws = twm && !String(it.shul).toLowerCase().includes(twm[1]) && realTown(twm[1]) ? ` in ${twm[1]}` : '';
           await deps.store.set(SAY_KEY(m), { t: ((/\bshul\b/.test(it.shul) ? it.shul : `${it.shul} shul`) + tws).slice(0, 80) }, 300).catch(() => {});
           return play(m, ['6', '7', '~'], '');
         }
@@ -5098,6 +5094,12 @@ function createIvr(deps) {
     // phone numbers): said so, and the number is looked up only on 1.
     // A person (owner, B3): Dialjet keeps no people's numbers and never
     // looks for them anywhere, so it says so plainly.
+    // "Call them" / "call it" where the screen had no number to call (a shul
+    // from the shul lists has no phone number): said plainly, not "a person".
+    if (/^(?:them|it|there|that|this|that place|this place|the shul|that shul|this shul|the place)$/i.test(String(name).trim())) {
+      log('say', { step: 'call-pronoun' });
+      return menu({ ...m, s: 'main' }, 'I do not have a phone number for that place, so I cannot call it. To find a phone number, say find the number for, and the name. ' + MAIN_KEYS);
+    }
     if (looksLikePerson(name) || /^my\s+/i.test(String(name).trim())) {
       log('say', { step: 'call-person' });
       return menu({ ...m, s: 'main' }, PERSON_LINE + MAIN_KEYS);
@@ -5132,9 +5134,7 @@ function createIvr(deps) {
     return connect({ ...s, s: 'main' }, hit.phone, hit.name) || menu({ ...s, s: 'main' }, 'I cannot call that number from here. ' + MAIN_KEYS);
   }
   // ---------- Today (main menu 5): weather, markets (src/today.js) ----------
-  const TODAY_PROMPT = 'For the weather, press 1. For the markets and dollar rates, press 2. For your calendar, press 3. For your to-do list, press 4. For your notes, press 5. To go back, press star.';
-  // The calendar, to-do list, notes and saved numbers (src/organizer.js).
-  const organizer = require('./organizer').createOrganizer({ store: deps.store, now, menu, log, today: (s, pre) => todayMenu(s, pre), book: (s, pre) => bookMenu(s, pre) });
+  const TODAY_PROMPT = 'For the weather, press 1. For the markets and dollar rates, press 2. To go back, press star.';
   function todayLine({ parsha = false } = {}) {
     try {
       const Z = require('./zmanim');
@@ -5163,7 +5163,6 @@ function createIvr(deps) {
     if (k === '1') return deps.weather && deps.weather.home ? weatherPage({ ...s, s: 'wx', z: 'h', p: 0 }, true) : startWeather(s);
     if (!deps.today && k === '2') return todayMenu(s, 'That is not available right now. ');
     if (k === '2') return goOn({ ...s, s: 'tdm', go: 1 }, 'One moment, getting the markets.');
-    if (/^[345]$/.test(k)) return deps.store ? organizer.render({ ...s, s: { 3: 'obc', 4: 'obt', 5: 'obn' }[k] }) : todayMenu(s, 'That is not set up on this line. ');
     return todayMenu(s, 'That key is not an option. ');
   }
   async function marketsSay(s, pre = '') {
@@ -5310,7 +5309,6 @@ function createIvr(deps) {
       case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayWhat(s, opt.help ? 'Help. ' : '');
       case 'td': return todayMenu(s, opt.help ? 'Help. ' : '');
-      case 'obc': case 'obh': case 'obd': case 'obr': case 'obx': case 'obs': case 'obk': case 'obt': case 'obf': case 'obn': case 'obl': case 'obo': case 'oby': case 'obw': case 'obp': return organizer.render(s, opt);
       case 'tdn': case 'tdload': return todayMenu(s);
       case 'tdm': return marketsSay(s, opt.help ? 'Help. ' : '');
       case 'tdsq': return stockAsk(s, opt.help ? 'Help. Say the name of a company or fund, and hear its stock price. ' : '');

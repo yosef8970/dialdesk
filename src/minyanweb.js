@@ -207,4 +207,25 @@ async function searchArea(place, { serpKey = '', apiKey = '', fetchImpl = fetch,
   return { places: places.filter((p) => p.name).slice(0, 40), pages: [...new Set(pages)].slice(0, 6), times: snippetTimes.slice(0, 20) };
 }
 
-module.exports = { nusachIn, searchArea, scanPages, timesIn, pageText, timesLink, daysNear, okUrl, hostOf };
+// A shul's own website, when its Google listing has none (owner, Dec 28:
+// "Lutsk has a very clear website and it never found it"). One web search
+// for the name and town; a result counts only if the shul's name words are
+// in its title or address, and never a directory or social site.
+async function findShulSite(name, town, { serpKey = '', fetchImpl = fetch } = {}) {
+  const n = String(name || '').slice(0, 60), w = String(town || '').slice(0, 40);
+  if (!serpKey || !n) return '';
+  const j = await serp(`${n} ${w} shul minyan times`, serpKey, fetchImpl).catch(() => null);
+  if (!j) return '';
+  const STOPW = /^(congregation|cong|the|of|bais|beis|beth|medrash|midrash|hamedrash|shul|synagogue|khal|kehilas|ahavas|and|in)$/;
+  const key = n.toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter((x) => x.length > 2 && !STOPW.test(x));
+  if (!key.length) return '';
+  const soft = (x) => x.replace(/tz/g, 'ts').replace(/z/g, 's').replace(/ch/g, 'kh');
+  for (const o of j.organic_results || []) {
+    const link = String(o.link || '');
+    if (!okUrl(link) || /godaven|facebook|instagram|yelp|mapquest|yellowpages|wikipedia|youtube|linkedin|twitter|x\.com|tripadvisor|chabad\.org\/jewish-centers/i.test(link)) continue;
+    const hay = soft(`${o.title || ''} ${link}`.toLowerCase().replace(/[^a-z]/g, ''));
+    if (key.every((k) => hay.includes(soft(k)))) return link.slice(0, 300);
+  }
+  return '';
+}
+module.exports = { nusachIn, findShulSite, searchArea, scanPages, timesIn, pageText, timesLink, daysNear, okUrl, hostOf };

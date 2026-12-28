@@ -12,7 +12,7 @@ const SECTIONS = [
   { id: 'minyan', mi: 'synagogue', key: '6', name: 'Minyan and zmanim', ic: '🕍', tabs: [['minyan', 'Minyan and zmanim']] },
   { id: 'money', mi: 'payments', key: '7', name: 'Money', ic: '💵', tabs: [['accounts', 'Banks and budget'], ['sites', 'Bills on websites'], ['money', 'Paying someone']] },
   { id: 'ask', mi: 'forum', key: '8', name: 'Assistant', ic: '💬', tabs: [['ask', 'Assistant']] },
-  { id: 'apps', mi: 'smartphone', name: 'My phone', ic: '📱', tabs: [['apps', 'My phone']] },
+  { id: 'apps', mi: 'apps', name: 'App Center', ic: '🧩', tabs: [['apps', 'App Center']] },
   { id: 'features', mi: 'settings', group: 'Your account', name: 'Turn features on or off', ic: '🔘', tabs: [['features', 'Features and voice']] },
   { id: 'security', mi: 'security', name: 'Security', ic: '🔒', tabs: [['security', 'Security'], ['activity', 'Call log']] },
   { id: 'connect', mi: 'link', name: 'Connections', ic: '🔌', tabs: [['connect', 'Connections']] },

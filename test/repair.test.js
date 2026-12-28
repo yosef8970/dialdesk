@@ -9,7 +9,7 @@ const { rules } = require('../src/intent');
 const { sectionFix } = require('../src/heard');
 const { createShopPhone } = require('../src/shop/phone');
 
-const HOME = { DIALDESK_CONNECT: 'on', DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' };
+const HOME = { DIALDESK_CONNECT: 'on', DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1', DIALDESK_NO_SHUL_LIST: '1' };
 async function withServer(fn) {
   const srv = await startServer(HOME, { now: () => Date.parse('2026-12-17T19:00:00Z') });
   try { await fn(srv); } finally { await srv.close(); }

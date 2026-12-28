@@ -95,7 +95,7 @@ test('weather: home in one step, 7 for a ZIP, reads that place, pages, repeats, 
   r = await c.press('8');
   assert.match(r.text, /not an option/);
   r = await c.press('*');
-  assert.match(r.text, /For the markets and dollar rates, press 2\. For your calendar, press 3\. For your to-do list, press 4\. For your notes, press 5\. To go back, press star\./);
+  assert.match(r.text, /For the markets and dollar rates, press 2\. To go back, press star\./);
   const wx = srv.calls.filter((x) => x.url.includes('api.weather.gov'));
   assert.equal(wx.length, 4, 'forecast cached: one points call and one forecast call per place for the whole call');
   assert.match(wx[2].url, /\/points\/40\.6230,-73\.9650$/, 'Brooklyn coordinates sent, nothing else');
@@ -116,7 +116,7 @@ test('weather: 1 means home, 7 picks a different ZIP, each place cached on its o
   assert.equal(pts.length, 2, 'home once, Beverly Hills once (second time from cache)');
   assert.match(pts[1].url, /\/points\/34\.0900,-118\.4060$/);
   r = await c.press('*');
-  assert.match(r.text, /For the markets and dollar rates, press 2\. For your calendar, press 3\. For your to-do list, press 4\. For your notes, press 5\. To go back, press star\./);
+  assert.match(r.text, /For the markets and dollar rates, press 2\. To go back, press star\./);
 }, WX));
 
 test('weather: wrong ZIPs are refused without any lookup; star goes back', () => withServer(async (srv) => {

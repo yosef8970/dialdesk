@@ -19,7 +19,7 @@ const { createWebApp } = require('../src/app');
 const { createMemoryStore } = require('../src/shop/store');
 const { hashPin } = require('../src/session');
 
-const HOME = { DIALDESK_CONNECT: 'on', DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1' };
+const HOME = { DIALDESK_CONNECT: 'on', DIALDESK_WEATHER_LAT: '40.0821', DIALDESK_WEATHER_LON: '-74.2097', DIALDESK_WEATHER_PLACE: 'Lakewood', GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_NO_OSM: '1', DIALDESK_NO_SHUL_LIST: '1' };
 const NOW = { now: () => Date.parse('2026-12-17T19:00:00Z') };
 async function withServer(env, fn) {
   const srv = await startServer(env, NOW);

@@ -40,7 +40,7 @@ test('markets are spoken plainly, with the day\'s move and dollar rates', () => 
 test('Today menu: the date, the weather and the markets; no news', () => withServer(async (srv) => {
   const c = await login(srv);
   let r = await c.press('5');
-  assert.match(r.text, /^Today is Thursday, December 17, the 7th of Teves\. .*For the weather, press 1\. For the markets and dollar rates, press 2\. For your calendar, press 3\. For your to-do list, press 4\. For your notes, press 5\. To go back, press star\.$/);
+  assert.match(r.text, /^Today is Thursday, December 17, the 7th of Teves\. .*For the weather, press 1\. For the markets and dollar rates, press 2\. To go back, press star\.$/);
   assert.doesNotMatch(r.text, /news|headline/i);
   r = await c.press('2');
   assert.match(r.text, /The S and P 500 is at 6,060, up 1\.0 percent\. The Dow is at 43,780, down 0\.5 percent\. The Nasdaq is at 20,000, about unchanged\. Apple is at 256 dollars, up 2\.2 percent\. One U S dollar buys 3\.65 Israeli shekels/);

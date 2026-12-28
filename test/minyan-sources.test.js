@@ -19,7 +19,7 @@ function rig({ nearby, pages = {}, web = null }) {
   const store = { get: async (k) => (mem.has(k) ? JSON.parse(JSON.stringify(mem.get(k))) : null), set: async (k, v) => { mem.set(k, JSON.parse(JSON.stringify(v))); } };
   const maps = { findPlace: async () => null, nearby: async () => nearby, shulsNamed: async () => [], drive: async () => null };
   const scanPages = (urls, o) => W.scanPages(urls, { ...o, fetchImpl: async (u) => (pages[u] ? { ok: true, headers: { get: () => 'text/html' }, text: async () => pages[u] } : { ok: false }) });
-  const ph = createMinyanPhone({ store, directions: maps, searchArea: web ? async () => web : null, scanPages, now: () => NOW });
+  const ph = createMinyanPhone({ store, directions: maps, searchArea: web ? async () => web : null, scanPages, noShulList: true, now: () => NOW });
   let last = null;
   const calls = []; const logs = [];
   const ctx = { cfg: { homeLat: LKW.lat, homeLng: LKW.lng, homeName: 'Lakewood' }, log: (a, b) => logs.push(b),

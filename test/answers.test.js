@@ -56,7 +56,7 @@ test('"did X reply to my latest email": checks the sent email and what came afte
 test('things Dialjet cannot do: a plain line, and it stays on the main menu', { timeout: 120000 }, async () => {
   const srv = await startServer(HOME, NOW);
   try {
-    for (const w of ['do I have voicemail', 'check my voicemail', 'any missed calls', 'read my texts', 'text Rivka', 'set a reminder', 'wake me up at 6']) {
+    for (const w of ['do I have voicemail', 'check my voicemail', 'any missed calls', 'read my texts', 'text Rivka', 'set a reminder', 'wake me up at 6', 'what is on my calendar today']) {
       const { r } = await ask(srv, w, 0.66);
       assert.match(r.text, /^Dialjet cannot /, w);
       assert.doesNotMatch(r.text, /weather|degrees|forecast/i, w);
