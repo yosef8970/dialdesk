@@ -127,6 +127,7 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
   const NO = 'That key is not an option. ';
   const PEND = (s) => 'ob:' + s.c;
   const list = async (key) => { const l = store ? await store.get(key) : null; return Array.isArray(l) ? l.filter((x) => x && x.id) : []; };
+  const noteRows = async () => (await list('ph-notes')).filter((x) => x.t);
   const save = (a, p) => act(a, p, { store, now });
   const pend = async (s) => (await store.get(PEND(s)).catch(() => null)) || {};
   const at = (s, k, more = {}) => ({ ...s, s: k, op: undefined, oi: undefined, od: undefined, ...more });
@@ -211,11 +212,11 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
   }
   // ---------- notes ----------
   async function notes(s, pre = '') {
-    const l = await list('ph-notes');
+    const l = await noteRows();
     return menu(at(s, 'obn'), `${pre}Your notes. ${l.length ? `You have ${l.length} note${l.length === 1 ? '' : 's'}.` : 'You have no notes.'} To hear them, press 1. To add a note, press 2. To go back, press star.`);
   }
   async function noteList(s, pre = '') {
-    const l = await list('ph-notes');
+    const l = await noteRows();
     if (!l.length) return notes(s, `${pre}There are no notes to hear. `);
     return menu({ ...s, s: 'obl', oi: undefined }, `${pre}Which note? ${numbered(l.map((x) => String(x.t).split(/\s+/).slice(0, 7).join(' ')), s.op || 0, ' Press its number.')}`);
   }
@@ -319,7 +320,7 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
         return notes(s, NO);
       case 'obl': {
         if (k === '*') return notes(s);
-        const l = await list('ph-notes');
+        const l = await noteRows();
         if (k === '9') return noteList({ ...s, op: nextPage(s, l) });
         const x = pick(s, k, l);
         return x ? readNote(s, x.id) : noteList(s, NO);
@@ -382,7 +383,7 @@ function createOrganizer({ store, now, menu, today, book, log = () => {} }) {
       const ws = it.find.toLowerCase().split(/\s+/).filter((w) => w.length > 1 && !/^(the|my|an?)$/.test(w));
       const hit = (x) => ws.length && ws.every((w) => String(x).toLowerCase().includes(w));
       if (it.k === 'c') { const e = (await events()).find((x) => x.d >= t && hit(x.t)); return calendarKeys(s, e ? `${one(e)}, ${sayDay(e.d, t)}.` : `I did not find ${it.find} on your calendar.`, e ? e.d : t); }
-      for (const n of (await list('ph-notes')).slice(0, 50)) { const x = hit(n.t) ? n : null; if (x) return readNote(s, x.id); }
+      for (const n of (await noteRows()).slice(0, 50)) { const x = hit(n.t) ? n : null; if (x) return readNote(s, x.id); }
       return notes(s, `I did not find a note that starts with ${it.find}. `);
     }
     return it.k === 'c' ? (it.d ? readDay(s, it.d) : calendar(s)) : home(s, it.k);

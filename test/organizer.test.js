@@ -98,7 +98,10 @@ test('added on the phone only after 1, then on the website', () => phone(async (
   await c.sayWords('take a note');
   r = await c.sayWords('the zebra key is under the blue pot');
   assert.match(r.text, /I heard: the zebra key/);
-  assert.doesNotMatch(decodeURIComponent(r.action || ''), /zebra/, 'never in a web address');
+  // The address holds the call's details in base64: read them, then look.
+  const inUrl = Buffer.from(new URL(c.next).searchParams.get('t').split('.')[0], 'base64url').toString();
+  assert.match(inUrl, /"s":"obk"/);
+  assert.doesNotMatch(inUrl, /zebra/, 'never in a web address');
   await c.press('1');
   assert.match((await store.get('ph-notes'))[0].t, /zebra/);
   assert.doesNotMatch(JSON.stringify(await store.all('')), /"heard":"[^"]*zebra/, 'not in the record of what was said');
@@ -110,4 +113,10 @@ test('two owners never hear each other, and nothing is heard without the PIN', a
   await phone(async (c) => { const r = await c.sayWords('my to-do list'); assert.match(r.text, /Nothing to do/); assert.doesNotMatch(r.text, /errand/); }, b);
   const srv = await startServer({}, { now: () => NOW, store: a });
   try { const c = new Call(srv); c.classic = false; c.allowKeysOnlySpeech = true; await c.dial(); const r = await c.sayWords('my to-do list'); assert.doesNotMatch(r.text, /errand/); } finally { await srv.close(); }
+});
+
+test('a damaged saved note is left out, never read as a word', async () => {
+  const store = createMemoryStore();
+  await store.set('ph-notes', [null, { id: 'a' }, 7]);
+  await phone(async (c) => { await c.press('5'); await c.press('5'); const r = await c.press('1'); assert.match(r.text, /You have no notes/); assert.doesNotMatch(r.text, /undefined/); }, store);
 });
