@@ -10,6 +10,8 @@ const { hasCard } = require('../cardcheck');
 const Z = require('../zmanim');
 const { lookupZip } = require('../zips');
 const settingsLib = require('../settings');
+const decency = require('../decency');
+const { shortKeys } = require('../menumap');
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const line = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -88,6 +90,7 @@ async function act(a, p, { store, mail, now, log = () => {} }) {
       if (e && !EMAIL.test(e)) return 'That email address does not look right.';
       if (digits && digits.replace(/\D/g, '').length < 7) return 'That phone number does not look right.';
       if (hasCard(n) || hasCard(p.ph)) return NO_CARD;
+      if (decency.badName(n) || (digits && decency.badNumber(digits.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '')))) return 'That contact cannot be saved here.';
       return (await put(store, 'ph-people', [...await rows(store, 'ph-people'), { id: newId(), n, ph: digits, e }])) ? 'Added.' : FULL;
     }
     case 'phpersondel': return del('ph-people');
@@ -235,6 +238,8 @@ ${f('phevent', `${hid({ d })}<label class="f">Add to this day <input name="t" re
   } else if (v === 'clock') {
     body = `<p class="phtime" data-clock="s">&nbsp;</p><h3>Timer</h3><div data-timer><label class="f">Minutes <input type="number" min="1" max="600" value="10"></label><output class="phout">0:00</output><p class="row"><button type="button" data-go-timer>Start</button><button type="button" class="ghost" data-stop-timer>Stop</button></p><p class="muted">Keep this page open. It beeps when the time is up.</p></div>`;
   } else if (v === 'web') body = await require('./apps').render({ store, f, base });
+  const call = { cal: ['calendar', 'What do I have tomorrow?'], todo: ['todo', 'My to-do list'], notes: ['notes', 'My notes'], people: ['hearnumber', "What is Moshe's number?"] }[v];
+  if (call) body += `<p class="muted">Away from the computer? Call your Dialjet line and say "${call[1]}" or press ${shortKeys(call[0])}.</p>`;
   const bar = v === 'home' ? '' : `<div class="phbar">${to(back || '', icon('arrow_back') + '<span class="vh">Back</span>', 'phback')}<h2>${esc(title)}</h2></div>`;
   return `<section class="myph${v === 'home' ? ' phhome' : ''}" aria-label="My phone"><div class="phsc">${bar}<div class="phin">${ctx.msg ? `<p class="msg" role="status">${esc(ctx.msg)}</p>` : ''}${body}</div></div>${to('', '<span class="vh">Home screen</span>', 'phbtn')}</section>${v === 'home' ? '<p class="muted">This phone is yours alone. It opens only with your PIN, and what you save stays in your own Dialjet.</p>' : ''}`;
 }

@@ -5,7 +5,7 @@
 // Dialjet did with them. Kept 30 days, then deleted by the store. Never
 // while dictating a message or typing to a company's chat, and number
 // runs are blanked, so no message, PIN, code or account number is kept.
-const DICTATING = /^(reply|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/;
+const DICTATING = /^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/;
 const KEEP_S = 30 * 24 * 3600;
 const MAX = 400;
 
