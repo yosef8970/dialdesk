@@ -113,7 +113,7 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
   return createIvr({
     config: cfg,
     prep: prep !== undefined ? prep : require('./prep').makePrep({ domain: env.DOMAIN_NAME, authToken: env.AUTH_TOKEN }),
-    shopPhone: shopping && createShopPhone({ ...shopping, speech: env.DIALDESK_SHOP_SPEECH !== 'off', directions, log }),
+    shopPhone: shopping && createShopPhone({ ...shopping, speech: env.DIALDESK_SHOP_SPEECH !== 'off', directions, log, community: (shopping.store || store) ? async (name) => { const cp = require('./commprices'); return cp.speak(await cp.find(shopping.store || store, name)); } : null }),
     gmail,
     directions,
     weather,

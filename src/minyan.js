@@ -73,7 +73,9 @@ function sayShul(name) {
   const orig = n;
   // "Chabad Jewish Center - Toms River": a town after a dash goes; a dash
   // before more of the name ("- Bais Medrash") stays.
-  n = n.replace(/\s+[-–|]\s+([^-–|]+)$/, (m, tail) => (SHUL.test(tail) ? `, ${tail}` : ''));
+  // A town after the dash goes; a chassidus after it stays ("Sanz - Klausenberg": owner, Dec 29).
+  n = n.replace(/\s+[-–|]\s+([^-–|]+)$/, (m, tail) => (SHUL.test(tail) ? `, ${tail}` : /^(?:kl[ao]u?s[ae]n ?b[eu]rg|bobov|satmar|belz|vizhnitz|skver|pupa|spinka|karlin|stolin|nitra|tosh|ger|gur|sanz|munkatch|sadigura|kaliv|slonim|lelov|biala)\b/i.test(tail) ? ` ${tail}` : ''));
+  n = n.replace(/\bklausenberg\b/gi, 'Klausenburg');
   for (const [re, w] of SAY_SHUL) n = n.replace(re, w);
   n = n.replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
   // "Young Israel of Lakewood Synagogue": the last word goes, unless that
@@ -572,13 +574,37 @@ function createMinyanPhone(deps = {}) {
       all = { list: list.filter((d) => { const k = keyOf(d.name) + '|' + townOf(d.address); return !seen.has(k) && seen.add(k); }).slice(0, 9) };
       if (store && !net.wasSlow()) await store.set(ck, all, 7 * 24 * 3600).catch(() => {});
     }
-    const list = all.list.map((d) => ({ ...d, town: townOf(d.address), miles: h ? Math.round(hav(h.lat, h.lng, d.lat, d.lng) * 10) / 10 : null }));
-    return list.sort((a, b) => (a.miles ?? 9999) - (b.miles ?? 9999));
+    let list = all.list.map((d) => ({ ...d, town: townOf(d.address), miles: h ? Math.round(hav(h.lat, h.lng, d.lat, d.lng) * 10) / 10 : null }));
+    // The Dialjet shul list too: "Klausenburg" said in Lakewood is the Lakewood shul,
+    // not one Google finds in Brooklyn (owner, Dec 29: "the minyonim thing is terrible").
+    const c = near || h;
+    // A town's name ("Lakewood") is a place, not part of a shul's name.
+    const townSaid = (() => { try { return require('./localdata').hasTown(nameWords(said).join(' ')); } catch { return false; } })();
+    if (c && Number.isFinite(c.lat) && !townSaid) {
+      const have = new Set(list.map((d) => keyOf(d.name) + '|' + String(d.town || '').toLowerCase()));
+      let ours = [];
+      try { ours = require('./localdata').listShulsNear(c.lat, c.lng, 25, 400).filter((x) => nameMatches(said, x.name) && !decency.badName(x.name)); } catch { ours = []; }
+      for (const x of ours) {
+        const town = x.city || x.community || '';
+        const d = { name: x.name, address: `${x.address}, ${town}, ${x.zip}`, lat: x.lat, lng: x.lng, town, fromList: true, miles: h ? Math.round(hav(h.lat, h.lng, x.lat, x.lng) * 10) / 10 : null };
+        const k = keyOf(d.name) + '|' + town.toLowerCase();
+        if (!have.has(k) && !list.some((g) => g.miles != null && d.miles != null && Math.abs(g.miles - d.miles) < 0.5 && DB.closeName(g.name, d.name))) { have.add(k); list.push(d); }
+      }
+    }
+    list.sort((a, b) => (a.miles ?? 9999) - (b.miles ?? 9999));
+    // Shuls with that name near home (15 miles): only those, not the same name far away.
+    const close = list.filter((d) => d.miles != null && d.miles <= 15);
+    return close.length && !near ? close : list;
   }
   async function gotNamed(s, ctx, found, said) {
     ctx.log('minyan', { step: 'named', found: found.length });
     if (found.length === 1) return pickShul(s, ctx, found[0]);
     if (store) await store.set(NAMED(s), { list: found }, 1800).catch(() => {});
+    // All near home or in one town (two Klausenburg shuls in Lakewood): read them, no city question.
+    const towns = new Set(found.map((x) => String(x.town || '').toLowerCase()));
+    if (found.length <= 5 && (towns.size === 1 || found.every((x) => x.miles != null && x.miles <= 15))) {
+      return ctx.menu({ ...s, s: 'mnncl' }, `I found ${found.length} near you. ${found.map((x, i) => `${sayShul(x.name)}${x.address ? `, ${String(x.address).split(',')[0]}` : ''}, press ${i + 1}.`).join(' ')} To go back, press star.`, { timeout: 8 });
+    }
     return ctx.menu({ ...s, s: 'mnnc' }, `I found ${found.length} shuls with that name. Which city or neighborhood are you looking for? Say it now. Or press 1 to hear the list of cities. To go back, press star.`, SAYP);
   }
   const NAMED = (s) => 'mnnm:' + s.c;

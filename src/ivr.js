@@ -3895,7 +3895,16 @@ function createIvr(deps) {
     const prev = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
     await deps.store.set(ASK_KEY(s), { hist: prev.hist || [], n: prev.n || 0, q: speech.slice(0, 500) }, 600);
     log('ask', { step: 'heard' });
-    return goOnWait({ ...s, s: 'askrun', go: 1 }, 'One moment, I am looking that up.');
+    // Say the question back, so the caller knows it was heard right (owner, Dec 29: it should always reflect the question).
+    return goOnWait({ ...s, s: 'askrun', go: 1 }, `${echoAsk(speech)}One moment, I am looking that up.`);
+  }
+  // 'what time is my flight' -> 'You asked: what time is your flight. ' (short questions only).
+  function echoAsk(q) {
+    let t = String(q || '').replace(/[?.!]+$/, '').replace(/\s+/g, ' ').trim();
+    const n = t.split(' ').length;
+    if (!t || n < 2 || n > 18 || /\d{4,}/.test(t)) return '';
+    t = t.replace(/\bI am\b/g, 'you are').replace(/\bI'm\b/gi, 'you are').replace(/\bam I\b/gi, 'are you').replace(/\bmy\b/gi, 'your').replace(/\bme\b/gi, 'you').replace(/\bI\b/g, 'you');
+    return `You asked: ${t.charAt(0).toLowerCase() + t.slice(1)}. `;
   }
   async function askRun(s) {
     const d = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
