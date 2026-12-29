@@ -395,8 +395,8 @@ test('by phone: 4 wrong confirmation PINs stop every confirmation for an hour, e
   let r;
   for (let i = 0; i < 2; i++) { r = await c.sayWords('my login code for google'); await c.press('1'); await c.press('11112222'); r = await c.press('11112222'); }
   assert.match(r.text, /too many wrong PINs, so confirming is turned off for 60 minutes/);
-  r = await c.sayWords('my login code for google'); await c.press('1'); r = await c.press(PIN);
-  assert.match(r.text, /turned off for \d+ minutes/); assert.doesNotMatch(r.text, /\d, \d, \d\./);
+  r = await c.sayWords('my login code for google'); r = await c.press('1');
+  assert.match(r.text, /turned off for \d+ minutes/, 'said at once, before any PIN'); r = await c.press(PIN); assert.doesNotMatch(r.text, /\d, \d, \d\./);
   // An hour later it works again.
   const v = await store.get('pinlock:confirm'); await store.set('pinlock:confirm', { ...v, u: v.u - 3600001 });
   r = await c.sayWords('my login code for google'); await c.press('1'); r = await c.press(PIN); assert.match(r.text, /\d, \d, \d\. \d, \d, \d\./);

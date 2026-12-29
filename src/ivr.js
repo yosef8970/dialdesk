@@ -768,7 +768,10 @@ function createIvr(deps) {
   }
 
   // ---------- confirmation PIN (step-up) ----------
-  function stepUpAsk(s, pre = '') {
+  const shutSay = (min) => `There were too many wrong PINs, so confirming is turned off for ${min} ${min === 1 ? 'minute' : 'minutes'}.`;
+  async function stepUpAsk(s, pre = '') {
+    const off = await guard.confirmLocked();
+    if (off) return menu({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'main' }, `Not confirmed. ${shutSay(off)} Main menu. ${MAIN_KEYS}`);
     const how = cfg.pinLength ? 'enter your confirmation PIN.' : 'enter your confirmation PIN, then press pound.';
     return menu(s, `${pre}To confirm, ${how} To cancel, press star.`, { numDigits: cfg.pinLength || 12, finishOnKey: '#', timeout: 10 });
   }
@@ -779,7 +782,7 @@ function createIvr(deps) {
     if (digits === '*') { audit('stepup-cancel', {}); return render({ ...back, n: 0 }); }
     const shut = async (min) => {
       await deps.store.set(SU_KEY(s), {}, 60).catch(() => {});
-      return menu({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'main' }, `Not confirmed. There were too many wrong PINs, so confirming is turned off for ${min} ${min === 1 ? 'minute' : 'minutes'}. Main menu. ${MAIN_KEYS}`);
+      return menu({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'main' }, `Not confirmed. ${shutSay(min)} Main menu. ${MAIN_KEYS}`);
     };
     const locked = await guard.confirmLocked();
     if (locked) return shut(locked);

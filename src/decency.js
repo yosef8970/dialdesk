@@ -20,7 +20,7 @@ const WORDS = [
   // filtered"). Medical words are not here: a doctor's email must open.
   'puss(y|ies)', 'boobs?', 'boobies', 'titt(y|ies)', '(big|nice|hot) tits', 'cleavage', 'camel ?toes?', 'up ?skirts?', 'down ?blouse', 'crotchless',
   'blow ?jobs?', 'hand ?jobs?', 'masturbat\\w*', 'jerk(ing)? off', 'hentai', 'milfs?', 'threesomes?', 'gang ?bang\\w*', 'cum ?shots?', 'creampie', 'camgirls?', 'sugar (daddy|daddies|baby|babies)', 'sluts?', 'slutty', 'whores?',
-  'fuck\\w*', 'motherfuck\\w*', 'bikinis?', 'thongs?', 'nsfw', 'noodes', '(bras?|bra) (and|&) (panties|panty)', '(women\'?s?|ladies\'?|lady\'?s) (swim ?suits?|swim ?wear|bathing suits?)', '(swim ?suits?|swim ?wear|bathing suits?) (for )?(women|ladies)', 'g ?strings?( (panties|panty|underwear|lingerie))', 'negligees?', 'babydoll (lingerie|nightie|nightwear)', 'boudoir', 'see ?through (dress|blouse|shirt|top|gown|clothing|underwear)\\w*',
+  'fuck\\w*', 'motherfuck\\w*', 'bikinis?', 'thongs?', 'nsfw', 'noodes', 'sexx+y?', 'seggs\\w*', 'pron(o|hub)', 'pr[o0]n', 'linger(ee|y|ie|i)', 'nak+id', 'nekk?id', 'strip ?joints?', '(body )?massages? by (a )?(women|woman|girls?|ladies|lady|female)', 'red ?tube', 'chaturbate', 'strip ?chat', 'fansly', 'tinder', 'ashley ?madison', 'ok ?cupid', 'grindr', 'mini ?skirts?', 'micro ?skirts?', 'crop ?tops?', 'cropped tops?', 'tube ?tops?', 'halter ?tops?', 'low ?cut (dress|dresses|tops?|shirts?|blouses?)', 'strapless \\w+', 'backless (dress|dresses|gowns?|tops?)', 'thc', 'delta ?[89]', 'cbd', '(bras?|bra) (and|&) (panties|panty)', '(women\'?s?|ladies\'?|lady\'?s) (swim ?suits?|swim ?wear|bathing suits?)', '(swim ?suits?|swim ?wear|bathing suits?) (for )?(women|ladies)', 'g ?strings?( (panties|panty|underwear|lingerie))', 'negligees?', 'babydoll (lingerie|nightie|nightwear)', 'boudoir', 'see ?through (dress|blouse|shirt|top|gown|clothing|underwear)\\w*',
   '(swimsuit|swimwear|underwear|bikini|glamou?r) (models?|calendars?|photos?|pictures?|pics)', 'pin ?up (girls?|models?|calendars?)', '(hot|sexy|naughty|dirty) (girls?|women|ladies|chicks|babes|pictures?|pics|photos?|videos?|movies?|jokes?)',
   'centerfolds?', 'adult (magazines?|films?|movies?|pictures?|photos?|cam|cams)', 'penthouse (magazine|letters)', 'personal lubricants?', 'sexual wellness', 'love dolls?',
   // gambling, fortune telling, drugs
@@ -50,7 +50,7 @@ function views(text) {
   t = t.replace(/(^|[^a-z])s\*+x(y|ual)?(?![a-z])/g, '$1sex$2').replace(/(^|[^a-z])(p\*+rn|po\*+n|p\*+n)(?![a-z])/g, '$1porn').replace(/(^|[^a-z])f(u\*+k|\*+ck|\*+k)/g, '$1fuck');
   var tidy = function (x) {
     return x.replace(/[*_.-]+/g, ' ').replace(/\s+/g, ' ')
-      .replace(/(^|[^a-z])(puss(y|ies) ?willows?|witch ?hazel|thongs? ?(style )?(sandals?|slippers?|flip ?flops?|shoes?)|(flip ?flops?|sandals?|leather) thongs?|golf swingers?( club)?|(modest|kosher|tznius) ((women|ladies|lady)'?s?'? )?(swim ?suits?|swim ?wear|bathing suits?)( for (women|ladies))?)(?![a-z])/g, '$1 ');
+      .replace(/(^|[^a-z])(puss(y|ies) ?willows?|witch ?hazel|thongs? ?(style )?(sandals?|slippers?|flip ?flops?|shoes?)|(flip ?flops?|sandals?|leather) thongs?|golf swingers?( club)?|tinder ?box(es)?|(modest|kosher|tznius) ((women|ladies|lady)'?s?'? )?(swim ?suits?|swim ?wear|bathing suits?)( for (women|ladies))?)(?![a-z])/g, '$1 ');
   };
   var plain = tidy(t);
   // "s3xy", "n00des": only words that mix letters with digits or signs.
@@ -85,7 +85,7 @@ function badNumber(d10) {
 
 // A website's name, where words run together. Towns and plain words that
 // only look alike (Sussex, Essex, unisex) are fine.
-const HOST = /porn|xxx|hentai|xvideos?|xnxx|xhamster|redtube|youjizz|spankbang|chaturbate|stripchat|livejasmin|bongacams|camsoda|myfreecams|(?:^|[.-])cam4|brazzers|bangbros|onlyfans|fansly|playboy|hustler|penthousemag|ashleymadison|adultfriend|eroti[ck]|hotgirls|sexy|nudes?(?=[.-]|$)|naked(?!juice|wines?|nutrition)|escorts|rule34|e621|motherless|eporner|tnaflix|(?:^|[.-])beeg\.|(^|[.-])sex(?!ton)|(free|live|video|cam|phone)sex|\.(xxx|porn|adult|sex|sexy|cam|dating|webcam|casino|bet|poker)$|casino|gambl/i;
+const HOST = /porn|xxx|hentai|xvideos?|xnxx|xhamster|redtube|youjizz|spankbang|chaturbate|stripchat|livejasmin|bongacams|camsoda|myfreecams|(?:^|[.-])cam4|brazzers|bangbros|onlyfans|fansly|playboy|hustler|penthousemag|ashleymadison|adultfriend|eroti[ck]|hotgirls|sexy|nudes?(?=[.-]|$)|naked(?!juice|wines?|nutrition)|escorts|rule34|e621|motherless|eporner|tnaflix|(?:^|[.-])beeg\.|(^|[.-])sex(?!ton)|(free|live|video|cam|phone)sex|\.(xxx|porn|adult|sex|sexy|cam|dating|webcam|casino|bet|poker)$|casino|gambl|bet365|betmgm|draftkings|fanduel|bovada|pokerstars|(^|[.-])(tinder|grindr|okcupid|bumble|hinge)\./i;
 // xn--: a name in look-alike letters, never opened.
 function badHost(host) { return /(^|\.)xn--/i.test(String(host || '')) || HOST.test(String(host || '').replace(/\.$/, '')); }
 
