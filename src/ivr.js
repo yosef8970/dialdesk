@@ -777,7 +777,14 @@ function createIvr(deps) {
     const back = saved.back;
     if (!back) return menu({ ...s, s: 'main', sa: undefined }, 'Nothing is waiting to be confirmed. ' + MAIN_KEYS);
     if (digits === '*') { audit('stepup-cancel', {}); return render({ ...back, n: 0 }); }
+    const shut = async (min) => {
+      await deps.store.set(SU_KEY(s), {}, 60).catch(() => {});
+      return menu({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'main' }, `Not confirmed. There were too many wrong PINs, so confirming is turned off for ${min} ${min === 1 ? 'minute' : 'minutes'}. Main menu. ${MAIN_KEYS}`);
+    };
+    const locked = await guard.confirmLocked();
+    if (locked) return shut(locked);
     if (digits && session.checkPin(digits, stepUpHash)) {
+      await guard.confirmOk();
       audit('stepup-ok', {});
       await deps.store.set(SU_KEY(s), {}, 60).catch(() => {});
       return route({ ...back, su: now(), n: 0 }, saved.k || '1', '', from);
@@ -785,7 +792,8 @@ function createIvr(deps) {
     const sa = (s.sa || 0) + 1;
     log('stepup-fail', { attempt: sa });
     audit('stepup-fail', { attempt: sa });
-    await guard.failed(from, false, { everyone: false });
+    const now60 = digits ? await guard.confirmFailed() : 0;
+    if (now60) return shut(now60);
     if (sa >= 2) {
       await deps.store.set(SU_KEY(s), {}, 60).catch(() => {});
       return menu({ c: s.c, st: s.st, auth: 1, r: s.r, n: 0, s: 'main' }, 'Not confirmed, so nothing was sent. Main menu. ' + MAIN_KEYS);
@@ -1175,7 +1183,11 @@ function createIvr(deps) {
   // For a delivery address (tester S10): people in the address book who
   // have an address, and the confirmation PIN to save a new one.
   ctx.book = async () => (await getBook()).filter((x) => x.line1 && x.city);
-  ctx.checkPin = (d) => !!d && session.checkPin(d, stepUpHash);
+  ctx.checkPin = async (d) => {
+    if (!d || (await guard.confirmLocked())) return false;
+    if (session.checkPin(d, stepUpHash)) { await guard.confirmOk(); return true; }
+    await guard.confirmFailed(); return false;
+  };
   // A whole request said inside a section ("when is mincha in Lakewood" in
   // the minyan finder): handled like one said at the welcome.
   ctx.request = (s, speech) => sayHeard(mainOf(s), speech, '');

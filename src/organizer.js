@@ -148,7 +148,7 @@ function understand(speech, today) {
   if ((m = /^(?:wake me(?: up)?|(?:set (?:up )?an? |i need an? |give me an? )?(?:alarm(?: clock)?|wake[ -]?up call))(?: (?:for))?\b\s*(.*)$/i.exec(said))) return { k: 'r', wake: 1, add: m[1] };
   if (/^(?:(?:whats|what are|read|hear|open|check|list|show|do i have any|turn on|turn off|remove|delete|cancel|change)(?: me)? )?(?:all )?(?:my |the )?(?:reminders?|reminder calls?|alarms?|wake[ -]?up calls?)$/.test(t)) return { k: 'r' };
   // Login codes, only when the owner turned them on
-  if ((m = /^(?:(?:whats|what is|tell me|read|hear|get|give me|i need)(?: me)? )?(?:my |the |a )?(?:login|log in|sign in|authenticator|two step|2 step) codes?(?: (?:for|of|from) (.+))?$/.exec(t)) || (m = /^(?:(?:whats|what is|tell me|read|hear|get|give me|i need)(?: me)? )?(?:my |the )(.+?) (?:login|log in|sign in|authenticator) code$/.exec(t))) return { k: 'a', name: m[1] || '' };
+  if ((m = /^(?:(?:whats|what is|tell me|read|hear|get|give me|i need)(?: me)? )?(?:my |the |a )?(?:login|log in|sign in|authenticator|two[ -]?step|2[ -]?step|two[ -]?factor|2[ -]?factor)(?: login| verification)? codes?(?: (?:for|of|from) (.+))?$/.exec(t)) || (m = /^(?:(?:whats|what is|tell me|read|hear|get|give me|i need)(?: me)? )?(?:my |the )?((?!(?:how|why|when|where|which|who|what|area|zip|a|send|make|create|can|do|is)\b)\S+(?: \S+){0,2}?) (?:login|log in|sign in|authenticator) code$/.exec(t))) return { k: 'a', name: m[1] || '' };
   // Notes
   if ((m = /^(?:take|make|add|save|write|new|leave)(?: down)?(?: me)? ?(?:an? |a new )?note\b(?: that says| that| saying| to self)?\s*(.*)$/i.exec(said))) return { k: 'n', add: m[1] };
   if ((m = /\bmy notes? (?:about|on|for|with|called) (.+)$/.exec(t))) return { k: 'n', find: m[1] };

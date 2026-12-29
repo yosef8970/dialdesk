@@ -195,7 +195,7 @@ function createShipTo({ shop, log = () => {} }) {
     const once = ctx.store ? await ctx.store.get(ONCE(s)).catch(() => null) : null;
     if (!once) return pick(s, ctx);
     if (k === '*' || !ctx.checkPin) return ctx.backToConfirm(s, `Not saved. It will go to ${spoken(once.a)} for this order. `);
-    if (!ctx.checkPin(k)) {
+    if (!(await ctx.checkPin(k))) {
       if ((s.pa || 0) >= 1) return ctx.backToConfirm(s, `That PIN is not correct, so it was not saved. It will go to ${spoken(once.a)} for this order. `);
       return ctx.menu({ ...s, pa: 1 }, 'That PIN is not correct. Enter your confirmation PIN, or press star to skip saving.', { numDigits: 12, finishOnKey: '#', timeout: 10 });
     }

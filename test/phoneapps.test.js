@@ -389,6 +389,18 @@ test('by phone: a login code only to a trusted number, after the PIN each time, 
     });
   } finally { Object.assign(console, keep); }
 });
+test('by phone: 4 wrong confirmation PINs stop every confirmation for an hour, even with the right PIN', () => phone(async (c, store) => {
+  await codesOn(store); await store.set('security', { trusted: ['7325550142'], allow: [] });
+  let r;
+  for (let i = 0; i < 2; i++) { r = await c.sayWords('my login code for google'); await c.press('1'); await c.press('11112222'); r = await c.press('11112222'); }
+  assert.match(r.text, /too many wrong PINs, so confirming is turned off for 60 minutes/);
+  r = await c.sayWords('my login code for google'); await c.press('1'); r = await c.press(PIN);
+  assert.match(r.text, /turned off for \d+ minutes/); assert.doesNotMatch(r.text, /\d, \d, \d\./);
+  // An hour later it works again.
+  const v = await store.get('pinlock:confirm'); await store.set('pinlock:confirm', { ...v, u: v.u - 3600001 });
+  r = await c.sayWords('my login code for google'); await c.press('1'); r = await c.press(PIN); assert.match(r.text, /\d, \d, \d\. \d, \d, \d\./);
+}));
+test('by phone: other ways to ask for a login code', () => { const { understand } = require('../src/organizer'); for (const t of ['google login code', 'two step code', 'my two-factor code for google', 'my google login code']) assert.equal((understand(t, { now: NOW }) || {}).k, 'a', t); for (const t of ['how to get a login code', 'what is the area code', 'zip code for lakewood']) assert.notEqual((understand(t, { now: NOW }) || {}).k, 'a', t); });
 test('Hear codes by phone: off at first, needs encryption and a yes, and off deletes the keys', async () => {
   const no = await signed(); await no.go({ v: 'auth', s: 'phone', a: 'phcodes', on: '1', sure: '1' }); assert.equal(await no.store.get('otpset'), null);
   const s = await signed({ env: { DIALDESK_MASTER_KEY: MK } });

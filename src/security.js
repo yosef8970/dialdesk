@@ -95,12 +95,32 @@ function createGuard({ store, secret, now = () => Date.now(), allow = [], truste
     await store.set('pinlock:all', g, 2 * 3600).catch(() => {});
   }
 
+  // Wrong confirmation PINs (already signed in), from every phone and call
+  // together: 4 in an hour stop every confirmation for an hour, so a PIN
+  // cannot be guessed. A right one clears the count.
+  const CONFIRM_KEY = 'pinlock:confirm', HOUR = 3600000;
+  async function confirmLocked() {
+    if (!store) return 0;
+    const v = await store.get(CONFIRM_KEY).catch(() => null), left = (Number(v && v.u) || 0) - now();
+    return left > 0 ? Math.max(1, Math.ceil(left / 60000)) : 0;
+  }
+  async function confirmFailed() {
+    if (!store) return 0;
+    const t = now(), v = (await store.get(CONFIRM_KEY).catch(() => null)) || {};
+    const f = (Array.isArray(v.f) ? v.f : []).filter((x) => t - x < HOUR).concat(t);
+    if (f.length < 4) { await store.set(CONFIRM_KEY, { f }, 2 * 3600).catch(() => {}); return 0; }
+    await store.set(CONFIRM_KEY, { f: [], u: t + HOUR }, 2 * 3600).catch(() => {});
+    rec('stepup-lockout', { minutes: 60 });
+    return 60;
+  }
+  async function confirmOk() { if (store && (await store.get(CONFIRM_KEY).catch(() => null))) await store.del(CONFIRM_KEY).catch(() => {}); }
+
   async function succeeded(from) {
     if (!store) return;
     await store.set(callerKey(secret, from), { lv: -1, u: 0 }, 24 * 3600).catch(() => {});
   }
 
-  return { callerAllowed, lockState, failed, succeeded, isTrusted };
+  return { callerAllowed, lockState, failed, succeeded, isTrusted, confirmLocked, confirmFailed, confirmOk };
 }
 
 const stepUpFresh = (state, t) => !!state && Number(state.su) > 0 && t - Number(state.su) < STEP_UP_MS && Number(state.su) <= t;

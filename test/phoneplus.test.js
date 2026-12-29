@@ -155,3 +155,10 @@ test('email pictures and videos are never opened', async () => {
   const files = new Function(`return ${/const FILES = (\{[^}]*\})/.exec(src)[1]}`)();
   assert.ok(!Object.values(files).some((m) => /^(image|video)\//.test(m)), JSON.stringify(files));
 });
+
+test('the filter: spelling tricks do not pass, and ordinary things do', () => {
+  const d = require('../src/decency'), { blocked } = require('../src/shop/plan');
+  for (const t of ['s3xy', 's e x y', 's.e.x.y', 's*xy', 's\u0435xy', 'se\u200bxy', 'n\u00fcde', 'n00des', 'sexshop', 'what is the best sexshop', 'lingerieshop', 'hotgirls', 'sugardaddy', 'xvideos', 'nsfw', 'find a l i n g e r i e store', 'p0rn', 'f*ck', 'exotic dancers', 'pole dancing', "women's swimwear", 'swimsuit women', 'bra and panties', 'bet365', 'draftkings', 'fanduel', '\uff53\uff45\uff58\uff59']) { assert.ok(d.badText(t), t); assert.ok(d.badName(t), t); assert.ok(blocked(t), t); }
+  for (const t of ['medium pizza', "Men's T-shirt Medium", 'Witch hazel toner', 'Go Go Curry', 'Deja Vu Cafe', 'thongs sandals', 'thong sandals size 9', 'golf swingers club', 'modest swimwear for women', 'boys swimsuit', 'S, M, L, XL', 'Essex yard sale', 'Middlesex shop', 'popcorn', 'K95 mask', '4x4 truck', 'A B C D E F G', 'Sexton Plumbing', 'call 732-555-0142 at 5', 'bracelet and panty hose', '\u05e9\u05d1\u05ea \u05e9\u05dc\u05d5\u05dd']) { assert.ok(!d.badText(t), t); assert.ok(!d.badName(t), t); assert.ok(!blocked(t), t); }
+  assert.ok(d.badHost('xn--80ak6aa92e.com'));
+});

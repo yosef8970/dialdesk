@@ -59,7 +59,7 @@ function otpJs() {
   };
   return { read: read, key: key, code: code, all: all, add: add, del: function (id) { return db('readwrite', function (s) { return s.delete(id); }); } };
 }
-function qrJs(otp) {
+function qrJs(otp, views) {
   document.querySelectorAll('[data-qr]').forEach(function (box) {
     var $ = function (q) { return box.querySelector(q); };
     var msg = $('[data-qr-msg]'), out = $('[data-qr-out]'), add = box.hasAttribute('data-otp-add'), stream = null;
@@ -78,7 +78,7 @@ function qrJs(otp) {
     };
     var stop = function () { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; $('video').hidden = true; } };
     // Improper words are never shown, wherever the code came from.
-    var dirty = function (t) { var w = box.getAttribute('data-words'), s = t; try { s = decodeURIComponent(t); } catch (e) { s = t; } return !!w && new RegExp(w, 'i').test(s.replace(/[’`]/g, "'").replace(/[\/_+=&?*.-]+/g, ' ').replace(/\s+/g, ' ')); };
+    var dirty = function (t) { var s = t; try { s = decodeURIComponent(t); } catch (e) { s = t; } return views(s.replace(/[/+=&?]+/g, ' ')).some(function (v) { return new RegExp(box.getAttribute('data-words'), 'i').test(v) || new RegExp(box.getAttribute('data-joined'), 'i').test(v); }); };
     var kindOf = function (t) {
       if (/^otpauth(-migration)?:/i.test(t)) return ['A login code for an authenticator app', 'This is private. Add it, and do not show it to anyone.'];
       var w = /^WIFI:/i.test(t), f = function (k) { var m = new RegExp('(?:^WIFI:|;)' + k + ':((?:\\\\.|[^;\\\\])*)', 'i').exec(t); return m ? m[1].replace(/\\(.)/g, '$1') : ''; };
@@ -427,7 +427,8 @@ function audioJs() {
   });
 }
 const AUDIO = `(${audioJs.toString()})();`;
-const QR = `(${qrJs.toString()})((${otpJs.toString()})());`;
+const ascii = (s) => s.replace(/[^\x00-\x7f]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+const QR = `(${qrJs.toString()})((${otpJs.toString()})(), ${ascii(require('../decency').views.toString())});`;
 const MORE = `(${moreJs.toString()})();`;
 const LIB = require('../vendor/jsqr');
 module.exports = { otpJs, QR, MORE, LIB, tags: { qr: `<script>${LIB}</script><script>${QR}</script>`, more: `<script>${MORE}</script>`, audio: `<script>${AUDIO}</script>` }, scripts: [LIB, QR, MORE, AUDIO] };
