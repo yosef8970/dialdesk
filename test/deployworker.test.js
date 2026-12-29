@@ -19,6 +19,7 @@ function fakeCf() {
     seen.push({ url, method: opt.method || 'GET' });
     if (/\/content\/v2$/.test(url)) return { ok: true, status: 200, text: async () => live };
     if (opt.method === 'PUT') { live = await opt.body.get('worker.js').text(); return { ok: true, status: 200, json: async () => ({ success: true }) }; }
+    if (/\/schedules$/.test(url)) return { ok: true, status: 200, json: async () => ({ result: { schedules: [{ cron: '*/10 * * * *' }] } }) };
     return { ok: false, status: 404, json: async () => ({}) };
   };
   return { fetchImpl, seen, live: () => live };
@@ -27,7 +28,7 @@ function fakeCf() {
 test('deploy-worker saves the live Worker, puts up the new one, and can put the old one back', async () => {
   const cf = fakeCf();
   const save = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dd-')), 'worker-before.js');
-  assert.equal(await main(['dialdesk-1234.twil.io'], { ...ENV, WORKER_SAVE: save }, cf.fetchImpl), 'worker updated');
+  assert.equal(await main(['dialdesk-1234.twil.io'], { ...ENV, WORKER_SAVE: save }, cf.fetchImpl), 'worker updated\ntimer: already on');
   assert.equal(fs.readFileSync(save, 'utf8'), OLD);
   assert.match(cf.live(), /const SITE = 'https:\/\/dialdesk-1234\.twil\.io';/);
   assert.equal(await main(['rollback', save], ENV, cf.fetchImpl), 'worker rolled back');
@@ -39,7 +40,7 @@ test('deploy-worker saves the live Worker, puts up the new one, and can put the 
 test('deploy-worker: copied keys are tidied; a wrong account ID or token leaves the Worker alone (exit 3), never shown', async () => {
   const cf = fakeCf();
   // A space and a line break around the values, capital letters in the ID.
-  assert.equal(await main(['dialdesk-1234.twil.io'], { CLOUDFLARE_API_TOKEN: ' tok\n', CLOUDFLARE_ACCOUNT_ID: ' ' + 'A'.repeat(32) + '\n' }, cf.fetchImpl), 'worker updated');
+  assert.equal(await main(['dialdesk-1234.twil.io'], { CLOUDFLARE_API_TOKEN: ' tok\n', CLOUDFLARE_ACCOUNT_ID: ' ' + 'A'.repeat(32) + '\n' }, cf.fetchImpl), 'worker updated\ntimer: already on');
   const wrong = { CLOUDFLARE_API_TOKEN: 'tok', CLOUDFLARE_ACCOUNT_ID: 'someone@example.com' };
   await assert.rejects(main(['dialdesk-1234.twil.io'], wrong, cf.fetchImpl), (e) => e instanceof KeysError && /has 19 characters and other characters/.test(e.message) && !/someone/.test(e.message));
   const denied = async (url) => (/content\/v2$/.test(url) ? { ok: false, status: 403, text: async () => '' } : { ok: false, status: 403, json: async () => ({}) });

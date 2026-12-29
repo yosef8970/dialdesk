@@ -61,13 +61,15 @@ const jsHash = (js) => "'sha256-" + require('crypto').createHash('sha256').updat
 const GUIDE_JS = (require('./guide').match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
 // On the bare web address, show just the domain in the address bar.
 const CLEAN_URL_JS = "if(location.pathname==='/shop'&&!location.search){history.replaceState(null,'','/'+location.hash);}";
-const PAGE_JS_HASH = jsHash(PAGE_JS) + (GUIDE_JS ? ' ' + jsHash(GUIDE_JS) : '') + ' ' + jsHash(CLEAN_URL_JS);
+const PAGE_JS_HASH = jsHash(PAGE_JS) + (GUIDE_JS ? ' ' + jsHash(GUIDE_JS) : '') + ' ' + jsHash(CLEAN_URL_JS) + require('./phoneapps-js').scripts.map((x) => ' ' + jsHash(x)).join('');
 // The pages' security rule. img-src 'self' lets the site icon and share
 // picture load; without it browsers block the tab icon.
-const CSP = `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${PAGE_JS_HASH}; connect-src 'self'; form-action 'self'; base-uri 'none'`;
+const CSP = `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src ${PAGE_JS_HASH}; connect-src 'self'; media-src https://api.twilio.com blob:; form-action 'self'; base-uri 'none'`;
 const SESSION_MS = 60 * 60 * 1000;
 
-function createWeb({ shop, store, secret, pinHash, base = '', env = {}, now = () => Date.now(), log = () => {}, fetchImpl = fetch }) {
+// What the assistant is told when it is asked from My phone.
+const PHONE_ABOUT = `The question was typed on the owner's private Dialjet website, in My phone, by someone with a computer and a regular phone but no smartphone. Never tell them to install a phone app: give a way that works by computer, regular phone, mail or in person. My phone has these apps: ${require('./myphone').APPS.map((a) => a.name).join(', ')}. Name one of them when it does the job.`;
+function createWeb({ shop, cart = null, store, secret, pinHash, base = '', env = {}, now = () => Date.now(), log = () => {}, fetchImpl = fetch }) {
   const { scriptCode } = require('../mailscript');
   const { lookupZip } = require('../zips');
   const secretsLib = require('../secrets');
@@ -102,6 +104,31 @@ const acctLib = require('../connectors/plaid/accounts');
     const want = sign(p);
     if (!mac || mac.length !== want.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return null;
     return Number(p.split('.')[0]) > now() ? p : null;
+  }
+  // What the My phone apps may use (src/shop/phoneapps.js).
+  async function phoneCtx() {
+    const sec = await getSecrets().catch(() => ({}));
+    const aiKey = env.ANTHROPIC_API_KEY || (secretsLib.valid('anthropicKey', sec.anthropicKey) ? sec.anthropicKey : '');
+    const serpKey = env.SERPAPI_API_KEY || (secretsLib.valid('serpKey', sec.serpKey) ? sec.serpKey : '');
+    const st = settingsLib.clean((await store.get('settings').catch(() => null)) || {});
+    const z = st.homeZip && lookupZip(st.homeZip);
+    return {
+      store, now, log, mail: mailClient(), cart, sealed: !!env.DIALDESK_MASTER_KEY,
+      today: require('../today').createToday({ fetchImpl, store, now, log }),
+      trusted: String(env.DIALDESK_TRUSTED_CALLERS || ''),
+      ring: () => require('../reminders').test({ env, store, fetchImpl, now, log }),
+      ask: aiKey ? (q) => require('../ask').ask(q, { apiKey: aiKey, serpKey, fetchImpl, place: z ? `${z.city} ${z.state}` : '', now: now(), timeoutMs: 8000, about: PHONE_ABOUT }) : null,
+      bank: {
+        ready: !!plaid && !!env.DIALDESK_MASTER_KEY,
+        why: plaid ? 'Encryption is off, so no bank can be linked.' : plaidMode.why === 'live-not-approved' ? 'Bank linking is waiting for approval, so it is off for now.' : 'Bank linking is not set up on this website yet.',
+        act,
+        async read() {
+          if ((await plaidLib.savedBanks(store, now())).pend.length) await Promise.race([plaidLib.finishLinks({ plaid, store, now, log }), new Promise((ok) => setTimeout(ok, 5000))]).catch(() => null);
+          const b = await plaidLib.savedBanks(store, now());
+          return { banks: b.items.filter((x) => x.mode === plaid.mode), pending: b.pending, nums: (b.cache && Array.isArray(b.cache.nums) && b.cache.nums) || [], at: b.cache ? b.cache.at || b.cache.t : 0, txs: (await moneyLib.loadTx(store).catch(() => [])) || [], test: plaid.mode === 'sandbox' };
+        },
+      },
+    };
   }
   const csrf = (p) => sign('csrf|' + p).slice(0, 24);
 
@@ -177,7 +204,7 @@ const acctLib = require('../connectors/plaid/accounts');
       log('card-refused', {});
       return CARD_TYPE;
     }
-    if (/^ph[a-z]+$/.test(a)) return myPhone.act(a, p, { store, mail: mailClient(), now, log });
+    if (/^ph[a-z]+$/.test(a)) return myPhone.act(a, p, await phoneCtx());
     switch (a) {
       case 'accounts': {
         // One-time setup: which account alerts the phone reads, and the
@@ -903,7 +930,7 @@ const acctLib = require('../connectors/plaid/accounts');
     else if (pg === 'sites') body = await siteSection(f);
     else if (pg === 'apps') {
       const key = String(env.GOOGLE_MAPS_KEY || '').trim();
-      body = await myPhone.view(params, { store, f, base, now, icon, msg, mail: mailClient(), maps: key ? require('../providers/google-maps').createGoogleMaps({ apiKey: key, fetchImpl }) : null, weather: require('../weather').createWeather({ fetchImpl, now }) });
+      body = await myPhone.view(params, { ...(await phoneCtx()), f, base, icon, msg, maps: key ? require('../providers/google-maps').createGoogleMaps({ apiKey: key, fetchImpl }) : null, weather: require('../weather').createWeather({ fetchImpl, now }) });
     }
     else if (pg === 'ask') body = sf.ask;
     else if (pg === 'features') body = sf.features + await pronSection(f); // Part E: Settings, Pronunciation
@@ -918,7 +945,7 @@ const acctLib = require('../connectors/plaid/accounts');
   }
 
   // ---------- Accounts: one-time setup, then everything by phone ----------
-  const EVENT_SAY = { 'secret-unreadable': 'Saved keys could not be opened (the master key changed)', 'trusted-saved': 'Trusted numbers changed', 'caller-list-saved': 'Caller list changed', 'line-paused': 'Phone line paused', 'line-resumed': 'Phone line turned back on', 'bank-link-start': 'Bank linking started', 'bank-linked': 'Bank linked', 'bank-unlinked': 'Bank unlinked', 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Account alerts saved', 'site-key-made': 'Login helper key made', 'site-added': 'Website login added', 'site-removed': 'Website login removed', 'site-check': 'Login helper started', 'site-onoff': 'Login helper turned on or off', 'money-setting': 'Budget or warnings changed', 'alert-calls': 'Alert calls changed' };
+  const EVENT_SAY = { 'secret-unreadable': 'Saved keys could not be opened (the master key changed)', 'trusted-saved': 'Trusted numbers changed', 'caller-list-saved': 'Caller list changed', 'line-paused': 'Phone line paused', 'line-resumed': 'Phone line turned back on', 'bank-link-start': 'Bank linking started', 'bank-linked': 'Bank linked', 'bank-unlinked': 'Bank unlinked', 'auth-ok': 'Phone PIN correct', 'auth-fail': 'Wrong phone PIN', lockout: 'Phone line locked for a while (wrong PINs)', 'lockout-all': 'Phone PIN locked for everyone for 15 minutes', 'stepup-ok': 'Confirmation PIN correct', 'stepup-fail': 'Wrong confirmation PIN', 'stepup-cancel': 'Confirmation canceled', 'stepup-lockout': 'Confirming turned off for an hour (4 wrong PINs)', 'caller-not-allowed': 'A call from a number not on your list', 'connector-use': 'Alerts heard by phone', 'accounts-saved': 'Account alerts saved', 'site-key-made': 'Login helper key made', 'site-added': 'Website login added', 'site-removed': 'Website login removed', 'site-check': 'Login helper started', 'site-onoff': 'Login helper turned on or off', 'money-setting': 'Budget or warnings changed', 'alert-calls': 'Alert calls changed' };
   const etTime = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   async function alertsPage(f, on) {
     const a = await alertsLib.accountSettings(store);
@@ -1722,7 +1749,7 @@ function guidePage(signIn, demo = false) {
 
 async function page(body) {
   const theme = require('./theme');
-  return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialjet</title><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${theme.CSS}${theme.APP_CSS}</style></head><body>${theme.sprite(body)}${body}<script>${PAGE_JS}</script></body></html>` };
+  return { status: 200, body: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Dialjet</title><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${theme.CSS}${theme.APP_CSS}${body.includes('class="myph') ? theme.PHONE_CSS : ''}</style></head><body>${theme.sprite(body)}${body}<script>${PAGE_JS}</script></body></html>` };
 }
 
 module.exports = { createWeb, PAGES, COOKIE, SESSION_MS, PAGE_JS, PAGE_JS_HASH, CSP, newsOrder };

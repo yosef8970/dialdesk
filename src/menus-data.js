@@ -438,7 +438,7 @@ module.exports = [
    "5",
    "3"
   ],
-  "says": "Your calendar. {what is coming} To hear another day, press 1. To add something, press 2. To remove something, press 3. To go back, press star.",
+  "says": "Your calendar. {what is coming} To hear another day, press 1. To add something, press 2. To remove something, press 3. For reminder calls, press 4. To go back, press star.",
   "help": "",
   "needs": "",
   "keys": [
@@ -453,6 +453,36 @@ module.exports = [
    {
     "key": "3",
     "what": "remove something"
+   },
+   {
+    "key": "4",
+    "what": "reminder calls"
+   }
+  ]
+ },
+ {
+  "id": "today-remind",
+  "name": "Your reminders",
+  "path": [
+   "5",
+   "3",
+   "4"
+  ],
+  "says": "Your reminders. {what is set} To add one, press 1. To remove one, press 2. Reminder calls are {on or off}. To turn them {off or on}, press 3. To go back, press star.",
+  "help": "",
+  "needs": "",
+  "keys": [
+   {
+    "key": "1",
+    "what": "add a reminder"
+   },
+   {
+    "key": "2",
+    "what": "remove a reminder"
+   },
+   {
+    "key": "3",
+    "what": "turn reminder calls on or off"
    }
   ]
  },
@@ -495,6 +525,11 @@ module.exports = [
    {
     "key": "2",
     "what": "add a note"
+   },
+   {
+    "key": "3",
+    "what": "a login code",
+    "optional": true
    }
   ]
  },

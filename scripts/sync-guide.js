@@ -17,6 +17,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const mini = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n+/g, '').replace(/\s*([{};,>])\s*/g, '$1').trim();
 const css = mini(read('guide/theme.css'));
 const appCss = mini(read('guide/app.css'));
+const phoneCss = mini(read('guide/phone.css'));
 const icons = JSON.parse(read('guide/icons.json'));
 delete icons._license;
 
@@ -26,18 +27,20 @@ fs.writeFileSync(path.join(root, 'src', 'shop', 'theme.js'), `'use strict';
 const CSS = ${JSON.stringify(css)};
 // The private website's own rules, on top of CSS (guide/app.css).
 const APP_CSS = ${JSON.stringify(appCss)};
+// My phone's own look (guide/phone.css), only on its page.
+const PHONE_CSS = ${JSON.stringify(phoneCss)};
 const ICONS = ${JSON.stringify(icons)};
 // <svg><use href="#i-name"></svg> needs the symbol on the page: sprite()
 // gives just the ones the page's own text names.
 function sprite(html) {
-  const used = [...new Set([...String(html).matchAll(/#i-([a-z_]+)/g)].map((m) => m[1]))].filter((n) => ICONS[n]);
+  const used = [...new Set([...String(html).matchAll(/#i-([a-z0-9_]+)/g)].map((m) => m[1]))].filter((n) => ICONS[n]);
   if (!used.length) return '';
   return '<svg width="0" height="0" style="position:absolute" aria-hidden="true">' + used.map((n) => '<symbol id="i-' + n + '" viewBox="0 -960 960 960"><path d="' + ICONS[n] + '"/></symbol>').join('') + '</svg>';
 }
 const icon = (n, cls = 'ic') => '<svg class="' + cls + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>';
 // The homepage as served: guide/index.html with the stylesheet and its icons.
 const buildGuide = (html) => { html = html.replace('<!--THEME-->', () => '<style>' + CSS + '</style>'); return html.replace('<!--ICONS-->', () => sprite(html)); };
-module.exports = { CSS, APP_CSS, ICONS, sprite, icon, buildGuide };
+module.exports = { CSS, APP_CSS, PHONE_CSS, ICONS, sprite, icon, buildGuide };
 `);
 delete require.cache[require.resolve('../src/shop/theme')];
 const theme = require('../src/shop/theme');

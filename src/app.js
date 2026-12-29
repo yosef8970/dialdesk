@@ -165,7 +165,12 @@ function createShopping(env, { fetchImpl = fetch, log = defaultLog, now, store =
   const matcher = createMatcher({ client: ai, onCost });
   shop = createShop({ store: st, zinc, matcher, upcLookup: createUpcLookup({ fetchImpl }), log, now, limits });
   const assistant = createAssistant({ client: ai, shop, store: st, model: env.DIALDESK_ASSISTANT_MODEL || 'claude-haiku-5-5', log, now, aiCapCents: clampCents(env.DIALDESK_AI_LIMIT, 2000) });
-  return { shop, assistant, store: st };
+  // My phone's own Shopping app: its own cart, stores and address. What was
+  // spent and ordered is one record, so the spending limits hold for both.
+  const own = (k) => (k === 'list' || k.startsWith('price:') ? 'ph-shop-' + k : k);
+  const cart = createShop({ store: { ...st, get: (k) => st.get(own(k)), set: (k, ...r) => st.set(own(k), ...r), del: (k) => st.del(own(k)),
+    all: async (x = '') => Object.fromEntries(Object.entries(await st.all(own(x))).map(([k, v]) => [k.replace(/^ph-shop-/, ''), v])) }, zinc, matcher, upcLookup: createUpcLookup({ fetchImpl }), log, now, limits });
+  return { shop, cart, assistant, store: st };
 }
 
 // The phone line with the website's settings applied. Settings are read
@@ -200,7 +205,7 @@ function createWebApp(env, opts = {}) {
   if (problems.length) throw new Error('Dialjet is not configured');
   const shopping = createShopping(env, opts);
   if (!shopping) throw Object.assign(new Error('no store'), { kind: 'no-store' });
-  return createWeb({ shop: shopping.shop, store: shopping.store, secret: cfg.sessionSecret, pinHash: cfg.pinHash, base: cfg.baseUrl, env, log: opts.log || defaultLog, now: opts.now, fetchImpl: opts.fetchImpl || fetch });
+  return createWeb({ shop: shopping.shop, cart: shopping.cart, store: shopping.store, secret: cfg.sessionSecret, pinHash: cfg.pinHash, base: cfg.baseUrl, env, log: opts.log || defaultLog, now: opts.now, fetchImpl: opts.fetchImpl || fetch });
 }
 
 // The website, rebuilt when keys are connected on it.
@@ -226,6 +231,17 @@ function createLiveWebApp(env, opts = {}) {
         try { return await require('./sites').runnerRequest(req.params, { store, log: opts.log || defaultLog }); } catch { return { status: 500, body: '{}' }; }
       }
       if (req.params && req.params.p === 'tick') {
+        // Reminder calls (src/reminders.js), checked by the Cloudflare timer.
+        // Only a request with the Worker's own proof hears when to come back.
+        const e1 = applySecrets(env, sec);
+        const rem = async () => {
+          if (!store) return { r: 'off' };
+          const gmail = () => (e1.GMAIL_CLIENT_ID && e1.GMAIL_REFRESH_TOKEN ? require('./gmail').makeGmail({ clientId: e1.GMAIL_CLIENT_ID, clientSecret: e1.GMAIL_CLIENT_SECRET, refreshToken: e1.GMAIL_REFRESH_TOKEN, fetchImpl: opts.fetchImpl || fetch })
+            : e1.DIALDESK_MAIL_URL && e1.DIALDESK_MAIL_SECRET ? require('./mailscript').makeScriptMail({ url: e1.DIALDESK_MAIL_URL, secret: e1.DIALDESK_MAIL_SECRET, fetchImpl: opts.fetchImpl || fetch }) : null);
+          try { return await require('./reminders').tick({ env: e1, store, gmail, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }); } catch (e) { (opts.log || defaultLog)('reminder-check', { kind: e.kind || 'error' }); return { r: 'error' }; }
+        };
+        if (req.params.r === '1') { const x = await rem(); return { status: 200, body: req.timer && x.soon ? 'soon' : 'ok' }; }
+        await rem();
         const { createTripWatch } = require('./tripwatch');
         let r = 'error';
         try { r = await createTripWatch({ env: applySecrets(env, sec), store, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }).tick(); } catch (e) { (opts.log || defaultLog)('trip-check', { kind: e.kind || 'error' }); }
@@ -259,7 +275,7 @@ function vaultStore(env, store) {
   if (!store || !ring) return store;
   // Not audited per read: the phone line reloads keys every 15 seconds.
   return sealedStore(store, ring, {
-    sealedKeys: ['secrets', 'banks', 'banktx', 'bankinv', 'bankliab', 'moneyset', 'budget', 'sites', 'sitefacts', 'alertcall'],
+    sealedKeys: ['secrets', 'banks', 'banktx', 'bankinv', 'bankliab', 'moneyset', 'budget', 'sites', 'sitefacts', 'alertcall', 'otp', 'remset', 'ph-health', 'ph-wallet', 'ph-drafts'],
     onUnreadable: (k, kind) => {
       defaultLog('secret-unreadable', { key: k, kind });
       require('./connectors/audit').createAudit({ store }).record('secret-unreadable', { key: k }).catch(() => {});
@@ -287,4 +303,4 @@ function defaultLog(event, fields) {
   console.log(JSON.stringify({ dialdesk: event, ...safe }));
 }
 
-module.exports = { createApp, createLiveApp, createWebApp, createLiveWebApp, configFromEnv, defaultLog, createShopping, visitorOf: require('./shop/visitor').visitorOf };
+module.exports = { createApp, createLiveApp, createWebApp, createLiveWebApp, configFromEnv, defaultLog, createShopping, visitorOf: require('./shop/visitor').visitorOf, isTimer: require('./shop/visitor').isTimer };

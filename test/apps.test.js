@@ -50,7 +50,7 @@ test('App Center: only plain https addresses; names are escaped; limits and add 
   assert.match(await s.go({ a: 'appadd', name: '<img src=x>&', url: 'ok.example.com/?a="b"&c=1' }), /img src=x &amp;/);
   assert.doesNotMatch(await s.go({ p: 'apps', v: 'web' }), /<img src=x/);
   assert.match(await s.go({ a: 'appadd', name: 'again', url: 'ok.example.com/?a="b"&c=1' }), /already in your list/);
-  assert.match(await s.go({ a: 'appadd', name: 'porn', url: 'x.com' }), /not allowed/);
+  assert.match(await s.go({ a: 'appadd', name: 'porn', url: 'bad.example.com' }), /cannot be added here/);
   for (let i = 0; i < 40; i++) await apps.add(s.store, { name: 'App ' + i, url: `https://a${i}.example.com/${'a'.repeat(260)}` });
   const saved = await s.store.get('apps');
   assert.equal(saved.mine.length, apps.MAX);

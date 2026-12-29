@@ -181,4 +181,4 @@ async function check({ env, store, gmail, fetchImpl = fetch, now = () => Date.no
   return done('called');
 }
 
-module.exports = { KEY, SENT_KEY, KINDS, KIND_SAY, MAX_DAY, MAX_MONTH, settings, save, usNumber, said4, quiet, restDay, mailAlerts, moneyAlerts, check, monthKey };
+module.exports = { KEY, SENT_KEY, KINDS, KIND_SAY, MAX_DAY, MAX_MONTH, settings, save, usNumber, said4, quiet, restDay, mailAlerts, moneyAlerts, check, monthKey, ourLine };
