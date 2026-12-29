@@ -140,3 +140,76 @@ test('tester Dec 28: "voss is dare better", "lake wood" and "and to morrow" on t
     assert.match(b.text, /^Weather for Lakewood\./);
   } finally { await srv.close(); }
 });
+
+test('owner Dec 28: "what is Mendy Klein\'s phone number" reads a person saved in My phone (made-up people)', { timeout: 60000 }, async () => {
+  const srv = await startServer(HOME, { now: () => Date.parse('2026-12-10T17:30:00Z') });
+  try {
+    await srv.store.set('ph-people', [{ id: 'p1', n: 'Mendy Klein', ph: '7325550142' }, { id: 'p2', n: 'Avi Testman', ph: '8455550199' }]);
+    for (const said of ["what is mendy klein's phone number", 'find the number of mendy klein', "do you have mendy klein's number"]) {
+      const r = await say(srv, said);
+      assert.match(r.text, /Mendy Klein: 7 3 2, 5 5 5, 0 1 4 2\./, said);
+      assert.doesNotMatch(r.text, /not ready/, said);
+    }
+    assert.equal(srv.calls.filter((c) => /Calls\.json/.test(c.url || '')).length, 0);
+    const r = await say(srv, "what is dovid testman's phone number");
+    assert.doesNotMatch(r.text, /5 5 5/);
+  } finally { await srv.close(); }
+});
+
+test('odd questions, Dec 28: Rambam is a question, shema is a zman, kids on chol hamoed are outings', () => {
+  assert.notEqual(rules('who was the rambam').do, 'minyan');
+  assert.notEqual(rules('tell me about the rambam').do, 'minyan');
+  for (const s of ['whats the latest time for shema', 'last time to say shema tomorrow', 'sof zman krias shema']) assert.equal(rules(s).do, 'zmanim', s);
+  assert.equal(rules('minyan at shema yisroel').do, 'minyan');
+  assert.equal(rules('what can i do with the kids on chol hamoed').do, 'outings');
+  assert.deepEqual(rules('where can we take the kids sunday in lakewood'), { do: 'outings', place: 'lakewood' });
+  assert.notEqual(rules('what can i eat on chol hamoed').do, 'outings');
+});
+
+test('odd questions, Dec 28: more emergencies are caught; service people are places; tell me a dvar torah is a question', () => {
+  const E = require('../src/emergency');
+  for (const s of ['i smell gas in my house', 'she stopped breathing', 'theres a car accident', 'someone broke into my house', 'my child swallowed pills', 'my son is drowning', 'i cant find my child']) assert.ok(E.detect(s), s);
+  for (const s of ['gas station near me', 'i need gas for my car']) assert.equal(E.detect(s), null, s);
+  assert.deepEqual(rules('i need a tow truck'), { do: 'nearby', what: 'tow truck' });
+  assert.equal(rules('i need a car service').do, 'car');
+  assert.deepEqual(rules('how much is the dollar in israel'), { do: 'rate', cur: 'ILS' });
+  for (const s of ['what bracha do i make on a banana', 'tell me a dvar torah', 'read me tehillim']) assert.notEqual(rules(s).do, 'minyan', s);
+  assert.equal(rules('how late is mincha at lutsk').do, 'minyan');
+});
+
+test('odd questions, Dec 28: "shacharis tomorrow" gives tomorrow\'s list; "the latest maariv" reads the last one first', { timeout: 120000 }, async () => {
+  const srv = await startServer(HOME, { now: () => Date.parse('2026-12-10T17:30:00Z') });
+  try {
+    const t = await say(srv, 'earliest shacharis in monsey tomorrow');
+    assert.match(t.text, /list a Shacharis tomorrow, earliest first/);
+    assert.doesNotMatch(t.text, /starting now|in \d+ minutes/);
+    const l = await say(srv, 'what is the latest maariv in lakewood');
+    assert.match(l.text, /Maariv still coming up today, latest first/);
+    const n = await say(srv, 'next mincha in lakewood');
+    assert.match(n.text, /soonest first/);
+  } finally { await srv.close(); }
+});
+
+test('owner Dec 28 (3D): the owner\'s own directory reads up to 3 matches with the town and source, never a "check" number, never dials (made-up entries)', { timeout: 60000 }, async () => {
+  const dir = require('../src/directory');
+  const parts = dir.build([
+    ...dir.entriesOf([{ name: 'Dovid Testman', category: 'Accountants', address: '12 Forest Ave, Lakewood, NJ 08701', phone: '732-555-0177', area: 'Lakewood', source: 'Made-up Directory 2026' },
+      { name: 'Dovid Testman', category: 'Insurance', address: '5 Main St, Monsey, NY 10952', phone: '845-555-0123', area: 'Monsey', source: 'Made-up Directory 2026' },
+      { name: 'Shoe Testers', category: 'Shoes', address: '', phone: '718-555-0188', area: 'Brooklyn', source: 'Made-up Directory 2026' }]),
+    ...dir.entriesOf({ title: 'Made-up community pages', pages: [{ title: 'Hotlines', lines: ['Avi Checkline 718-555-0166 (check)'] }] }),
+  ]);
+  const srv = await startServer(HOME, { now: () => Date.parse('2026-12-10T17:30:00Z') });
+  try {
+    for (const [k, v] of Object.entries(parts)) await srv.store.set(k, v);
+    const a = await say(srv, "what is dovid testman's number in lakewood");
+    assert.match(a.text, /Dovid Testman, Lakewood\. From Made-up Directory 2026\. The number is 7 3 2, 5 5 5, 0 1 7 7\. Again, 7 3 2, 5 5 5, 0 1 7 7\./);
+    assert.doesNotMatch(a.text, /0 1 2 3/);
+    const b = await say(srv, "what is dovid testman's phone number");
+    assert.match(b.text, /2 matches/);
+    const c = await say(srv, 'what is the number for shoe testers');
+    assert.match(c.text, /Shoe Testers, Brooklyn/);
+    const d = await say(srv, "what is avi checkline's number");
+    assert.doesNotMatch(d.text, /5 5 5/);
+    assert.equal(srv.calls.filter((x) => /Calls\.json/.test(x.url || '')).length, 0);
+  } finally { await srv.close(); }
+});

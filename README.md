@@ -87,6 +87,8 @@ The easiest way is the setup prompt on the public website (godialjet.com, "Setup
 
 8. Gemachs (free, private): if your community has a gemach list (like the Hakhel gemach list), save it as a CSV file and load it on your website under Calls and contacts, Gemachs and hotlines. It stays in your own storage, never in the code.
 
+9. Your own phone directory, "411" (free, private): give Claude Code your own directory files (JSON lists with names and phones) and ask it to run `node scripts/load-directory.js out.json your-files...`, then `node scripts/load-directory.js --upload out.json` with your Twilio account settings. It is saved only in your own Twilio storage. By phone, "what is Moshe Klein's number in Lakewood" reads up to 3 matches with the town and source, never dials them, and skips numbers marked "check". Never commit the files or out.json.
+
 Optional, paid, off until approved: `DIALDESK_SPEECH=on` (Twilio speech recognition) and `GOOGLE_MAPS_KEY` (Google Maps Platform).
 
 ## Tests

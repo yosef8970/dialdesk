@@ -95,3 +95,9 @@ test('dec28: towns named like a chassidus are not shuls (Kiryas Tosh, Bnei Brak)
   assert.equal(rules('mincha at tosh').shul, 'tosh');
   assert.equal(rules('klausenburg').shul, 'klausenburg');
 });
+
+test('sound-alikes of Klausenburg are Klausenburg; a question mark ends the place (made-up look-alikes)', () => {
+  assert.equal(rules('when is the next minyan in claysenburg').shul, 'klausenburg');
+  assert.equal(rules('next minyan in claisenberg please').shul, 'klausenburg');
+  assert.equal(rules('What time is my room in Kenosha? I meant the other one').place, 'kenosha');
+});

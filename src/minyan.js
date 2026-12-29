@@ -834,19 +834,22 @@ function createMinyanPhone(deps = {}) {
   // ---------- results ----------
   function build(s, area) {
     const t = now();
-    const info = Z.dayInfo(s.mla, s.mlo, t);
+    // "Shacharis tomorrow": tomorrow's list, earliest first (Dec 28).
+    const info = Z.dayInfo(s.mla, s.mlo, s.md ? t + 24 * 3600000 : t);
     const want = s.mp === 'n' || s.mp === 'x' ? ['s', 'm', 'a'] : [s.mp];
     const items = area.places.map((p) => {
       const mine = p.times.filter((x) => want.includes(x.p));
       const today = mine.filter((x) => dayOk(x.days, info)).map((x) => ({ ...x, when: whenOf(x, info) })).filter((x) => Number.isFinite(x.when)).sort((a, b) => a.when - b.when);
-      const next = today.find((x) => x.when >= t - 5 * 60000) || null;
+      const left = s.md ? today : today.filter((x) => x.when >= t - 5 * 60000);
+      // "The latest Maariv": the last one of the day (Dec 28).
+      const next = (s.mz ? left[left.length - 1] : left[0]) || null;
       return { ...p, next, later: next ? today.filter((x) => x.when > next.when && x.p === next.p).map((x) => x.when).slice(0, 3) : [], has: mine.length };
     });
     const dist = (a, b) => (a.miles ?? 99) - (b.miles ?? 99);
     if (s.mp === 'x') items.sort(dist);
     else {
       const rank = (x) => (x.next ? 0 : x.has ? 1 : x.phone ? 2 : 3);
-      items.sort((a, b) => rank(a) - rank(b) || (a.next && b.next ? a.next.when - b.next.when : 0) || dist(a, b));
+      items.sort((a, b) => rank(a) - rank(b) || (a.next && b.next ? (s.mz ? b.next.when - a.next.when : a.next.when - b.next.when) : 0) || dist(a, b));
     }
     let out = items.slice(0, 30);
     // The full list ("every shul nearby"): the others too, nearest first.
@@ -861,6 +864,8 @@ function createMinyanPhone(deps = {}) {
     try { return estimate(Z.dayInfo(s.mla, s.mlo, now()), s.mp); } catch { return ''; }
   }
   async function list(s, ctx, area) {
+    // "Tomorrow" or "the latest" said with the request (set by the main menu).
+    if (store && s.md === undefined && s.mz === undefined) { const w = await store.get('mnw:' + s.c).catch(() => null); if (w) { s = { ...s, md: w.d ? 1 : undefined, mz: w.late ? 1 : undefined }; await store.set('mnw:' + s.c, null, 1).catch(() => {}); } }
     const r = build(s, area);
     if (store) await store.set(RES(s), r, 1800).catch(() => {});
     if (!r.items.length) return none(s, ctx);
@@ -868,8 +873,8 @@ function createMinyanPhone(deps = {}) {
     const what = s.mp === 'n' ? 'minyan' : PRAYER[s.mp];
     const withTime = r.items.filter((x) => x.next).length;
     const head = s.mp === 'x' ? `${r.items.length} shuls and minyanim near ${s.mln}, nearest first. `
-      : withTime ? `${withTime} place${withTime === 1 ? '' : 's'} list a ${what} still coming up today, soonest first. The times are from shul lists and websites, so call to confirm. `
-        : `No minyan time found for a ${what} still coming up today. ${estimateFor(s)}Here are the shuls nearby, so you can call and ask. `;
+      : withTime ? `${withTime} place${withTime === 1 ? '' : 's'} list a ${what} ${s.md ? 'tomorrow' : 'still coming up today'}, ${s.mz ? 'latest' : s.md ? 'earliest' : 'soonest'} first. The times are from shul lists and websites, so call to confirm. `
+        : `No minyan time found for a ${what} ${s.md ? 'tomorrow' : 'still coming up today'}. ${estimateFor(s)}Here are the shuls nearby, so you can call and ask. `;
     const quota = r.webErr === 'quota' ? 'The web search is out of searches for this month, so this is from Google Maps only. ' : '';
     return one({ ...s, s: 'mnr', mi: 0 }, ctx, r, quota + head);
   }

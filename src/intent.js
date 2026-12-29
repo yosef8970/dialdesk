@@ -33,6 +33,8 @@ function placeAfter(t) {
   if (!m) return '';
   // "in Crown Heights this Friday": the day is not part of the place (night tests, Dec 28).
   // "the Westgate neighborhood in Lakewood": the map finds "Westgate, Lakewood".
+  // "in Kenosha? I mean...": a question mark ends the place.
+  m[1] = m[1].replace(/[?!].*$/, '').trim();
   m[1] = m[1].replace(/^the (.{3,30}?) (?:neighborhood|neighbourhood|section|area) (?:in|of) /, '$1, ');
   const p = m[1].replace(/\s+(?:still|anymore|yet)(?=\s*(?:today|tonight|now)?\s*$)/g, '').replace(/\b(please|today|tonight|now|right now)\b/g, '').replace(/\s+(?:(?:this|next|on|the|coming)\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|shabbos|shabbat|week|weekend|tomorrow(?: night| morning)?|motzei shabbos)(?:\s+(?:night|morning|afternoon))?\s*$/, '').trim();
   // "at what time" is not a place (owner, T13).
@@ -176,11 +178,16 @@ function rulesPass(speech) {
     const r2 = rules0(String(speech).replace(sp[0], 'Sunzet ' + sp[1]));
     r = JSON.parse(JSON.stringify(r2).replace(/sunzet/gi, 'sunset'));
   }
-  if (r.do === 'minyan' && /\b(mincha (gedola|gedolah|ketana|ketanah)|latest (tefil+ah|shema|shma)|sof zman|plag hamincha)\b/i.test(String(speech)) && !/\b(minyan|minyanim|daven|shul)\b/i.test(String(speech))) r = { do: 'zmanim', place: (require('./speechfix').route(speech) || {}).place || 'home' };
+  if (r.do === 'minyan' && /\b(mincha (gedola|gedolah|ketana|ketanah)|(?:latest|last) (?:time (?:for|to say|to daven|of) )?(tefil+ah|shema|shma|krias shema)|sof zman|plag hamincha)\b/i.test(String(speech)) && !/\b(minyan|minyanim|daven|shul)\b/i.test(String(speech))) r = { do: 'zmanim', place: (require('./speechfix').route(speech) || {}).place || 'home' };
   // A sentence the rules could not place, routed by the dictionary's word
   // kinds (owner, V5).
   if ((r.do === 'ask' && r.guess) || r.do === 'support' || r.do === 'book' || r.do === 'money' || r.do === 'email' || (r.do === 'find' && /^(?:find|how do i reach|contact) /i.test(String(speech))) || (r.do === 'shop' && /\b(near|around|in) [a-z]/i.test(String(speech)))) {
-    const dr = require('./speechfix').route(speech);
+    let dr = require('./speechfix').route(speech);
+    // "Who was the Rambam", "tell me about Reb Moshe": a question about a
+    // person or a word, not a minyan at a shul that shares the name (Dec 28).
+    if (dr && dr.do === 'minyan' && /^(?:who (?:was|is|were)|what (?:was|is|does|bracha|brocha|beracha|blessing)|which (?:bracha|brocha|blessing)|how (?:do|does|did|many|much|long)|tell me (?:about|who|a|some)|read me|say (?:a|some)|why (?:did|does|is|do))\b/i.test(String(speech).trim()) && !/\b(minyan|minyanim|daven|davening|shul|shuls|mincha|maariv|shacharis|selichos|kaddish|leining)\b/i.test(String(speech)) && !shulName(String(speech).toLowerCase())) dr = null;
+    // "The latest time for shema": a zman, not a place called Shema.
+    if (dr && dr.do === 'minyan' && /\b(?:latest|last|sof) (?:zman |time (?:for|to say|of) )?(?:krias |kriyas )?(?:shema|shma|tefil+ah)\b/i.test(String(speech)) && !/\b(minyan|minyanim|daven|shul)\b/i.test(String(speech))) dr = { do: 'zmanim', place: 'home' };
     if (!dr && r.do === 'shop' && r.item && /\bnear (?!me\b)[a-z]/.test(String(speech).toLowerCase())) r = { do: 'nearby', what: String(r.item).replace(/\s+near\s+.*$/, '') };
     // Money and email only give way to a Jewish calendar or davening answer.
     if (dr && !((r.do === 'mailfrom' && r.reply) || r.do === 'writemail' || r.do === 'orders' || r.do === 'packages') && !(r.do === 'email' && /\b(e ?mails?|mail|wrote|sent|send|inbox)\b/i.test(String(speech))) && (!/^(money|email|book)$/.test(r.do) || /^(holiday|zmanim|minyan|today|find|nearby)$/.test(dr.do))) r = dr;
@@ -196,7 +203,7 @@ function rules(speech0) {
   // A word said twice ("before before") counts once.
   speech0 = String(speech0 || '').replace(/\b(\w+)(\s+\1\b)+/gi, '$1');
   // A lead-in before the request ("can you tell me pharmacy in Airmont", "please what time is it"): the request itself (Dec 28 tests).
-  { const li = speech0.match(/^(?:(?:um|uh|hey|ok|okay|please),?\s+)*(?:(?:can you tell me|could you tell me|can you please tell me|i want to know|i wanna know|i would like to know|do you know|tell me)\b)?\s*(.{3,})$/i); if (li && li[1].length < speech0.length && !/^(?:a joke|about|me|you|him|her|them|it|that|this)\b/i.test(li[1])) speech0 = li[1]; }
+  { const li = speech0.match(/^(?:(?:um|uh|hey|ok|okay|please),?\s+)*(?:(?:can you tell me|could you tell me|can you please tell me|i want to know|i wanna know|i would like to know|do you know|tell me)\b)?\s*(.{3,})$/i); if (li && li[1].length < speech0.length && !/^(?:a|an|some|about|me|you|him|her|them|it|that|this)\b/i.test(li[1])) speech0 = li[1]; }
   // "a pizza store near me": near home is the default (Dec 28 tests).
   { const nm0 = speech0.replace(/ (?:near|around|close to) (?:me|here|my house|my home)(?= open| now| tonight|[?.!]*$)/i, '');
     if (nm0 !== speech0) { const rn = rules(nm0); if (!(rn.do === 'ask' && rn.guess)) return rn; } }
@@ -215,14 +222,14 @@ function rules(speech0) {
   { const rp = String(speech).match(/^reply to ([a-z' ]{2,30}?) saying\b/); if (rp && !/\b(the|last|this|that|email|message)\b/.test(rp[1])) return { do: 'mailfrom', name: rp[1], reply: 1 }; }
   // A chassidus or shul said by name ("Klausenburg", "minyan at Klozenburg"):
   // a shul, never a town to look up on the map or a question for the AI (owner, Dec 27).
-  { const CH = /\b(?:(?:t?[sz]anz|tsanz|sanz)[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|kl[ao][iy]?ze?n? ?b[eu]rg|kl[ao]uzen ?b[eu]rg|t?[sz]anz|tsanz|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
+  { const CH = /\b(?:(?:t?[sz]anz|tsanz|sanz)[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|cl[ae]i?y?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|kl[ao][iy]?ze?n? ?b[eu]rg|kl[ao]uzen ?b[eu]rg|t?[sz]anz|tsanz|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
     const low = String(speech).toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim();
     const m = low.match(CH);
     const words = low.split(' ').length;
     // Only a davening question, or the name said almost alone; never a town like Kiryas Tosh (tester, Dec 28).
     if (m && words <= 12 && (words <= 3 || /\b(minyan|minyanim|minyonim|minion|mincha|minchah|minha|maariv|mariv|shacharis|shachris|daven|davening|shul|kloyz|kloiz|beis medrash|bais medrash|tefil+a|next one)\b/.test(low)) && !new RegExp('\\b(?:kiryas|kiryat|kiras|kiris|in kiryas) ' + m[1].split(' ')[0]).test(low) && !/\b(call|email|e mail|reply|text|tell|order|buy|news|weather|flights?|fly|directions|drive|trip|hotel)\b/.test(low)) {
       let name = m[0].replace(/^(?:t?[sz]anz|tsanz)[- ]?(?=kl|cl)/, '');
-      if (/^kl|^clau/.test(name)) name = 'klausenburg';
+      if (/^kl|^cl[ae]/.test(name)) name = 'klausenburg';
       else if (/^t?[sz]anz$/.test(name)) name = 'sanz';
       const pr = /\bshach|\bshac|morning/.test(low) ? 's' : /\bmin(?:cha|chah|ha)\b/.test(low) ? 'm' : /\bma ?ariv|\bmariv|\bevening/.test(low) ? 'a' : 'n';
       return { do: 'minyan', prayer: pr, shul: name };
@@ -230,6 +237,16 @@ function rules(speech0) {
   // Parks and trails, and trips to a whole state (owner, Dec 27).
   { const pk = String(speech).toLowerCase().match(/^(?:find (?:me )?|show me |look for |are there (?:any )?|any |what are (?:some |the )?(?:good )?)?(?:(?:nice |good |the best )?(?:parks?|playgrounds?|nature trails?|hiking trails?|trails|nature centers?)) (?:in|near|around|by) ([a-z' ]{2,40})$/);
     if (pk) return { do: 'outings', place: pk[1].replace(/^the /, ''), kind: '4' }; }
+  // Odd questions, Dec 28: a service person is a place to find, not an item
+  // to buy; the dollar is the markets; spelling is a question.
+  { const t = String(speech).toLowerCase().replace(/[?.!]+$/, '').trim();
+    const svc = t.match(/^(?:i need|i want|get me|find me|i'm looking for|im looking for|looking for) (?:a |an |some )?((?:tow truck|towing(?: service| company)?|locksmith|plumber|electrician|exterminator|handyman|roofer|mechanic|babysitter|cleaning lady|mover|movers|moving company|notary|dentist|doctor|pediatrician|urgent care|vet|veterinarian)s?)(?: (?:in|near|around) ([a-z' ]{2,30}))?$/);
+    if (svc) return { do: 'nearby', what: svc[2] ? `${svc[1]} in ${svc[2]}` : svc[1] };
+    if (/^(?:how much is |what is |whats )?(?:the )?(?:dollar|shekel|euro|pound)s?(?: rates?| worth| exchange rate)?(?: (?:in|to|against) (?:israel|shekels?|dollars?|euros?|pounds?))?(?: today| now)?$/.test(t) && /dollar|shekel|euro|pound/.test(t)) { const r1 = rules1(speech); if (r1.do === 'rate') return r1; return /shekel|israel/.test(t) ? { do: 'rate', cur: 'ILS' } : /euro/.test(t) ? { do: 'rate', cur: 'EUR' } : /pound/.test(t) ? { do: 'rate', cur: 'GBP' } : { do: 'markets' }; }
+    if (/^how (?:do|does) (?:you|i|one) spell\b/.test(t)) return { do: 'ask', q: String(speech) }; }
+  // "What can I do with the kids on chol hamoed": outings, not the date (Dec 28).
+  { const ok = String(speech).toLowerCase().match(/^(?:what|where) (?:can|could|should) (?:i|we) (?:do|go|take (?:the |my )?(?:kids|children|family))\b.*?\b(?:kids|children|family|chol hamoed|bein hazmanim|vacation|motzei shabbos|sunday)\b(?:.*?\b(?:in|near|around) ([a-z' ]{2,30}))?/);
+    if (ok && !/\b(minyan|daven|shul|eat|buy|order)\b/.test(String(speech).toLowerCase())) return { do: 'outings', place: (ok[1] || '').replace(/^the /, '') || 'home' }; }
   const r0 = storeFix(speech, rules1(speech));
   if ((r0.do === 'nearby' || r0.do === 'find' || r0.do === 'ask') && !r0.hours) {
     const m = String(speech).toLowerCase().match(/^(?:find (?:me )?|show me )?(?:trips?|outings?|things to do|places to go|activities|attractions|family activities|fun things to do|where to go|places to visit) (?:in|near|around) ([a-z' ]{2,40})$/);
