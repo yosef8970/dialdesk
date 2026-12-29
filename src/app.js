@@ -118,7 +118,8 @@ function createApp(env, { fetchImpl = fetch, log = defaultLog, now, store = null
     directions,
     weather,
     summarize: (m) => summarize(m, { apiKey: env.ANTHROPIC_API_KEY, fetchImpl }),
-    ask: (q, o) => require('./ask').ask(q, { apiKey: env.ANTHROPIC_API_KEY, serpKey: env.SERPAPI_API_KEY, fetchImpl, ...o }),
+    // The assistant also looks in Dialjet's own lists (papers, prices, directory, gemachs, shuls).
+    ask: (q, o) => require('./ask').ask(q, { apiKey: env.ANTHROPIC_API_KEY, serpKey: env.SERPAPI_API_KEY, fetchImpl, store: (shopping && shopping.store) || store, lat: Number(env.DIALDESK_WEATHER_LAT), lng: Number(env.DIALDESK_WEATHER_LON), ...o }),
     findChat: (name, o) => require('./ask').findChatPage(name, { apiKey: env.ANTHROPIC_API_KEY, serpKey: env.SERPAPI_API_KEY, fetchImpl, ...o }),
     webTaxis: env.SERPAPI_API_KEY ? (place, o) => require('./ask').webTaxis(place, { apiKey: env.ANTHROPIC_API_KEY, serpKey: env.SERPAPI_API_KEY, fetchImpl, ...o }) : null,
     osmShuls: env.DIALDESK_NO_OSM ? null : (lat, lng, r, o) => require('./shuldb').osmShuls(lat, lng, r, { fetchImpl, ...o }),

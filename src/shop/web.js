@@ -117,7 +117,7 @@ const acctLib = require('../connectors/plaid/accounts');
       today: require('../today').createToday({ fetchImpl, store, now, log }),
       trusted: String(env.DIALDESK_TRUSTED_CALLERS || ''),
       ring: () => require('../reminders').test({ env, store, fetchImpl, now, log }),
-      ask: aiKey ? (q) => require('../ask').ask(q, { apiKey: aiKey, serpKey, fetchImpl, place: z ? `${z.city} ${z.state}` : '', now: now(), timeoutMs: 8000, about: PHONE_ABOUT }) : null,
+      ask: aiKey ? (q) => require('../ask').ask(q, { apiKey: aiKey, serpKey, fetchImpl, place: z ? `${z.city} ${z.state}` : '', now: now(), timeoutMs: 8000, about: PHONE_ABOUT, store, lat: z ? z.lat : undefined, lng: z ? (z.lng != null ? z.lng : z.lon) : undefined }) : null,
       bank: {
         ready: !!plaid && !!env.DIALDESK_MASTER_KEY,
         why: plaid ? 'Encryption is off, so no bank can be linked.' : plaidMode.why === 'live-not-approved' ? 'Bank linking is waiting for approval, so it is off for now.' : 'Bank linking is not set up on this website yet.',
