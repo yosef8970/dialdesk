@@ -138,9 +138,9 @@ test('nothing improper: words, products, places, websites and QR codes', async (
   const d = require('../src/decency'), { okSite } = require('../src/shop/apps'), { blocked } = require('../src/shop/plan');
   for (const t of ['string bikini', 'a thong', 'negligee', 'upskirt', 'boobs', 'see-through blouse', 'swimsuit models', 'dirty pictures', 'hot girls', 'sexy dress', 'lingerie', 'hentai']) { assert.ok(d.badText(t), t); assert.ok(d.badName(t), t); assert.ok(blocked(t), t); }
   // Plain things stay: clothing, food, towns, a doctor's words, Purim.
-  for (const t of ['boys swimsuit', 'girls dress size 6', 'pussy willow stems', 'chicken breast', 'breast cancer screening', 'Sussex County', 'adult costume', 'adult diapers', 'sheer curtains', 'cocktail napkins', 'hot chicken']) { assert.ok(!d.badText(t), t); assert.ok(!blocked(t), t); }
+  for (const t of ['boys swimsuit', 'girls dress size 6', 'pussy willow stems', 'chicken breast', 'breast cancer screening', 'Sussex County', 'adult costume', 'adult diapers', 'sheer curtains', 'cocktail napkins', 'hot chicken', 'thong sandals size 9', 'booboo bandages', 'booby trap']) { assert.ok(!d.badText(t), t); assert.ok(!blocked(t), t); }
   for (const u of ['https://www.pornhub.com/', 'https://xvideos.com', 'https://a.xxx/', 'https://onlyfans.com/x', 'https://sex.example.com', 'https://example.com/hot-girls', 'https://example.com/?q=lingerie%20set', 'https://www.youtube.com/']) assert.equal(okSite(u), false, u);
-  for (const u of ['https://www.sussexcountynj.gov/', 'https://essex.edu/', 'https://sextonford.com/', 'https://www.coned.com/pay', 'https://middlesexbank.com']) assert.equal(okSite(u), true, u);
+  for (const u of ['https://www.sussexcountynj.gov/', 'https://essex.edu/', 'https://sextonford.com/', 'https://www.coned.com/pay', 'https://middlesexbank.com', 'https://www.nakedjuice.com', 'https://www.nakedwines.com']) assert.equal(okSite(u), true, u);
   const s = await site();
   assert.match(await s.go({ v: 'shop', a: 'phfind', q: 'string bikini' }), /not sold here/);
   assert.match(await s.go({ v: 'shop', a: 'phcart', name: 'negligee', qty: '1' }), /not sold here/);
