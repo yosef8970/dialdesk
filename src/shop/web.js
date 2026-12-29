@@ -113,7 +113,7 @@ const acctLib = require('../connectors/plaid/accounts');
     const st = settingsLib.clean((await store.get('settings').catch(() => null)) || {});
     const z = st.homeZip && lookupZip(st.homeZip);
     return {
-      store, now, log, mail: mailClient(), cart, sealed: !!env.DIALDESK_MASTER_KEY,
+      store, now, log, mail: mailClient(), cart, wear: () => require('../dtw').load({ fetchImpl, now }), sealed: !!env.DIALDESK_MASTER_KEY,
       today: require('../today').createToday({ fetchImpl, store, now, log }),
       trusted: String(env.DIALDESK_TRUSTED_CALLERS || ''),
       ring: () => require('../reminders').test({ env, store, fetchImpl, now, log }),

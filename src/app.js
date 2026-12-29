@@ -275,7 +275,7 @@ function vaultStore(env, store) {
   if (!store || !ring) return store;
   // Not audited per read: the phone line reloads keys every 15 seconds.
   return sealedStore(store, ring, {
-    sealedKeys: ['secrets', 'banks', 'banktx', 'bankinv', 'bankliab', 'moneyset', 'budget', 'sites', 'sitefacts', 'alertcall', 'otp', 'remset', 'ph-health', 'ph-wallet', 'ph-drafts', 'ph-mailset'],
+    sealedKeys: ['secrets', 'banks', 'banktx', 'bankinv', 'bankliab', 'moneyset', 'budget', 'sites', 'sitefacts', 'alertcall', 'otp', 'remset', 'ph-health', 'ph-wallet', 'ph-drafts', 'ph-mailset', 'ph-wear'],
     onUnreadable: (k, kind) => {
       defaultLog('secret-unreadable', { key: k, kind });
       require('./connectors/audit').createAudit({ store }).record('secret-unreadable', { key: k }).catch(() => {});

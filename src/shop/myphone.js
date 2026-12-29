@@ -22,6 +22,7 @@ const shopApp = require('./phoneshop');
 const dirApp = require('./phonedir');
 const mailApp = require('./phonemail');
 const moreApps = require('./phonemore');
+const wearApp = require('./phonewear');
 const reminders = require('../reminders');
 const UI = require('./phoneui');
 const { esc } = UI;
@@ -45,12 +46,12 @@ const APPS = [
   { v: 'calc', name: 'Calculator', mi: 'calculate', c: '#3f4148' },
   { v: 'clock', name: 'Clock', mi: 'schedule', c: '#26262c' },
   { v: 'web', name: 'Websites', mi: 'language', c: '#4d6070' },
-  ...more.APPS, ...plusApps.APPS, ...moreApps.APPS,
+  ...more.APPS, ...plusApps.APPS, ...wearApp.APPS, ...moreApps.APPS,
   { v: 'set', name: 'Settings', mi: 'settings', c: '#5b5e66' },
 ];
 const NAME = Object.fromEntries(APPS.map((x) => [x.v, x.name]));
-const ACTS = { ...base.ACTS, ...more.ACTS, ...plusApps.ACTS, ...shopApp.ACTS, ...dirApp.ACTS, ...mailApp.ACTS, ...moreApps.ACTS };
-const VIEWS = { ...base.VIEWS, ...more.VIEWS, ...plusApps.VIEWS, ...shopApp.VIEWS, ...dirApp.VIEWS, ...mailApp.VIEWS, ...moreApps.VIEWS };
+const ACTS = { ...base.ACTS, ...more.ACTS, ...plusApps.ACTS, ...shopApp.ACTS, ...dirApp.ACTS, ...mailApp.ACTS, ...moreApps.ACTS, ...wearApp.ACTS };
+const VIEWS = { ...base.VIEWS, ...more.VIEWS, ...plusApps.VIEWS, ...shopApp.VIEWS, ...dirApp.VIEWS, ...mailApp.VIEWS, ...moreApps.VIEWS, ...wearApp.VIEWS };
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 async function rows(store, key) { const d = await store.get(key); return Array.isArray(d) ? d.filter((x) => x && x.id) : []; }
