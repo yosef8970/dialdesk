@@ -46,7 +46,8 @@ const GENERIC = /^(a|the|my|our|any|nearest|closest|local|nearby|next|minyan|min
 function shulName(t) {
   if (/^(please )?(call|phone|dial|ring|connect me)\b/.test(t)) return '';
   const lead = t.match(/\b((?:beis medrash|bais medrash|young israel|chabad|khal|kehilas|agudas yisroel|agudah|congregation|bnei|ohr|ahavas|anshei|tiferes)\b(?: (?!in\b|near\b|at\b)[a-z'-]+){0,4})/);
-  if (lead && lead[1].split(' ').length >= 2) return lead[1];
+  // "Bnei Brak" and "Ohr Yehuda" are towns, not shuls (tester, Dec 28).
+  if (lead && lead[1].split(' ').length >= 2 && !/^(bnei brak|bnei brack|bne brak|ohr yehuda|or yehuda|bnei ayish)\b/.test(lead[1])) return lead[1];
   const m = t.match(/(?:^|\b(?:at|to|in|find|the)\s+)((?:[a-z'-]+ ){0,3}[a-z'-]+)\s+(?:shul|synagogue)\b/);
   if (!m) return '';
   const after = t.match(/\b(?:shul|synagogue)\s+(in|near)\s+(.{2,40})$/);
@@ -217,7 +218,9 @@ function rules(speech0) {
   { const CH = /\b(?:(?:t?[sz]anz|tsanz|sanz)[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|kl[ao][iy]?ze?n? ?b[eu]rg|kl[ao]uzen ?b[eu]rg|t?[sz]anz|tsanz|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
     const low = String(speech).toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim();
     const m = low.match(CH);
-    if (m && low.split(' ').length <= 12 && !/\b(call|email|e mail|reply|text|tell|order|buy|news|weather|flights?|fly|directions|drive|trip|hotel)\b/.test(low)) {
+    const words = low.split(' ').length;
+    // Only a davening question, or the name said almost alone; never a town like Kiryas Tosh (tester, Dec 28).
+    if (m && words <= 12 && (words <= 3 || /\b(minyan|minyanim|minyonim|minion|mincha|minchah|minha|maariv|mariv|shacharis|shachris|daven|davening|shul|kloyz|kloiz|beis medrash|bais medrash|tefil+a|next one)\b/.test(low)) && !new RegExp('\\b(?:kiryas|kiryat|kiras|kiris|in kiryas) ' + m[1].split(' ')[0]).test(low) && !/\b(call|email|e mail|reply|text|tell|order|buy|news|weather|flights?|fly|directions|drive|trip|hotel)\b/.test(low)) {
       let name = m[0].replace(/^(?:t?[sz]anz|tsanz)[- ]?(?=kl|cl)/, '');
       if (/^kl|^clau/.test(name)) name = 'klausenburg';
       else if (/^t?[sz]anz$/.test(name)) name = 'sanz';
