@@ -227,14 +227,14 @@ function rules(speech0) {
   { const rp = String(speech).match(/^reply to ([a-z' ]{2,30}?) saying\b/); if (rp && !/\b(the|last|this|that|email|message)\b/.test(rp[1])) return { do: 'mailfrom', name: rp[1], reply: 1 }; }
   // A chassidus or shul said by name ("Klausenburg", "minyan at Klozenburg"):
   // a shul, never a town to look up on the map or a question for the AI (owner, Dec 27).
-  { const CH = /\b(?:(?:t?[sz]anz|tsanz|sanz)[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|cl[ae]i?y?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|kl[ao][iy]?ze?n? ?b[eu]rg|kl[ao]uzen ?b[eu]rg|t?[sz]anz|tsanz|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
+  { const CH = /\b(?:(?:t?[sz]anz|tsanz|sanz)[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|pl[ae]a?[sz][ae]n[td]? ?b[eu]rg|plau?s[ae]n ?b[eu]rg|p[lo]?oi?[sz][oe]n ?b[eu]rg|cl[ae]i?y?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|kl[ao][iy]?ze?n? ?b[eu]rg|kl[ao]uzen ?b[eu]rg|t?[sz]anz|tsanz|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
     const low = String(speech).toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim();
     const m = low.match(CH);
     const words = low.split(' ').length;
     // Only a davening question, or the name said almost alone; never a town like Kiryas Tosh (tester, Dec 28).
     if (m && words <= 12 && (words <= 3 || /\b(minyan|minyanim|minyonim|minion|mincha|minchah|minha|maariv|mariv|shacharis|shachris|daven|davening|shul|kloyz|kloiz|beis medrash|bais medrash|tefil+a|next one)\b/.test(low)) && !new RegExp('\\b(?:kiryas|kiryat|kiras|kiris|in kiryas) ' + m[1].split(' ')[0]).test(low) && !/\b(call|email|e mail|reply|text|tell|order|buy|news|weather|flights?|fly|directions|drive|trip|hotel)\b/.test(low)) {
       let name = m[0].replace(/^(?:t?[sz]anz|tsanz)[- ]?(?=kl|cl)/, '');
-      if (/^kl|^cl[ae]/.test(name)) name = 'klausenburg';
+      if (/^kl|^cl[ae]|^pl|^po/.test(name)) name = 'klausenburg';
       else if (/^t?[sz]anz$/.test(name)) name = 'sanz';
       const pr = /\bshach|\bshac|morning/.test(low) ? 's' : /\bmin(?:cha|chah|ha)\b/.test(low) ? 'm' : /\bma ?ariv|\bmariv|\bevening/.test(low) ? 'a' : 'n';
       return { do: 'minyan', prayer: pr, shul: name };
@@ -332,6 +332,11 @@ function plainAsks2(t) {
   if (m) return { do: 'outings', place: m[1] };
   m = t.match(/^(?:what|which) (.+?) (?:is|are) open (?:now |today |tonight )?(?:in|near) (.+?)(?: now| today| tonight)?$/);
   if (m && !PRAYW.test(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}`, hours: 1 };
+  // "the cheapest place to buy tuna", "what does challah cost at Rosemary":
+  // a price question, not a place search.
+  m = t.match(/^(?:what is |where is |what's )?(?:the )?(?:cheapest|least expensive) (?:place|store|shop|supermarket|grocery) (?:to|in|for) (?:buy |get )?(?:a |an |the |some )?(.{2,50}?)$/)
+    || t.match(/^(?:what|how much) (?:does|do|would) (?:a |an |the |some )?(.{2,50}?) cost(?: (?:at|in) .{2,40})?$/);
+  if (m && !/^(?:it|that|this|all|everything)$/.test(m[1]) && !/\b(?:flights?|tickets?|taxi|cab|ride|car service|trip|shipping|delivery|stamp)\b/.test(m[1])) return { do: 'bestprice', item: m[1] };
   m = t.match(/^(?!(?:directions?|call|how|what|when|where do|order|buy|add|take|go|drive|navigate|get|show)\b|find (?!a |an |some ))(?:(?:i need|i am looking for|i'm looking for|looking for|find me|find(?= (?:a|an|some) )|search for|can you find me|is there|where is|where's|where is the nearest|the closest|the nearest|a good|the best|any) )?(?:a |an |the |some )?(?:good |nearby |nearest |closest )?((?:[a-z']+ ){0,3}?(?:[a-z]+ )?${PLACEW}(?: for [a-z]+)?) (?:in|near|around|by|to|close to) (.+)$/.source.replace('${PLACEW}', PLACEW));
   if (m && !PRAYW.test(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}` };
   m = t.match(/^(?:what are the hours (?:of|for)|until when is|till when is|until what time is|how late is) (.+?)(?: open)?(?: today| tonight| now)?$/) || t.match(/^(?:what time|when) does (.+?) (?:open|close)(?: today| tonight| on \w+)?$/);

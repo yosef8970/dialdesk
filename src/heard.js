@@ -48,7 +48,9 @@ const FIXES = [
 function fixHeard(text, { shulContext = false } = {}) {
   let t = String(text || '');
   for (const [re, w] of FIXES) t = t.replace(re, w);
-  if (shulContext) t = t.replace(/\bschools?\b/gi, 'shul');
+  if (shulContext) t = t.replace(/\bschools?\b/gi, 'shul')
+    // "Klausenburg" as the phone hears it (owner's calls, Dec 28-29).
+    .replace(/\b(?:pl[ae]a?[sz][ae]n[td]?|plau?s[ae]n|p[lo]?oi?[sz][oe]n|cl[ae]i?y?s[ae]n|kl[ao]i?y?z[ae]n) ?b[eu]rg\b/gi, 'klausenburg');
   return t.replace(/\s+/g, ' ').trim();
 }
 

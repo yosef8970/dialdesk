@@ -68,7 +68,9 @@ const QUESTION_RE = /^(?:what|what's|whats|when|where|how)\b|^(?:is|are)\s|^can\
 const isQuestion = (t) => QUESTION_RE.test(String(t || '').trim());
 const QUESTION_SAY = 'That sounds like a question. To ask it, press star, then say it at the main menu. ';
 
-function createShopPhone({ shop, assistant, speech = true, directions = null, log = () => {}, waitMs = 7000 }) {
+function createShopPhone({ shop, assistant, speech = true, directions = null, log = () => {}, waitMs = 7000, community = null }) {
+  // Prices local stores advertised in the owner's community papers (private).
+  const paperPrices = (name) => (community ? Promise.race([Promise.resolve().then(() => community(name)).catch(() => ''), new Promise((res) => setTimeout(() => res(''), 2500))]) : Promise.resolve(''));
   const inflight = new Map();
   // hm and hn (misses, and words the caller said no to) stay for the call.
   const heardLib = require('../confirm');
@@ -154,7 +156,10 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     return choicesSay(s, ctx, r, 'That key is not an option. ');
   }
   async function lookOne(s, ctx, pre = '') {
+    const paper = paperPrices([s.pb, s.pn].filter(Boolean).join(' '));
     const r = await Promise.race([shop.priceOne(s.pn, { brand: s.pb || '', details: s.pz || '' }).catch(() => null), new Promise((res) => setTimeout(() => res('slow'), 7000))]);
+    const pp = await paper;
+    if (pp) pre = `${pre}${pp} Online: `;
     const keys = 'To add it to your list, press 1. To order it now, press 2. To hear it again, press 5. Or say another item. To go back, press star.';
     const st = { ...base(s), s: 'shpo', pn: s.pn };
     if (r === 'slow') return ctx.menu(st, `${pre}Checking prices is taking too long right now. ${keys}`, SAY);
@@ -908,14 +913,16 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       const w = { ...base(s), s: 'shpl', pn: p.name.slice(0, 50), pb: p.brand ? p.brand.slice(0, 30) : undefined, pz: p.size ? p.size.slice(0, 30) : undefined };
       return T.response(ctx.speak(w, `One moment, I am checking prices for ${full}.`), T.redirect(ctx.url(w)));
     }
+    const paper = paperPrices([it.brand, it.name].filter(Boolean).join(' '));
     const alts = (await shop.itemAlternatives(it.id).catch(() => [])).slice(0, 3);
     const products = shop.itemProducts ? await shop.itemProducts(it.id).catch(() => []) : [];
-    log('shop-price', { found: alts.length });
+    const pp = await paper;
+    log('shop-price', { found: alts.length, paper: pp ? 1 : 0 });
     const q = it.qty || 1;
     const what = `${q > 1 ? `${q} ` : ''}${label(it)}`;
     const text2 = alts.length
-      ? `${pricesSay(what, alts, products, q)}${added}`
-      : `I could not find a price for ${what} right now.${added} `;
+      ? `${pp ? `${pp} Online: ` : ''}${pricesSay(what, alts, products, q)}${added}`
+      : pp ? `${pp} ` : `I could not find a price for ${what} right now.${added} `;
     return itemMenu({ ...base(s), s: 'shm', pg: 0 }, ctx, it.id, text2);
   }
   // "What is on my list": the list read out loud, then its keys.
