@@ -273,9 +273,40 @@ function storeFix(speech, r) {
   if (r.do === 'nearby' && !r.hours) { const h = storeIn(t); if (h && h.d === 0 && !h.alias && !h.town) return { do: 'nearby', what: nm(h) }; }
   return r;
 }
+// Everyday wordings sent to the right place (owner's practice questions,
+// Dec 28). Each returns an answer only when the whole meaning is clear.
+const DAYW = '(?:today|tonight|tomorrow|the day after tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|erev shabbos|motzei shabbos|this week|next week)';
+function plainAsks(speech) {
+  const t = String(speech || '').toLowerCase().replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  // "Call me Sunday at 8:15 for Shacharis" is a wake-up call, not a call to "me".
+  if (new RegExp(`^(?:please )?(?:call|ring|wake) me (?:up )?(?:${DAYW}|at \\d|\\d)`).test(t) || /^wake me up\b/.test(t)) return { do: 'cant', what: 'reminders' };
+  let m = t.match(/^(?:i need|i want|get me|order me|book me) a (?:car|cab|taxi|car service)\b(.*)$/);
+  if (m) return { do: 'car' };
+  m = t.match(/^how (?:long does it take|long is the (?:trip|drive|ride)|far is it|far) (?:to (?:travel|drive|go|get) )?from (.+?) to (.+)$/);
+  if (m) return { do: 'directions', place: `from ${m[1]} to ${m[2]}` };
+  m = t.match(/^(?:what is |what's )?the (?:address|phone number|number) (?:of|for) ([a-z' -]+?) (?:in|on) ([a-z0-9' -]+)$/);
+  if (m) return { do: 'find', name: `${m[1]} in ${m[2]}` };
+  m = t.match(/^i am looking for (?:a |the )?([a-z' -]+?) who lives (?:on|in) ([a-z0-9' -]+)$/);
+  if (m) return { do: 'find', name: `${m[1]} on ${m[2]}` };
+  m = t.match(/^where (?:can (?:you|i|one|we)|do (?:you|i|we)) borrow (?:a |an |some )?(.+?)(?: in (.+))?$/);
+  if (m) return { do: 'gemach', q: m[2] ? `${m[1]} in ${m[2]}` : m[1] };
+  m = t.match(/^where (?:do you|can (?:you|i)|to) (?:get|buy|find) (?:a |an |some )?(.+?) in (.+)$/) || t.match(/^where is there (?:a |an |some )?(?:cheap |good )?(.+?) in (.+)$/);
+  if (m && !/\b(?:minyan\w*|minyon\w*|mincha|maariv|shacharis|shul|davening)\b/.test(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}` };
+  m = t.match(/^(?:is there |i need |find me )?(?:a |an )?(plumber|electrician|locksmith|handyman|painter|exterminator|mover|movers|tailor|shoemaker|dentist|pharmacy|bakery|meat store|butcher|fish store|grocery|hardware store) (?:in|near) (.+)$/) || t.match(/^(?:can you find me|i am looking for) (?:a |an )([a-z ]+?) (?:in|near) (.+)$/);
+  if (m && !/\b(?:minyan|shul|car|cab|taxi)\b/.test(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}` };
+  m = t.match(/^(?:will it be|is it going to be) (cold|hot|warm|rainy|snowy|windy)\b/) || t.match(/^do (?:you|i|we) need (?:a |an )?(coat|umbrella|boots|jacket)\b/);
+  if (m) { const p = t.match(/ in ([a-z' -]+)$/); return { do: 'weather', ...(p ? { place: p[1] } : {}) }; }
+  m = t.match(/^i need (\w+) (?:packages?|packs?|boxes|bags|bottles|cans|jars) of (.+)$/);
+  if (m) return { do: 'shop', item: `${m[1]} packages of ${m[2]}` };
+  return null;
+}
 function rules1(speech) {
+  { const pa = plainAsks(speech); if (pa) return slots(pa); }
   // A Yiddish sentence ("koyf challah un grape juice") is turned into
   // English first (owner, P1 step 1).
+  // Yiddish in any accent or in Hebrew letters (owner, Dec 28): word by word into English first.
+  { const yw = require('./yiddish-words'); if (yw.looksYiddish(speech)) { const ry = rulesMain(yw.translate(speech)); if (!(ry.do === 'ask' && ry.guess)) return slots(ry); } }
   if (require('./pipeline').hasYiddish(speech)) { const r0 = rulesMain(require('./pipeline').clean(speech)); if (!(r0.do === 'ask' && r0.guess)) return slots(r0); }
   const r = rulesMain(speech);
   // Yiddish wordings and lead or tail words ("bees", "nu"): tried when the
