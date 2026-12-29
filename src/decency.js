@@ -50,7 +50,7 @@ function views(text) {
   t = t.replace(/(^|[^a-z])s\*+x(y|ual)?(?![a-z])/g, '$1sex$2').replace(/(^|[^a-z])(p\*+rn|po\*+n|p\*+n)(?![a-z])/g, '$1porn').replace(/(^|[^a-z])f(u\*+k|\*+ck|\*+k)/g, '$1fuck');
   var tidy = function (x) {
     return x.replace(/[*_.-]+/g, ' ').replace(/\s+/g, ' ')
-      .replace(/(^|[^a-z])(puss(y|ies) ?willows?|witch ?hazel|thongs? ?(style )?(sandals?|slippers?|flip ?flops?|shoes?)|(flip ?flops?|sandals?|leather) thongs?|golf swingers?( club)?|tinder ?box(es)?|(police|security|medical|funeral) escorts?|escort (me |him |her |them |us )?(to|from) the (airport|gate|car|bus|doctor|hospital|shul|school)|(modest|kosher|tznius) ((women|ladies|lady)'?s?'? )?(swim ?suits?|swim ?wear|bathing suits?)( for (women|ladies))?)(?![a-z])/g, '$1 ');
+      .replace(/(^|[^a-z])(puss(y|ies) ?willows?|witch ?hazel|thongs? ?(style )?(sandals?|slippers?|flip ?flops?|shoes?)|(flip ?flops?|sandals?|leather) thongs?|golf swingers?( club)?|naked (juices?|wines?|nutrition)|(boy|men|man)'?s?'? short ?shorts|short ?shorts (for )?(boys?|men)('?s)?|tinder ?box(es)?|(kindling|fire|firewood|dry) (and |& )?tinder|tinder (sticks?|wood|bundles?|fungus)|(police|security|medical|funeral) escorts?|escort (me |him |her |them |us )?(to|from|at) the (airport|gate|car|bus|doctor|hospital|shul|school)|(modest|kosher|tznius) ((women|ladies|lady)'?s?'? )?(swim ?suits?|swim ?wear|bathing suits?)( for (women|ladies))?)(?![a-z])/g, '$1 ');
   };
   var plain = tidy(t);
   // "s3xy", "n00des": only words that mix letters with digits or signs.
