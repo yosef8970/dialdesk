@@ -107,13 +107,42 @@ function storeIn(text) {
   if (r || String(text).trim().split(/\s+/).length > 4 || !/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/i.test(String(text))) return r;
   return storeIn0(String(text).replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/gi, (w) => String(NUMW[w.toLowerCase()])));
 }
+// Where to look first (owner, Dec 29: "know where to look right away"): the store
+// names are indexed by their two-letter pieces, so a sentence is compared only
+// with the few stores that share enough pieces with its start, not all 9,500.
+// Each spelling mistake can break at most 2 pieces, so no near match is missed.
+let BIG = null;
+function storeIndex() {
+  if (BIG) return BIG;
+  load();
+  const map = new Map(), need = [], always = [];
+  STORES.forEach(([, s], i) => {
+    if (/hatzol|hatzal|shomrim|chaverim|chaveirim|ambulance|police|fire/.test(s)) { need.push(Infinity); return; }
+    const max = s.length >= 10 ? 2 : s.length >= 7 ? 1 : 0;
+    const set = new Set(); for (let k = 0; k + 2 <= s.length; k++) set.add(s.slice(k, k + 2));
+    const n = set.size - 2 * max; need.push(n);
+    if (n <= 0) { always.push(i); return; }
+    for (const g of set) { let a = map.get(g); if (!a) map.set(g, a = []); a.push(i); }
+  });
+  BIG = { map, need, always };
+  return BIG;
+}
+function storeCands(q) {
+  const { map, need, always } = storeIndex();
+  const first = new Map(); for (let k = 0; k + 2 <= q.length; k++) { const g = q.slice(k, k + 2); if (!first.has(g)) first.set(g, k); }
+  const cnt = new Map();
+  for (const [g, k] of first) { const a = map.get(g); if (!a) continue; for (const i of a) { const s = STORES[i][1]; if (k + 2 <= s.length + 2) cnt.set(i, (cnt.get(i) || 0) + 1); } }
+  const out = [...always];
+  for (const [i, c] of cnt) if (c >= need[i]) out.push(i);
+  return out.sort((a, b) => a - b);
+}
 function storeIn0(text) {
   load();
   const q = squash(String(text).toLowerCase().replace(/\bjude a ca\b|\bjew deca\b|\bjudy ca\b/g, 'judaica').replace(/\bike lers\b|\beye clers\b/g, 'eichlers').replace(/\bslow me'?s\b/g, 'shloimys').replace(/\bcrown kites\b/g, 'crown heights').replace(/\bave\b/g, 'avenue').replace(/\bda\b/g, 'the').replace(/\bbake ree\b/g, 'bakery'));
   if (q.length < 5) return null;
   let best = null;
-  for (const [n, s, alias] of STORES) {
-    if (/hatzol|hatzal|shomrim|chaverim|chaveirim|ambulance|police|fire/.test(s)) continue;
+  for (const i of storeCands(q)) {
+    const [n, s, alias] = STORES[i];
     const max = s.length >= 10 ? 2 : s.length >= 7 ? 1 : 0;
     for (let L = s.length - max; L <= s.length + max; L++) {
       if (L < 4 || L > q.length) continue;

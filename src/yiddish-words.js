@@ -53,6 +53,10 @@ function heb(t) {
 
 // Every spelling of a word, to one English word. Longest phrases first.
 const PHRASES = [
+  [/\bvi (?:azoy|azoi|asoy) (?:kum|kim|kumt|fur|for) (?:ich|men) (?:tsu|tsi|keyn|kein)\b/g, 'how can i get to'], [/\bvi (?:shpet|shpeyt|shpat)\b/g, 'what time'],
+  [/\b(?:lein|leyn|lain) mir (?:di|mayne|maane) (?:imaylen|imayls|emails|imeylen)\b/g, 'read my emails'], [/\b(?:hob|hub) ich\b/g, 'is there'],
+  [/\bich (?:zuch|zich|zuech)\b/g, 'i am looking for'], [/\b(?:leyg|layg|leig) arayn\b/g, 'add'], [/\bvu iz (?:du|do|doo) (?:a|an)\b/g, 'where is there a'],
+  [/\bvu ken men\b/g, 'where can i'], [/\b(?:di|der) (?:tsayt|tsait|tseit) fun\b/g, 'the time of'],
   [/\b(?:rif|ruf|rof) (?:tsirik|tsurik|tsirick)\b/g, 'call back'], [/\bfarbind mich mit\b/g, 'call'], [/\bfarbind mich\b/g, 'call'],
   [/\bvek mich (?:oyf|uf|af)\b/g, 'wake me up'], [/\b(?:dermon|dermun|dermayn) mich\b/g, 'remind me'],
   [/\b(?:shrayb|shraab|shreib) (?:oyf|uf|af)\b/g, 'write down'], [/\b(?:nem|nemt) (?:arop|arup) fun der list\b/g, 'remove from my list'],
@@ -71,6 +75,7 @@ const PHRASES = [
 const NUM = { eyns: 1, ayns: 1, eyn: 1, tsvey: 2, tsvay: 2, tsvei: 2, dray: 3, draa: 3, drei: 3, fir: 4, finf: 5, finef: 5, zeks: 6, zibn: 7, zibm: 7, acht: 8, nayn: 9, naan: 9, nan: 9, tsen: 10, tson: 10, elf: 11, elef: 11, tsvelf: 12, tsvilf: 12 };
 const NUMW = Object.keys(NUM).join('|');
 const WORDS = {
+  pekl: 'package', peklach: 'packages', imaylen: 'emails', davenen: 'daven', davnen: 'daven', tsayt: 'time', kum: 'get', arayn: '',
   // question words
   vu: 'where', ven: 'when', van: 'when', vifl: 'how much', vos: 'what', vus: 'what', ver: 'who', velche: 'which', velkhe: 'which', farvos: 'why',
   // verbs
@@ -117,6 +122,7 @@ function looksYiddish(t) {
   if (/[\u05D0-\u05EA]{2}/.test(s)) return true;
   const w = s.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean);
   let n = 0; for (const x of w) if (STRONG.has(x)) n++;
+  if (/^(?:rif|ruf|rof) (?!me\b|him\b|her\b|them\b)|\bfarbind mich\b|\b(?:lein|leyn) mir\b|\b(?:leyg|layg) arayn\b|\bvi (?:shpet|azoy)\b|\bvu (?:iz|ken|is)\b|\bven iz\b|\bvos iz\b|\bvus iz\b|\bich (?:zuch|darf|vil)\b|\bhob ich\b/.test(w.join(' '))) return true;
   return n >= 2 && n / w.length >= 0.25;
 }
 

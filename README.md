@@ -95,6 +95,8 @@ Optional, paid, off until approved: `DIALDESK_SPEECH=on` (Twilio speech recognit
 
 `npm test` runs simulated calls against a fake Twilio and a fake mailbox. No network, accounts or phone calls are used.
 
+`node scripts/million.js` makes 1,000,000 different practice questions on every topic, in plain English, Yeshivish, Chasidish English, Yiddish and as the phone may hear them wrong, and checks that each one reaches the right feature (about 2 minutes; 99.5% right on December 29, 2026). `docs/DATA-MAP.md` shows which list answers each kind of question.
+
 ## Shopping
 
 The list lives in Twilio Sync and is edited by phone or on the website at `/shop` (sign in with the Dialjet PIN).

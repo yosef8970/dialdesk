@@ -29,6 +29,9 @@ function yiddish(t) { let o = t; for (const [re, to] of YIDDISH) o = o.replace(r
 // How the phone often mishears everyday words (owner's caller dataset).
 // Only fixes that cannot change a sentence that was heard right.
 const MISHEARD = [
+  // Davening words as the phone hears them (Dec 29, million test).
+  [/\bmy (?:reave|reeve|reev|rev|ree of)\b/gi, 'maariv'], [/\bmint (?:ca|cha|kah|kuh)\b/gi, 'mincha'], [/\bplug (?:ha ?|a )?min(?:c?ha|ka)\b/gi, 'plag hamincha'],
+  [/\b(when is|what time is|what's|whats|tell me|ven iz) plug\b/gi, '$1 plag'], [/\bfarm (?:a|uh) (?:sea|see|si)\b/gi, 'pharmacy'], [/^whether(?= (?:today|tomorrow|tonight|this|next|on|in|for|forecast)\b)/i, 'weather'], [/\btell me plug\b/gi, 'tell me plag'], [/\bsha (?:harris|haris|hairs)\b/gi, 'shacharis'],
   [/\bfemales?\b(?! (?:doctor|dentist|teacher|nurse|therapist|driver|tutor|lawyer|cousin|voice|staff))/gi, 'email'], [/\be[ -]mails?\b/gi, 'email'], [/\bodor\b/gi, 'order'],
   [/\b(?:go|get|guh|ga) ?mock\b|\bgemak\b|\bgame ach\b/gi, 'gemach'], [/\bshe ?ore\b(?= (?:line|lines|by phone))/gi, 'shiur'],
   // Yiddish heard as English words: "voss is dare better" (tester, Dec 28).

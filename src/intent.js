@@ -203,6 +203,11 @@ function rules(speech0) {
   // A word said twice ("before before") counts once.
   speech0 = String(speech0 || '').replace(/\b(\w+)(\s+\1\b)+/gi, '$1');
   // A lead-in before the request ("can you tell me pharmacy in Airmont", "please what time is it"): the request itself (Dec 28 tests).
+  // Polite words around a request ("hi, I wanted to know ... thank you"), and "wear is" heard for "where is" (Dec 29, million test).
+  { const w0 = speech0.replace(/^(?:(?:hi|hello|hey|so(?! from\b| fun\b)|listen|excuse me|okay|ok|um|uh|please)(?: dialjet| dial jet)?,?\s+)+(?=\S+\s+\S+)/i, '').replace(/^(?:yes|yeah),?\s+(?=\S+\s+\S+\s+\S+)/i, '').replace(/^(?:i wanted to know|i was wondering|i'?d like to know)\s+(?=\S+\s+\S+)/i, '').replace(/(?:,?\s+(?:please|thank you|thanks|for me|if you can|if you could))+[.!?]*$/i, '').replace(/^wear (is|are|can|do|does|did|should)\b/i, 'where $1');
+    if (w0.split(/\s+/).length >= 2 || /^(?:help|repeat|operator|news|weather|menu)$/i.test(w0)) speech0 = w0; }
+  // "where is there still Maariv", "the zman for shkia in X": the plain question (million test).
+  speech0 = speech0.replace(/\bthere still\b/i, 'there').replace(/\bthe zman (?:for|of) (?=\w)/i, '');
   { const li = speech0.match(/^(?:(?:um|uh|hey|ok|okay|please),?\s+)*(?:(?:can you tell me|could you tell me|can you please tell me|i want to know|i wanna know|i would like to know|do you know|tell me)\b)?\s*(.{3,})$/i); if (li && li[1].length < speech0.length && !/^(?:a|an|some|about|me|you|him|her|them|it|that|this)\b/i.test(li[1])) speech0 = li[1]; }
   // "a pizza store near me": near home is the default (Dec 28 tests).
   { const nm0 = speech0.replace(/ (?:near|around|close to) (?:me|here|my house|my home)(?= open| now| tonight|[?.!]*$)/i, '');
@@ -281,7 +286,7 @@ function plainAsks(speech) {
   if (!t) return null;
   // "Call me Sunday at 8:15 for Shacharis" is a wake-up call, not a call to "me".
   if (new RegExp(`^(?:please )?(?:call|ring|wake) me (?:up )?(?:${DAYW}|at \\d|\\d)`).test(t) || /^wake me up\b/.test(t)) return { do: 'cant', what: 'reminders' };
-  let m = t.match(/^(?:i need|i want|get me|order me|book me) a (?:car|cab|taxi|car service)\b(.*)$/);
+  let m = t.match(/^(?:i need|i want|get me|order me|book me) a (?:car|cab|taxi|car service)\b(?! wash| repair| mechanic| seat| rental| dealer| insurance| part)(.*)$/);
   if (m) return { do: 'car' };
   m = t.match(/^how (?:long does it take|long is the (?:trip|drive|ride)|far is it|far) (?:to (?:travel|drive|go|get) )?from (.+?) to (.+)$/);
   if (m) return { do: 'directions', place: `from ${m[1]} to ${m[2]}` };
@@ -292,21 +297,74 @@ function plainAsks(speech) {
   m = t.match(/^where (?:can (?:you|i|one|we)|do (?:you|i|we)) borrow (?:a |an |some )?(.+?)(?: in (.+))?$/);
   if (m) return { do: 'gemach', q: m[2] ? `${m[1]} in ${m[2]}` : m[1] };
   m = t.match(/^where (?:do you|can (?:you|i)|to) (?:get|buy|find) (?:a |an |some )?(.+?) in (.+)$/) || t.match(/^where is there (?:a |an |some )?(?:cheap |good )?(.+?) in (.+)$/);
-  if (m && !/\b(?:minyan\w*|minyon\w*|mincha|maariv|shacharis|shul|davening)\b/.test(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}` };
+  if (m && !PRAYW.test(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}` };
   m = t.match(/^(?:is there |i need |find me )?(?:a |an )?(plumber|electrician|locksmith|handyman|painter|exterminator|mover|movers|tailor|shoemaker|dentist|pharmacy|bakery|meat store|butcher|fish store|grocery|hardware store) (?:in|near) (.+)$/) || t.match(/^(?:can you find me|i am looking for) (?:a |an )([a-z ]+?) (?:in|near) (.+)$/);
   if (m && !/\b(?:minyan|shul|car|cab|taxi)\b/.test(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}` };
   m = t.match(/^(?:will it be|is it going to be) (cold|hot|warm|rainy|snowy|windy)\b/) || t.match(/^do (?:you|i|we) need (?:a |an )?(coat|umbrella|boots|jacket)\b/);
   if (m) { const p = t.match(/ in ([a-z' -]+)$/); return { do: 'weather', ...(p ? { place: p[1] } : {}) }; }
   m = t.match(/^i need (\w+) (?:packages?|packs?|boxes|bags|bottles|cans|jars) of (.+)$/);
   if (m) return { do: 'shop', item: `${m[1]} packages of ${m[2]}` };
+  return plainAsks2(t);
+}
+// An item from the shopping lists, or one that starts with a food brand ("gefen jell dessert"): shopping, not a store.
+let SHOPW = null;
+function shopItemLike(x) {
+  if (!SHOPW) { SHOPW = { items: new Set(), brands: new Set() }; try { const sh = require('./shop-data'); for (const i of [...sh.everyday, ...sh.top]) SHOPW.items.add(String(i).toLowerCase()); for (const b of [...(sh.brands || []), ...(sh.coreBrands || [])]) SHOPW.brands.add(String(Array.isArray(b) ? b[0] : b).toLowerCase()); } catch { /* none */ } }
+  const v = String(x).toLowerCase().trim();
+  if (SHOPW.items.has(v)) return true;
+  const w = v.split(' ');
+  return w.length >= 2 && (SHOPW.brands.has(w[0]) || SHOPW.brands.has(w[0] + ' ' + w[1]));
+}
+// More everyday wordings (Dec 29, from the million practice questions).
+const PLACEW = '(?:store|shop|place|restaurant|pharmacy|drugstore|bakery|butcher|grocery|supermarket|barber|barbershop|dentist|doctor|pediatrician|clinic|urgent care|hospital|cleaners?|dry cleaner|mikvah|mikveh|library|park|bank|post office|gas station|car wash|florist|tailor|macher|salon|gym|pool|hotel|motel|optician|eye doctor|vet|office|station|market|pizzeria|deli|cafe|caterer|hall)';
+const PRAYW = /\b(?:minyan\w*|minyon\w*|mincha|minha|maariv|mariv|arvit|shacharis|shachris|shacharit|vasikin|shul|davening|daven)\b/;
+function plainAsks2(t) {
+  const { storeIn } = require('./rewrite');
+  let m = t.match(/^(?:i (?:want|would like|need|wanna) to|i'?d like to|let me|can you|could you|please) (?:call|dial|phone|ring) (?!me\b|him\b|her\b|them\b|back\b)(.{3,})$/) || t.match(/^(?:connect|put) me (?:through )?(?:to|with) (.{3,})$/) || t.match(/^(?:dial|phone) (?!me\b|numbers?\b|calls?\b|book\b)(.{3,})$/);
+  if (m && !/\b(?:shiur|hotline|line|operator|person|agent|human)\b/.test(m[1])) return { do: 'call', name: m[1].replace(/^the /, '') };
+  m = t.match(/^get me (.{3,})$/);
+  if (m && !/\b(?:car|cab|taxi|ride)\b/.test(m[1])) { const h = storeIn(m[1]); if (h && h.d === 0 && !h.alias) return { do: 'call', name: h.name }; }
+  m = t.match(/^how (?:long|far) (?:is it )?from (.+?) to (.+)$/);
+  if (m) return { do: 'directions', place: `from ${m[1]} to ${m[2]}` };
+  m = t.match(/^(?:we are|we're|i am|i'm|we ran|i ran) out of (.+)$/);
+  if (m) return { do: 'shop', item: m[1] };
+  m = t.match(/^(?:what is|what's|whats) there to do (?:in|near|around) (.+?)(?: with (?:the )?(?:kids|children|family))?$/);
+  if (m) return { do: 'outings', place: m[1] };
+  m = t.match(/^(?:what|which) (.+?) (?:is|are) open (?:now |today |tonight )?(?:in|near) (.+?)(?: now| today| tonight)?$/);
+  if (m && !PRAYW.test(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}`, hours: 1 };
+  m = t.match(/^(?!(?:directions?|call|how|what|when|where do|order|buy|add|take|go|drive|navigate|get|show)\b|find (?!a |an |some ))(?:(?:i need|i am looking for|i'm looking for|looking for|find me|find(?= (?:a|an|some) )|search for|can you find me|is there|where is|where's|where is the nearest|the closest|the nearest|a good|the best|any) )?(?:a |an |the |some )?(?:good |nearby |nearest |closest )?((?:[a-z']+ ){0,3}?(?:[a-z]+ )?${PLACEW}(?: for [a-z]+)?) (?:in|near|around|by|to|close to) (.+)$/.source.replace('${PLACEW}', PLACEW));
+  if (m && !PRAYW.test(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}` };
+  m = t.match(/^(?:what are the hours (?:of|for)|until when is|till when is|until what time is|how late is) (.+?)(?: open)?(?: today| tonight| now)?$/) || t.match(/^(?:what time|when) does (.+?) (?:open|close)(?: today| tonight| on \w+)?$/);
+  if (m && !PRAYW.test(m[1]) && !/^(?:the )?(?:mail|post|bank|market|stock market)$/.test(m[1])) return { do: 'nearby', what: m[1], hours: 1 };
+  m = t.match(/^(?:i need to|can i|i want to|i'd like to) borrow (?:a |an |some )?(.+?)(?: in (.+))?$/);
+  if (m) return { do: 'gemach', q: m[2] ? `${m[1]} in ${m[2]}` : m[1] };
+  if (/^(?:go )?(?:back )?(?:to )?(?:the )?main menu(?: now| please)?$/.test(t)) return { do: 'main' };
+  if (/^how much (?:is|money is) on my (?:credit )?card|^how much do i owe on my (?:credit )?card/.test(t)) return { do: 'balance', part: 'cards' };
+  m = t.match(/^(?:what is|what's|whats|how much is|how much are) (.{2,60}?) going for(?: (?:in|at) (.+))?$/) || t.match(/^how much (?:is|are|does|do|would) (?!(?:a |an |the |my )?(?:tickets?|flights?|fares?|plane|bill|taxi|cab|ride|car service|trip|delivery|shipping)\b)(?:a |an |the )?(?!it\b|that\b|this\b|time\b|left\b|money\b|i\b|my\b|on my\b|in my\b|in the (?:bank|account)\b|there\b|the (?:bill|fare|ticket|flight)\b)(.{2,60}?)(?: cost| costs| go for| sell for)?$/);
+  if (m) return { do: 'bestprice', item: m[1] };
+  m = t.match(/^(?:i need|i want|we need|get me|i'?d like) (?:some |a |an )?(.{3,70})$/);
+  if (m && !/\b(?:to|for)\b/.test(m[1]) && shopItemLike(m[1])) return { do: 'shop', item: m[1] };
+  m = t.match(/^(?:read me|read|play|open) (?:the |my )?(?:last |latest |new )?(?:emails?|messages?|mail) from (.{2,40})$/);
+  if (m) return { do: 'mailfrom', name: m[1].replace(/ (?:today|this morning|yesterday|this week)$/, '') };
+  m = t.match(/^(?:write down|put down|jot down|note down|add on|put on) (.{2,60}?)(?: (?:on|to) (?:my |the )?(?:shopping )?list)?$/);
+  if (m && !/\b(?:a note|note|that|this|it|my|the time|the number|an? address)\b/.test(m[1])) return { do: 'shop', item: m[1] };
+  if (/\bdaf (?:yomi|hayomi)\b/.test(t)) return { do: 'cant', what: 'daf' };
+  if (/^how much (?:is|do i owe|money is) on my (?:credit )?card|^how much do i owe on my (?:credit )?card/.test(t)) return { do: 'balance', part: 'cards' };
+  if (/^is it going to be (?:windy|humid|nice|sunny|cloudy|stormy|foggy)\b|^(?:will|is) it (?:going to )?(?:be )?(?:windy|sunny|stormy)/.test(t)) { const p = t.match(/ in ([a-z' -]+)$/); return { do: 'weather', ...(p ? { place: p[1] } : {}) }; }
+  // Topics Dialjet has not got yet: say so plainly, never a wrong answer (owner, 3F c).
+  if (/\b(?:bus|buses|train schedule|lirr|nj transit)\b.*\b(?:leave|leaves|come|comes|next|schedule|when)\b|^when (?:is|does) the (?:next )?(?:bus|train)\b/.test(t)) return { do: 'cant', what: 'buses' };
+  if (/\b(?:simchas?(?! torah| beis)|whose (?:wedding|bris|bar mitzvah|vort|lchaim)|wedding tonight|weddings tonight)\b/.test(t)) return { do: 'cant', what: 'simchas' };
+  if (/\b(?:apartments?|house|houses|rooms?) (?:for rent|to rent|for sale)\b|\brent an apartment\b/.test(t)) return { do: 'cant', what: 'apartments' };
+  if (/^remind me\b/.test(t)) return { do: 'cant', what: 'reminders' };
+  if (/\b(?:what day is it|what is the date|what's the date|today's date)\b.*\b(?:jewish|hebrew)\b|\b(?:jewish|hebrew) date\b/.test(t)) return { do: 'today' };
   return null;
 }
 function rules1(speech) {
+  { const yw = require('./yiddish-words'); if (yw.looksYiddish(speech)) { const ys = yw.translate(speech); const ry = plainAsks(ys) || rulesMain(ys); if (!(ry.do === 'ask' && ry.guess)) return slots(ry); } }
   { const pa = plainAsks(speech); if (pa) return slots(pa); }
   // A Yiddish sentence ("koyf challah un grape juice") is turned into
   // English first (owner, P1 step 1).
-  // Yiddish in any accent or in Hebrew letters (owner, Dec 28): word by word into English first.
-  { const yw = require('./yiddish-words'); if (yw.looksYiddish(speech)) { const ry = rulesMain(yw.translate(speech)); if (!(ry.do === 'ask' && ry.guess)) return slots(ry); } }
+  // Yiddish in any accent or in Hebrew letters (owner, Dec 28): word by word into English first (above).
   if (require('./pipeline').hasYiddish(speech)) { const r0 = rulesMain(require('./pipeline').clean(speech)); if (!(r0.do === 'ask' && r0.guess)) return slots(r0); }
   const r = rulesMain(speech);
   // Yiddish wordings and lead or tail words ("bees", "nu"): tried when the
