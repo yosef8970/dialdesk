@@ -426,9 +426,45 @@ function audioJs() {
     next();
   });
 }
+// Drawing, and making a password. Nothing here is sent anywhere.
+function drawJs(WORDS) {
+  document.querySelectorAll('[data-draw]').forEach(function (box) {
+    var $ = function (q) { return box.querySelector(q); }, c = $('canvas'), g = c.getContext('2d'), old = [], on = false, msg = $('[data-dr-msg]'), KEY = 'dialjet-draw';
+    var blank = function () { g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); };
+    var keep = function () { try { localStorage.setItem(KEY, c.toDataURL('image/png')); } catch (e) { msg.textContent = 'This drawing is too big to keep here. Save a copy.'; } };
+    var at = function (e) { var r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    blank();
+    var was = null; try { was = localStorage.getItem(KEY); } catch (e) { was = null; }
+    if (was && /^data:image\/png;base64,/.test(was)) fetchBlob(was, function (b) { createImageBitmap(b).then(function (i) { g.drawImage(i, 0, 0); }); });
+    function fetchBlob(u, done) { var s = atob(u.split(',')[1]), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); done(new Blob([a], { type: 'image/png' })); }
+    c.addEventListener('pointerdown', function (e) { e.preventDefault(); if (c.setPointerCapture) c.setPointerCapture(e.pointerId); old.push(g.getImageData(0, 0, c.width, c.height)); if (old.length > 12) old.shift(); on = true; var p = at(e), k = box.querySelector('input[name=dc]:checked').value; g.strokeStyle = k; g.lineWidth = Number($('[data-dr-size]').value) * (k === '#ffffff' ? 3 : 1.5); g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0] + 0.1, p[1]); g.stroke(); });
+    c.addEventListener('pointermove', function (e) { if (!on) return; var p = at(e); g.lineTo(p[0], p[1]); g.stroke(); });
+    var end = function () { if (on) { on = false; keep(); } }; c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    $('[data-dr-undo]').addEventListener('click', function () { var x = old.pop(); if (x) { g.putImageData(x, 0, 0); keep(); } });
+    $('[data-dr-clear]').addEventListener('click', function () { old.push(g.getImageData(0, 0, c.width, c.height)); blank(); keep(); });
+    $('[data-dr-save]').addEventListener('click', function () { c.toBlob(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'drawing.png'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 9000); }); });
+  });
+  document.querySelectorAll('[data-pwm]').forEach(function (box) {
+    var $ = function (q) { return box.querySelector(q); }, out = $('[data-pw-out]'), ABC = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    // An even pick: numbers past the last full round are thrown away.
+    var pick = function (n) { var a = new Uint32Array(1), top = Math.floor(4294967296 / n) * n; do { window.crypto.getRandomValues(a); } while (a[0] >= top); return a[0] % n; };
+    var make = function () {
+      var k = $('[data-pw-kind]').value, n = Number($('[data-pw-len]').value), s = '', i, bits;
+      if (k === 'words') { var w = []; for (i = 0; i < n + 2; i++) { var t = WORDS[pick(WORDS.length)]; w.push(t.charAt(0).toUpperCase() + t.slice(1)); } s = w.join('-') + '-' + (10 + pick(90)); bits = (n + 2) * Math.log(WORDS.length) / Math.LN2 + 6.5; } else if (k === 'pin') { for (i = 0; i < n + 3; i++) s += pick(10); bits = 0; } else { for (i = 0; i < 8 + n * 4; i++) s += ABC.charAt(pick(ABC.length)); bits = (8 + n * 4) * 5.8; }
+      out.textContent = s; $('[data-pw-how]').textContent = k === 'pin' ? 'Good for a door or a voicemail, not for a website.' : bits > 60 ? 'Very strong' : bits > 44 ? 'Strong' : 'Make it longer for a bank or email'; $('[data-pw-msg]').textContent = '';
+    };
+    ['[data-pw-kind]', '[data-pw-len]'].forEach(function (q) { $(q).addEventListener('input', make); });
+    $('[data-pw-new]').addEventListener('click', make);
+    $('[data-pw-copy]').addEventListener('click', function () { navigator.clipboard.writeText(out.textContent).then(function () { $('[data-pw-msg]').textContent = 'Copied.'; }, function () { $('[data-pw-msg]').textContent = 'Please copy it by hand.'; }); });
+    make();
+  });
+}
+// Short everyday words, easy to spell.
+const WORDS = 'apple anchor arrow autumn bagel barrel basket beacon berry blanket bottle bread breeze bridge bright broom bucket butter button cabin candle canvas carrot castle cedar chair cherry circle clever cloud clover coffee copper corner cotton cousin cradle crayon cricket crystal curtain daisy dawn desert dinner doctor dollar donkey dragonfly drawer eagle early earth easel eight elbow engine evening fabric falcon family farmer feather fiddle fifty finger flower forest fossil fountain friend garden garlic gentle ginger glove golden grape gravel green guitar hammer handle harbor harvest hazel helmet honey horizon hundred island jacket jelly journey jungle kettle kitchen ladder lantern laundry lemon letter library lily linen little lucky magnet mango maple marble market meadow melon middle mirror mitten monday morning mountain muffin napkin needle nickel night noodle number oatmeal ocean olive onion orange orchard otter oven paper parrot pasture peach peanut pebble pencil pepper picture pillow pilot planet plum pocket pony potato prairie puddle pumpkin puzzle quarter quiet quilt rabbit radish rainbow raisin river robin rocket rooster saddle sailor salmon sandwich sapphire season seven shadow silver simple sister spoon spring squirrel station stone summer sunny table tablet teacup thunder ticket timber tomato towel tractor train travel tulip turtle umbrella valley velvet village violin wagon walnut water weather whistle willow window winter wonder yellow zebra'.split(' ');
+const DRAW = `(${drawJs.toString()})(${JSON.stringify(WORDS)});`;
 const AUDIO = `(${audioJs.toString()})();`;
 const ascii = (s) => s.replace(/[^\x00-\x7f]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const QR = `(${qrJs.toString()})((${otpJs.toString()})(), ${ascii(require('../decency').views.toString())});`;
 const MORE = `(${moreJs.toString()})();`;
 const LIB = require('../vendor/jsqr');
-module.exports = { otpJs, QR, MORE, LIB, tags: { qr: `<script>${LIB}</script><script>${QR}</script>`, more: `<script>${MORE}</script>`, audio: `<script>${AUDIO}</script>` }, scripts: [LIB, QR, MORE, AUDIO] };
+module.exports = { otpJs, QR, MORE, LIB, tags: { qr: `<script>${LIB}</script><script>${QR}</script>`, more: `<script>${MORE}</script>`, audio: `<script>${AUDIO}</script>`, draw: `<script>${DRAW}</script>` }, scripts: [LIB, QR, MORE, AUDIO, DRAW] };

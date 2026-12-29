@@ -17,8 +17,9 @@ const howto = require('../howto');
 const calls = require('../alertcalls');
 
 const APPS = [
+  { v: 'dir', name: 'Directory', mi: 'groups', c: '#7b3f1d', cat: 'Every day', about: 'Our own Jewish directory: stores, shuls, minyanim, trips and papers.' },
   { v: 'rem', name: 'Reminders', mi: 'notifications', c: '#a13d2d', cat: 'Every day', about: 'Your regular phone rings to remind you. Wake-up calls and medicine too.' },
-  { v: 'shop', name: 'Shopping', mi: 'shopping_cart', c: '#a34a16', cat: 'Shopping and money', about: 'Search stores, compare prices, fill your cart and check out.' },
+  { v: 'shop', name: 'Shopping', mi: 'shopping_cart', c: '#a34a16', cat: 'Shopping and money', about: 'A whole mall in one app. Compare the stores, fill one cart and check out.' },
   { v: 'bank', name: 'Bank', mi: 'account_balance', c: '#22577a', cat: 'Shopping and money', about: 'Balances, activity, spending and bills from your own banks.' },
   { v: 'vm', name: 'Voicemail', mi: 'voicemail', c: '#8c3b6b', cat: 'Keep in touch', about: 'Messages that callers left for you.' },
   { v: 'qr', name: 'QR reader', mi: 'qr_code_scanner', c: '#34476b', cat: 'Instead of a smartphone', about: 'Reads a QR code from a picture or your computer\'s camera. Makes them too.' },
@@ -33,10 +34,13 @@ const APPS = [
   { v: 'photos', name: 'Photos', mi: 'photo_library', c: '#2c62a0', cat: 'Family', about: 'Your own pictures, and this computer\'s camera. Kept only on this computer.' },
   { v: 'puzzles', name: 'Puzzles', mi: 'extension', c: '#4a5f8f', opt: 1, cat: 'Family', about: 'Sudoku, matching, 2048 and a sliding puzzle.' },
 ];
-const dollars = (c) => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const { dollars } = require('./phoneshop');
 const CARD = 'That looks like a card number, so it was not saved.';
 const FULL = 'There is no more room. Please delete something first.';
 const cents = (v) => { const n = Math.round(Number(String(v || '').replace(/[$,\s]/g, '')) * 100); return Number.isFinite(n) && n > 0 && n <= 10000000 ? n : 0; };
+
+// Makes a strong password in the browser. It is never sent or kept.
+const maker = () => ({ scripts: 'draw', title: 'Make a password', tab: ['auth', AUTHTAB, '&v=auth&s=maker'], body: `<div data-pwm><div class="phero" style="text-align:center"><output class="phcode" data-pw-out aria-live="polite" style="font-size:26px;line-height:36px;overflow-wrap:anywhere">&nbsp;</output><p data-pw-how></p></div><p class="row"><button type="button" data-pw-new>Make another</button><button type="button" class="ghost" data-pw-copy>Copy</button></p><label class="f">What kind <select data-pw-kind>${opt([['words', 'Words, easy to type'], ['mix', 'Letters and numbers'], ['pin', 'Only numbers']], 'words')}</select></label><label class="f">How long <input type="range" min="1" max="5" value="3" data-pw-len></label><p role="status" data-pw-msg></p></div><p class="muted">It is made on this computer and is not saved anywhere. Write it on paper and keep it in a safe place. Use a different one for each website.</p>` });
 
 // ---------- which apps are on this phone ----------
 async function installed(store) {
@@ -56,48 +60,6 @@ const ACTS = {
     const on = p.on === '1';
     await u.store.set('ph-apps', { on: s.on.filter((x) => x !== a.v).concat(on && a.opt ? [a.v] : []), off: s.off.filter((x) => x !== a.v).concat(!on && !a.opt ? [a.v] : []) });
     return on ? `${a.name} is on your phone.` : `${a.name} was taken off your screen. What you saved in it is kept.`;
-  },
-  // Shopping: its own cart (createShopping in src/app.js), nothing shared
-  // with the list on the Dialjet phone line.
-  phfind: async () => '',
-  async phcart(p, u) {
-    const sh = u.ctx.cart;
-    if (!sh) return 'Shopping is not ready yet.';
-    const r = await sh.addItem(p.name, p.qty, { brand: p.brand || '' });
-    return r.ok ? 'Added to your cart.' : r.why === 'card' ? CARD : r.why === 'blocked' ? 'That item is not sold here.' : r.why === 'full' ? FULL : 'Please type an item.';
-  },
-  async phqty(p, u) {
-    if (!u.ctx.cart) return '';
-    if (p.drop) { await u.ctx.cart.changeItem(p.id, { remove: true }); return 'Removed.'; }
-    await u.ctx.cart.changeItem(p.id, { qty: p.qty });
-    return 'Saved.';
-  },
-  async phaddr(p, u) {
-    const sh = u.ctx.cart; if (!sh) return '';
-    const t = (v, n) => u.line(v, n);
-    const a = { first: t(p.first, 30), last: t(p.last, 30), line1: t(p.line1, 60), line2: t(p.line2, 40), city: t(p.city, 40), state: t(p.state, 2).toUpperCase(), zip: t(p.zip, 10), phone: String(p.phone || '').replace(/\D/g, '').slice(-10) };
-    if (Object.values(a).some((x) => hasCard(x))) return CARD;
-    if (!require('./shop').validAddress(a)) return 'Please fill in every line (apartment is optional), a 5 digit ZIP and a 10 digit phone number.';
-    const l = await sh.getList();
-    l.address = a; l.addresses = [{ ...a, label: 'home' }];
-    await sh.saveList(l);
-    return 'Address saved.';
-  },
-  async phstores(p, u) {
-    const sh = u.ctx.cart; if (!sh) return '';
-    const { STORES } = require('./plan');
-    const l = await sh.getList();
-    const pick = Object.keys(STORES).filter((r) => p['s_' + r] === 'on');
-    if (!pick.length) return 'Please choose at least one store.';
-    l.stores = pick;
-    await sh.saveList(l);
-    return 'Saved.';
-  },
-  async phorder(p, u) {
-    const sh = u.ctx.cart; if (!sh) return '';
-    const r = await sh.placeOrder(Number(p.total), 'phone-' + p.total + '-' + String(p.n || '').slice(0, 24));
-    if (r.ok) return `Ordered: ${r.placed.map((o) => `${o.name}, ${dollars(o.total)}`).join('; ')}.${r.failed.length ? ' One store did not take the order. Those items are still in your cart.' : ''}`;
-    return NOT_ORDERED[r.why] || 'Nothing was ordered. Please try again.';
   },
   // Bank: the same safe, read-only bank link, all inside this app.
   async phbank(p, u) {
@@ -181,10 +143,11 @@ const ACTS = {
       case 'add': if (!one || !t) return 'Please type something first.'; one.items = [...items(one), ...String(p.t).split(',').map((x) => u.line(x, 60)).filter(Boolean).slice(0, 20).map((x) => ({ id: u.newId(), t: x }))]; break;
       case 'tick': { const i = one && items(one).find((x) => x.id === p.i); if (!i) return ''; i.done = !i.done; break; }
       case 'clear': if (!one) return ''; one.items = items(one).filter((x) => !x.done); break;
+      case 'copy': if (!one) return ''; if (l.length >= 30) return FULL; l.push({ id: u.newId(), n: (one.n + ' 2').slice(0, 40), items: items(one).map((x) => ({ id: u.newId(), t: x.t })) }); break;
       case 'again': if (!one) return ''; for (const i of items(one)) i.done = false; break;
       default: return '';
     }
-    return (await u.put(u.store, 'ph-lists', l)) ? { new: 'Added.', ready: 'Added.', name: 'Saved.', drop: 'Deleted.', add: 'Added.' }[p.do] || '' : FULL;
+    return (await u.put(u.store, 'ph-lists', l)) ? { new: 'Added.', ready: 'Added.', name: 'Saved.', drop: 'Deleted.', add: 'Added.', copy: 'Added a copy. It is with your lists.' }[p.do] || '' : FULL;
   },
   // Birthdays
   async phday(p, u) {
@@ -192,6 +155,7 @@ const ACTS = {
     if (!n || !d) return 'Please type a name and choose the date.';
     if (hasCard(n)) return CARD;
     const x = { id: u.newId(), n, k: ['b', 'a', 'y'].includes(p.kind) ? p.kind : 'b', c: p.c === 'e' ? 'e' : 'h', d, ...(p.night === '1' ? { night: 1 } : {}) };
+    if ((await u.rows(u.store, 'ph-days')).some((y) => y.n === n && y.k === x.k && y.d === d)) return 'That one is already here.';
     if (!(await u.put(u.store, 'ph-days', [...await u.rows(u.store, 'ph-days'), x]))) return FULL;
     await R.touch(u.store);
     return 'Added.';
@@ -231,11 +195,6 @@ const ACTS = {
     return (await u.put(u.store, 'ph-learn', l)) ? (p.do === 'new' ? 'Added.' : p.do === 'drop' ? 'Deleted.' : '') : FULL;
   },
 };
-const NOT_ORDERED = {
-  changed: 'The prices changed, so nothing was ordered. Please look at the new total.', 'no-address': 'Nothing was ordered. Please save your address first.', 'over-order': 'Nothing was ordered: this is more than your limit for one order.',
-  'over-month': 'Nothing was ordered: this is more than your limit for the month.', 'low-balance': 'Nothing was ordered: your store account does not have enough money in it.', 'not-connected': 'Nothing was ordered: the stores are not connected yet.', empty: 'Your cart is empty.',
-};
-
 // ---------- the screens ----------
 const UI = require('./phoneui');
 const { opt, icon, esc } = UI;
@@ -258,60 +217,6 @@ const VIEWS = {
     const isNew = all.filter((a) => !a.on).slice(0, 6);
     const row = (a) => `<li data-name="${esc((a.name + ' ' + (a.about || BASIC[a.v] || '')).toLowerCase())}"><div class="prow">${u.to(`&v=store&s=one&app=${a.v}`, `${pic(a, ';width:52px;height:52px;border-radius:15px;margin:0')}<span class="g"><b>${esc(a.name)}</b><span class="muted">${esc(a.about || BASIC[a.v] || '')}</span></span>`, 'prow g')}${get(a)}</div></li>`;
     return { body: `<div class="psrch"><input type="search" data-find="phstore" autocomplete="off" placeholder="Search ${all.length} apps" aria-label="Search the App Store"></div>${isNew.length ? `<div class="phero"><p>Not on your phone yet</p><div class="pfav">${isNew.map((a) => u.to(`&v=store&s=one&app=${a.v}`, `${pic(a, ';margin:0')}<span>${esc(a.name)}</span>`)).join('')}</div></div>` : ''}<div id="phstore">${cats.map((c) => `<h3>${esc(c)}</h3><ul class="phlist">${all.filter((a) => a.cat === c).map(row).join('')}</ul>`).join('')}</div><p id="phstore-none" role="status" hidden>No app with that name.</p><p class="muted">Every app here is free, made by Dialjet, and works on this page. There are no videos, no chats with strangers and no ads.</p>` };
-  },
-
-  async shop(p, u) {
-    const sh = u.ctx.cart;
-    if (!sh) return { body: '<p>Shopping is not ready yet.</p>' };
-    const { STORES, storeName } = require('./plan');
-    const { label } = require('./shop');
-    const l = await sh.getList();
-    if (/^ph(order|qty|addr|stores)$/.test(p.a || '')) u.s = u.s || 'cart';
-    const tab = ['shop', [['&v=shop', 'Shop', 'storefront'], ['&v=shop&s=cart', 'Cart', 'shopping_cart', l.items.length], ['&v=shop&s=orders', 'Orders', 'local_shipping'], ['&v=shop&s=set', 'Delivery', 'location_on']], '&v=shop' + (['cart', 'orders', 'set'].includes(u.s) ? '&s=' + u.s : '')];
-    const SORT = [['', 'Best value'], ['cheap', 'Lowest price'], ['rated', 'Best rated'], ['pop', 'Most bought']];
-    const search = (q = '') => u.f('phfind', `<div class="psrch"><input name="q" type="search" required maxlength="60" value="${esc(q)}" placeholder="What are you looking for?" aria-label="What are you looking for?"><button aria-label="Search the stores">${icon('search')}</button></div>${q ? `<label class="f">Show first <select name="by" data-auto>${opt(SORT, p.by || '')}</select></label>` : ''}`);
-    if (u.s === 'cart') {
-      if (!l.items.length) return { tab, title: 'Your cart', body: UI.empty('shopping_cart', 'Your cart is empty.', `<p>${u.to('&v=shop', 'Start shopping', 'btn')}</p>`) };
-      const items = l.items.map((i) => `<li><div class="prow">${UI.dot('#a34a16', 'shopping_bag')}<span class="g"><b>${esc(label(i))}</b>${u.f('phqty', `${u.hid({ s: 'cart', id: i.id })}<span class="row"><label class="vh" for="q${i.id}">How many</label><input id="q${i.id}" name="qty" type="number" min="1" max="99" value="${i.qty}" style="width:76px" data-auto><button class="small">Save</button><button class="ghost small" name="drop" value="1" aria-label="Remove ${esc(label(i))}">${icon('delete')}</button></span>`)}</span></div></li>`).join('');
-      let sum = '';
-      if (sh.connected && p.go === '1') {
-        const r = await Promise.race([sh.plan().catch(() => null), new Promise((ok) => setTimeout(() => ok('slow'), 7000))]);
-        if (r === 'slow') sum = `<meta http-equiv="refresh" content="4;url=${u.base}/shop?p=apps&amp;v=shop&amp;s=cart&amp;go=1"><p role="status">Checking the prices. This page updates by itself.</p>`;
-        else if (!r) sum = '<p class="warn">The prices could not be checked right now. Please try again in a minute.</p>';
-        else {
-          const can = await sh.canOrder(r);
-          sum = `<div class="phero"><p>Total</p><b class="n">${dollars(r.total)}</b><p>With estimated shipping, tax, and the $1 ordering fee for each store.</p></div>${r.groups.map((g) => `<div class="pcard"><p class="prow"><b class="g">${esc(g.name)}</b><b class="end">${dollars(g.total)}</b></p><ul>${g.items.map((i) => `<li>${esc(i.title || i.name)}, ${i.qty} for ${dollars(i.price)}</li>`).join('')}</ul></div>`).join('')}${r.missing.length ? `<p>Not found: ${esc(r.missing.map((i) => i.name).join(', '))}</p>` : ''}${can.ok ? `<p>${icon('local_shipping')} Delivered to ${l.address ? esc(`${l.address.line1}, ${l.address.city}`) : 'a practice address'}.</p>${u.f('phorder', `${u.hid({ s: 'cart', total: r.total, n: u.newId() })}<button class="big">Order it for ${dollars(r.total)}</button>`)}${sh.practice ? '<p class="muted">Practice: nothing is really bought.</p>' : ''}` : `<p class="warn">${esc((NOT_ORDERED[can.why] || 'This cannot be ordered yet.').replace(/^Nothing was ordered[:.] ?/, '').replace(/^./, (c) => c.toUpperCase()))}</p>`}`;
-        }
-      } else if (sh.connected) sum = `<p>${u.to('&v=shop&s=cart&go=1', 'See the total', 'btn big')}</p>`;
-      else sum = '<p class="muted">Prices and ordering start once a store account is connected. Until then, this is your shopping list.</p>';
-      return { tab, title: 'Your cart', head: UI.printBtn('<span class="vh">Print</span>'), body: `<ul class="phlist">${items}</ul>${sum}` };
-    }
-    const orders = ((await u.store.get('orders')) || []).slice(-10).reverse();
-    const again = [...new Set(orders.flatMap((o) => o.items || []).map((x) => String(x).replace(/^\d+ (x )?/, '').slice(0, 60)))].filter(Boolean).slice(0, 8);
-    if (u.s === 'orders') {
-      const sp = await sh.spent().catch(() => ({}));
-      return { tab, title: 'Your orders', body: orders.length ? `<div class="phero"><p>Ordered this month</p><b class="n">${dollars(sp.orders || 0)}</b></div><ul class="phlist">${orders.map((x) => `<li><div class="prow">${UI.dot('#3c6e2f', 'package_2')}<span class="g"><b>${esc(x.name)}</b><span>${esc((x.items || []).join(', '))}</span><span class="muted">${esc(u.when(x.at))}${x.practice ? ', practice' : ''}</span></span><b class="end">${dollars(x.total)}</b></div></li>`).join('')}</ul><p>${u.to('&v=pack', 'Where are my packages?', 'btn out')}</p>` : UI.empty('local_shipping', 'No orders yet.') };
-    }
-    if (u.s === 'set') {
-      const a = l.address || {}, F = (k, n, more = '') => `<label class="f">${n} <input name="${k}" maxlength="60" value="${esc(a[k] || '')}"${k === 'line2' ? '' : ' required'}${more}></label>`;
-      return { tab, title: 'Delivery', body: `<h3>Where to deliver</h3><div class="pcard">${u.f('phaddr', `${u.hid({ s: 'set' })}<div class="two">${F('first', 'First name')}${F('last', 'Last name')}</div>${F('line1', 'Street address')}${F('line2', 'Apartment (optional)')}${F('city', 'City')}<div class="two">${F('state', 'State (2 letters)', ' autocapitalize="characters"')}${F('zip', 'ZIP code', ' inputmode="numeric"')}</div>${F('phone', 'Phone', ' type="tel"')}<button>Save the address</button>`)}</div><h3>Stores to search</h3><div class="pcard">${u.f('phstores', `${u.hid({ s: 'set' })}${Object.keys(STORES).map((r) => `<label class="chk"><input type="checkbox" name="s_${r}"${l.stores.includes(r) ? ' checked' : ''}> ${esc(storeName(r))}</label>`).join('')}<button>Save the stores</button>`)}</div><p class="muted">Food is shown only when its listing says that it is kosher. Always check the hechsher yourself.</p>` };
-    }
-    if (p.a === 'phfind') {
-      const q = u.line(p.q, 60); let out;
-      if (hasCard(q)) out = `<p class="warn">${CARD}</p>`;
-      else if (decency.badText(q)) out = '<p class="warn">That item is not sold here.</p>';
-      else if (!sh.connected) out = `<div class="pcard"><p><b>${esc(q)}</b></p><p>Prices start once a store account is connected. You can still keep it in your cart.</p>${u.f('phcart', `${u.hid({ name: q, qty: 1 })}<button>${icon('shopping_cart')} Add to cart</button>`)}</div>`;
-      else {
-        const r = await Promise.race([sh.priceChoices(q, {}, ['cheap', 'rated', 'pop'].includes(p.by) ? p.by : 'value').catch(() => null), new Promise((ok) => setTimeout(() => ok('slow'), 8000))]);
-        const add = (name, brand) => u.f('phcart', `${u.hid({ name, brand })}<span class="row"><label>How many <input name="qty" type="number" min="1" max="99" value="1" style="width:76px"></label><button>Add to cart</button></span>`);
-        if (r === 'slow') out = '<p>The stores are slow to answer. Press Search again in a few seconds.</p>';
-        else if (!r || !r.choices.length) out = `<p>Nothing was found for "${esc(q)}". Try other words. Food is shown only when it is kosher.</p>`;
-        else out = `<h3>${esc(r.name)}</h3>${r.choices.map((c, i) => { const o = [...c.offers].sort((a, b) => a.p - b.p), save = o.length > 1 ? o[o.length - 1].p - o[0].p : 0; return `<div class="pcard">${i ? '' : `<span class="pbest">${esc((SORT.find((x) => x[0] === (p.by || '')) || SORT[0])[1])}</span>`}<p><b>${esc(c.t)}</b></p>${c.s ? `<p class="muted">${icon('star')} ${c.s} out of 5${c.n ? `, ${c.n} reviews` : ''}</p>` : ''}${o.length ? `<p><span class="pprice">${dollars(o[0].p)}</span> at ${esc(storeName(o[0].r))}${save > 0 ? `<br><span class="up">Save ${dollars(save)} by choosing the right store</span>` : ''}</p>` : ''}${o.length > 1 ? `<details><summary>Compare ${Math.min(o.length, 6)} stores</summary><table class="keys">${o.slice(0, 6).map((x) => `<tr><td>${esc(storeName(x.r))}</td><td><b>${dollars(x.p)}</b></td></tr>`).join('')}</table></details>` : ''}${add(String(c.t).slice(0, 60), c.b)}</div>`; }).join('')}`;
-      }
-      return { tab, back: '&v=shop', body: search(q) + out };
-    }
-    const DEPT = [['Paper towels', 'home'], ['Diapers', 'package_2'], ['Cleaning', 'water_drop'], ['Kitchen', 'restaurant'], ['Clothing', 'checkroom'], ['Toys', 'extension'], ['School', 'school'], ['Vitamins', 'medication']];
-    return { tab, body: `${search()}<div class="phero"><p>Everything in one cart</p><b style="font-size:24px;line-height:30px">${Object.keys(STORES).length} stores, one search</b><p>${l.items.length ? `${l.items.length} in your cart now` : 'Compare prices, then check out here.'}</p></div><h3>Shop by kind</h3><div class="pcats">${DEPT.map(([n, i]) => u.f('phfind', `${u.hid({ q: ({ Cleaning: 'cleaning spray', Kitchen: 'kitchen utensils', Clothing: 'white shirts', Toys: 'building toys', School: 'school supplies' })[n] || n.toLowerCase() })}<button>${icon(i)}${n}</button>`)).join('')}</div>${again.length ? `<h3>Buy again</h3><ul class="phlist">${again.map((n) => `<li><div class="prow"><span class="g">${esc(n)}</span>${u.f('phcart', `${u.hid({ name: n, qty: 1 })}<button class="small" aria-label="Add ${esc(n)} to the cart">Add</button>`, 'inline')}</div></li>`).join('')}</ul>` : ''}<p class="muted">This cart is only for this app.</p>` };
   },
 
   async bank(p, u) {
@@ -409,7 +314,7 @@ ${t1.length ? `<h3>Today</h3><ul class="prems">${t1.map(row).join('')}</ul>` : '
   // The setup keys stay on that computer; nothing on it is ever sent. So
   // there is no form: the fields have no names and the button only a script.
   // Only "By phone", off until the owner turns it on, keeps a key here.
-  auth: (p, u) => (u.s === 'phone' ? codesByPhone(p, u) : { scripts: 'qr', tab: ['auth', AUTHTAB, '&v=auth'], body: `<div data-auth data-now="${u.now()}"><noscript><p class="warn">This app needs scripts to be on in your browser.</p></noscript><div class="psrch" data-au-find hidden><input type="search" autocomplete="off" placeholder="Search" aria-label="Search your logins"></div><ul class="phlist" data-au-list></ul>
+  auth: (p, u) => (u.s === 'phone' ? codesByPhone(p, u) : u.s === 'maker' ? maker() : { scripts: 'qr', tab: ['auth', AUTHTAB, '&v=auth'], body: `<div data-auth data-now="${u.now()}"><noscript><p class="warn">This app needs scripts to be on in your browser.</p></noscript><div class="psrch" data-au-find hidden><input type="search" autocomplete="off" placeholder="Search" aria-label="Search your logins"></div><ul class="phlist" data-au-list></ul>
 <div data-au-first hidden>${UI.empty('key', 'When a website asks for an "authenticator app", use this one.')}</div>
 <details data-au-new><summary>Add a login</summary><ol class="psteps"><li><b>1</b><span>On that website, choose "authenticator app".</span></li><li><b>2</b><span>It shows a square code. Take a screenshot of it, or press "can't scan" to see a setup key.</span></li><li><b>3</b><span>Add it here. Then type the 6 digits on that website.</span></li></ol>
 <div data-qr data-otp-add><label class="btn big phfile">Choose the picture of the code <input type="file" accept="image/*"></label><p class="muted">Or paste a screenshot here with Control and V.</p><p role="status" data-qr-msg></p><label class="f">Or type its setup key <input data-au-key autocomplete="off" spellcheck="false" maxlength="600"></label><label class="f">Name <input data-au-name maxlength="40" placeholder="Google" autocomplete="off"></label><button type="button" data-au-add>Add</button></div></details>
@@ -440,7 +345,7 @@ ${t1.length ? `<h3>Today</h3><ul class="prems">${t1.map(row).join('')}</ul>` : '
     const pct = (x) => { const i = x.items || []; return i.length ? (i.filter((y) => y.done).length / i.length) * 100 : 0; };
     if (!one) return { body: `<div class="pgrid">${l.map((x) => u.to('&v=lists&id=' + x.id, `${UI.ring(pct(x), String((x.items || []).filter((i) => !i.done).length), 56)}<b>${esc(x.n)}</b><span class="muted">${(x.items || []).filter((i) => !i.done).length} left</span>`, 'ptile')).join('')}</div>${l.length ? '' : UI.empty('list_alt', 'Make a list for anything.')}<h3>New list</h3>${u.f('phlist', `${u.hid({ do: 'new' })}<label class="f">Name <input name="t" required maxlength="40" placeholder="Camp shopping"></label><button>Add</button>`)}<h3>Or start with a ready one</h3><p class="row">${Object.keys(TEMPLATES).map((n) => u.f('phlist', `${u.hid({ do: 'ready', t: n })}<button class="ghost small">${n}</button>`, 'inline')).join('')}</p>` };
     const it = [...(one.items || [])].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0));
-    return { title: one.n, back: '&v=lists', head: UI.printBtn('<span class="vh">Print</span>'), body: `${it.length ? UI.bar(pct(one), 'How much is done') : ''}${u.f('phlist', `${u.hid({ do: 'add', id: one.id })}<label class="f">Add (a comma between things) <input name="t" required maxlength="200"></label><button>Add</button>`)}<ul class="phlist">${it.map((i) => `<li><div class="prow">${u.f('phlist', `${u.hid({ do: 'tick', id: one.id, i: i.id })}<button class="pck${i.done ? ' on' : ''}" aria-label="${i.done ? 'Not done' : 'Done'}: ${esc(i.t)}">${icon('check')}</button>`, 'inline')}<span class="g ${i.done ? 'phdone' : ''}">${esc(i.t)}</span>${u.f('phlist', `${u.hid({ do: 'off', id: one.id, i: i.id })}<button class="ghost small" aria-label="Take off ${esc(i.t)}">${icon('close')}</button>`, 'inline')}</div></li>`).join('')}</ul><p class="row">${it.some((i) => i.done) ? u.f('phlist', `${u.hid({ do: 'clear', id: one.id })}<button class="ghost small">Take off what is done</button>`, 'inline') + u.f('phlist', `${u.hid({ do: 'again', id: one.id })}<button class="ghost small">Start it over</button>`, 'inline') : ''}</p><details><summary>Rename or delete this list</summary>${u.f('phlist', `${u.hid({ do: 'name', id: one.id })}<label class="f">Name <input name="t" required maxlength="40" value="${esc(one.n)}"></label><button class="small">Rename</button>`)}${u.f('phlist', `${u.hid({ do: 'drop', id: one.id })}<button class="ghost small">Yes, delete it</button>`)}</details>` };
+    return { title: one.n, back: '&v=lists', head: UI.printBtn('<span class="vh">Print</span>'), body: `${it.length ? UI.bar(pct(one), 'How much is done') : ''}${u.f('phlist', `${u.hid({ do: 'add', id: one.id })}<label class="f">Add (a comma between things) <input name="t" required maxlength="200"></label><button>Add</button>`)}<ul class="phlist">${it.map((i) => `<li><div class="prow">${u.f('phlist', `${u.hid({ do: 'tick', id: one.id, i: i.id })}<button class="pck${i.done ? ' on' : ''}" aria-label="${i.done ? 'Not done' : 'Done'}: ${esc(i.t)}">${icon('check')}</button>`, 'inline')}<span class="g ${i.done ? 'phdone' : ''}">${esc(i.t)}</span>${u.f('phlist', `${u.hid({ do: 'off', id: one.id, i: i.id })}<button class="ghost small" aria-label="Take off ${esc(i.t)}">${icon('close')}</button>`, 'inline')}</div></li>`).join('')}</ul><p class="row">${it.some((i) => i.done) ? u.f('phlist', `${u.hid({ do: 'clear', id: one.id })}<button class="ghost small">Take off what is done</button>`, 'inline') + u.f('phlist', `${u.hid({ do: 'again', id: one.id })}<button class="ghost small">Start it over</button>`, 'inline') : ''}</p><p class="row">${it.length && u.ctx.mail && u.ctx.mail.send ? u.to(`&v=new&ls=${one.id}`, `${icon('mail')} Email it`, 'btn out small') : ''}${u.f('phlist', `${u.hid({ do: 'copy', id: one.id })}<button class="ghost small">Make a copy</button>`, 'inline')}</p><details><summary>Rename or delete this list</summary>${u.f('phlist', `${u.hid({ do: 'name', id: one.id })}<label class="f">Name <input name="t" required maxlength="40" value="${esc(one.n)}"></label><button class="small">Rename</button>`)}${u.f('phlist', `${u.hid({ do: 'drop', id: one.id })}<button class="ghost small">Yes, delete it</button>`)}</details>` };
   },
 
   async days(p, u) {
@@ -485,9 +390,9 @@ ${t1.length ? `<h3>Today</h3><ul class="prems">${t1.map(row).join('')}</ul>` : '
     const by = { ...old }; for (const x of l) by[x.d.slice(0, 7)] = (by[x.d.slice(0, 7)] || 0) + x.c;
     const ym = u.today.slice(0, 7), name = (m, how = 'long') => new Date(m + '-15T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: how, ...(how === 'long' ? { year: 'numeric' } : {}) });
     if (u.s === 'new' && (!p.a || u.bad)) return { back: '&v=spend', title: 'Add', body: u.f('phspend', `${u.hid({ s: 'new' })}<label class="f">How much? <input name="c" required inputmode="decimal" maxlength="12" placeholder="24.50" style="font-size:32px;height:64px"></label><label class="f">What was it? <input name="t" required maxlength="60" placeholder="Groceries"></label><fieldset class="pick"><legend>Kind</legend>${CATS.map(([n, i], k) => `<label><input type="radio" name="g" value="${n}"${k === 9 ? ' checked' : ''}><span>${icon(i)} ${n}</span></label>`).join('')}</fieldset><label class="f">Day <input name="d" type="date" value="${u.today}" max="${u.today}"></label><button>Add</button>`) };
-    const now = l.filter((x) => x.d.slice(0, 7) === ym), o = {}; for (const x of now) o[cat(x.g)[0]] = (o[cat(x.g)[0]] || 0) + x.c;
-    const k = Object.entries(o).sort((a, b) => b[1] - a[1]), tot = by[ym] || 0, left = bud - tot, mm = Object.keys(by).sort().slice(-6);
-    return { fab: ['&v=spend&s=new', 'Add', 'add'], body: `<div class="pcard" style="text-align:center"><p class="muted">${name(ym)}</p>${bud ? UI.ring((tot / bud) * 100, `<span class="pprice">${dollars(tot)}</span><br><span class="${left < 0 ? 'dn' : 'muted'}">${left < 0 ? dollars(-left) + ' over' : dollars(left) + ' left'}</span>`, 190) : `<p class="phtime">${dollars(tot)}</p>`}</div>${k.map(([n, c]) => `<div class="prow" style="margin:0 0 12px">${UI.dot(cat(n)[2], cat(n)[1])}<span class="g"><span class="prow"><b class="g">${n}</b><b class="end">${dollars(c)}</b></span>${UI.bar((c / tot) * 100)}</span></div>`).join('')}${mm.length > 1 ? `<div class="pcard"><b>Month by month</b>${UI.cols(mm.map((m) => [name(m, 'short'), by[m], '$' + Math.round(by[m] / 100).toLocaleString('en-US')]))}</div>` : ''}<h3>Lately</h3><ul class="phlist">${l.slice(0, 40).map((x) => `<li><div class="prow">${UI.dot(cat(x.g)[2], cat(x.g)[1])}<span class="g"><b>${esc(x.t)}</b><span class="muted">${esc(u.nice(x.d))}</span></span><b class="end">${dollars(x.c)}</b>${u.x('phspenddel', x.id, x.t)}</div></li>`).join('')}</ul>${l.length ? '' : '<p>Nothing written down yet.</p>'}<details><summary>Budget and saving a copy</summary>${u.f('phbudget', `<label class="f">Most to spend in a month, in dollars <input name="c" inputmode="decimal" maxlength="12" value="${bud ? (bud / 100).toFixed(2) : ''}"></label><button class="small">Save</button>`)}${l.length ? UI.file('spending.csv', 'text/csv', UI.csv([['Day', 'What', 'Kind', 'Amount'], ...l.map((x) => [x.d, x.t, cat(x.g)[0], (x.c / 100).toFixed(2)])]), 'Save for Excel') : ''}</details>` };
+    const pick = /^\d{4}-\d{2}$/.test(p.m || '') && by[p.m] ? p.m : ym, now = l.filter((x) => x.d.slice(0, 7) === pick), o = {}; for (const x of now) o[cat(x.g)[0]] = (o[cat(x.g)[0]] || 0) + x.c;
+    const k = Object.entries(o).sort((a, b) => b[1] - a[1]), tot = by[pick] || 0, left = bud - tot, mm = Object.keys(by).sort().slice(-6);
+    return { fab: ['&v=spend&s=new', 'Add', 'add'], body: `${mm.length > 1 ? UI.chips(u.to, [...mm].reverse().map((m) => ['&v=spend' + (m === ym ? '' : '&m=' + m), name(m, 'short')]), '&v=spend' + (pick === ym ? '' : '&m=' + pick)) : ''}<div class="pcard" style="text-align:center"><p class="muted">${name(pick)}</p>${bud ? UI.ring((tot / bud) * 100, `<span class="pprice">${dollars(tot)}</span><br><span class="${left < 0 ? 'dn' : 'muted'}">${left < 0 ? dollars(-left) + ' over' : dollars(left) + ' left'}</span>`, 190) : `<p class="phtime">${dollars(tot)}</p>`}</div>${k.map(([n, c]) => `<div class="prow" style="margin:0 0 12px">${UI.dot(cat(n)[2], cat(n)[1])}<span class="g"><span class="prow"><b class="g">${n}</b><b class="end">${dollars(c)}</b></span>${UI.bar((c / tot) * 100)}</span></div>`).join('')}${mm.length > 1 ? `<div class="pcard"><b>Month by month</b>${UI.cols(mm.map((m) => [name(m, 'short'), by[m], '$' + Math.round(by[m] / 100).toLocaleString('en-US')]))}</div>` : ''}<h3>Lately</h3><ul class="phlist">${l.slice(0, 40).map((x) => `<li><div class="prow">${UI.dot(cat(x.g)[2], cat(x.g)[1])}<span class="g"><b>${esc(x.t)}</b><span class="muted">${esc(u.nice(x.d))}</span></span><b class="end">${dollars(x.c)}</b>${u.x('phspenddel', x.id, x.t)}</div></li>`).join('')}</ul>${l.length ? '' : '<p>Nothing written down yet.</p>'}<details><summary>Budget and saving a copy</summary>${u.f('phbudget', `<label class="f">Most to spend in a month, in dollars <input name="c" inputmode="decimal" maxlength="12" value="${bud ? (bud / 100).toFixed(2) : ''}"></label><button class="small">Save</button>`)}${l.length ? UI.file('spending.csv', 'text/csv', UI.csv([['Day', 'What', 'Kind', 'Amount'], ...l.map((x) => [x.d, x.t, cat(x.g)[0], (x.c / 100).toFixed(2)])]), 'Save for Excel') : ''}</details>` };
   },
 
   async learn(p, u) {
@@ -505,7 +410,7 @@ ${t1.length ? `<h3>Today</h3><ul class="prems">${t1.map(row).join('')}</ul>` : '
     return { scripts: 'more', title: G[s][0], tab: ['puzzles', Object.entries(G).map(([k, [n, i]]) => ['&v=puzzles' + (k ? '&s=' + k : ''), n, i]), '&v=puzzles' + (s ? '&s=' + s : '')], body };
   },
 };
-const AUTHTAB = [['&v=auth', 'Codes', 'key'], ['&v=auth&s=phone', 'By phone', 'call']];
+const AUTHTAB = [['&v=auth', 'Codes', 'key'], ['&v=auth&s=maker', 'Passwords', 'lock'], ['&v=auth&s=phone', 'By phone', 'call']];
 async function codesByPhone(p, u) {
   const on = u.ctx.sealed && await totp.isOn(u.store), l = on ? (await totp.list(u.store)).sort((a, b) => a.n.localeCompare(b.n)) : [];
   const own = await R.owned(u.store, u.ctx.trusted, {});
@@ -521,7 +426,9 @@ ${l.length ? `<ul class="phlist">${l.map((x) => `<li><b>${esc(x.n)}</b><details>
 const QRTAB = [['&v=qr', 'Read', 'qr_code_scanner'], ['&v=qr&s=make', 'Make', 'edit']];
 const BASIC = { mail: 'Read, search, write, answer and forward your email.', people: 'Names, phone numbers, emails and groups.', cal: 'Your plans, with the Hebrew date.', maps: 'Directions, and places near you.', weather: 'Every hour, the whole week, and warnings.', zmanim: 'Zmanim and Shabbos times, any day and any place.', notes: 'Colored notes you can search, print and email.', todo: 'What you have to do, and by when.', calc: 'Regular and advanced, with a memory.', clock: 'World clock, alarms, timer and stopwatch.', web: 'Useful company websites, checked and kept short.' };
 const FEATURES = {
-  mail: ['Inbox, unread, starred, sent and drafts', 'Search all your email', 'Reply, forward and quick answers', 'Save files that people send you'], people: ['Favorites and groups', 'Bring in contacts from another phone', 'Share a contact as a QR code'], cal: ['Month, week and list', 'Plans that repeat', 'Colors, places and notes'], maps: ['By car, bus or walking', 'Gas, pharmacy, groceries and more near you', 'Print the directions'], clock: ['An alarm rings your regular phone', 'Laps on the stopwatch', '21 cities'],
-  shop: ['Compare stores', 'One cart', 'Buy again'], bank: ['Balances and activity', 'Spending by kind and by month', 'Bills that repeat', 'Save for Excel'], rem: ['Rings a flip phone or a home phone', 'Wake-up calls and medicine', 'Before candle lighting'], photos: ['Use this computer\'s camera', 'Turn, lighten, darken', 'Clean up a picture of a paper'], puzzles: ['Sudoku', 'Matching', '2048', 'Slide'], conv: ['Measurements', 'Dollars, shekels, euros and pounds', 'Tip and split', 'Hebrew dates both ways'], spend: ['A monthly budget', 'Kinds and months'], learn: ['How much a day to finish on time', 'Your week at a glance'],
+  find: ['Contacts, plans, notes, lists and reminders at once', 'Cards, places and packages', 'Goes on to your email, the directory and the stores'], draw: ['Seven colors and any thickness', 'Undo', 'Print or save a picture'], notes: ['Folders and colors', 'Email a note, or send it as a PDF', 'Search every word'], todo: ['Things that repeat', 'Your own kinds', 'By phone too'], weather: ['Every hour and the whole week', 'Storm warnings', 'Several towns'], zmanim: ['Every zman of the day', 'A whole week on one page', 'Three months of candle lighting to print'], auth: ['Codes from a picture or a key', 'Makes strong passwords'],
+  dir: ['Thousands of businesses, by kind and by town', 'Shuls near you, with the times on our lists', 'Minyanim at work and on the road', 'Trips for the family', 'Phone and hours with one press', 'Your own favorites and listings'],
+  mail: ['Personal, bills, orders and sales kept apart', 'Whole conversations', 'Search by sender, words, dates or files', 'Several people, Cc and Bcc', 'Pass on a file, or send a note as a PDF', 'Your own ready letters', 'Put an email aside until later', 'Important people, and blocked senders'], people: ['Favorites and groups', 'Email a whole group', 'Birthdays', 'Bring in contacts from another phone', 'Share a contact as a QR code'], cal: ['Month, week and list', 'Plans that repeat, until a day you choose', 'Colors, places and notes', 'Copy a plan, or save it for another calendar'], maps: ['By car, bus or walking', 'Gas, pharmacy, groceries and more near you', 'Print the directions'], clock: ['An alarm rings your regular phone', 'Laps on the stopwatch', '21 cities'],
+  shop: ['13 departments, more than 120 aisles', 'Compare the price in every store', 'Filter by brand, store, price and rating', 'Save for later, and watch a price', 'Look up a barcode', 'Ready baskets and your own saved lists', 'Several addresses, and where each order is'], bank: ['Balances and activity', 'Spending by kind and by month', 'Bills that repeat', 'Save for Excel'], rem: ['Rings a flip phone or a home phone', 'Wake-up calls and medicine', 'Before candle lighting'], photos: ['Use this computer\'s camera', 'Turn, lighten, darken', 'Clean up a picture of a paper'], puzzles: ['Sudoku', 'Matching', '2048', 'Slide'], conv: ['Measurements', 'Dollars, shekels, euros and pounds', 'Tip and split', 'Hebrew dates both ways'], spend: ['A monthly budget', 'Kinds and months'], learn: ['How much a day to finish on time', 'Your week at a glance'],
 };
 module.exports = { APPS, ACTS, VIEWS, installed, isOn, dollars };

@@ -1,5 +1,5 @@
 'use strict';
-// The basic My phone apps: Email, Contacts, Calendar, Maps, Weather,
+// The basic My phone apps: Contacts, Calendar, Maps, Weather,
 // Zmanim, Notes, To do, Calculator, Clock and Settings. src/shop/myphone.js
 // draws the phone around them; src/shop/phoneapps.js has the others.
 //   ACTS   what a form does; returns the words to show
@@ -13,8 +13,6 @@ const UI = require('./phoneui');
 const { esc, icon, ava, opt } = UI;
 
 const EMAIL = /^[^\s@<>,;]{1,64}@[a-z0-9.-]+\.[a-z]{2,}$/i;
-const MSGID = /^[0-9a-zA-Z]{6,40}$/;
-const MAIL_SHOW = 8;
 const FULL = 'There is no more room. Please delete something first.';
 const NO_CARD = 'That looks like a card number, so it was not saved.';
 const COLORS = ['#7a52b8', '#b83a30', '#1f6b4f', '#2f6fc4', '#a34a16', '#4a4f57'];
@@ -22,7 +20,6 @@ const COLOR_NAMES = ['Purple', 'Red', 'Green', 'Blue', 'Orange', 'Gray'];
 const PAPER = ['#fff1b8', '#ffd9cf', '#d5efd2', '#d3e6fb', '#e9dcf8', '#ececef'];
 const PAPER_NAMES = ['Yellow', 'Pink', 'Green', 'Blue', 'Purple', 'White'];
 const WALLS = { red: 'Sunset', sea: 'Sea', forest: 'Forest', night: 'Night', stone: 'Stone', gold: 'Gold' };
-const FOLDERS = { '': ['Inbox', 'in:inbox'], unread: ['Unread', 'in:inbox is:unread'], star: ['Starred', 'is:starred'], sent: ['Sent', 'in:sent'], files: ['With files', 'has:attachment'], drafts: ['Drafts', ''] };
 const FILES = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', txt: 'text/plain', csv: 'text/csv', rtf: 'application/rtf', ics: 'text/calendar', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 const CITIES = [['Jerusalem', 'Asia/Jerusalem'], ['London', 'Europe/London'], ['Antwerp', 'Europe/Brussels'], ['New York', 'America/New_York'], ['Chicago', 'America/Chicago'], ['Denver', 'America/Denver'], ['Los Angeles', 'America/Los_Angeles'], ['Montreal', 'America/Toronto'], ['Mexico City', 'America/Mexico_City'], ['Buenos Aires', 'America/Argentina/Buenos_Aires'], ['Sao Paulo', 'America/Sao_Paulo'], ['Paris', 'Europe/Paris'], ['Zurich', 'Europe/Zurich'], ['Vienna', 'Europe/Vienna'], ['Kyiv', 'Europe/Kyiv'], ['Johannesburg', 'Africa/Johannesburg'], ['Dubai', 'Asia/Dubai'], ['Mumbai', 'Asia/Kolkata'], ['Hong Kong', 'Asia/Hong_Kong'], ['Tokyo', 'Asia/Tokyo'], ['Melbourne', 'Australia/Melbourne']];
 
@@ -45,7 +42,7 @@ const savePrefs = async (store, more) => store.set('ph-set', { ...((await store.
 // ---------- what a form does ----------
 const phoneNum = (v) => String(v || '').replace(/[^\d+]/g, '').slice(0, 16);
 function person(p, u) {
-  const c = { n: u.line(p.n, 50), ph: phoneNum(p.ph), e: u.line(p.e, 120), p2: phoneNum(p.p2), a: u.line(p.a2 || '', 120), o: u.line(p.o, 160), g: u.line(p.g, 24), ...(p.fav === '1' ? { fav: 1 } : {}) };
+  const c = { n: u.line(p.n, 50), ph: phoneNum(p.ph), e: u.line(p.e, 120), p2: phoneNum(p.p2), a: u.line(p.a2 || '', 120), o: u.line(p.o, 160), g: u.line(p.g, 24), b: u.day(p.b), ...(p.fav === '1' ? { fav: 1 } : {}) };
   if (!c.n) return { bad: 'Please type a name.' };
   if (c.e && !EMAIL.test(c.e)) return { bad: 'That email address does not look right.' };
   for (const x of [c.ph, c.p2]) if (x && x.replace(/\D/g, '').length < 7) return { bad: 'That phone number does not look right.' };
@@ -54,13 +51,21 @@ function person(p, u) {
   for (const k of Object.keys(c)) if (!c[k]) delete c[k];
   return { c: { ph: '', e: '', ...c } };
 }
-function letter(p, u) {
-  const re = MSGID.test(String(p.re || '')) ? String(p.re) : '', fw = !re && MSGID.test(String(p.fw || '')) ? String(p.fw) : '';
-  const m = { re, fw, to: u.line(p.to, 120), subject: u.line(p.subject, 150), text: u.para(p.text, re ? 2000 : 8000) };
-  if (!re && !EMAIL.test(m.to)) m.bad = 'That email address does not look right.';
-  else if (!fw && !m.text) m.bad = 'Please type your email first.';
-  return m;
+// Plans as a file other calendars can open.
+function ics(list) {
+  const t = (x) => String(x || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1'), z = (d) => d.replace(/-/g, '');
+  const F = { day: 'DAILY', week: 'WEEKLY', month: 'MONTHLY', year: 'YEARLY' };
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dialjet//My phone//EN', ...list.filter((e) => e.d && e.t).flatMap((e) => ['BEGIN:VEVENT', `UID:${e.id}@dialjet`, `DTSTAMP:${z(e.d)}T000000Z`, e.h ? `DTSTART:${z(e.d)}T${e.h.replace(':', '')}00` : `DTSTART;VALUE=DATE:${z(e.d)}`, ...(e.h && e.e ? [`DTEND:${z(e.d)}T${e.e.replace(':', '')}00`] : []), `SUMMARY:${t(e.t)}`, ...(e.l ? [`LOCATION:${t(e.l)}`] : []), ...(e.n ? [`DESCRIPTION:${t(e.n)}`] : []), ...(F[e.r] ? [`RRULE:FREQ=${F[e.r]}${e.u ? `;UNTIL=${z(e.u)}` : ''}`] : []), 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
 }
+// What the weather means for going out today.
+function tips(w, now) {
+  const h = w.hours.slice(0, 12), out = [], temps = h.map((x) => x.temp).filter(Number.isFinite), wet = h.find((x) => x.rain >= 50), snow = h.some((x) => /snow|sleet|freezing/i.test(x.text));
+  if (snow) out.push('Snow or ice may be on the roads.'); else if (wet) out.push('Take an umbrella today.');
+  if (temps.length && Math.min(...temps) <= 32) out.push('It goes below freezing. Dress warm.'); else if (temps.length && Math.max(...temps) >= 90) out.push('It will be very hot. Drink water.');
+  if (now && /\b([3-9]\d) mph/.test(now.wind || '')) out.push('It is very windy.');
+  return out;
+}
+const line2 = (head, r) => `${head}\n${r.duration}, ${r.distance}\n${r.steps.map((x, i) => `${i + 1}. ${typeof x === 'string' ? x : x.text || ''}`).join('\n')}`.slice(0, 3000);
 const ACTS = {
   async phset(p, u) {
     const s = {};
@@ -83,7 +88,7 @@ const ACTS = {
     if (!was && l.length >= 100) return FULL;
     const id = was ? was.id : u.newId(), c = Number(p.c), pin = p.pin === '1';
     await u.store.set('ph-note-' + id, { t: text });
-    return (await u.put(u.store, 'ph-notes', [{ id, t: u.line(text, 90), at: u.now(), ...(c > 0 && c < PAPER.length ? { c } : {}), ...(pin ? { pin: 1 } : {}) }, ...l.filter((x) => x.id !== id)])) ? 'Saved.' : FULL;
+    return (await u.put(u.store, 'ph-notes', [{ id, t: u.line(text, 90), at: u.now(), ...(c > 0 && c < PAPER.length ? { c } : {}), ...(pin ? { pin: 1 } : {}), ...(u.line(p.g, 24) ? { g: u.line(p.g, 24) } : {}) }, ...l.filter((x) => x.id !== id)])) ? 'Saved.' : FULL;
   },
   async phnotedel(p, u) { if (!u.okId(p.id)) return 'Already deleted.'; await u.store.del('ph-note-' + p.id); return u.del('ph-notes'); },
   // To do
@@ -92,20 +97,29 @@ const ACTS = {
     if (!t) return 'Please type something first.';
     if (hasCard(t)) return NO_CARD;
     const l = await u.rows(u.store, 'ph-todo'), was = l.find((x) => x.id === p.id);
-    const x = { ...(was || { id: u.newId() }), t, due: u.day(p.due), hi: p.hi === '1' ? 1 : 0 };
-    if (!x.due) delete x.due; if (!x.hi) delete x.hi;
+    const x = { ...(was || { id: u.newId() }), t, due: u.day(p.due), hi: p.hi === '1' ? 1 : 0, n: u.para(p.n, 400), g: u.line(p.g, 24), r: ['day', 'week', 'month'].includes(p.r) ? p.r : '' };
+    if (hasCard(x.n)) return NO_CARD;
+    if (x.r && !x.due) x.due = u.today;
+    for (const k of ['due', 'hi', 'n', 'g', 'r']) if (!x[k]) delete x[k];
     return (await u.put(u.store, 'ph-todo', was ? l.map((y) => (y === was ? x : y)) : [...l, x])) ? (was ? 'Saved.' : 'Added.') : FULL;
   },
-  async phtododone(p, u) { const l = await u.rows(u.store, 'ph-todo'); const x = l.find((i) => i.id === p.id); if (!x) return 'Already deleted.'; x.done = !x.done; await u.store.set('ph-todo', l); return ''; },
+  async phtododone(p, u) { const l = await u.rows(u.store, 'ph-todo'); const x = l.find((i) => i.id === p.id); if (!x) return 'Already deleted.'; 
+    // Something that repeats moves to its next day instead of being done.
+    if (x.r && !x.done) {
+      const from = x.due || u.today, y = { d: from, r: x.r }; let k = plus(from > u.today ? from : u.today, 1);
+      for (let i = 0; i < 62 && !R.rings(y, k); i++) k = plus(k, 1);
+      x.due = k; await u.store.set('ph-todo', l); return `Saved as done. It comes back on ${new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' })}.`;
+    }
+    x.done = !x.done; await u.store.set('ph-todo', l); return ''; },
   phtododel: (p, u) => u.del('ph-todo'),
   async phtodoclear(p, u) { await u.store.set('ph-todo', (await u.rows(u.store, 'ph-todo')).filter((x) => !x.done)); return 'Cleared.'; },
   // Calendar
   async phevent(p, u) {
     const l = await u.rows(u.store, 'ph-cal'), was = l.find((x) => x.id === p.id);
-    const x = { id: was ? was.id : u.newId(), d: u.day(p.d), h: okH(p.h), t: u.line(p.t, 100), e: okH(p.h) && okH(p.e) > p.h ? p.e : '', l: u.line(p.l, 100), n: u.para(p.n, 400), r: ['day', 'week', 'month', 'year'].includes(p.r) ? p.r : '', c: Number(p.c) > 0 && Number(p.c) < COLORS.length ? Number(p.c) : 0 };
+    const x = { id: was ? was.id : u.newId(), d: u.day(p.d), h: okH(p.h), t: u.line(p.t, 100), e: okH(p.h) && okH(p.e) > p.h ? p.e : '', l: u.line(p.l, 100), n: u.para(p.n, 400), r: ['day', 'week', 'month', 'year'].includes(p.r) ? p.r : '', u: p.r && u.day(p.u) >= u.day(p.d) ? u.day(p.u) : '', c: Number(p.c) > 0 && Number(p.c) < COLORS.length ? Number(p.c) : 0 };
     if (!x.d || !x.t) return 'Please choose a day and type what it is.';
     if ([x.t, x.l, x.n].some(hasCard)) return NO_CARD;
-    for (const k of ['e', 'l', 'n', 'r', 'c']) if (!x[k]) delete x[k];
+    for (const k of ['e', 'l', 'n', 'r', 'u', 'c']) if (!x[k]) delete x[k];
     if (!(await u.put(u.store, 'ph-cal', was ? l.map((y) => (y === was ? x : y)) : [...l, x]))) return FULL;
     await R.touch(u.store);
     return was ? 'Saved.' : 'Added.';
@@ -145,6 +159,8 @@ const ACTS = {
     return `Added ${n} ${n === 1 ? 'contact' : 'contacts'}.${skip ? ` ${skip} skipped (already here, or not complete).` : ''}${full ? ' ' + FULL : ''}`;
   },
   // Maps
+  phtrips: async (p, u) => { await u.store.set('ph-trips', []); return 'Cleared.'; },
+  phroutenote: (p, u) => ACTS.phnote({ text: p.text }, u).then((r) => (r === 'Saved.' ? 'Saved. It is in Notes.' : r)),
   async phplace(p, u) {
     const n = u.line(p.n, 60), a = u.line(p.addr, 160);
     if (!n || !a) return 'Please type a name and an address.';
@@ -154,40 +170,6 @@ const ACTS = {
   },
   phplacedel: (p, u) => u.del('ph-places'),
   phroute: async () => '', phnear: async () => '',
-  // Email
-  async phreview(p, u) {
-    if (!p.draft) return ''; // the "Check it" screen, drawn below
-    const m = letter(p, u);
-    if (!m.text) return 'Please type your email first.';
-    if (hasCard(m.text)) return NO_CARD;
-    const l = await u.rows(u.store, 'ph-drafts');
-    return (await u.put(u.store, 'ph-drafts', [{ id: u.okId(p.dr) ? p.dr : u.newId(), to: m.to, subject: m.subject, text: m.text.slice(0, 4000), at: u.now() }, ...l.filter((x) => x.id !== p.dr)].slice(0, 12))) ? 'Draft saved.' : FULL;
-  },
-  phdraftdel: (p, u) => u.del('ph-drafts'),
-  async phsend(p, u) {
-    // Sent only from the "Check it" screen, and only once: the screen's
-    // own number is remembered, so a reload never sends it twice.
-    const mail = u.ctx.mail;
-    if (!mail || (!mail.send && !mail.reply)) return 'Email cannot be sent yet. Connect it on the Connections page.';
-    const m = letter(p, u);
-    if (m.bad) return m.bad;
-    if (m.fw && !mail.forward) return 'Forwarding is not set up yet.';
-    if (!u.okId(p.n)) return 'Please check the email again before sending.';
-    const sent = await u.store.get('ph-sent').catch(() => null);
-    const seen = Array.isArray(sent) ? sent : [];
-    if (seen.includes(p.n)) return 'That email was already sent.';
-    await u.store.set('ph-sent', [p.n, ...seen].slice(0, 30));
-    try {
-      if (m.re) await mail.reply(m.re, m.text); else if (m.fw) await mail.forward(m.fw, m.to); else await mail.send(m.to, m.subject, m.text);
-    } catch (e) {
-      u.log('phone-mail', { ok: false, kind: e.kind || 'error' });
-      // No clear answer: it may have gone out, so it is not offered again.
-      return 'Email did not confirm that it was sent. Look in your Sent mail before trying again.';
-    }
-    u.log('phone-mail', { ok: true });
-    if (u.okId(p.dr)) await u.store.set('ph-drafts', (await u.rows(u.store, 'ph-drafts')).filter((x) => x.id !== p.dr));
-    return 'Your email was sent.';
-  },
 };
 
 // ---------- the screens ----------
@@ -200,74 +182,25 @@ const sky = (t) => (/thunder/i.test(t) ? 'thunderstorm' : /snow|sleet|flurr|ice|
 const skyAt = (t, day) => { const i = sky(t); return !day && (i === 'sunny' || i === 'partly_cloudy_day') ? 'bedtime' : i; };
 
 const VIEWS = {
-  async mail(p, u) {
-    const { ctx, to, f, hid } = u, mail = ctx.mail;
-    if (!mail) return { body: UI.empty('mail', 'Your email is not connected yet.', `<p><a class="btn" href="${u.base}/shop?p=connect">Connect email</a></p>`) };
-    const drafts = await u.rows(u.store, 'ph-drafts');
-    const fields = (m) => (m.re ? hid({ re: m.re, to: m.to }) + `<p>Reply to <b>${esc(m.to)}</b></p>` : `<label class="f">To <input name="to" type="email" required maxlength="120" list="phto" value="${esc(m.to)}"></label>${m.fw ? hid({ fw: m.fw }) : `<label class="f">Subject <input name="subject" maxlength="150" value="${esc(m.subject)}"></label>`}`) + (m.fw ? '<p class="muted">The email goes out as it is, with its files.</p>' : `<label class="f">Your email <textarea name="text" rows="9" required maxlength="${m.re ? 2000 : 8000}">${esc(m.text)}</textarea></label>`) + (m.dr ? hid({ dr: m.dr }) : '');
-    const write = async (m) => {
-      const ppl = await u.rows(u.store, 'ph-people'), book = await u.store.get('book').catch(() => null);
-      const l = [...ppl.map((y) => [y.n, y.e]), ...(Array.isArray(book) ? book : []).map((y) => [y && y.name, y && y.email])].filter(([, e]) => e);
-      return f('phreview', `${fields(m)}<datalist id="phto">${l.map(([n, e]) => `<option value="${esc(e)}">${esc(n)}</option>`).join('')}</datalist><p class="row"><button>${icon('send')} Check it before sending</button>${m.re || m.fw ? '' : '<button class="ghost" name="draft" value="1" formnovalidate>Save as a draft</button>'}</p>`);
-    };
-    const sig = u.set.sig ? '\n\n' + u.set.sig : '';
-    if (p.a === 'phreview' && !p.draft) {
-      const m = letter(p, u); m.dr = u.okId(p.dr) ? p.dr : '';
-      return { back: '&v=mail', title: m.bad ? 'Write an email' : 'Check it', body: m.bad ? `<p class="warn">${esc(m.bad)}</p>${await write(m)}` : `<div class="pcard"><p><b>To:</b> ${esc(m.to)}</p>${m.re || m.fw ? '' : `<p><b>Subject:</b> ${esc(m.subject || 'none')}</p>`}<div class="phtext">${m.fw ? 'Forwards the email you were reading.' : esc(m.text)}</div></div>${f('phsend', `${hid({ re: m.re, fw: m.fw, to: m.to, subject: m.subject, text: m.text, dr: m.dr, n: u.newId() })}<button class="big">${icon('send')} Send it now</button>`)}<details><summary>Change it</summary>${await write(m)}</details>` };
-    }
-    if (p.v === 'new') {
-      const d = u.okId(p.dr) && drafts.find((x) => x.id === p.dr);
-      const n = u.okId(p.note) && !d ? await u.store.get('ph-note-' + p.note).catch(() => null) : null;
-      return { back: '&v=mail', title: 'Write an email', body: await write(d ? { ...d, re: '', dr: d.id } : { re: '', to: EMAIL.test(String(p.to || '')) ? p.to : '', subject: '', text: (n ? n.t : '') + sig }) };
-    }
-    if (MSGID.test(String(p.i || '')) && !p.a) {
-      let m; try { m = await mail.get(p.i); } catch { return { back: '&v=mail', body: '<p>This email could not be opened right now. Please try again.</p>' }; }
-      if (p.fw === '1' && mail.forward && !m.hidden) return { back: '&v=mail&i=' + p.i, title: 'Forward', body: `<div class="pcard"><b>${esc(m.subject)}</b></div>${await write({ re: '', fw: p.i, to: '', subject: '', text: '' })}` };
-      if (/^\d{1,2}$/.test(String(p.n || '')) && mail.attachment && !m.hidden && m.attachments[+p.n]) {
-        const name = String(m.attachments[+p.n]), ext = (/\.([a-z0-9]{2,5})$/i.exec(name) || [])[1];
-        let out = '<p>Pictures, videos and programs are not opened here.</p>';
-        if (ext && Object.prototype.hasOwnProperty.call(FILES, low(ext))) {
-          const a = await mail.attachment(p.i, +p.n).catch(() => null);
-          out = !a ? '<p>That file could not be opened right now. Please try again.</p>' : a.big || !a.data || a.data.length > 2800000 ? '<p>That file is too big to open here. Open it in your Gmail.</p>' : `<p><a class="btn big" download="${esc(name.replace(/[^\w .()-]/g, '_').slice(-80))}" href="data:${FILES[low(ext)]};base64,${a.data.replace(/[^A-Za-z0-9+/=]/g, '')}">${icon('download')} Save the file</a></p><p class="muted">Open a file only if you know who sent it.</p>`;
-        }
-        return { back: '&v=mail&i=' + p.i, title: 'File', body: `${UI.empty('attach_file', esc(name))}${out}` };
-      }
-      const re = { re: p.i, to: m.fromAddr || m.from, subject: '', text: '' };
-      const quick = (t) => f('phreview', `${hid({ re: re.re, to: re.to, text: t })}<button class="ghost small">${t}</button>`, 'inline');
-      const known = (await u.rows(u.store, 'ph-people')).some((c) => low(c.e) === low(m.fromAddr));
-      return { back: '&v=mail', title: 'Email', head: UI.printBtn('<span class="vh">Print</span>'), body: `<h3>${esc(m.subject)}</h3><div class="prow">${ava(m.from)}<span class="g"><b>${esc(m.from)}</b><span class="muted">${esc(m.fromAddr || '')}${m.date ? '<br>' + esc(u.when(m.date)) : ''}</span></span></div>${m.attachments.length ? `<ul class="phlist">${m.attachments.map((n, i) => `<li>${mail.attachment ? to(`&v=mail&i=${p.i}&n=${i}`, `${icon('attach_file')}<span class="g">${esc(n)}</span>`, 'prow') : `<div>${esc(n)}</div>`}</li>`).join('')}</ul>` : ''}<div class="phtext">${esc(m.text)}</div>${m.hidden || !mail.reply ? '' : `<p class="row">${['Thank you.', 'Got it.', 'I will call you.'].map(quick).join('')}</p><details><summary><b>Reply</b></summary>${await write({ ...re, text: sig })}</details>${mail.forward ? `<p class="row">${to(`&v=mail&i=${p.i}&fw=1`, `${icon('forward')} Forward`, 'btn out')}${!known && EMAIL.test(m.fromAddr || '') ? to(`&v=people&s=edit&n=${encodeURIComponent(m.from)}&e=${encodeURIComponent(m.fromAddr)}`, `${icon('person_add')} Save sender`, 'btn out') : ''}</p>` : ''}`}` };
-    }
-    const box = Object.prototype.hasOwnProperty.call(FOLDERS, u.s) ? u.s : '', q = u.line(p.q, 80).replace(/[{}()<>"\\]/g, ' ').trim();
-    const top = `<form method="get" action="${u.base}/shop" class="psrch" role="search">${hid({ p: 'apps', v: 'mail' })}<input name="q" type="search" maxlength="80" value="${esc(q)}" placeholder="Search all your email" aria-label="Search all your email"><button aria-label="Search">${icon('search')}</button></form>${UI.chips(to, Object.entries(FOLDERS).map(([k, [n]]) => ['&v=mail' + (k ? '&s=' + k : ''), k === 'drafts' && drafts.length ? `${n} (${drafts.length})` : n]), q ? '-' : '&v=mail' + (box ? '&s=' + box : ''))}`;
-    const fb = mail.send ? ['&v=new', 'Write', 'edit'] : null;
-    if (box === 'drafts' && !q) return { fab: fb, body: top + (drafts.length ? `<ul class="phlist">${drafts.map((d) => `<li><div class="prow">${to('&v=new&dr=' + d.id, `<span class="g"><b>${esc(d.subject || 'No subject')}</b><span class="muted">${esc(d.to || 'To nobody yet')}, ${esc(ago(d.at, u))}</span></span>`, 'prow g')}${u.x('phdraftdel', d.id, 'this draft')}</div></li>`).join('')}</ul>` : UI.empty('drafts', 'No drafts.')) };
-    try {
-      const { ids, more } = await mail.list(q || FOLDERS[box][1]);
-      const pg = Math.max(0, Math.min(9, parseInt(p.pg, 10) || 0));
-      const got = await Promise.all(ids.slice(pg * MAIL_SHOW, (pg + 1) * MAIL_SHOW).map((id) => mail.get(id).then((m) => ({ ...m, id }), () => null)));
-      const ok = got.filter(Boolean);
-      const link = (n) => `&v=mail${box ? '&s=' + box : ''}${q ? '&q=' + encodeURIComponent(q) : ''}&pg=${n}`;
-      return { fab: fb, body: `${top}<ul class="phlist mail">${ok.map((m) => `<li${m.unread ? ' class="new"' : ''}>${to('&v=mail&i=' + m.id, `${ava(m.from)}<span class="g"><b>${m.unread ? '<span class="vh">New: </span>' : ''}${esc(m.from)}</b><span class="sub">${esc(m.subject)}</span><span class="muted">${esc(String(m.text || '').replace(/\s+/g, ' ').slice(0, 90))}</span></span><span class="end muted">${m.date ? esc(ago(m.date, u)) : ''}${m.attachments.length ? '<br>' + icon('attach_file') + '<span class="vh">Has a file</span>' : ''}</span>`, 'prow')}</li>`).join('')}</ul>${ok.length < got.length ? '<p class="muted">Some emails were slow to load. Reload to try again.</p>' : ''}${got.length ? '' : UI.empty('inbox', q ? 'Nothing was found.' : 'No emails here.')}<p class="row">${pg ? to(link(pg - 1), 'Newer', 'btn out') : ''}${ids.length > (pg + 1) * MAIL_SHOW && pg < 9 ? to(link(pg + 1), 'Older', 'btn out') : ''}</p>${more && pg === 9 ? '<p class="muted">Older emails can be found with Search.</p>' : ''}` };
-    } catch { return { fab: fb, body: top + '<p>Email was slow to answer. Please try again in a minute.</p>' }; }
-  },
-
   async people(p, u) {
     const { to, f, hid } = u;
     const l = (await u.rows(u.store, 'ph-people')).sort((a, b) => a.n.localeCompare(b.n));
     const one = u.okId(p.i || p.id) && p.a !== 'phpersondel' ? l.find((c) => c.id === (p.i || p.id)) : null;
     if (u.s === 'edit' && (!p.a || u.bad)) {
-      const c = u.bad ? { ...p, a: p.a2, id: u.okId(p.id) ? p.id : '' } : one || { n: u.line(p.n, 50), e: EMAIL.test(p.e || '') ? p.e : '' };
-      return { back: '&v=people' + (one ? '&i=' + one.id : ''), title: one ? 'Change contact' : 'New contact', body: `${f('phperson', `${hid({ s: 'edit', ...(c.id ? { id: c.id } : {}) })}<label class="f">Name <input name="n" required maxlength="50" value="${esc(c.n)}"></label><label class="f">Phone number <input name="ph" type="tel" maxlength="25" value="${esc(c.ph)}"></label><label class="f">Second phone number <input name="p2" type="tel" maxlength="25" value="${esc(c.p2)}"></label><label class="f">Email <input name="e" type="email" maxlength="120" value="${esc(c.e)}"></label><label class="f">Address <input name="a2" maxlength="120" value="${esc(c.a)}"></label><label class="f">Group <input name="g" maxlength="24" list="phgr" value="${esc(c.g)}" placeholder="Family"></label><datalist id="phgr">${[...new Set(['Family', 'Shul', 'School', 'Work', ...l.map((x) => x.g).filter(Boolean)])].map((g) => `<option value="${esc(g)}">`).join('')}</datalist><label class="f">Notes <input name="o" maxlength="160" value="${esc(c.o)}"></label>${chk('fav', c.fav, 'Show under Favorites')}<button>Save</button>`)}` };
+      const c = u.bad ? { ...p, a: p.a2, id: u.okId(p.id) ? p.id : '' } : one || { n: u.line(p.n, 50), e: EMAIL.test(p.e || '') ? p.e : '', ph: u.line(p.ph, 25), a: u.line(p.ad, 160) };
+      return { back: '&v=people' + (one ? '&i=' + one.id : ''), title: one ? 'Change contact' : 'New contact', body: `${f('phperson', `${hid({ s: 'edit', ...(c.id ? { id: c.id } : {}) })}<label class="f">Name <input name="n" required maxlength="50" value="${esc(c.n)}"></label><label class="f">Phone number <input name="ph" type="tel" maxlength="25" value="${esc(c.ph)}"></label><label class="f">Second phone number <input name="p2" type="tel" maxlength="25" value="${esc(c.p2)}"></label><label class="f">Email <input name="e" type="email" maxlength="120" value="${esc(c.e)}"></label><label class="f">Address <input name="a2" maxlength="120" value="${esc(c.a)}"></label><label class="f">Group <input name="g" maxlength="24" list="phgr" value="${esc(c.g)}" placeholder="Family"></label><datalist id="phgr">${[...new Set(['Family', 'Shul', 'School', 'Work', ...l.map((x) => x.g).filter(Boolean)])].map((g) => `<option value="${esc(g)}">`).join('')}</datalist><label class="f">Birthday (optional) <input name="b" type="date" min="1900-01-01" max="${u.today}" value="${esc(u.day(c.b))}"></label><label class="f">Notes <input name="o" maxlength="160" value="${esc(c.o)}"></label>${chk('fav', c.fav, 'Show under Favorites')}<button>Save</button>`)}` };
     }
     if (u.s === 'import' && !(p.a && !u.bad)) return { back: '&v=people', title: 'Bring in contacts', body: `<p>From another phone, computer or program, save the contacts as a file (a vCard or CSV). Open the file, copy everything and paste it here. Or type one person on each line, like this:</p><p class="phtext pcard">Moshe Levy, 732 555 0100, moshe@example.com</p>${f('phimport', `${hid({ s: 'import' })}<label class="f">Choose the file <input type="file" accept=".vcf,.csv,.txt" data-into="phimp"></label><label class="f">Or paste them <textarea name="text" id="phimp" rows="8" required maxlength="60000"></textarea></label><button>Bring them in</button>`)}` };
     if (one) {
-      return { back: '&v=people', title: one.n, head: to('&v=people&s=edit&i=' + one.id, icon('edit') + '<span class="vh">Change</span>'), body: `<div class="pnow">${ava(one.n, 'xl')}<h3>${esc(one.n)}</h3>${one.g ? `<span class="pbest">${esc(one.g)}</span>` : ''}</div><div class="pact">${one.e ? to('&v=new&to=' + encodeURIComponent(one.e), icon('mail') + 'Email') : ''}${one.a ? to('&v=maps&dest=' + encodeURIComponent(one.a), icon('directions_car') + 'Directions') : ''}${f('phfav', `${hid({ i: one.id, id: one.id })}<button>${icon('star')}${one.fav ? 'Take off favorites' : 'Favorite'}</button>`)}${to('&v=rem&s=new&t=' + encodeURIComponent('Call ' + one.n), icon('notifications') + 'Remind me to call')}</div>
-<div class="pcard">${[one.ph, one.p2].filter(Boolean).map((n) => `<p><span class="muted">Phone</span><br><a href="tel:${esc(n)}"><b>${esc(tel(n))}</b></a></p>`).join('')}${one.e ? `<p><span class="muted">Email</span><br>${esc(one.e)}</p>` : ''}${one.a ? `<p><span class="muted">Address</span><br>${esc(one.a)}</p>` : ''}${one.o ? `<p><span class="muted">Notes</span><br>${esc(one.o)}</p>` : ''}</div>
+      return { back: '&v=people', title: one.n, head: to('&v=people&s=edit&i=' + one.id, icon('edit') + '<span class="vh">Change</span>'), body: `<div class="pnow">${ava(one.n, 'xl')}<h3>${esc(one.n)}</h3>${one.g ? `<span class="pbest">${esc(one.g)}</span>` : ''}</div><div class="pact">${one.e ? to('&v=new&to=' + encodeURIComponent(one.e), icon('mail') + 'Email') : ''}${one.a ? to('&v=maps&dest=' + encodeURIComponent(one.a), icon('directions_car') + 'Directions') : ''}${f('phfav', `${hid({ i: one.id, id: one.id })}<button>${icon('star')}${one.fav ? 'Take off favorites' : 'Favorite'}</button>`)}${to('&v=rem&s=new&t=' + encodeURIComponent('Call ' + one.n), icon('notifications') + 'Remind me to call')}${u.day(one.b) ? f('phday', `${hid({ n: one.n, d: one.b, kind: 'b', c: 'h', i: one.id })}<button>${icon('cake')}Add to Birthdays</button>`) : ''}</div>
+<div class="pcard">${[one.ph, one.p2].filter(Boolean).map((n) => `<p><span class="muted">Phone</span><br><a href="tel:${esc(n)}"><b>${esc(tel(n))}</b></a></p>`).join('')}${one.e ? `<p><span class="muted">Email</span><br>${esc(one.e)}</p>` : ''}${one.a ? `<p><span class="muted">Address</span><br>${esc(one.a)}</p>` : ''}${u.day(one.b) ? `<p><span class="muted">Birthday</span><br>${esc(u.nice(one.b))}, ${one.b.slice(0, 4)}</p>` : ''}${one.o ? `<p><span class="muted">Notes</span><br>${esc(one.o)}</p>` : ''}</div>
 <details><summary>Share as a QR code</summary>${UI.qrSvg(vcard({ ...one, o: '' }).slice(0, 600), 'QR code of this contact')}<p class="muted">A smartphone can scan this from your screen.</p></details><p>${UI.file('contact.vcf', 'text/vcard', vcard(one), 'Save as a contact file')}</p>${u.x('phpersondel', one.id, one.n)}` };
     }
     const g = u.line(p.g, 24), show = p.a ? l : l.filter((c) => !g || c.g === g), groups = [...new Set(l.map((c) => c.g).filter(Boolean))].sort();
+    const mails = g ? show.filter((c) => c.e).slice(0, 10).map((c) => c.e) : [], seen = {}, twice = [];
+    for (const c of l) { const k = low(c.n); if (seen[k]) twice.push(c.n); seen[k] = 1; }
     let ch = '';
-    return { fab: ['&v=people&s=edit', 'Add', 'person_add'], head: to('&v=people&s=import', icon('upload') + '<span class="vh">Bring in many contacts</span>'), body: `<div class="psrch"><input type="search" data-find="phpeople" autocomplete="off" placeholder="Search ${l.length} contacts" aria-label="Search contacts"></div>${groups.length ? UI.chips(to, [['&v=people', 'All'], ...groups.map((x) => ['&v=people&g=' + encodeURIComponent(x), x])], '&v=people' + (g ? '&g=' + encodeURIComponent(g) : '')) : ''}${!g && l.some((c) => c.fav) ? `<div class="pfav">${l.filter((c) => c.fav).map((c) => to('&v=people&i=' + c.id, `${ava(c.n)}<span>${esc(c.n.split(' ')[0])}</span>`)).join('')}</div>` : ''}<ul class="phlist" id="phpeople">${show.map((c) => { const a = (UI.initials(c.n)[0] || '#'); const h = a !== ch ? `<h3 class="psec">${esc(a)}</h3>` : ''; ch = a; return `<li data-name="${esc(low([c.n, c.ph, c.p2, c.e, c.g, tel(c.ph)].join(' ')))}">${h}${to('&v=people&i=' + c.id, `${ava(c.n)}<span class="g"><b>${esc(c.n)}</b><span class="muted">${esc(c.ph ? tel(c.ph) : c.e || '')}</span></span>`, 'prow')}</li>`; }).join('')}</ul><p class="muted" id="phpeople-none"${l.length ? ' hidden' : ''}>No contacts here.</p>${l.length ? `<p>${UI.file('contacts.vcf', 'text/vcard', l.map(vcard).join('\r\n'), 'Save all to a file')}</p>` : ''}` };
+    return { fab: ['&v=people&s=edit', 'Add', 'person_add'], head: to('&v=people&s=import', icon('upload') + '<span class="vh">Bring in many contacts</span>'), body: `<div class="psrch"><input type="search" data-find="phpeople" autocomplete="off" placeholder="Search ${l.length === 1 ? 'your contacts' : l.length + ' contacts'}" aria-label="Search contacts"></div>${groups.length ? UI.chips(to, [['&v=people', 'All'], ...groups.map((x) => ['&v=people&g=' + encodeURIComponent(x), x])], '&v=people' + (g ? '&g=' + encodeURIComponent(g) : '')) : ''}${!g && l.some((c) => c.fav) ? `<div class="pfav">${l.filter((c) => c.fav).map((c) => to('&v=people&i=' + c.id, `${ava(c.n)}<span>${esc(c.n.split(' ')[0])}</span>`)).join('')}</div>` : ''}${mails.length > 1 ? `<p>${to('&v=new&to=' + encodeURIComponent(mails.join(',')), `${icon('mail')} Email all ${mails.length} of them`, 'btn out')}</p>` : ''}${!g && twice.length ? `<p class="phnote">Saved more than once: ${esc([...new Set(twice)].slice(0, 5).join(', '))}. Open one and delete it if you do not need it.</p>` : ''}<ul class="phlist" id="phpeople">${show.map((c) => { const a = (UI.initials(c.n)[0] || '#'); const h = a !== ch ? `<h3 class="psec">${esc(a)}</h3>` : ''; ch = a; return `<li data-name="${esc(low([c.n, c.ph, c.p2, c.e, c.g, tel(c.ph)].join(' ')))}">${h}${to('&v=people&i=' + c.id, `${ava(c.n)}<span class="g"><b>${esc(c.n)}</b><span class="muted">${esc(c.ph ? tel(c.ph) : c.e || '')}</span></span>`, 'prow')}</li>`; }).join('')}</ul><p class="muted" id="phpeople-none"${l.length ? ' hidden' : ''}>No contacts here.</p>${l.length ? `<p>${UI.file('contacts.vcf', 'text/vcard', l.map(vcard).join('\r\n'), 'Save all to a file')}</p>` : ''}` };
   },
 
   async cal(p, u) {
@@ -281,13 +214,13 @@ const VIEWS = {
     const one = u.okId(p.i) ? all.find((e) => e.id === p.i) : null;
     const REP = [['', 'Does not repeat'], ['day', 'Every day'], ['week', 'Every week'], ['month', 'Every month'], ['year', 'Every year']];
     if (u.s === 'edit' && (!p.a || u.bad)) {
-      const e = u.bad ? { ...p, id: u.okId(p.id) ? p.id : '', c: +p.c } : one || { d };
-      return { back: `&v=cal&d=${u.day(e.d) || d}`, title: e.id ? 'Change plan' : 'New plan', body: `${f('phevent', `${hid({ s: 'edit', ...(e.id ? { id: e.id } : {}) })}<label class="f">What <input name="t" required maxlength="100" value="${esc(e.t)}" placeholder="Dentist"></label><label class="f">Day <input name="d" type="date" required value="${esc(u.day(e.d) || d)}"></label><div class="two"><label class="f">Starts <input name="h" type="time" value="${esc(okH(e.h))}"></label><label class="f">Ends <input name="e" type="time" value="${esc(okH(e.e))}"></label></div><p class="muted">Leave the times empty for a whole day.</p><label class="f">Where <input name="l" maxlength="100" value="${esc(e.l)}"></label><label class="f">Repeat <select name="r">${opt(REP, e.r)}</select></label>${pick('c', COLORS, COLOR_NAMES, e.c, 'Color')}<label class="f">Notes <textarea name="n" rows="3" maxlength="400">${esc(e.n)}</textarea></label><button>Save</button>`)}` };
+      const e = u.bad ? { ...p, id: u.okId(p.id) ? p.id : '', c: +p.c } : one || (u.okId(p.cp) && all.find((x) => x.id === p.cp) ? { ...all.find((x) => x.id === p.cp), id: '', d } : { d, t: u.line(p.t, 100) });
+      return { back: `&v=cal&d=${u.day(e.d) || d}`, title: e.id ? 'Change plan' : 'New plan', body: `${f('phevent', `${hid({ s: 'edit', ...(e.id ? { id: e.id } : {}) })}<label class="f">What <input name="t" required maxlength="100" value="${esc(e.t)}" placeholder="Dentist"></label><label class="f">Day <input name="d" type="date" required value="${esc(u.day(e.d) || d)}"></label><div class="two"><label class="f">Starts <input name="h" type="time" value="${esc(okH(e.h))}"></label><label class="f">Ends <input name="e" type="time" value="${esc(okH(e.e))}"></label></div><p class="muted">Leave the times empty for a whole day.</p><label class="f">Where <input name="l" maxlength="100" value="${esc(e.l)}"></label><label class="f">Repeat <select name="r">${opt(REP, e.r)}</select></label><label class="f">Stop repeating after (optional) <input name="u" type="date" value="${esc(u.day(e.u))}"></label>${pick('c', COLORS, COLOR_NAMES, e.c, 'Color')}<label class="f">Notes <textarea name="n" rows="3" maxlength="400">${esc(e.n)}</textarea></label><button>Save</button>`)}` };
     }
     const row = (e, k) => to(`&v=cal&s=one&i=${e.id}&d=${k}`, `<b>${esc(e.t)}</b><span>${e.h ? clock12(e.h) + (e.e ? ' to ' + clock12(e.e) : '') : 'All day'}</span>${e.l ? `<span class="muted">${esc(e.l)}</span>` : ''}`, `pev" style="--c:${COLORS[e.c || 0]}`);
-    if (u.s === 'one' && one && !p.a) return { back: '&v=cal&d=' + d, title: 'Plan', head: to('&v=cal&s=edit&i=' + one.id, icon('edit') + '<span class="vh">Change</span>'), body: `<div class="phero" style="--ac:${COLORS[one.c || 0]}"><b class="n">${esc(one.t)}</b><p>${esc(u.nice(d))}<br>${one.h ? clock12(one.h) + (one.e ? ' to ' + clock12(one.e) : '') : 'All day'}</p></div><div class="pcard"><p>${icon('event_repeat')} ${esc((REP.find((x) => x[0] === (one.r || '')) || REP[0])[1])}</p>${one.l ? `<p>${icon('location_on')} ${esc(one.l)}</p>` : ''}${one.n ? `<p class="phtext">${esc(one.n)}</p>` : ''}</div>${one.l ? `<p>${to('&v=maps&dest=' + encodeURIComponent(one.l), `${icon('directions_car')} Directions`, 'btn out')}</p>` : ''}${one.r ? '<p class="muted">Deleting takes off every one of them.</p>' : ''}${u.x('pheventdel', one.id, one.t)}` };
+    if (u.s === 'one' && one && !p.a) return { back: '&v=cal&d=' + d, title: 'Plan', head: to('&v=cal&s=edit&i=' + one.id, icon('edit') + '<span class="vh">Change</span>'), body: `<div class="phero" style="--ac:${COLORS[one.c || 0]}"><b class="n">${esc(one.t)}</b><p>${esc(u.nice(d))}<br>${one.h ? clock12(one.h) + (one.e ? ' to ' + clock12(one.e) : '') : 'All day'}</p></div><div class="pcard"><p>${icon('event_repeat')} ${esc((REP.find((x) => x[0] === (one.r || '')) || REP[0])[1])}${u.day(one.u) ? `, until ${esc(u.nice(one.u))}` : ''}</p>${one.l ? `<p>${icon('location_on')} ${esc(one.l)}</p>` : ''}${one.n ? `<p class="phtext">${esc(one.n)}</p>` : ''}</div><div class="pact">${one.l ? to('&v=maps&dest=' + encodeURIComponent(one.l), icon('directions_car') + 'Directions') : ''}${to(`&v=cal&s=edit&cp=${one.id}&d=${d}`, icon('add') + 'Copy it')}${to('&v=rem&s=new&t=' + encodeURIComponent(one.t), icon('notifications') + 'Ring my phone')}</div><p>${UI.file('plan.ics', 'text/calendar', ics([{ ...one, d }]), 'Save for another calendar')}</p>${one.r ? '<p class="muted">Deleting takes off every one of them.</p>' : ''}${u.x('pheventdel', one.id, one.t)}` };
     const tab = ['cal', [['&v=cal&d=' + d, 'Month', 'calendar_month'], ['&v=cal&s=week&d=' + d, 'Week', 'calendar_today'], ['&v=cal&s=list', 'List', 'view_agenda']], u.s === 'week' ? '&v=cal&s=week&d=' + d : u.s === 'list' ? '&v=cal&s=list' : '&v=cal&d=' + d];
-    const fb = ['&v=cal&s=edit&d=' + d, 'Add', 'add'], head = to('&v=cal', icon('calendar_today') + '<span class="vh">Today</span>');
+    const fb = ['&v=cal&s=edit&d=' + d, 'Add', 'add'], head = UI.printBtn('<span class="vh">Print</span>') + to('&v=cal', icon('calendar_today') + '<span class="vh">Today</span>');
     const dayHead = (k) => `<h3>${k === u.today ? 'Today, ' : ''}${esc(u.nice(k))}</h3><p class="muted">${esc([u.jew(k).hebrew, ...hol(k).map((e) => e.render('ashkenazi'))].join(' · '))}</p>`;
     if (u.s === 'week') {
       const st = plus(d, -new Date(d + 'T00:00:00Z').getUTCDay());
@@ -296,7 +229,7 @@ const VIEWS = {
     if (u.s === 'list') {
       const q = low(u.line(p.q, 40)); const out = []; let n = 0;
       for (let i = 0; i < 366 && n < 40; i++) { const k = plus(u.today, i); const l = on(k).filter((e) => !q || low(`${e.t} ${e.l || ''} ${e.n || ''}`).includes(q)); if (l.length) { out.push(dayHead(k) + l.map((e) => row(e, k)).join('')); n += l.length; } }
-      return { tab, fab: fb, head, body: `<form method="get" action="${u.base}/shop" class="psrch">${hid({ p: 'apps', v: 'cal', s: 'list' })}<input name="q" type="search" maxlength="40" value="${esc(q)}" placeholder="Search your plans" aria-label="Search your plans"><button aria-label="Search">${icon('search')}</button></form>${out.join('') || UI.empty('calendar_month', q ? 'Nothing was found.' : 'Nothing planned for the coming year.')}` };
+      return { tab, fab: fb, head, body: `<form method="get" action="${u.base}/shop" class="psrch">${hid({ p: 'apps', v: 'cal', s: 'list' })}<input name="q" type="search" maxlength="40" value="${esc(q)}" placeholder="Search your plans" aria-label="Search your plans"><button aria-label="Search">${icon('search')}</button></form>${out.join('') || UI.empty('calendar_month', q ? 'Nothing was found.' : 'Nothing planned for the coming year.')}${all.length ? `<p>${UI.file('calendar.ics', 'text/calendar', ics(all), 'Save all my plans to a file')}</p>` : ''}` };
     }
     const start = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), len = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const mon = (n) => new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10);
@@ -336,6 +269,7 @@ const VIEWS = {
       }
       return { tab, body: `${f('phnear', `<input name="q" type="search" required maxlength="60" value="${esc(q)}" placeholder="What are you looking for?" aria-label="What are you looking for?"><button aria-label="Search">${icon('search')}</button>`, 'psrch')}${out || `<div class="pcats">${KIND.map(([n, i]) => f('phnear', `${hid({ q: n })}<button>${icon(i)}${n}</button>`)).join('')}</div><p class="muted">Near ${st.homeZip ? 'your home, ZIP code ' + esc(st.homeZip) : 'New York City. Save your home ZIP code in Settings for places near you'}.</p>`}` };
     }
+    const tl = await u.store.get('ph-trips').catch(() => null), trips = (Array.isArray(tl) ? tl : []).map((x) => u.line(x, 160)).filter(Boolean).slice(0, 6);
     const from = p.a === 'phroute' ? u.line(p.swap ? p.dest : p.from, 160) : home ? home.a : '', dest = u.line(p.a === 'phroute' && p.swap ? p.from : p.dest, 160);
     const MODE = { drive: ['By car', 'directions_car'], bus: ['Bus or train', 'directions_bus'], walk: ['Walking', 'directions_walk'] };
     const mode = Object.prototype.hasOwnProperty.call(MODE, p.mode || '') ? p.mode : 'drive';
@@ -343,11 +277,12 @@ const VIEWS = {
     if (p.a === 'phroute' && from && dest) {
       try {
         const r = await maps.route(from, dest, mode);
+        if (r && !hasCard(dest)) await u.store.set('ph-trips', [dest, ...trips.filter((x) => low(x) !== low(dest))].slice(0, 6)).catch(() => {});
         const eta = r && r.seconds ? new Date(u.now() + r.seconds * 1000).toLocaleTimeString('en-US', { timeZone: u.tz, hour: 'numeric', minute: '2-digit' }) : '';
-        out = r ? `<div class="pcard go"><p style="font-size:30px;line-height:36px"><b>${esc(r.duration)}</b></p><p>${esc(r.distance)}${r.via ? ` by ${esc(r.via)}` : ''}${eta ? `. Leave now, get there at ${eta}.` : ''}</p>${r.extraTrafficMin > 1 ? `<p>${r.extraTrafficMin} minutes slower than usual, because of traffic</p>` : ''}</div><p>${UI.printBtn('Print the directions')}</p><ol class="psteps">${r.steps.map((x, i) => `<li><b>${i + 1}</b><span>${esc(typeof x === 'string' ? x : x.text || '')}</span></li>`).join('')}</ol><p class="muted">Directions from Google Maps. Follow the signs on the road.</p>` : '<p>No way there was found. Try the full address.</p>';
+        out = r ? `<div class="pcard go"><p style="font-size:30px;line-height:36px"><b>${esc(r.duration)}</b></p><p>${esc(r.distance)}${r.via ? ` by ${esc(r.via)}` : ''}${eta ? `. Leave now, get there at ${eta}.` : ''}</p>${r.extraTrafficMin > 1 ? `<p>${r.extraTrafficMin} minutes slower than usual, because of traffic</p>` : ''}</div><p>${UI.printBtn('Print the directions')}${f('phroutenote', `${hid({ text: line2(`Directions to ${dest}`, r) })}<button class="ghost small">Keep as a note</button>`, 'inline')}</p><ol class="psteps">${r.steps.map((x, i) => `<li><b>${i + 1}</b><span>${esc(typeof x === 'string' ? x : x.text || '')}</span></li>`).join('')}</ol><p class="muted">Directions from Google Maps. Follow the signs on the road.</p>` : '<p>No way there was found. Try the full address.</p>';
       } catch { out = '<p>Those directions could not be found right now. Try the full address.</p>'; }
     }
-    return { tab, body: `${f('phroute', `<div class="pcard"><label class="f">From <input name="from" required maxlength="160" list="phpl" value="${esc(from)}"></label><label class="f">To <input name="dest" required maxlength="160" list="phpl" value="${esc(dest)}"></label><datalist id="phpl">${saved.map((q) => `<option value="${esc(q.a)}">${esc(q.n)}</option>`).join('')}</datalist></div><fieldset class="pick"><legend class="vh">How</legend>${Object.entries(MODE).map(([k, [n, i]]) => `<label><input type="radio" name="mode" value="${k}"${k === mode ? ' checked' : ''}><span>${icon(i)}<span class="vh">${n}</span></span></label>`).join('')}</fieldset><p class="row"><button>Get directions</button><button class="ghost" name="swap" value="1">${icon('swap_vert')} The other way</button></p>`)}${out || (saved.length ? `<h3>Your places</h3><ul class="phlist">${saved.slice(0, 6).map((q) => `<li>${to('&v=maps&dest=' + encodeURIComponent(q.a), `${UI.dot('#1f62b5', /home|house/i.test(q.n) ? 'home' : 'location_on')}<span class="g"><b>${esc(q.n)}</b><span class="muted">${esc(q.a)}</span></span>`, 'prow')}</li>`).join('')}</ul>` : '')}` };
+    return { tab, body: `${f('phroute', `<div class="pcard"><label class="f">From <input name="from" required maxlength="160" list="phpl" value="${esc(from)}"></label><label class="f">To <input name="dest" required maxlength="160" list="phpl" value="${esc(dest)}"></label><datalist id="phpl">${saved.map((q) => `<option value="${esc(q.a)}">${esc(q.n)}</option>`).join('')}</datalist></div><fieldset class="pick"><legend class="vh">How</legend>${Object.entries(MODE).map(([k, [n, i]]) => `<label><input type="radio" name="mode" value="${k}"${k === mode ? ' checked' : ''}><span>${icon(i)}<span class="vh">${n}</span></span></label>`).join('')}</fieldset><p class="row"><button>Get directions</button><button class="ghost" name="swap" value="1">${icon('swap_vert')} The other way</button></p>`)}${out || (trips.length ? `<h3>Lately</h3><ul class="phlist">${trips.map((t) => `<li>${to(`&v=maps&dest=${encodeURIComponent(t)}`, `${UI.dot('#5b5e66', 'schedule')}<span class="g">${esc(t)}</span>`, 'prow')}</li>`).join('')}</ul>${f('phtrips', '<button class="ghost small">Clear these</button>', 'inline')}` : '') + (saved.length ? `<h3>Your places</h3><ul class="phlist">${saved.slice(0, 6).map((q) => `<li>${to('&v=maps&dest=' + encodeURIComponent(q.a), `${UI.dot('#1f62b5', /home|house/i.test(q.n) ? 'home' : 'location_on')}<span class="g"><b>${esc(q.n)}</b><span class="muted">${esc(q.a)}</span></span>`, 'prow')}</li>`).join('')}</ul>` : '')}` };
   },
 
   async weather(p, u) {
@@ -360,22 +295,33 @@ const VIEWS = {
     // A day and its night make one line.
     const days = []; for (const q of l) { if (q.day !== false || !days.length) days.push({ n: q.name, hi: q.day === false ? null : q.temp, lo: q.day === false ? q.temp : null, s: q.short || q.text, d: q.day }); else days[days.length - 1].lo = q.temp; }
     const nums = days.flatMap((x) => [x.hi, x.lo]).filter(Number.isFinite), lo = Math.min(...nums), hi = Math.max(...nums), k = (v) => ((v - lo) / (hi - lo || 1)) * 100;
-    const sun = Z.dayInfo(z.lat, z.lon, u.now()), say = (ms) => esc(Z.sayClock(ms, sun.tz).replace(/ ([AP]) M/, ' $1M'));
+    const sun = Z.dayInfo(z.lat, z.lon, u.now()), say = (ms) => esc(Z.sayClock(ms, sun.tz).replace(/ ([AP]) M/, ' $1M').replace(/^(\d+) /, '$1:00 '));
     const day = now ? now.day : l[0].day !== false, txt = now ? now.text : l[0].short || l[0].text;
     return { attr: ` data-sky="${!day ? 'night' : /rain|snow|cloud|storm|fog|overcast/i.test(txt) && !/partly|mostly sunny/i.test(txt) ? 'gray' : 'day'}"`, title: `${z.city}, ${z.state}`, body: `${zips.length > 1 ? UI.chips(to, zips.map((q) => ['&v=weather&zip=' + q, (lookupZip(q) || {}).city || q]), '&v=weather&zip=' + zip) : ''}<div class="pnow">${icon(skyAt(txt, day))}<b>${now ? now.temp : l[0].temp}°</b><span>${esc(txt.length > 60 ? txt.slice(0, 57) + '...' : txt)}</span></div>
 ${w.alerts.map((a) => `<details class="pcard"><summary>${icon('warning')} <b>${esc(a.name)}</b></summary><p class="phtext">${esc(a.text)}</p></details>`).join('')}
 ${w.hours.length ? `<div class="pcard"><ol class="phours">${w.hours.slice(0, 24).map((h, i) => `<li><span>${i ? esc(hour(h.at)) : 'Now'}</span>${icon(skyAt(h.text, h.day))}<b>${h.temp}°</b>${h.rain ? `<span>${h.rain}%<span class="vh"> chance of rain</span></span>` : ''}</li>`).join('')}</ol></div>` : ''}
 <div class="pcard">${days.slice(0, 7).map((x) => `<div class="pday"><b>${esc(x.n.replace(/^This Afternoon$/, 'Today').replace(/^(\w{3})\w*day$/, '$1'))}</b>${icon(x.d === false ? skyAt(x.s, false) : sky(x.s))}<span>${x.lo ?? ''}${x.lo === null ? '' : '°'}</span><i aria-hidden="true"><b style="left:${k(x.lo ?? x.hi)}%;right:${100 - k(x.hi ?? x.lo)}%"></b></i><span>${x.hi ?? ''}${x.hi === null ? '' : '°'}</span></div>`).join('')}</div>
 <div class="pgrid">${now ? `<div class="ptile">${icon('air')}<span>Wind</span><b>${esc(now.wind || 'Calm')}</b></div><div class="ptile">${icon('water_drop')}<span>Humidity</span><b>${now.humid === null ? 'Not given' : now.humid + '%'}</b></div>` : ''}<div class="ptile">${icon('light_mode')}<span>Sunrise</span><b>${say(sun.t.neitz)}</b></div><div class="ptile">${icon('wb_twilight')}<span>Sunset</span><b>${say(sun.t.shkia)}</b></div></div>
-<h3>In words</h3><ul class="phlist">${l.slice(0, 8).map((q) => `<li><div><b>${esc(q.name)}${q.temp === null ? '' : `: ${q.temp}°`}</b><span>${esc(q.text)}</span></div></li>`).join('')}</ul>${form}${zip === st.homeZip ? '' : f('phset', `${hid({ do: 'zip', zip })}${u.set.zips.includes(zip) ? '<button class="ghost small" name="drop" value="1">Take this place off</button>' : '<button class="ghost small">Keep this place</button>'}`)}<p class="muted">From the National Weather Service.</p>` };
+${tips(w, now).map((t) => `<p class="pbest">${t}</p>`).join(' ')}<h3>In words</h3><ul class="phlist">${l.slice(0, 8).map((q) => `<li><div><b>${esc(q.name)}${q.temp === null ? '' : `: ${q.temp}°`}</b><span>${esc(q.text)}</span></div></li>`).join('')}</ul>${form}${zip === st.homeZip ? '' : f('phset', `${hid({ do: 'zip', zip })}${u.set.zips.includes(zip) ? '<button class="ghost small" name="drop" value="1">Take this place off</button>' : '<button class="ghost small">Keep this place</button>'}`)}<p class="muted">From the National Weather Service.</p>` };
   },
 
   async zmanim(p, u) {
     const { st, to, hid } = u, d = u.day(p.d) || u.today, z = /^\d{5}$/.test(String(p.zip || '')) ? lookupZip(p.zip) : null, at = z || u.at, keep = z ? '&zip=' + p.zip : '';
-    const j = Z.dayInfo(at.lat, at.lon, u.noon(d)), all = Z.upcoming(j, 0), say = (ms) => esc(Z.sayClock(ms, j.tz).replace(/ ([AP]) M/, ' $1M'));
+    const j = Z.dayInfo(at.lat, at.lon, u.noon(d)), all = Z.upcoming(j, 0), say = (ms) => esc(Z.sayClock(ms, j.tz).replace(/ ([AP]) M/, ' $1M').replace(/^(\d+) /, '$1:00 '));
     const nx = d === u.today ? all.find((q) => q.t > u.now()) : null;
     const cap = (t) => esc(t.charAt(0).toUpperCase() + t.slice(1));
-    return { head: UI.printBtn('<span class="vh">Print</span>'), body: `<div class="phero"><p>${esc(u.nice(d))}</p><b style="font-size:28px;line-height:36px">${esc(j.hebrew)}</b>${(j.events || []).map((e) => `<p>${esc(e)}</p>`).join('')}${nx ? `<p style="margin-top:12px">Next: <b>${cap(nx.name)}</b> at ${say(nx.t)}, <span data-until="${nx.t}" data-now="${u.now()}"></span></p>` : ''}</div>
+    const zt = ['zmanim', [['&v=zmanim', 'Today', 'schedule'], ['&v=zmanim&s=week', 'Week', 'calendar_today'], ['&v=zmanim&s=shab', 'Shabbos', 'candle']], '&v=zmanim' + (['week', 'shab'].includes(u.s) ? '&s=' + u.s : '')], pb = UI.printBtn('<span class="vh">Print</span>');
+    const where = z ? `${z.city}, ${z.state}` : st.homeZip ? 'home, ZIP code ' + st.homeZip : 'New York City';
+    if (u.s === 'week') {
+      const days = [0, 1, 2, 3, 4, 5, 6].map((i) => plus(d, i)), js = days.map((k) => Z.dayInfo(at.lat, at.lon, u.noon(k))), sy = (x, ms) => (Number.isFinite(ms) ? esc(Z.sayClock(ms, x.tz).replace(/ [AP] M/, '').replace(/^\d+$/, '$&:00')) : '');
+      const names = Z.upcoming(js[0], 0).map((q) => q.name).filter((n) => !/candle|havdal|nightfall of/i.test(n));
+      return { tab: zt, title: 'The week', head: pb, body: `<p>For ${esc(where)}.</p><div class="pscroll" tabindex="0" role="region" aria-label="Zmanim for the week"><table class="pztab"><thead><tr><th>Zman</th>${days.map((k) => `<th>${esc(new Date(k + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' }).replace('Sat', 'Shab'))}<br>${+k.slice(5, 7)}/${+k.slice(8)}</th>`).join('')}</tr></thead><tbody>${names.map((n) => `<tr><th>${cap(n)}</th>${js.map((x) => { const q = Z.upcoming(x, 0).find((y) => y.name === n); return `<td>${q ? sy(x, q.t) : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div><div class="phmon">${to(`&v=zmanim&s=week&d=${plus(d, -7)}${keep}`, 'Week before', 'btn out small')}${to(`&v=zmanim&s=week&d=${plus(d, 7)}${keep}`, 'Next week', 'btn out small')}</div><p class="muted">These times are worked out by computer. For anything close, ask your Rav.</p>` };
+    }
+    if (u.s === 'shab') {
+      const out = []; for (let i = 0; i < 90 && out.length < 12; i++) { const k = plus(u.today, i), x = Z.dayInfo(at.lat, at.lon, u.noon(k)); if (Number.isFinite(x.candles)) out.push([k, esc(Z.sayClock(x.candles, x.tz).replace(/ ([AP]) M/, ' $1M').replace(/^(\d+) /, '$1:00 ')), Z.dayInfo(at.lat, at.lon, u.noon(plus(k, 1)))]); }
+      return { tab: zt, title: 'Candle lighting', head: pb, body: `<p>For ${esc(where)}. Print it for the refrigerator.</p><ul class="phlist">${out.map(([k, t, x]) => `<li><div class="prow">${icon('candle')}<span class="g"><b>${esc(u.nice(k))}</b><span class="muted">${esc([(x.events || [])[0], x.hebrew].filter(Boolean).join(', '))}</span></span><b class="end">${t}</b></div></li>`).join('')}</ul><p class="muted">These times are worked out by computer. Please follow your own shul.</p>` };
+    }
+    return { tab: zt, head: pb, body: `<div class="phero"><p>${esc(u.nice(d))}</p><b style="font-size:28px;line-height:36px">${esc(j.hebrew)}</b>${(j.events || []).map((e) => `<p>${esc(e)}</p>`).join('')}${nx ? `<p style="margin-top:12px">Next: <b>${cap(nx.name)}</b> at ${say(nx.t)}, <span data-until="${nx.t}" data-now="${u.now()}"></span></p>` : ''}</div>
 <div class="phmon">${to(`&v=zmanim&d=${plus(d, -1)}${keep}`, '<span aria-hidden="true">‹</span><span class="vh">Day before</span>', 'btn out')}${d === u.today ? '<b>Today</b>' : to('&v=zmanim' + keep, 'Go to today')}${to(`&v=zmanim&d=${plus(d, 1)}${keep}`, '<span aria-hidden="true">›</span><span class="vh">Next day</span>', 'btn out')}</div>
 <ol class="pline">${all.map((q) => `<li class="${d === u.today && q.t < u.now() ? 'past' : ''}${q === nx ? 'nxt' : ''}"><span>${cap(q.name)}</span><b>${say(q.t)}</b></li>`).join('')}</ol>${u.shabbos(at, d)}
 <h3>Another day or place</h3><form method="get" action="${u.base}/shop">${hid({ p: 'apps', v: 'zmanim' })}<div class="two"><label class="f">Day <input type="date" name="d" value="${d}"></label><label class="f">ZIP code <input name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" value="${esc(z ? p.zip : st.homeZip || '')}"></label></div><button>Show</button></form><p class="muted">${z ? `For ${esc(z.city)}, ${esc(z.state)}.` : st.homeZip ? 'At home, ZIP code ' + esc(st.homeZip) + '.' : 'For New York City. Save your home ZIP code in Settings for your own zmanim.'} These times are worked out by computer. For anything close, ask your Rav.</p>` };
@@ -386,21 +332,24 @@ ${w.hours.length ? `<div class="pcard"><ol class="phours">${w.hours.slice(0, 24)
     const one = u.okId(p.i) && !p.a ? l.find((n) => n.id === p.i) : null;
     if (one || (u.s === 'new' && !p.a)) {
       const n = one ? (await u.store.get('ph-note-' + one.id)) || {} : {};
-      return { back: '&v=notes', title: one ? 'Note' : 'New note', head: one ? UI.printBtn('<span class="vh">Print</span>') : '', body: `${f('phnote', `${one ? hid({ id: one.id }) : ''}<div class="pages" style="--n:${PAPER[(one && one.c) || 0]}"><label class="f"><span class="vh">Your note</span><textarea name="text" rows="12" maxlength="3000" required placeholder="The first line is the title">${esc(n.t)}</textarea></label></div>${pick('c', PAPER, PAPER_NAMES, one && one.c, 'Paper')}${chk('pin', one && one.pin, 'Keep it on top')}<button>Save</button>`)}${one ? `<div class="pact">${to('&v=new&note=' + one.id, icon('mail') + 'Email it')}${to('&v=rem&s=new&t=' + encodeURIComponent(one.t.slice(0, 60)), icon('notifications') + 'Remind me')}</div>${u.x('phnotedel', one.id, 'this note')}` : ''}` };
+      return { back: '&v=notes', title: one ? 'Note' : 'New note', head: one ? UI.printBtn('<span class="vh">Print</span>') : '', body: `${f('phnote', `${one ? hid({ id: one.id }) : ''}<div class="pages" style="--n:${PAPER[(one && one.c) || 0]}"><label class="f"><span class="vh">Your note</span><textarea name="text" rows="12" maxlength="3000" required placeholder="The first line is the title">${esc(n.t)}</textarea></label></div>${pick('c', PAPER, PAPER_NAMES, one && one.c, 'Paper')}<label class="f">Folder (optional) <input name="g" maxlength="24" list="phng" value="${esc(one && one.g)}" placeholder="Home"></label><datalist id="phng">${[...new Set(l.map((x) => x.g).filter(Boolean))].map((g) => `<option value="${esc(g)}">`).join('')}</datalist>${chk('pin', one && one.pin, 'Keep it on top')}<button>Save</button>`)}${one ? `<div class="pact">${to('&v=new&note=' + one.id, icon('mail') + 'Email it')}${u.ctx.mail && u.ctx.mail.send2 ? to('&v=new&nt=' + one.id, icon('article') + 'Email as a PDF') : ''}${to('&v=todo&t=' + encodeURIComponent(one.t.slice(0, 100)), icon('checklist') + 'To do')}${to('&v=rem&s=new&t=' + encodeURIComponent(one.t.slice(0, 60)), icon('notifications') + 'Remind me')}</div>${u.x('phnotedel', one.id, 'this note')}` : ''}` };
     }
-    const s = [...l.filter((n) => n.pin), ...l.filter((n) => !n.pin)];
+    const fold = [...new Set(l.map((n) => n.g).filter(Boolean))].sort(), g = u.line(p.g2, 24), in1 = g ? l.filter((n) => n.g === g) : l;
+    const s = [...in1.filter((n) => n.pin), ...in1.filter((n) => !n.pin)];
     const lines = await Promise.all(s.slice(0, 40).map((n) => u.store.get('ph-note-' + n.id).catch(() => null)));
-    return { fab: ['&v=notes&s=new', 'New', 'edit'], body: s.length ? `<div class="psrch"><input type="search" data-find="phnotes" autocomplete="off" placeholder="Search notes" aria-label="Search notes"></div><ul class="pnotes" id="phnotes">${s.map((n, i) => { const t = String((lines[i] && lines[i].t) || n.t), [a, ...b] = t.split('\n'); return `<li data-name="${esc(low(t))}">${to('&v=notes&i=' + n.id, `${n.pin ? `<span>${icon('keep')}<span class="vh">On top</span></span>` : ''}<b>${esc(a.slice(0, 70))}</b>${b.join('\n').trim() ? `<span class="phtext" style="margin:0">${esc(b.join('\n').trim().slice(0, 140))}</span>` : ''}<small>${esc(ago(n.at, u))}</small>`, `" style="--n:${PAPER[n.c || 0]}`)}</li>`; }).join('')}</ul><p id="phnotes-none" role="status" hidden>No note with those words.</p>` : UI.empty('sticky_note', 'Write down anything you want to remember.') };
+    return { fab: ['&v=notes&s=new', 'New', 'edit'], body: s.length ? `<div class="psrch"><input type="search" data-find="phnotes" autocomplete="off" placeholder="Search notes" aria-label="Search notes"></div>${fold.length ? UI.chips(to, [['&v=notes', 'All'], ...fold.map((x) => ['&v=notes&g2=' + encodeURIComponent(x), x])], '&v=notes' + (g ? '&g2=' + encodeURIComponent(g) : '')) : ''}<ul class="pnotes" id="phnotes">${s.map((n, i) => { const t = String((lines[i] && lines[i].t) || n.t), [a, ...b] = t.split('\n'); return `<li data-name="${esc(low(t))}">${to('&v=notes&i=' + n.id, `${n.pin ? `<span>${icon('keep')}<span class="vh">On top</span></span>` : ''}<b>${esc(a.slice(0, 70))}</b>${b.join('\n').trim() ? `<span class="phtext" style="margin:0">${esc(b.join('\n').trim().slice(0, 140))}</span>` : ''}<small>${esc(ago(n.at, u))}</small>`, `" style="--n:${PAPER[n.c || 0]}`)}</li>`; }).join('')}</ul><p id="phnotes-none" role="status" hidden>No note with those words.</p>` : UI.empty('sticky_note', 'Write down anything you want to remember.') };
   },
 
   async todo(p, u) {
     const { to, f, hid } = u, l = await u.rows(u.store, 'ph-todo');
     const one = u.okId(p.i) && !p.a ? l.find((x) => x.id === p.i) : null;
-    if (one) return { back: '&v=todo', title: 'Change it', body: `${f('phtodo', `${hid({ id: one.id })}<label class="f">What <input name="t" required maxlength="120" value="${esc(one.t)}"></label><label class="f">By when <input name="due" type="date" value="${esc(one.due)}"></label>${chk('hi', one.hi, 'Important')}<button>Save</button>`)}<p>${to('&v=rem&s=new&t=' + encodeURIComponent(one.t), `${icon('notifications')} Ring my phone about it`, 'btn out')}</p>${u.x('phtododel', one.id, one.t)}` };
-    const open = l.filter((x) => !x.done).sort((a, b) => (b.hi || 0) - (a.hi || 0) || ((a.due || '9') < (b.due || '9') ? -1 : 1)), done = l.filter((x) => x.done);
-    const row = (t) => `<li><div class="prow">${f('phtododone', `${hid({ id: t.id })}<button class="pck${t.done ? ' on' : ''}" aria-label="${t.done ? 'Not done' : 'Done'}: ${esc(t.t)}">${icon('check')}</button>`, 'inline')}${to('&v=todo&i=' + t.id, `<span class="g"><span class="${t.done ? 'phdone' : ''}">${t.hi && !t.done ? `${icon('flag')}<span class="vh">Important: </span>` : ''}${esc(t.t)}</span>${t.due ? `<span class="${!t.done && t.due < u.today ? 'dn' : 'muted'}">${t.due < u.today && !t.done ? 'Late: ' : ''}${esc(t.due === u.today ? 'Today' : u.nice(t.due))}</span>` : ''}</span>`, 'prow g')}</div></li>`;
+    const AGAIN = [['', 'Once'], ['day', 'Every day'], ['week', 'Every week'], ['month', 'Every month']], gs = [...new Set(l.map((x) => x.g).filter(Boolean))].sort(), kinds = `<datalist id="phtg">${gs.map((g) => `<option value="${esc(g)}">`).join('')}</datalist>`;
+    if (one) return { back: '&v=todo', title: 'Change it', body: `${f('phtodo', `${hid({ id: one.id })}<label class="f">What <input name="t" required maxlength="120" value="${esc(one.t)}"></label><label class="f">By when <input name="due" type="date" value="${esc(one.due)}"></label><label class="f">Repeat <select name="r">${opt(AGAIN, one.r)}</select></label><label class="f">Kind <input name="g" maxlength="24" list="phtg" value="${esc(one.g)}" placeholder="Work"></label>${kinds}<label class="f">Notes <textarea name="n" rows="3" maxlength="400">${esc(one.n)}</textarea></label>${chk('hi', one.hi, 'Important')}<button>Save</button>`)}<p>${to('&v=rem&s=new&t=' + encodeURIComponent(one.t), `${icon('notifications')} Ring my phone about it`, 'btn out')}</p>${u.x('phtododel', one.id, one.t)}` };
+    const g = u.line(p.g2, 24), in1 = g ? l.filter((x) => x.g === g) : l;
+    const open = in1.filter((x) => !x.done).sort((a, b) => (b.hi || 0) - (a.hi || 0) || ((a.due || '9') < (b.due || '9') ? -1 : 1)), done = in1.filter((x) => x.done);
+    const row = (t) => `<li><div class="prow">${f('phtododone', `${hid({ id: t.id })}<button class="pck${t.done ? ' on' : ''}" aria-label="${t.done ? 'Not done' : 'Done'}: ${esc(t.t)}">${icon('check')}</button>`, 'inline')}${to('&v=todo&i=' + t.id, `<span class="g"><span class="${t.done ? 'phdone' : ''}">${t.hi && !t.done ? `${icon('flag')}<span class="vh">Important: </span>` : ''}${esc(t.t)}</span>${t.due ? `<span class="${!t.done && t.due < u.today ? 'dn' : 'muted'}">${t.due < u.today && !t.done ? 'Late: ' : ''}${esc(t.due === u.today ? 'Today' : u.nice(t.due))}${t.r ? `, ${AGAIN.find((x) => x[0] === t.r)[1].toLowerCase()}` : ''}</span>` : ''}${t.n ? `<span class="muted">${esc(t.n.slice(0, 60))}</span>` : ''}</span>`, 'prow g')}</div></li>`;
     const sec = (n, r) => (r.length ? `<h3 class="psec">${n}</h3><ul class="phlist">${r.map(row).join('')}</ul>` : '');
-    return { body: `${l.length ? `<div class="pcard prow">${UI.ring((done.length / l.length) * 100, `${done.length}/${l.length}`, 84)}<span class="g"><b>${open.length ? `${open.length} left to do` : 'All done!'}</b><span class="muted">${open.filter((x) => x.due && x.due <= u.today).length} for today or late</span></span></div>` : ''}${f('phtodo', `<label class="f">Add something to do <input name="t" required maxlength="120"></label><details><summary>Day and importance</summary><label class="f">By when <input name="due" type="date" min="${u.today}"></label>${chk('hi', 0, 'Important')}</details><button>Add</button>`)}${sec('Today and late', open.filter((x) => x.due && x.due <= u.today))}${sec('Coming up', open.filter((x) => x.due > u.today))}${sec('Any time', open.filter((x) => !x.due))}${sec('Done', done.slice(-30).reverse())}${done.length ? f('phtodoclear', '<button class="ghost small">Clear what is done</button>') : ''}${l.length ? '' : UI.empty('checklist', 'Nothing to do.')}` };
+    return { body: `${l.length ? `<div class="pcard prow">${UI.ring((done.length / (in1.length || 1)) * 100, `${done.length}/${in1.length}`, 84)}<span class="g"><b>${open.length ? `${open.length} left to do` : 'All done!'}</b><span class="muted">${open.filter((x) => x.due && x.due <= u.today).length} for today or late</span></span></div>` : ''}${gs.length ? UI.chips(to, [['&v=todo', 'All'], ...gs.map((x) => ['&v=todo&g2=' + encodeURIComponent(x), x])], '&v=todo' + (g ? '&g2=' + encodeURIComponent(g) : '')) : ''}${f('phtodo', `<label class="f">Add something to do <input name="t" required maxlength="120" value="${esc(p.a && !u.bad ? '' : u.line(p.t, 120))}"></label><details><summary>Day, repeat and kind</summary><label class="f">By when <input name="due" type="date" min="${u.today}"></label><label class="f">Repeat <select name="r">${opt(AGAIN, '')}</select></label><label class="f">Kind <input name="g" maxlength="24" list="phtg" value="${esc(g)}"></label>${kinds}${chk('hi', 0, 'Important')}</details><button>Add</button>`)}${sec('Today and late', open.filter((x) => x.due && x.due <= u.today))}${sec('Coming up', open.filter((x) => x.due > u.today))}${sec('Any time', open.filter((x) => !x.due))}${sec('Done', done.slice(-30).reverse())}${done.length ? f('phtodoclear', '<button class="ghost small">Clear what is done</button>') : ''}${l.length ? '' : UI.empty('checklist', 'Nothing to do.')}` };
   },
 
   async calc() {
@@ -429,7 +378,7 @@ ${w.hours.length ? `<div class="pcard"><ol class="phours">${w.hours.slice(0, 24)
     const names = u.apps.map((a) => [a.v, a.name]);
     if (u.s === 'copy' && !p.a) {
       // Everything typed into the phone, in one file. No login keys.
-      const keys = ['ph-people', 'ph-cal', 'ph-todo', 'ph-lists', 'ph-days', 'ph-rem', 'ph-places', 'ph-spend', 'ph-learn', 'ph-health', 'ph-wallet'];
+      const keys = ['ph-people', 'ph-cal', 'ph-todo', 'ph-lists', 'ph-days', 'ph-rem', 'ph-places', 'ph-spend', 'ph-learn', 'ph-health', 'ph-wallet', 'ph-shopx', 'ph-dirfav', 'ph-dirown'];
       const got = await Promise.all(keys.map((k) => u.store.get(k).catch(() => null)));
       const notes = await Promise.all((await u.rows(u.store, 'ph-notes')).map(async (n) => ({ at: n.at, text: ((await u.store.get('ph-note-' + n.id).catch(() => null)) || {}).t || n.t })));
       const all = { made: new Date(u.now()).toISOString(), notes, ...Object.fromEntries(keys.map((k, i) => [k.slice(3), got[i] || []])) };

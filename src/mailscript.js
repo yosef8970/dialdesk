@@ -6,6 +6,8 @@
 const { bodyToSpeech } = require('./clean');
 const { speakableFrom, addrOf, GmailError, hideIndecent } = require('./gmail');
 
+const MARKS = ['read', 'unread', 'star', 'unstar', 'away', 'back'];
+
 function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
   async function call(params, post = false) {
     const ctrl = new AbortController();
@@ -41,7 +43,31 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
         text: m.plain ? bodyToSpeech(String(m.plain), false) : bodyToSpeech(String(m.html || ''), true),
         links: require('./packages').trackLinks(`${m.plain || ''} ${m.html || ''}`),
         unread: !!m.unread,
+        // From version 7 of the script: who else got it, the star, and how
+        // many emails are in the conversation. "can" says it is there.
+        ...(m.count === undefined ? {} : { can: true, to: String(m.to || '').slice(0, 1000), cc: String(m.cc || '').slice(0, 1000), star: !!m.star, count: Number(m.count) || 1, inbox: m.inbox !== false }),
       });
+    },
+    // Version 7. Marks one email, or puts its conversation away or back.
+    // Nothing is ever deleted. An older script answers "old-script".
+    async mark(id, what) {
+      if (!/^[0-9a-zA-Z]{6,40}$/.test(id) || !MARKS.includes(what)) throw new GmailError('bad-id', 400);
+      const r = await call({ op: 'mark', id, what }, true);
+      if (!r.ok) throw new GmailError('api', 500);
+      return true;
+    },
+    // The whole conversation of one email, the oldest first.
+    async thread(id) {
+      if (!/^[0-9a-zA-Z]{6,40}$/.test(id)) throw new GmailError('bad-id', 400);
+      const j = await call({ op: 'thread', id });
+      return (Array.isArray(j.msgs) ? j.msgs : []).slice(-15).map((m) => hideIndecent({ id: String(m.id || ''), from: speakableFrom(m.from || ''), fromAddr: addrOf(m.from || ''), subject: '', date: Number(m.date) || 0, attachments: [], text: bodyToSpeech(String(m.plain || ''), false) }));
+    },
+    // Like reply, to everyone who got the email. Only after "Send it now".
+    async replyAll(id, text) {
+      if (!/^[0-9a-zA-Z]{6,40}$/.test(id)) throw new GmailError('bad-id', 400);
+      const r = await call({ op: 'replyall', id, text: String(text).slice(0, 2000) }, true);
+      if (!r.ok) throw new GmailError('api', 500);
+      return true;
     },
     async attachment(id, n) {
       if (!/^[0-9a-zA-Z]{6,40}$/.test(id)) throw new GmailError('bad-id', 400);
@@ -82,6 +108,17 @@ function makeScriptMail({ url, secret, fetchImpl = fetch, timeoutMs = 6500 }) {
       if (!r.ok) throw new GmailError('api', 500);
       return true;
     },
+    // The same to several people, with Cc and Bcc (version 7).
+    async send3(to, subject, text, { cc = [], bcc = [], files = [], docs = [] } = {}) {
+      const all = [to, cc, bcc].map((l) => l.map(String));
+      if (!all[0].length || all.flat().length > 20 || all.flat().some((x) => !/^[^\s@<>,;]{1,64}@[a-z0-9.-]+\.[a-z]{2,}$/i.test(x))) throw new GmailError('bad-to', 400);
+      const atts = files.filter((f) => f && /^[0-9a-zA-Z]{6,40}$/.test(String(f.m))).slice(0, 3).map((f) => ({ m: String(f.m), n: Math.max(0, Math.min(20, Number(f.n) || 0)) }));
+      const dd = docs.filter((d) => d && d.b64).slice(0, 3).map((d) => ({ name: String(d.name || 'Document.pdf').replace(/[^\w .()-]/g, '').slice(0, 60) || 'Document.pdf', b64: String(d.b64) }));
+      const r = await call({ op: 'send3', to: all[0].join(','), cc: all[1].join(','), bcc: all[2].join(','), subject: String(subject).slice(0, 150), text: String(text).slice(0, 8000), atts: JSON.stringify(atts), docs: JSON.stringify(dd) }, true);
+      if (r.error === 'big') throw new GmailError('too-big', 413);
+      if (!r.ok) throw new GmailError('api', 500);
+      return true;
+    },
     ping: () => call({ op: 'ping' }),
   };
 }
@@ -91,15 +128,18 @@ function scriptCode(secret) {
   return `// Dialjet email for your phone line. It reads your email, opens attachments,
 // and sends a reply, an email (with attachments) or forwards an email only
 // when you press 1 on the phone.
+// It can also mark an email as read, star it, or put it away, when you
+// press that in My phone.
 // It never deletes anything.
 var SECRET = '${secret}';
+function okAll(t) { return String(t).split(',').every(function (x) { return /^[^\\s@<>,;]+@[^\\s@<>,;]+\\.[a-z]{2,}$/i.test(x); }); }
 function doPost(e) { return doGet(e); }
 function doGet(e) {
   var p = (e && e.parameter) || {};
   var out;
   try {
     if (p.s !== SECRET) out = { error: 'denied' };
-    else if (p.op === 'ping') out = { ok: true, v: 6 };
+    else if (p.op === 'ping') out = { ok: true, v: 7 };
     else if (p.op === 'list') {
       var threads = GmailApp.search(p.q || 'in:inbox', 0, 50);
       var msgs = GmailApp.getMessagesForThreads(threads);
@@ -109,12 +149,28 @@ function doGet(e) {
       var auth = '';
       try { auth = String(m.getHeader('Authentication-Results') || ''); } catch (err) { auth = ''; }
       out = { id: m.getId(), from: m.getFrom(), subject: m.getSubject(), date: m.getDate().getTime(), unread: m.isUnread(), auth: auth.slice(0, 3000),
+        to: m.getTo(), cc: m.getCc(), star: m.isStarred(), count: m.getThread().getMessageCount(), inbox: m.getThread().isInInbox(),
         attachments: m.getAttachments().map(function (a) { return a.getName(); }), plain: m.getPlainBody().slice(0, 20000) };
     } else if (p.op === 'att') {
       var a = GmailApp.getMessageById(p.id).getAttachments()[Number(p.n) || 0];
       if (!a) out = { error: 'none' };
       else if (a.getSize() > 3000000) out = { name: a.getName(), type: a.getContentType(), size: a.getSize(), big: true };
       else out = { name: a.getName(), type: a.getContentType(), size: a.getSize(), data: Utilities.base64Encode(a.getBytes()) };
+    } else if (p.op === 'thread') {
+      var ms = GmailApp.getMessageById(p.id).getThread().getMessages().slice(-15);
+      out = { msgs: ms.map(function (x) { return { id: x.getId(), from: x.getFrom(), date: x.getDate().getTime(), plain: x.getPlainBody().slice(0, 4000) }; }) };
+    } else if (p.op === 'mark' && e.postData) {
+      var g = GmailApp.getMessageById(p.id);
+      if (p.what === 'read') g.markRead();
+      else if (p.what === 'unread') g.markUnread();
+      else if (p.what === 'star') g.star();
+      else if (p.what === 'unstar') g.unstar();
+      else if (p.what === 'away') g.getThread().moveToArchive();
+      else if (p.what === 'back') g.getThread().moveToInbox();
+      out = { ok: true };
+    } else if (p.op === 'replyall' && e.postData) {
+      GmailApp.getMessageById(p.id).replyAll(String(p.text || '').slice(0, 2000) + '\\n\\n(Sent by phone)');
+      out = { ok: true };
     } else if (p.op === 'reply' && e.postData) {
       GmailApp.getMessageById(p.id).reply(String(p.text || '').slice(0, 2000) + '\\n\\n(Sent by phone)');
       out = { ok: true };
@@ -124,7 +180,7 @@ function doGet(e) {
     } else if (p.op === 'send' && e.postData && /^[^\\s@<>,;]+@[^\\s@<>,;]+\\.[a-z]{2,}$/i.test(String(p.to || ''))) {
       GmailApp.sendEmail(String(p.to), String(p.subject || 'A letter').slice(0, 150), String(p.text || '').slice(0, 8000) + '\\n\\n(Sent by phone)');
       out = { ok: true };
-    } else if (p.op === 'send2' && e.postData && /^[^\\s@<>,;]+@[^\\s@<>,;]+\\.[a-z]{2,}$/i.test(String(p.to || ''))) {
+    } else if ((p.op === 'send2' || p.op === 'send3') && e.postData && okAll(p.to || '') && (!p.cc || okAll(p.cc)) && (!p.bcc || okAll(p.bcc))) {
       var files = [];
       var atts = JSON.parse(p.atts || '[]').slice(0, 3);
       for (var i = 0; i < atts.length; i++) {
@@ -138,7 +194,7 @@ function doGet(e) {
       for (var k = 0; k < files.length; k++) size += files[k].getBytes().length;
       if (size > 20000000) out = { error: 'big' };
       else {
-        GmailApp.sendEmail(String(p.to), String(p.subject || 'A message').slice(0, 150), String(p.text || '').slice(0, 8000) + '\\n\\n(Sent by phone)', { attachments: files });
+        GmailApp.sendEmail(String(p.to), String(p.subject || 'A message').slice(0, 150), String(p.text || '').slice(0, 8000) + '\\n\\n(Sent by phone)', { attachments: files, cc: String(p.cc || ''), bcc: String(p.bcc || '') });
         out = { ok: true };
       }
     } else out = { error: 'op' };

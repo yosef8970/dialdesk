@@ -7,8 +7,9 @@
 //   act(...)   does what a form asks and returns the words to show
 // Every app opens on the phone's own screen; none leads to another page of
 // the website (owner, December 28), and each has its own look
-// (guide/phone.css). The apps: src/shop/phonebase.js, src/shop/phoneapps.js
-// and src/shop/phoneplus.js.
+// (guide/phone.css). The apps: src/shop/phonebase.js, src/shop/phoneapps.js,
+// src/shop/phoneplus.js, src/shop/phoneshop.js and src/shop/phonedir.js,
+// src/shop/phonemail.js and src/shop/phonemore.js.
 const { randomBytes } = require('crypto');
 const Z = require('../zmanim');
 const { lookupZip } = require('../zips');
@@ -17,6 +18,10 @@ const { shortKeys } = require('../menumap');
 const base = require('./phonebase');
 const more = require('./phoneapps');
 const plusApps = require('./phoneplus');
+const shopApp = require('./phoneshop');
+const dirApp = require('./phonedir');
+const mailApp = require('./phonemail');
+const moreApps = require('./phonemore');
 const reminders = require('../reminders');
 const UI = require('./phoneui');
 const { esc } = UI;
@@ -40,12 +45,12 @@ const APPS = [
   { v: 'calc', name: 'Calculator', mi: 'calculate', c: '#3f4148' },
   { v: 'clock', name: 'Clock', mi: 'schedule', c: '#26262c' },
   { v: 'web', name: 'Websites', mi: 'language', c: '#4d6070' },
-  ...more.APPS, ...plusApps.APPS,
+  ...more.APPS, ...plusApps.APPS, ...moreApps.APPS,
   { v: 'set', name: 'Settings', mi: 'settings', c: '#5b5e66' },
 ];
 const NAME = Object.fromEntries(APPS.map((x) => [x.v, x.name]));
-const ACTS = { ...base.ACTS, ...more.ACTS, ...plusApps.ACTS };
-const VIEWS = { ...base.VIEWS, ...more.VIEWS, ...plusApps.VIEWS };
+const ACTS = { ...base.ACTS, ...more.ACTS, ...plusApps.ACTS, ...shopApp.ACTS, ...dirApp.ACTS, ...mailApp.ACTS, ...moreApps.ACTS };
+const VIEWS = { ...base.VIEWS, ...more.VIEWS, ...plusApps.VIEWS, ...shopApp.VIEWS, ...dirApp.VIEWS, ...mailApp.VIEWS, ...moreApps.VIEWS };
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 async function rows(store, key) { const d = await store.get(key); return Array.isArray(d) ? d.filter((x) => x && x.id) : []; }
@@ -89,7 +94,7 @@ async function view(p, ctx) {
     const out = [];
     for (let i = 0; i < 10; i++) {
       const j = Z.dayInfo(where.lat, where.lon, noon(from) + i * 86400000), d = iso(j.day.y, j.day.m, j.day.d);
-      const say = (ms) => esc(Z.sayClock(ms, j.tz).replace(/ ([AP]) M/, ' $1M'));
+      const say = (ms) => esc(Z.sayClock(ms, j.tz).replace(/ ([AP]) M/, ' $1M').replace(/^(\d+) /, '$1:00 '));
       if (Number.isFinite(j.candles)) out.push(['Candle lighting', d, say(j.candles)]); else if (out.length) { out.push(['Nightfall', d, say(j.t.tzeis)]); break; }
     }
     return out;
@@ -112,7 +117,7 @@ async function view(p, ctx) {
     if (set.abc) grid.sort((a, b) => a.name.localeCompare(b.name));
     r = { body: `<div class="phtop"><p class="phtime" data-clock="m">&nbsp;</p><p>${esc(nice(today))}</p><p>${esc(j.hebrew)}</p></div>
 <div class="pwid">${to('&v=cal', `<span>${icon('calendar_month')} Today</span><b>${nxt ? esc(nxt.t) : 'Nothing planned'}</b><span>${nxt ? (nxt.h ? clock12(nxt.h) : 'All day') + (evs.length > 1 ? `, and ${evs.length - 1} more` : '') : 'Tap to add something'}</span>`)}${sh ? to('&v=zmanim', `<span>${icon('candle')} ${sh[0]}</span><b>${sh[2]}</b><span>${esc(nice(sh[1]))}</span>`) : ''}${left.length ? to('&v=todo', `<span>${icon('checklist')} To do</span><b>${left.length} left</b><span>${esc(line(left[0].t, 34))}</span>`) : ''}${miss.length ? to('&v=rem', `<span>${icon('notifications')} Missed</span><b>${miss.length === 1 ? '1 reminder' : miss.length + ' reminders'}</b><span>${esc(line(miss[0].t, 34))}</span>`) : ''}</div>
-<div class="psrch"><input type="search" data-find="phhome" autocomplete="off" placeholder="Search your apps" aria-label="Search your apps"></div><ul class="phgrid" id="phhome">${grid.map(tile).join('')}</ul><p id="phhome-none" role="status" hidden>No app with that name. Look in the App Store.</p>`, foot: `<div class="pdock"><ul class="phgrid">${dock.map(tile).join('')}</ul></div>` };
+<form method="get" action="${site}/shop" class="psrch" role="search"><input type="hidden" name="p" value="apps"><input type="hidden" name="v" value="find"><input type="search" name="q" maxlength="60" data-find="phhome" autocomplete="off" placeholder="Search your phone" aria-label="Search your phone"><button aria-label="Search everything">${icon('search')}</button></form><ul class="phgrid" id="phhome">${grid.map(tile).join('')}</ul><p id="phhome-none" role="status" hidden>No app with that name. Press the search button to look in everything you saved.</p>`, foot: `<div class="pdock"><ul class="phgrid">${dock.map(tile).join('')}</ul></div>` };
   } else if (v === 'web') r = { body: await require('./apps').render({ store, f, base: site }) };
   else {
     const u = { store, ctx, st, set, at, tz, noon, jew, iso, shabbos, apps: APPS, mine, esc, line, para, day, clock12, rows, newId, okId, f, to, hid, x, icon, base: site, now, today, when, nice, s: /^[a-z]{1,8}$/.test(String(p.s || '')) ? p.s : '',
