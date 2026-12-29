@@ -341,7 +341,7 @@ function createOrganizer({ store, now, menu, today, book, trusted = async () => 
   }
   // ---------- a saved person's number ----------
   const askWho = (s, pre = '') => menu(at(s, 'obw'), `${pre}Hear a phone number. Say the name of someone you saved on your website, in My phone. To go back, press star.`, SAY);
-  async function whoIs(name) {
+  async function whoIs(name, exact) {
     const l = (await list('ph-people')).filter((x) => x.n && x.ph);
     const n = String(name || '').toLowerCase().replace(/'s\b/g, '').replace(/[^\p{L}\p{N} ]/gu, '').replace(/^(?:my|the) /, '').trim();
     if (!n) return [];
@@ -353,6 +353,7 @@ function createOrganizer({ store, now, menu, today, book, trusted = async () => 
       const part = l.filter((x) => q.split(' ').every((w) => words(x.n).includes(w)));
       if (part.length) return part;
     }
+    if (exact) return [];
     const near = heard.matchName(n, l, (x) => x.n) || heard.matchName(n.replace(/s$/, ''), l, (x) => x.n);
     return near ? [near] : [];
   }
@@ -573,6 +574,9 @@ function createOrganizer({ store, now, menu, today, book, trusted = async () => 
     }
     return it.k === 'c' ? (it.d ? readDay(s, it.d) : calendar(s)) : home(s, it.k);
   }
-  return { key, render, said, calendar, todo, notes, askWho, reminders };
+  // "What is Mendy's number": the people the owner saved in My phone, read
+  // aloud (up to 3, never dialed). Null when no saved person matches.
+  async function findPerson(s, name, exact) { const l = await whoIs(name, exact); return l.length ? people(s, l) : null; }
+  return { key, render, said, calendar, todo, notes, askWho, reminders, findPerson };
 }
 module.exports = { createOrganizer, reminderOf, understand, eventOf, takeDay, takeTime };

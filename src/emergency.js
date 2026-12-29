@@ -13,7 +13,7 @@ const LINES = [
   ['misaskim', 'Misaskim', /\b(misaskim|misaskem)\b/],
   ['cse', 'Chesed Shel Emes', /\bchesed shel emes\b/],
 ];
-const OTHER = /\b(ambulance|emergency|nine one one|9 ?1 ?1|police|cops|poison control|poison|poisoned|paramedics?|heart attack|can t breathe|cannot breathe|not breathing|overdose|stroke|choking|bleeding badly|unconscious|fainted|passed out|collapsed|not responding|chest pains?|seizure|having a seizure|can t wake (?:him|her|them)|fell and can t get up|bleeding a lot|allergic reaction)\b|\bfire\b(?! ?(?:station|place|places|works|wood|island|pit|truck toy|sale|drill))/;
+const OTHER = /\b(ambulance|emergency|nine one one|9 ?1 ?1|police|cops|poison control|poison|poisoned|paramedics?|heart attack|can t breathe|cannot breathe|not breathing|overdose|stroke|choking|bleeding badly|unconscious|fainted|passed out|collapsed|not responding|chest pains?|seizure|having a seizure|can t wake (?:him|her|them)|fell and can t get up|bleeding a lot|allergic reaction|stopped breathing|isn t breathing|smell (?:of )?gas|gas leak|car accident|bad accident|been in an accident|hit by a car|broke into (?:my|our|the) (?:house|home|apartment|car)|someone is breaking in|break ?in at|swallowed (?:pills|poison|bleach|medicine|a battery|batteries)|drowning|can ?t find my (?:child|son|daughter|kid)|missing child)\b|\bfire\b(?! ?(?:station|place|places|works|wood|island|pit|truck toy|sale|drill))/;
 
 // How the phone often mishears them (the owner's dictionary), only after
 // "call", "I need" and the like, so "hot salad" alone stays food.

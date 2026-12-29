@@ -3937,6 +3937,23 @@ function createIvr(deps) {
   const FINDER_Q = /^(?:do|does|can|could|are|is|will|would|what|which|how|why|who)\s+(?:you|it|dialjet|this|i)\b/i;
   const PEOPLE_LINE = "I find phone numbers for businesses, shuls, offices and other places, from Google Maps and the web. I cannot look up a person's home or cell phone number, because those are private. Dialjet can call businesses by name. To call a person, please dial them from your own phone. ";
   const BIZ_WORD = /\b(pharmacy|drug|store|shop|market|supermarket|bakery|pizza|restaurant|cafe|grill|deli|butcher|bank|school|yeshiva|shul|synagogue|office|clinic|doctor|dr|dentist|hospital|center|centre|inc|llc|corp|company|services?|cleaners|salon|repair|auto|motors|hardware|supply|supplies|plumbing|plumber|electric|electrician|insurance|realty|law|lawyer|attorney|hotel|travel|agency|club|gym|studio|library|airport|station|taxi|cab|car service|transportation|seforim|judaica|furniture|appliances?|optical|optician|vision|urgent care|lab|labs|fitness|camp|hall|catering|caterer|wigs?|sheitels?)\b/i;
+  // The owner's own directory ("411", src/directory.js): his own files in his
+  // own storage. Read the matches, never dial them. Only the count is logged.
+  const directory = require('./directory');
+  let dirLoaded = false;
+  const townSaid = (sp) => { const mm = String(sp || '').toLowerCase().replace(/[?.!]+$/, '').match(/\b(?:in|from)\s+([a-z][a-z .'-]{2,30})$/); return mm ? mm[1].trim() : ''; };
+  async function dirAnswer(s, name, town, person) {
+    if (!deps.store) return null;
+    const idx = await deps.store.get(directory.KEY).catch(() => null);
+    dirLoaded = !!(idx && idx.sizes);
+    if (!dirLoaded) return null;
+    const nm = String(name || '').replace(/\s+(?:in|from)\s+[a-z][a-z .'-]{2,30}$/i, '').replace(/'s$/i, '');
+    const hits = await directory.find(deps.store, nm, town).catch(() => []);
+    if (!hits.length || (!person && !hits.some((h) => h.exact && !h.ad))) return null;
+    log('phone-find', { step: 'directory', n: hits.length });
+    return menu({ ...s, s: 'main' }, `${directory.speak(hits, nm)} Dialjet does not dial these numbers. ` + MAIN_KEYS);
+  }
+
   async function phoneHeard(s, speech, k) {
     if (k === '*') return askMenu(s);
     // Find a number, 1: who a phone number belongs to (Google Maps).
@@ -3973,6 +3990,10 @@ function createIvr(deps) {
       // ("Mom", "Shloimy"); never a business that only shares a word.
       if (saved.some((x) => normName(x.name) === want || (words.length === 1 && want.length > 1 && normName(x.name).split(' ').includes(want)))) return callByName(s, who);
     }
+    // Someone the owner saved in My phone ("the number of Mendy Klein"):
+    // read their number, never dial it, no search.
+    if (deps.store && want && want.split(' ').length <= 3 && !BIZ_WORD.test(who)) { const mine = await organizer.findPerson({ ...s, s: 'main' }, who, true).catch(() => null); if (mine) { log('phone-find', { step: 'saved-person' }); return mine; } }
+    if (deps.store && want) { const fromDir = await dirAnswer(s, who, '', false); if (fromDir) return fromDir; }
     log('phone-find', { step: 'heard' });
     // A help line, a government program or an account ("Trump Account
     // customer service", "Social Security"): not a place on the map. Its
@@ -4942,6 +4963,8 @@ function createIvr(deps) {
           return play(m, ['6', '7', '~'], '');
         }
         const p = PRAY[it.prayer] || PRAY.n;
+        // "Shacharis tomorrow", "the latest Maariv": passed to the minyan list (Dec 28).
+        { const sw = String(speech || '').toLowerCase(); const wd = { d: /\btomorrow\b/.test(sw) ? 1 : 0, late: /\b(latest|last)\b/.test(sw) ? 1 : 0 }; if (deps.store && (wd.d || wd.late)) await deps.store.set('mnw:' + m.c, wd, 300).catch(() => {}); }
         const keys = await placeKeys(it.place, p[0]);
         return play(m, keys, keys.length > 1 ? `${p[1]}, ${it.place === 'home' ? 'near home' : 'near ' + it.place}.` : 'Find a minyan.');
       }
@@ -5008,7 +5031,7 @@ function createIvr(deps) {
         log('say', { do: 'unfinished' });
         return sayWhat(s, `${ex} `, true);
       }
-      case 'find': if (it.who && it.name && looksLikePerson(it.name) && (() => { try { const N = require('./names-data'); const w = String(it.name).toLowerCase().trim().split(/\s+/); return w.length === 2 || [N.b, N.g, N.lb, N.lg].some((x) => x && x[w[0]]) || (N.s && N.s[w[w.length - 1]]); } catch { return false; } })()) { log('say', { step: 'person-number' }); return menu({ ...m, s: 'main' }, `Finding a person's phone number, like 411, is not ready yet. Dialjet can find the number of a business or a shul. ` + MAIN_KEYS); }
+      case 'find': if (it.who && it.name && looksLikePerson(it.name) && (() => { try { const N = require('./names-data'); const w = String(it.name).toLowerCase().trim().split(/\s+/); return w.length === 2 || [N.b, N.g, N.lb, N.lg].some((x) => x && x[w[0]]) || (N.s && N.s[w[w.length - 1]]); } catch { return false; } })()) { log('say', { step: 'person-number' }); const mine = deps.store ? await organizer.findPerson({ ...m, s: 'main' }, it.name).catch(() => null) : null; if (mine) return mine; const fromDir = await dirAnswer(m, it.name, townSaid(speech), true); if (fromDir) return fromDir; return menu({ ...m, s: 'main' }, `I did not find ${String(it.name).slice(0, 40)} in the people you saved in My phone${dirLoaded ? ' or in your own directory' : ' on your website'}. ${dirLoaded ? '' : 'Your own directory, like 411, is not loaded yet; the setup guide says how. '}Dialjet can find the number of a business or a shul. ` + MAIN_KEYS); }
         return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
       case 'chat': return it.name ? support.key({ ...m, s: 'sr' }, sctx, '', String(it.name).replace(/\b[a-z]/g, (c) => c.toUpperCase())) : play(m, ['4', '3']);
       case 'ask': return askHeard({ ...m, s: 'asksay' }, it.q || speech, '');
