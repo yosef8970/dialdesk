@@ -1,5 +1,10 @@
 [
   {
+    "id": "2026-12-28-12",
+    "date": "December 28, 2026",
+    "text": "Safer: after 4 wrong confirmation PINs in an hour, nothing can be confirmed for the next hour. The word filter is stricter too."
+  },
+  {
     "id": "2026-12-28-11",
     "date": "December 28, 2026",
     "text": "New: your regular phone can ring to remind you. Say, Remind me to call the school tomorrow at 3, or press 5, 3, then 4."

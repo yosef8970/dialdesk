@@ -507,7 +507,7 @@ function createOrganizer({ store, now, menu, today, book, trusted = async () => 
         const c = totp.code(x, left < 14000 ? now() + p : now()).split('');
         const say = `${c.slice(0, 3).join(', ')}. ${c.slice(3).join(', ')}.`;
         log('organizer', { step: 'code' });
-        return menu(at(s, 'obq', { oi: x.id }), `${say} Again: ${say} For a new code, press 1. To go back, press star.`);
+        return menu(at(s, 'obq', { oi: x.id, su: undefined }), `${say} Again: ${say} For a new code, press 1. To go back, press star.`);
       }
       case 'obz': {
         if (k !== '1') return reminders(s, 'Nothing was changed. ');

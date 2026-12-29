@@ -379,6 +379,7 @@ test('by phone: a login code only to a trusted number, after the PIN each time, 
       await store.set('security', { trusted: ['7325550142'], allow: [] });
       const hear = async () => { r = await c.sayWords('my login code for google'); r = await c.press('1'); assert.match(r.text, /PIN/); assert.ok(!r.text.includes(said)); r = await c.press(PIN); assert.ok(r.text.includes(said), r.text); };
       await hear();
+      r = await c.press('1'); assert.match(r.text, /PIN/, 'a new code asks again'); assert.ok(!r.text.includes(said)); r = await c.press(PIN); assert.ok(r.text.includes(said));
       assert.ok(!decodeURIComponent(String(c.next)).includes(want) && !String(c.next).includes(UP), 'not in the web address');
       await c.press('*'); await hear(); // the PIN again, seconds later
       const kept = {}; for (const [k, v] of Object.entries(await store.all(''))) if (k !== 'otp') kept[k] = v;
