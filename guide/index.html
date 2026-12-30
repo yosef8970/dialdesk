@@ -245,6 +245,7 @@ Lessons from earlier builds, so nothing breaks:
 - Never make up facts: zmanim, addresses, phone numbers, hours, prices, kosher claims. AI-written lists are not sources: check each item on its own page. A company number found only by a search is said with "please double-check".
 - If a website blocks automated reading, don't try to get around it. Use another source.
 - Connecting calls (taxis, airlines, the shul, Gelt and my bank) is on by default. Set DIALDESK_CONNECT=on in Twilio, and after the first call, check that 2, 3, 1 connects a taxi and that 4, then 1 finds and connects a business. My website's Settings has its On/Off switch; DIALDESK_CONNECT=off is only for turning it off for good.
+- Reminder calls, traffic calls and call backs need a timer: a free Cloudflare Worker in my own Cloudflare account, with the code from box 7 of my Connections page and a Cron Trigger of */10 * * * *. It works without a domain. Offer it with the extras, and tell me those calls will not come until it is on.
 - My own web address (Cloudflare Worker): every new public page or file needs the new Worker code deployed, then check every page on my domain. Test that every script on a page parses before each deploy: one stray apostrophe once broke the whole homepage.
 - If a key, PIN or code ever shows in the chat or a log, replace it: make the new one, check it works, then turn off the old one. Scan changes for keys and personal data before anything is made public.
 

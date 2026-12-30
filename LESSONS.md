@@ -385,3 +385,8 @@ with these fixes already in place.
   come an hour late. Both now run on the Cloudflare timer's 10-minute look
   (`/shop?p=tick&r=1`), and `test/tripwatch.test.js` checks that address, not
   only the code behind it. Alert emails stay on the hourly check.
+- **A feature is not finished until a new copy can turn it on.** Reminder
+  calls, traffic calls and call backs worked on the first copy, whose deploy
+  sets the timer, but no set-up guide told anyone else to make one.
+  `test/own-copy.test.js` now checks this, and that no copy uses another
+  person's Twilio account.
