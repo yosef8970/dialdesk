@@ -16,6 +16,9 @@ const { compareOffers, productChoices } = require('./units');
 
 const FRESH_MS = 12 * 60 * 60 * 1000;
 const MAX_ITEMS = 30;
+// How long an order without an answer blocks the same items.
+const UNSURE_MS = 7 * 24 * 60 * 60 * 1000;
+const refusedByZinc = (e) => !!e && e.kind === 'zinc' && e.status >= 400 && e.status < 500 && ![408, 409, 425].includes(e.status);
 const PRACTICE_ADDRESS = { first_name: 'Practice', last_name: 'Order', address_line1: '101 Market St', city: 'San Francisco', state: 'CA', postal_code: '94105', phone_number: '4155552671', country: 'US' };
 
 function createShop({ store, zinc, matcher = null, upcLookup = null, now = () => Date.now(), log = () => {}, limits = {} }) {
@@ -374,33 +377,50 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
     if (funds.known && !funds.ok) return { ok: false, why: 'low-balance', funds, plan: p, placed: [], failed: [] };
     const ship = validAddress(to) ? to : p.list.address;
     const address = zinc.practice && !validAddress(ship) ? PRACTICE_ADDRESS : toZincAddress(ship);
+    // An earlier order of the same items that Zinc never answered for may
+    // have gone through: never send it again on its own.
+    const before = (await store.get('orders')) || [];
+    const wanted = new Set(p.groups.flatMap((g) => g.items.map((i) => i.id)));
+    if (before.some((o) => o.unsure && now() - Number(o.at || 0) < UNSURE_MS && (o.ids || []).some((i) => wanted.has(i)))) return { ok: false, why: 'unsure', plan: p, placed: [], failed: [], unsure: [] };
+    // Written down and counted toward the month before anything is sent, so
+    // a slow answer, or a call that ends halfway, never loses an order.
+    const record = async (fn) => store.set('orders', fn((await store.get('orders')) || []).slice(-10));
+    const count = async (cents) => { const s = await spent(); s.orders = Math.max(0, (s.orders || 0) + cents); await store.set('spend', s); };
     const placed = [];
     const failed = [];
+    const unsure = [];
     for (const g of p.groups) {
       // Ceiling: our estimate plus 10% for tax and shipping differences,
       // never above the per-order limit.
       const ceiling = ceilingOf(g);
+      const ids = g.items.map((i) => i.id);
+      const items = g.items.map((i) => i.name);
+      const mark = newId();
+      await record((h) => [...h, { id: '', mark, unsure: true, ids, r: g.r, name: g.name, total: g.total, items, at: now(), practice: zinc.practice }]);
+      await count(g.total);
       try {
         const o = await zinc.createOrder({
           products: g.items.map((i) => ({ url: i.url, quantity: i.qty, condition_in: ['New'] })),
           max_price: ceiling,
           shipping_address: address,
-          idempotency_key: 'dd' + crypto.createHash('sha256').update(`${key}|${g.r}`).digest('hex').slice(0, 32), // Zinc allows 36 characters
+          idempotency_key: 'dd' + crypto.createHash('sha256').update(`${key}|${g.r}|${ids.join(',')}`).digest('hex').slice(0, 32), // Zinc allows 36 characters
           fulfillment: g.r === 'walmart' || g.r === 'amazon' ? { first_party_only: true } : undefined,
         });
-        placed.push({ id: o.id, r: g.r, name: g.name, total: g.total, items: g.items.map((i) => i.name), ids: g.items.map((i) => i.id) });
+        if (!o || !o.id) throw Object.assign(new Error('no order id'), { code: 'no-answer' });
+        placed.push({ id: o.id, r: g.r, name: g.name, total: g.total, items, ids });
+        await record((h) => h.map((x) => (x.mark === mark ? { id: o.id, r: g.r, name: g.name, total: g.total, items, at: x.at, practice: zinc.practice } : x)));
       } catch (e) {
         log('order-error', { code: e.code || 'error', status: e.status || 0, fields: e.fields });
-        failed.push({ r: g.r, name: g.name, why: e.code || 'error' });
+        // Only a clear no from Zinc (a 4xx answer) means nothing was bought.
+        // No answer, a cut connection or a server error may have gone through.
+        if (refusedByZinc(e)) {
+          failed.push({ r: g.r, name: g.name, why: e.code || 'error' });
+          await count(-g.total).catch(() => {});
+          await record((h) => h.filter((x) => x.mark !== mark)).catch(() => {});
+        } else if (!placed.some((o) => o.r === g.r)) unsure.push({ r: g.r, name: g.name, total: g.total });
       }
     }
     if (placed.length) {
-      const s = await spent();
-      s.orders = (s.orders || 0) + placed.reduce((a, o) => a + o.total, 0);
-      await store.set('spend', s);
-      const hist = ((await store.get('orders')) || []).slice(-9);
-      for (const o of placed) hist.push({ id: o.id, r: o.r, name: o.name, total: o.total, items: o.items, at: now(), practice: zinc.practice });
-      await store.set('orders', hist);
       // Ordered items leave the list; skipped items come back next time.
       const done = new Set(placed.flatMap((o) => o.ids));
       const l = await getList();
@@ -408,14 +428,15 @@ function createShop({ store, zinc, matcher = null, upcLookup = null, now = () =>
       l.once = (l.once || []).filter((i) => !done.has(i.id));
       await saveList(l);
     }
-    log('order', { placed: placed.length, failed: failed.length, practice: !!zinc.practice });
-    return { ok: placed.length > 0, placed, failed, why: placed.length ? undefined : (failed[0] && failed[0].why) };
+    log('order', { placed: placed.length, failed: failed.length, unsure: unsure.length, practice: !!zinc.practice });
+    return { ok: placed.length > 0, placed, failed, unsure, why: placed.length ? undefined : unsure.length ? 'unsure' : (failed[0] && failed[0].why) };
   }
 
   async function orders() {
     const hist = ((await store.get('orders')) || []).slice(-5).reverse();
     if (!zinc) return hist;
     return Promise.all(hist.map(async (o) => {
+      if (o.unsure || !o.id) return o;
       try {
         const z = await zinc.getOrder(o.id);
         return { ...o, status: z.status, items_status: (z.items || []).map((i) => i.status) };

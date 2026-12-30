@@ -481,12 +481,13 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (r.ok && shipTo) await shipTo.clearOnce(s, ctx);
     if (!r.ok) {
       if (r.why === 'changed') return best(s, ctx, 'Prices changed, nothing was ordered. ');
-      return ctx.menu({ ...base(s), s: 'sh' }, whyNot(r) + ' Nothing was ordered. ' + HOME);
+      return ctx.menu({ ...base(s), s: 'sh' }, whyNot(r) + (r.why === 'unsure' ? ' ' : ' Nothing was ordered. ') + HOME);
     }
     const n = r.placed.length;
     if (ctx.act && n) ctx.act(s, 'order');
     const failed = r.failed.length ? ` The ${names(r.failed)} order did not go through.` : '';
-    return ctx.menu({ ...base(s), s: 'sh' }, `${practice()}Done. ${n === 1 ? 'Your order was' : `${n} orders were`} sent.${failed} To hear how it is going, press 3 for your orders. ` + HOME);
+    const maybe = r.unsure && r.unsure.length ? ` ${names(r.unsure)} did not answer, so that order may have gone through. Please check at zinc.com before ordering it again.` : '';
+    return ctx.menu({ ...base(s), s: 'sh' }, `${practice()}Done. ${n === 1 ? 'Your order was' : `${n} orders were`} sent.${failed}${maybe} To hear how it is going, press 3 for your orders. ` + HOME);
   }
 
   async function orderStatus(s, ctx) {
@@ -974,12 +975,14 @@ function whyNot(r) {
     case 'not-connected': return 'Ordering is not connected yet.';
     case 'low-balance': return `Your Zinc balance is ${money(r.funds.balance)}, and this order needs about ${money(r.funds.need)}, with Zinc's fee and room for tax. To add money, open Top up Zinc on the shopping page of your website.`;
     case 'insufficient_funds': return 'Your shopping wallet needs more money. That can only be done online, at zinc.com, on a computer. Dialjet never takes card numbers by phone. One of your agents can help: ' + require('../menumap').pressFrom('agents') + '.';
+    case 'unsure': return 'The store did not answer, so your order may have gone through. I will not send it again. Please check your orders at zinc.com. If it is not there, take the item off your list and add it again.';
     case 'empty': return 'There is nothing to order.';
     default: return 'The order did not go through.';
   }
 }
 
 function spokenStatus(o) {
+  if (o.unsure) return 'not confirmed, please check at zinc.com';
   const items = o.items_status || [];
   if (items.length && items.every((x) => x === 'delivered')) return 'delivered';
   if (items.some((x) => x === 'shipped')) return 'on its way';

@@ -29,7 +29,7 @@ const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const SOON = 10 * MIN, RECALC = 6 * HOUR, RETRY = 3 * MIN, MAIL_EVERY = 30 * MIN;
 const NIGHT = 23, MORNING = 7;
 const MAX_DAY = 12;
-const MAXES = [30, 60, 100];
+const MAXES = [10, 15, 20]; // never over calls.MAX_ALL, which counts every kind of call
 const LEADS = [0, 10, 30, 60, 120];
 const REPEATS = { '': 'Once', day: 'Every day', wd: 'Monday to Friday', sf: 'Sunday to Friday', week: 'Every week', month: 'Every month' };
 const NYC = { lat: 40.7128, lng: -74.006 };
@@ -72,7 +72,7 @@ async function settings(store) {
     lead: LEADS.includes(v.lead) ? v.lead : 30,
     cal: v.cal !== false, days: v.days !== false,
     shab: [0, 2, 3].includes(v.shab) ? v.shab : 0,
-    max: MAXES.includes(v.max) ? v.max : 30,
+    max: MAXES.includes(v.max) ? v.max : 20,
     mail: (Array.isArray(v.mail) ? v.mail : []).filter((x) => x && x.e && x.n).slice(0, 5),
     t: Number(v.t) || 0,
   };
@@ -247,16 +247,14 @@ async function callNow({ env, store, set, st, fetchImpl, t, tz, text, log }) {
   const day = dayOf(t, tz);
   if (st.day !== day) { st.day = day; st.n = 0; }
   if (st.n >= MAX_DAY) return { why: 'day-limit' };
-  const n = await used(store, t);
-  if (n >= set.max) return { why: 'month-limit' };
   if (!set.from) {
     set.from = await calls.ourLine(env, fetchImpl).catch(() => '');
     if (!set.from) return { why: 'no-line' };
     await store.set(SET, { ...set }).catch(() => {});
   }
   // Counted first, so a slow answer never lets it go over the limit.
+  if (!(await calls.take(store, t, { reminder: true, max: set.max }))) return { why: 'month-limit' };
   st.n++;
-  await store.set(monthKey(t), n + 1, 40 * 24 * 3600).catch(() => {});
   const sid = await ring({ env, fetchImpl, to: set.to, from: set.from, text }).catch(() => '');
   log('reminder-call', { ok: !!sid });
   return { ok: !!sid, sid, why: sid ? '' : 'not-placed' };

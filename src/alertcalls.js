@@ -14,7 +14,7 @@
 //     last call or website visit (less than 3 days old): it never asks the
 //     banks itself, so it costs no bank calls;
 //   - calls once per alert, at most 3 calls a day and 10 a month (shared
-//     with traffic calls), never 10 PM to 8 AM, and never on Shabbos or
+//     with traffic calls; 20 for every kind together), never 10 PM to 8 AM, and never on Shabbos or
 //     Yom Tov (from an hour before candle lighting to after nightfall);
 //     a call that has to wait is made later, if the alert is still new.
 // Each call is about 2 cents. The call only speaks; it asks nothing and
@@ -27,6 +27,9 @@ const KEY = 'alertcall';
 const SENT_KEY = 'alertcallsent';
 const MAX_DAY = 3;
 const MAX_MONTH = 10;
+// Every call Dialjet places by itself, together: alerts, traffic, call
+// backs and reminders (owner's rule: 20 attempts a month).
+const MAX_ALL = 20;
 const MAIL_EVERY_MS = 30 * 60000;
 const NEW_MS = 2 * 86400000;
 const BANK_FRESH_MS = 3 * 86400000;
@@ -134,6 +137,22 @@ async function ourLine(env, fetchImpl) {
 }
 function monthKey(ms) { const d = new Date(ms); return `alertcalls:${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; }
 
+const remKey = (ms) => `remcalls:${new Date(ms).toISOString().slice(0, 7)}`;
+async function usedAll(store, ms) {
+  const [a, r] = await Promise.all([monthKey(ms), remKey(ms)].map((k) => store.get(k)));
+  return { alerts: Number(a) || 0, reminders: Number(r) || 0, all: (Number(a) || 0) + (Number(r) || 0) };
+}
+// Counts one call before it is placed. False when a limit is reached, or
+// when the count cannot be read or saved: then nothing rings.
+async function take(store, ms, { reminder = false, max = MAX_MONTH } = {}) {
+  try {
+    const u = await usedAll(store, ms), n = reminder ? u.reminders : u.alerts;
+    if (u.all >= MAX_ALL || n >= max) return false;
+    await store.set(reminder ? remKey(ms) : monthKey(ms), n + 1, 40 * 24 * 3600);
+    return true;
+  } catch { return false; }
+}
+
 // One check: returns what it did, for the log.
 async function check({ env, store, gmail, fetchImpl = fetch, now = () => Date.now(), log = () => {}, home }) {
   if (!store) return 'off';
@@ -159,9 +178,6 @@ async function check({ env, store, gmail, fetchImpl = fetch, now = () => Date.no
   const day = new Date(t).toLocaleDateString('en-CA', { timeZone: tzOfHome(home) });
   const today = sent.day === day ? Number(sent.n || 0) : 0;
   if (today >= MAX_DAY) return done('day-limit');
-  const month = monthKey(t);
-  const used = Number(await store.get(month).catch(() => 0)) || 0;
-  if (used >= MAX_MONTH) return done('month-limit');
   if (!env.ACCOUNT_SID || !env.AUTH_TOKEN) { log('alert-call', { step: 'no-line' }); return done('no-line'); }
   // The number the call comes from: Dialjet's own line.
   if (!set.from) {
@@ -169,6 +185,7 @@ async function check({ env, store, gmail, fetchImpl = fetch, now = () => Date.no
     if (!set.from) { log('alert-call', { step: 'no-line' }); return done('no-line'); }
     await save(store, set).catch(() => {});
   }
+  if (!(await take(store, t))) return done('month-limit');
   // One call says up to 3 alerts, oldest first.
   const now3 = todo.slice(0, 3);
   const text = now3.length === 1 ? now3[0].text : now3.map((a, i) => `Alert ${i + 1} of ${now3.length}. ${a.text}`).join(' ');
@@ -177,8 +194,7 @@ async function check({ env, store, gmail, fetchImpl = fetch, now = () => Date.no
   if (!ok) return done('not-called');
   ids.push(...now3.map((a) => a.id));
   Object.assign(sent, { day, n: today + 1 });
-  await store.set(month, used + 1, 40 * 24 * 3600).catch(() => {});
   return done('called');
 }
 
-module.exports = { KEY, SENT_KEY, KINDS, KIND_SAY, MAX_DAY, MAX_MONTH, settings, save, usNumber, said4, quiet, restDay, mailAlerts, moneyAlerts, check, monthKey, ourLine };
+module.exports = { KEY, SENT_KEY, KINDS, KIND_SAY, MAX_DAY, MAX_MONTH, MAX_ALL, take, usedAll, settings, save, usNumber, said4, quiet, restDay, mailAlerts, moneyAlerts, check, monthKey, ourLine };

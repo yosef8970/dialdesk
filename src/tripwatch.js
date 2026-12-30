@@ -34,10 +34,6 @@ function clock(ms) {
 function xml(t) {
   return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
-function monthKey(ms) {
-  const d = new Date(ms);
-  return `alertcalls:${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-}
 
 // Which step the driver is probably on, t seconds after leaving.
 function guessStep(trip, elapsedSec) {
@@ -59,10 +55,8 @@ function createTripWatch({ env, store, fetchImpl = fetch, now = () => Date.now()
   const voice = env.DIALDESK_VOICE || 'Polly.Joanna-Neural';
 
   async function placeCall(trip, text) {
-    const month = monthKey(now());
-    const used = Number(await store.get(month).catch(() => 0)) || 0;
-    if (used >= MAX_MONTH_CALLS) { log('trip-alert', { step: 'month-limit' }); return false; }
     if (!env.ACCOUNT_SID || !env.AUTH_TOKEN) { log('trip-alert', { step: 'no-twilio' }); return false; }
+    if (!(await require('./alertcalls').take(store, now(), { max: MAX_MONTH_CALLS }))) { log('trip-alert', { step: 'month-limit' }); return false; }
     const say = `This is Dialjet with a traffic call. ${text}`;
     const twiml = `<Response><Pause length="1"/><Say voice="${xml(voice)}">${xml(say)}</Say><Pause length="1"/><Say voice="${xml(voice)}">Again. ${xml(text)} Goodbye.</Say></Response>`;
     const body = new URLSearchParams({ To: trip.ph, From: trip.ln, Twiml: twiml, Timeout: '30' });
@@ -73,7 +67,6 @@ function createTripWatch({ env, store, fetchImpl = fetch, now = () => Date.now()
     });
     log('trip-alert', { step: 'call', ok: Boolean(res && res.ok), status: res ? res.status : 0 });
     if (!res || !res.ok) return false;
-    await store.set(month, used + 1, 40 * 24 * 3600);
     return true;
   }
 

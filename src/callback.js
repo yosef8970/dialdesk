@@ -69,17 +69,14 @@ async function due({ env, store, fetchImpl = fetch, now = () => Date.now(), log 
   if (!job) { if (jobs.length !== all.length) await save(); return 'waiting'; }
   if (lateNight(t)) return 'late';
   if (alertcalls.restDay(t, home)) return 'shabbos';
-  const month = alertcalls.monthKey(t);
-  const used = Number(await store.get(month).catch(() => 0)) || 0;
-  if (used >= alertcalls.MAX_MONTH) { job.called = true; await save(); log('call-back', { step: 'month-limit' }); return 'month-limit'; }
   const set = await alertcalls.settings(store);
   if (!set.to || !env.ACCOUNT_SID || !env.AUTH_TOKEN) return 'no-line';
+  if (!(await alertcalls.take(store, t))) { job.called = true; await save(); log('call-back', { step: 'month-limit' }); return 'month-limit'; }
   const text = `The answer you asked for is ready: ${job.what || 'your website accounts'}. Call Dialjet to hear it.`;
   // Marked first, so a slow or failed call is never made twice.
   job.called = true; await save();
   const ok = await (place || placeCall)({ env, fetchImpl, to: set.to, from: set.from, text, voice: env.DIALDESK_VOICE || 'Polly.Joanna-Neural' }).catch(() => false);
   log('call-back', { step: 'call', ok, kind: job.kind });
-  if (ok) await store.set(month, used + 1, 40 * 24 * 3600).catch(() => {});
   return ok ? 'called' : 'not-called';
 }
 

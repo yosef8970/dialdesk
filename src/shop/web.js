@@ -1,6 +1,6 @@
 'use strict';
 // The shopping-list website (Twilio Function /shop). Sign in with the
-// Dialjet PIN; 5 wrong tries lock it for 15 minutes. Edit the list, pick
+// Dialjet PIN; 5 wrong tries lock that visitor out for 15 minutes. Edit the list, pick
 // stores, see the best price, and place the order (after seeing the total).
 // Every form posts a hidden "a" (action) and a CSRF token tied to the
 // sign-in cookie. Pages are plain HTML, no scripts.
@@ -191,7 +191,7 @@ const acctLib = require('../connectors/plaid/accounts');
     // The PIN comes only from the sign-in form's body, never from the web
     // address (where the browser would keep it in its history).
     if (a === 'login' && posted === false) return page(loginForm('Please sign in with this form. Your PIN never goes in the web address.'));
-    if (a === 'login') return login(params);
+    if (a === 'login') return login(params, visitor);
     if (!sess) return page(loginForm());
     if (a && params.k !== csrf(sess)) return page(loginForm('Please sign in again.'));
     const k = csrf(sess);
@@ -208,17 +208,30 @@ const acctLib = require('../connectors/plaid/accounts');
     return page(await main(k, msg, pg, params));
   }
 
-  async function login(params) {
-    const lock = (await store.get('web-lock')) || { n: 0, until: 0 };
-    if (lock.until > now()) return page(loginForm('Too many tries. Wait 15 minutes. Your phone line still works.'));
+  // Wrong PINs count for each visitor (a keyed hash of the address, never
+  // the address), so a stranger cannot lock the owner out. 20 in an hour
+  // from everyone together also stop sign-in for an hour, except where the
+  // owner signed in during the last 90 days.
+  const WRONG = 5, WRONG_MS = 15 * 60000, ALL_WRONG = 20, HOUR_MS = 3600000, KNOWN_MS = 90 * 86400000;
+  async function login(params, visitor = '') {
+    const mineKey = 'web-lock:' + sign('visitor|' + visitor).replace(/[^\w-]/g, '').slice(0, 20);
+    const [m, e] = await Promise.all([store.get(mineKey), store.get('web-lock:all')]);
+    const t = now(), mine = m || {}, all = e || {};
+    const known = t - Number(mine.ok || 0) < KNOWN_MS;
+    if (Number(mine.until) > t) return page(loginForm('Too many tries. Wait 15 minutes. Your phone line still works.'));
+    if (!known && Number(all.until) > t) return page(loginForm('Too many tries. Wait an hour. Your phone line still works.'));
     if (session.checkPin(String(params.pin || '').replace(/\D/g, ''), pinHash)) {
-      await store.set('web-lock', { n: 0, until: 0 });
+      await store.set(mineKey, { n: 0, until: 0, ok: t }, KNOWN_MS / 1000);
       log('web-login', { ok: true });
       const c = makeCookie();
       return { ...(await page(await main(csrf(c.slice(0, c.lastIndexOf('.'))), 'Signed in.', 'home'))), setCookie: c };
     }
-    const n = lock.n + 1;
-    await store.set('web-lock', n >= 5 ? { n: 0, until: now() + 15 * 60 * 1000 } : { n, until: 0 });
+    const n = (Number(mine.n) || 0) + 1;
+    await store.set(mineKey, { ...(n >= WRONG ? { n: 0, until: t + WRONG_MS } : { n, until: 0 }), ...(known ? { ok: mine.ok } : {}) }, known ? KNOWN_MS / 1000 : 24 * 3600);
+    if (!known) {
+      const f = (Array.isArray(all.f) ? all.f : []).filter((x) => t - x < HOUR_MS).concat(t);
+      await store.set('web-lock:all', f.length >= ALL_WRONG ? { f: [], until: t + HOUR_MS } : { f, until: 0 }, 2 * 3600);
+    }
     log('web-login', { ok: false });
     return page(loginForm('That PIN is not right.'));
   }
@@ -632,7 +645,8 @@ const acctLib = require('../connectors/plaid/accounts');
       }
       case 'order': {
         const r = await shop.placeOrder(Number(p.total), 'web-' + p.total + '-' + String(p.k).slice(0, 8));
-        if (r.ok) return `Order sent: ${r.placed.map((o) => `${o.name} ${money(o.total)}`).join(', ')}.` + (r.failed.length ? ' Some stores failed.' : '');
+        if (r.ok) return `Order sent: ${r.placed.map((o) => `${o.name} ${money(o.total)}`).join(', ')}.` + (r.failed.length ? ' Some stores failed.' : '') + (r.unsure.length ? ' One store did not answer, so that order may have gone through. Please check at zinc.com before ordering it again.' : '');
+        if (r.why === 'unsure') return 'The store did not answer, so your order may have gone through. Dialjet will not send it again. Please check your orders at zinc.com. If it is not there, remove the item and add it again.';
         return r.why === 'changed' ? 'Prices changed. Check the new total, then order again.' : `Not ordered (${r.why}).`;
       }
       // Part E6: Settings, Pronunciation (on the Features page). Save how
@@ -1007,7 +1021,7 @@ ${f('emerset', `${rows}<p><button>Save emergency lines</button></p>`)}
     const shown = c.to ? `(${c.to.slice(2, 5)}) ${c.to.slice(5, 8)}-${c.to.slice(8)}` : '';
     return `<section class="card"><h2>Alert calls</h2>
 <p>Dialjet can ring your phone for the alerts you choose. The call says the alert twice and hangs up. ${c.on ? `<b>On</b>, to ${esc(shown)}.` : '<b>Off.</b>'}</p>
-<p class="muted">About 2 cents a call (Twilio). At most 3 calls a day and 10 a month (traffic calls count too; ${used} used this month). Never 10 PM to 8 AM, and never on Shabbos or Yom Tov: a call that has to wait comes later, if the alert is still new. Dialjet looks for new alerts on a free timer that runs only every few hours, so a call can come several hours after the email. It is a reminder, not an instant alarm. Only alerts from senders that passed the email checks ring.</p>
+<p class="muted">About 2 cents a call (Twilio). At most 3 calls a day and 10 a month (traffic calls count too; ${used} used this month), and ${callsLib.MAX_ALL} a month for every kind of call together, reminders included. Never 10 PM to 8 AM, and never on Shabbos or Yom Tov: a call that has to wait comes later, if the alert is still new. Dialjet looks for new alerts on a free timer that runs only every few hours, so a call can come several hours after the email. It is a reminder, not an instant alarm. Only alerts from senders that passed the email checks ring.</p>
 ${f('callsset', `<label class="sw"><input type="checkbox" name="con"${c.on ? ' checked' : ''}> <b>Turn alert calls on</b></label><label class="f">Your phone number to call <input name="cto" inputmode="tel" class="md" maxlength="20" placeholder="732 555 0100" value="${esc(shown)}"></label><p><b>Which alerts ring your phone</b></p>${boxes}<button class="big">Save</button>`)}
 <p class="muted">By phone: Email, then 8 (Account alerts), then 8 again.</p></section>`;
   }
@@ -1399,7 +1413,7 @@ ${l.items.length ? `<p>${go('price', 'Check best price →', 'btn big')}</p>` : 
     // The Zinc balance that pays for orders (owner 1a), read only.
     const w = shop.wallet ? await shop.wallet() : null;
     const bal = !shop.connected ? '' : `<section class="card"><h2>Zinc balance</h2><p>${!w || w.spendable === null ? 'Zinc could not be reached right now.' : w.practice ? 'Practice mode: nothing is really bought.' : w.invoice ? 'Billed by invoice.' : `<b>${dollars(w.spendable)}</b> available. Each order also has Zinc's fee of ${dollars(w.fee)}.`}</p><p><a class="btn" href="https://app.zinc.com" target="_blank" rel="noreferrer"><b>Top up Zinc</b></a> opens Zinc's own page to add money. Dialjet never sees your card.</p></section>\n`;
-    return `${bal}<section class="card"><h2>Recent orders</h2><ul>${orders.map((o) => `<li>${esc(o.name)} ${dollars(o.total)} — ${new Date(o.at).toLocaleDateString('en-US')}${o.practice ? ' (practice)' : ''}</li>`).join('') || '<li class="muted">No orders yet.</li>'}</ul><p class="muted">Each order up to ${dollars(shop.limits.perOrder)}. Each month up to ${dollars(shop.limits.perMonth)}; used ${dollars(sp.orders || 0)} this month. Change limits in Settings.</p></section>
+    return `${bal}<section class="card"><h2>Recent orders</h2><ul>${orders.map((o) => `<li>${esc(o.name)} ${dollars(o.total)} — ${new Date(o.at).toLocaleDateString('en-US')}${o.practice ? ' (practice)' : ''}${o.unsure ? ' (not confirmed, please check at zinc.com)' : ''}</li>`).join('') || '<li class="muted">No orders yet.</li>'}</ul><p class="muted">Each order up to ${dollars(shop.limits.perOrder)}. Each month up to ${dollars(shop.limits.perMonth)}; used ${dollars(sp.orders || 0)} this month. Change limits in Settings.</p></section>
 <section class="card"><h2>Delivery address</h2>${f('address', '<div class="grid">' + ['first:First name', 'last:Last name', 'line1:Street address', 'line2:Apartment (optional)', 'city:City', 'state:State (2 letters)', 'zip:ZIP', 'phone:Phone'].map((x) => { const [n, lab] = x.split(':'); return `<label>${lab}<input name="${n}" value="${esc(ad[n] || '')}" maxlength="60"></label>`; }).join('') + `<label>Sales tax %<input name="tax" value="${l.taxRate}" maxlength="6"></label></div><button>Save address</button>`)}</section>
 <section class="card"><h2>Stores to compare</h2><p class="muted">Check the stores to search. More stores find more brands, but each search takes a little longer.</p>${f('stores', `<div class="stores">${Object.keys(STORES).map((r) => `<label class="chk"><input type="checkbox" name="s_${r}"${l.stores.includes(r) ? ' checked' : ''}> ${esc(storeName(r))}</label>`).join(' ')}${l.extraStores.map((d) => `<label class="chk"><input type="checkbox" name="s_${esc(d)}"${l.stores.includes(d) ? ' checked' : ''}> ${esc(storeName(d))} <span class="muted">(${esc(d)})</span></label>`).join(' ')}</div>
 <label class="f">Add another online store by its name or website (up to 3)<input name="newstore" maxlength="60" placeholder="like Bombas" class="md"></label><p class="muted">Just type the name of the store. Dialjet finds its website.</p><p class="muted">To remove a store you added, uncheck it and save.</p><button>Save stores</button>`)}</section>`;

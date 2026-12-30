@@ -122,6 +122,14 @@ so a new setup, or a new feature, doesn't bring them back.
   addresses or message text.
 - Ship24: only the per-shipment Tracking API plan gives an API key. Its free
   plan is 10 shipments a month; cap Dialjet at 10 so it never costs money.
+- No answer from a store is not a "no". An order that timed out may have been
+  bought, and "nothing was ordered" made the caller buy it twice. Write the
+  order down and count it before sending; only a clear refusal (a 4xx answer)
+  undoes that. Otherwise say it may have gone through and never send it again.
+- One monthly limit for every call Dialjet places by itself (`take` in
+  src/alertcalls.js, 20), counted before the call. Separate limits add up.
+- Lock wrong website PINs by visitor, not for everyone, or a stranger can lock
+  the owner out.
 - Food is kosher only, always. Filter the store results BEFORE anything is
   shown, picked by the AI or ordered, so a cheaper non-kosher product can
   never win. Put a brand on the checked kosher list only after checking it on

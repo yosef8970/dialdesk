@@ -868,7 +868,7 @@ function createIvr(deps) {
     const set = await callsLib.settings(deps.store);
     const mine = callsLib.usNumber(from);
     if (!set.on) {
-      return menu({ ...s, s: 'alc' }, `${pre}Alert calls are off. They ring your phone for the alerts you choose, about 2 cents a call, up to 3 calls a day and 10 a month, never at night, on Shabbos or on Yom Tov. A call can come a few hours after the email. ${mine ? `To turn them on and ring the phone you are calling from, ending in ${callsLib.said4(mine)}, press 1. ` : 'To turn them on, call from your own phone, or type the number on your website, on the Alerts page. '}To go back, press star.`);
+      return menu({ ...s, s: 'alc' }, `${pre}Alert calls are off. They ring your phone for the alerts you choose, about 2 cents a call, up to 3 calls a day and 10 a month, and 20 a month with reminders, never at night, on Shabbos or on Yom Tov. A call can come a few hours after the email. ${mine ? `To turn them on and ring the phone you are calling from, ending in ${callsLib.said4(mine)}, press 1. ` : 'To turn them on, call from your own phone, or type the number on your website, on the Alerts page. '}To go back, press star.`);
     }
     const list = CALL_KINDS.map((k, i) => `${callName(k)}, ${set.kinds.includes(k) ? 'on' : 'off'}, press ${i + 1}.`).join(' ');
     return menu({ ...s, s: 'alc' }, `${pre}Alert calls are on, to your phone ending in ${callsLib.said4(set.to)}. To turn one kind on or off: ${list} ${mine && mine !== set.to ? `To ring the phone you are calling from instead, press 7. ` : ''}To turn alert calls off, press 9. To go back, press star.`);

@@ -19,6 +19,7 @@ const FULL = 'There is no more room. Please delete something first.';
 const MOST = { saved: 40, watch: 12, lists: 10, recent: 8 };
 const dollars = (c) => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const NOT_ORDERED = {
+  unsure: 'The store did not answer, so your order may have gone through. Dialjet will not send it again. Please check your orders at zinc.com. If it is not there, remove the item and add it again.',
   changed: 'The prices changed, so nothing was ordered. Please look at the new total.', 'no-address': 'Nothing was ordered. Please save your address first.', 'over-order': 'Nothing was ordered: this is more than your limit for one order.',
   'over-month': 'Nothing was ordered: this is more than your limit for the month.', 'low-balance': 'Nothing was ordered: your store account does not have enough money in it.', 'not-connected': 'Nothing was ordered: the stores are not connected yet.', empty: 'Your cart is empty.',
 };
@@ -116,7 +117,7 @@ const ACTS = {
   async phorder(p, u) {
     const sh = u.ctx.cart; if (!sh) return '';
     const r = await sh.placeOrder(Number(p.total), 'phone-' + p.total + '-' + String(p.n || '').slice(0, 24));
-    if (r.ok) return `Ordered: ${r.placed.map((o) => `${o.name}, ${dollars(o.total)}`).join('; ')}.${r.failed.length ? ' One store did not take the order. Those items are still in your cart.' : ''}`;
+    if (r.ok) return `Ordered: ${r.placed.map((o) => `${o.name}, ${dollars(o.total)}`).join('; ')}.${r.failed.length ? ' One store did not take the order. Those items are still in your cart.' : ''}${(r.unsure || []).length ? ' One store did not answer, so that order may have gone through. Please check at zinc.com before ordering it again.' : ''}`;
     return NOT_ORDERED[r.why] || 'Nothing was ordered. Please try again.';
   },
   // Everything else a button here can do.
@@ -275,7 +276,7 @@ ${f('phcart', `${hid({ ...st0, name, brand: c.b || '' })}<span class="row"><labe
     const live = p.see === '1' && raw.length ? await within(sh.orders(), 7000) : null, got = new Map((Array.isArray(live) ? live : []).map((x) => [x.id, x]));
     const SAY = { pending: 'Being sent to the store', in_progress: 'The store is working on it', order_placed: 'The store has the order', order_failed: 'The store did not take this order', cancelled: 'Canceled', shipped: 'On the way', delivered: 'Delivered' };
     const sp = await sh.spent().catch(() => ({})), used = sp.orders || 0, max = sh.limits && sh.limits.perMonth;
-    return { tab, title: 'Your orders', body: raw.length ? `<div class="phero"><p>Ordered this month</p><b class="n">${dollars(used)}</b>${max ? `<p>Your limit is ${dollars(max)} a month</p>` : ''}</div>${live === 'slow' ? '<p>The stores are slow to answer. Please try again in a minute.</p>' : ''}<p class="row">${sh.connected ? to('&v=shop&s=orders&see=1', `${icon('refresh')} Where are they now?`, 'btn out') : ''}${to('&v=pack', `${icon('package_2')} Packages`, 'btn out')}</p>${raw.map((x) => { const g = got.get(x.id), st = g && SAY[g.status]; return `<div class="pcard"><p class="prow">${UI.dot('#3c6e2f', 'package_2')}<span class="g"><b>${esc(x.name)}</b><span class="muted">${esc(u.when(x.at))}${x.practice ? ', practice' : ''}</span></span><b class="end">${dollars(x.total)}</b></p>${st ? `<p><span class="pbest">${st}</span></p>` : ''}<ul>${(x.items || []).map((y) => `<li>${esc(y)}</li>`).join('')}</ul>${f('phshop', `${hid({ s: 'cart', do: 'again', id: x.id })}<button class="ghost small">Buy it all again</button>`, 'inline')}</div>`; }).join('')}<p class="muted">To return something, or if a package did not come, write to the store. ${to('&v=new', 'Write an email')}</p>` : UI.empty('local_shipping', 'No orders yet.') };
+    return { tab, title: 'Your orders', body: raw.length ? `<div class="phero"><p>Ordered this month</p><b class="n">${dollars(used)}</b>${max ? `<p>Your limit is ${dollars(max)} a month</p>` : ''}</div>${live === 'slow' ? '<p>The stores are slow to answer. Please try again in a minute.</p>' : ''}<p class="row">${sh.connected ? to('&v=shop&s=orders&see=1', `${icon('refresh')} Where are they now?`, 'btn out') : ''}${to('&v=pack', `${icon('package_2')} Packages`, 'btn out')}</p>${raw.map((x) => { const g = got.get(x.id), st = x.unsure ? 'Not confirmed. Please check at zinc.com' : g && SAY[g.status]; return `<div class="pcard"><p class="prow">${UI.dot('#3c6e2f', 'package_2')}<span class="g"><b>${esc(x.name)}</b><span class="muted">${esc(u.when(x.at))}${x.practice ? ', practice' : ''}</span></span><b class="end">${dollars(x.total)}</b></p>${st ? `<p><span class="pbest">${st}</span></p>` : ''}<ul>${(x.items || []).map((y) => `<li>${esc(y)}</li>`).join('')}</ul>${f('phshop', `${hid({ s: 'cart', do: 'again', id: x.id })}<button class="ghost small">Buy it all again</button>`, 'inline')}</div>`; }).join('')}<p class="muted">To return something, or if a package did not come, write to the store. ${to('&v=new', 'Write an email')}</p>` : UI.empty('local_shipping', 'No orders yet.') };
   }
 
   if (s === 'set') {
