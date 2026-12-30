@@ -199,7 +199,89 @@ function rulesPass(speech) {
 // before Shabbos": a zman used as a time, not a zmanim question.
 const ZMAN_AS_TIME = /\s*\b(?:right |just )?(?:before|after|by|until|till)\s+(?:(?:before|after)\s+)?(?:chatzos|chatzot|shkia|shkiya|sunset|licht ?bentching|lichtbentching|candle ?lighting|mincha|maariv|shacharis|plag|motzei shabbos|motzi shabbos|motzei shabbat|shabbos|shabbat|yom tov)\b/i;
 const OTHER_TOPIC = /\b(?:emails?|mail|open|bill|bills|due|pharmacy|store|stores|order|orders|package|packages|delivery|deliver|arrive|flight|taxi)\b/i;
+// Heimish lead-ins and closings around a request ("Shalom aleichem, ...",
+// "Chaver, ...", "Nu, ...", "..., yasher koach", "I'm in a rush"), and
+// heimish ways of naming a list: the plain request (Jewish English quick test, Dec 30).
+const HEIM_LEAD = /^(?:(?:shalom aleichem|sholem aleichem|good morning|good evening|chaver|nu|do me a favou?r|quick question|tell me(?=[,.!:]*\s+(?:where|when|what|how|who|which|is|are|if|do|does)\b)|listen|okay so|ok so|dialjet|hey dialjet|okay|ok|so(?=[,.!:]*\s+(?:where|when|what|how|who|which|is|are|if|do|does|can|i|we)\b)|please|hi|hello|hey|excuse me|i wanted to know|i want to know|i'?d like to know)\b[,.!:]*\s+)+/i;
+const HEIM_TAIL = /(?:[,.!?]*\s*\b(?:yasher ko[ay]?ch|thank you(?: very much)?|thanks|please|i'?m in a (?:rush|hurry)|do you know|if you can|for me)\b[?.!]*)+\s*$/i;
+function heimishPlain(t, keepYiddish) {
+  if (!keepYiddish) t = require('./yiddish').toEnglish(t);
+  const s0 = String(t || '').replace(/[\u2019\u2018]/g, "'").replace(/\s+/g, ' ').trim();
+  let s = s0.replace(HEIM_TAIL, '').replace(HEIM_LEAD, '').replace(/[?.!]+$/, '').trim();
+  s = s.replace(/\bminche\b/gi, 'mincha').replace(/\bma[iy]rev\b|\bmaariv\b/gi, 'maariv').replace(/\bshach?ris\b/gi, 'shacharis').replace(/\bgedoileh?\b|\bgedoile\b/gi, 'gedola').replace(/\bketaneh?\b/gi, 'ketana')
+    .replace(/\brab+[ae]i?nu tam\b/gi, 'rabbeinu tam').replace(/\bmoytzei\b|\bmotzi\b/gi, 'motzei');
+  // "Write down that I need a lamp and charoses": the shopping list. "Call me Sunday at 7 for Maariv": a wake-up call.
+  // "Give a call back to Avi Testman at 7": a reminder to call.
+  s = s.replace(/^(?:please )?write (?:it )?down that (?:i|we) need (.{2,80})$/i, 'add $1 to my shopping list')
+    .replace(/^call me ((?:today|tonight|tomorrow|the day after tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|erev shabb?[oe]s|motzei shabb?[oe]s|next week)?\s*at .{1,30})$/i, 'wake me up $1')
+    .replace(/^give (?:a )?call back to ([a-z' ]{2,40}?) ((?:today|tonight|tomorrow|the day after tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|next week)\b.*at .{1,12})$/i, 'remind me to call $1 $2');
+  s = s.replace(/\blicht ?(?:tzinden|tsinden|zinden|bentch(?:en|ing))\b/gi, 'candle lighting').replace(/\bchatzois\b/gi, 'chatzos').replace(/\bkinderlach\b|\bkinderl\b/gi, 'kids').replace(/\bmotzash\b/gi, 'motzei shabbos').replace(/\bwanna\b/gi, 'want to')
+    // "order X for Shabbos": for Shabbos is why, not a time.
+    .replace(/^((?:i want to |i need to |can i )?(?:order|buy|get)\b.{2,60}?) for (?:shabb?[oe]s|shabbat|yom ?tov|yontif|pesach)$/i, '$1');
+  // "add X to the Yontif list", "write down X l'kavod Shabbos": the shopping list.
+  s = s.replace(/\bto (?:the|my) (?:yontif|yom ?tov|shabb?[oe]s|pesach|pesachdige?) list\b/i, 'to my shopping list')
+    .replace(/^write down (.{2,60}?) l'?kav[oa]d (?:shabb?[oe]s|shabbat|yom ?tov|yontif)$/i, 'add $1 to my shopping list');
+  return s.split(/\s+/).length >= 2 ? s : s0;
+}
+// "Erev Shabbos" and "Motzei Shabbos" as a day, when the question is about
+// something else ("open Erev Shabbos", "freezing Motzei Shabbos").
+const DAY_AS_TIME = /\b(?:erev shabb?[oe]s|erev shabbat|erev yom ?tov|erev yontif|motz[ae]i shabb?[oe]s|motzi shabb?[oe]s|motzei shabbat)\b/i;
+const DAY_OTHER = /\b(?:open|close[sd]?|kiddush|siyum|hall|carr(?:y|ies)|sale|buy|order|deliver\w*|taxi|car service|bus|traffic)\b/i;
+// Heimish ways of asking that are about a known kind of answer (Jewish English quick test, Dec 30).
+function heimishRule(t) {
+  const s = String(t || '').toLowerCase().replace(/[?.!,]/g, ' ').replace(/\s+/g, ' ').trim();
+  let m;
+  const where = (x) => { const w = x.match(/\b(?:in|by|near|around) ([a-z .'-]{2,30}?)$/); return w ? w[1].trim() : ''; };
+  // Weather the heimish way: "do the kids need coats Sunday in Toms River", "is it gonna be freezing".
+  if (/\b(?:need (?:coats?|jackets?|boots?|umbrellas?|sweaters?)|(?:gonna|going to) be (?:freezing|cold|hot|warm|nice|raining|snowing|rainy|snowy)|gonna (?:rain|snow))\b/.test(s)) {
+    const day = (s.match(/\b(today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday(?: night)?|this week|next week)\b/) || [''])[0];
+    const pl = where(s.replace(/\b(today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday(?: night)?|this week|next week)\b/g, ' ').replace(/\s+/g, ' ').trim());
+    const r = rules1(`what is the weather ${day}${pl ? ' in ' + pl : ''}`.replace(/\s+/g, ' ').trim());
+    return r && r.do === 'weather' ? r : { do: 'weather' };
+  }
+  // Mazel tovs, lost and found, help programs, a place to stay, simchas, school schedules: the assistant (it reads the papers).
+  if (/\bmazel ?tovs?\b/.test(s) || /^(?:i lost|we lost|did (?:any ?one|somebody|someone) find|i found|we found|(?:some|any) ?one found)\b/.test(s)
+    || /^who helps (?:with|people)\b/.test(s) || (/^who (?:carries|sells|has)\b/.test(s) && !/\bgemach\b/.test(s)) || /^(?:who'?s|who is|is any ?one|any ?one|is somebody) driving\b|^who (?:drives|is going|goes) from\b/.test(s) || /\bchavrusa\b/.test(s) || /\bis looking for (?:a |an )?(?:worker|workers|help|teacher|rebbi|melamed|secretary|bookkeeper|cleaning)\b/.test(s)
+    || (/\b(?:chase?neh?|chasuna|chatunah|wedding|bar mitzvah|bris|vort|kiddush|sheva br[ao]chos|aufruf|oifruf|l'?chaim)\b/.test(s) && /^(?:what time'?s|what time is|where is|where'?s|when'?s|when is)\b/.test(s))
+    || (/\bshiur(?:im)?\b/.test(s) && /^(?:when'?s|when is|is there|are there|what time)\b/.test(s)) || /^we need a place (?:for|to stay)\b/.test(s)
+    || /^(?:who'?s|who is) making a\b|^where'?s the \S+(?: \S+)? (?:kiddush|vort|l'?chaim|bris|sheva brachos|siyum)\b|^what hall is\b/.test(s)
+    || (/\b(?:cheder|chayder|yeshiva|yeshivah|mesifta|kollel|talmud torah|bais yaakov|beis yaakov|seminary)\b/.test(s) && /^(?:is there|when does|when do|does|are they)\b/.test(s))) return { do: 'ask', q: t };
+  // "I'm looking for Avi Testman, he lives on Route 59": a person's number.
+  if ((m = s.match(/^(?:i'?m|i am) (?:looking for|trying to find) ([a-z]+ [a-z]+) (?:he|she|they) lives? (?:on|in|by) ([a-z0-9 .'-]{2,30})$/))) return { do: 'find', who: 1, name: m[1], town: m[2] };
+  // "Leave a message for Avi that I have a ladder": a message (email).
+  if ((m = s.match(/^(?:leave|send) (?:a message|word|a note) (?:for|to) ([a-z' ]{2,40}?) (?:that|saying) (.{2,80})$/))) return { do: 'writemail', to: m[1] };
+  // "What's the price of candles in Beit Shemesh": a price.
+  if ((m = s.match(/^(?:what'?s|what is) the price of (.{2,40}?)(?: (?:in|at) [a-z .'-]{2,30})?$/))) return { do: 'bestprice', item: m[1] };
+  // "I need to get candles in London Tuesday", "I would like to buy a kokosh cake": an order.
+  if ((m = s.match(/^(?:i need to get|i (?:would|'d) like to buy|i want to buy|i need to buy) (.{2,50}?)(?: in [a-z .'-]{2,30}?)?(?: (?:today|tomorrow|the day after tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|next week))?$/))) return { do: 'shop', item: m[1].replace(/ (?:for|to) .*$/, '') };
+  // "Is there a pizza store on Avenue J": a kind of business nearby.
+  if ((m = s.match(/^is there an? ([a-z' ]{3,30}?) (on|in|by|near|off) ([a-z0-9 .'-]{2,30})$/)) && !/\b(?:open|closed)\b/.test(m[1]) && (require('./directory').kindSaid(m[1]) || /\b(?:store|shop|doctor|restaurant|bakery|pharmacy|hall|dentist)\b/.test(m[1]))) return { do: 'nearby', what: `${m[1]} ${m[2] === 'by' || m[2] === 'near' ? 'in' : m[2]} ${m[3]}` };
+  // "I want to order water": an order.
+  if ((m = s.match(/^(?:i want to|i need to|i'?d like to|can i|let me) (?:order|buy) (.{2,40})$/))) return { do: 'shop', item: m[1].replace(/^(?:a|an|some) /, '') };
+  // "I need a hall for a chasene in Tzfas": a simcha hall nearby.
+  if ((m = s.match(/^(?:i need|we need|i'?m looking for|looking for) an? (?:simcha )?hall\b/))) { const pl = where(s); return { do: 'nearby', what: 'simcha hall' + (pl ? ' in ' + pl : '') }; }
+  // "You have a Yaakov Berkowitz on Ross?", "I'm looking for the Goldbergers from Bloomingburg": a person's number.
+  if ((m = s.match(/^(?:do )?you have an? ((?:mr |mrs |reb |rabbi )?[a-z]+(?: [a-z]+)?) (?:on|in|from|by) ([a-z0-9 .'-]{2,30})$/)) || (m = s.match(/^(?:i'?m|i am) looking for the ([a-z]+?)s? (?:from|in|on|by) ([a-z .'-]{2,30})$/))) return { do: 'find', who: 1, name: m[1].replace(/^(?:mr|mrs|reb|rabbi) /, ''), town: m[2] };
+  // "I need a photographer in Baltimore": a kind of business nearby.
+  if ((m = s.match(/^(?:i need|we need|i'?m looking for) an? ([a-z' ]{3,30}?) (?:in|by|near|off|around) ([a-z0-9 .'-]{2,30})$/)) && require('./directory').kindSaid(m[1])) return { do: 'nearby', what: `${m[1]} in ${m[2]}` };
+  return null;
+}
+// Yiddish said in English letters is turned into English first. When the
+// English gives no feature but the Yiddish words did (the older Yiddish
+// rules), the Yiddish answer is kept.
 function rules(speech0) {
+  const Y = require('./yiddish');
+  if (!Y.isYiddish(speech0)) return rulesOne(speech0, false);
+  const a = rulesOne(speech0, false);
+  // A deliberate "ask" (no guess) is an answer, not a miss.
+  if ((a.do !== 'ask' || !a.guess) && a.do !== 'cant') return a;
+  const b = rulesOne(speech0, true);
+  return b.do !== 'ask' && b.do !== 'cant' ? b : a;
+}
+function rulesOne(speech0, keepYiddish) {
+  speech0 = heimishPlain(speech0, keepYiddish);
+  if (DAY_AS_TIME.test(speech0) && DAY_OTHER.test(speech0)) speech0 = speech0.replace(DAY_AS_TIME, (w) => (/^erev/i.test(w) ? 'friday' : 'saturday night'));
+  { const hr = heimishRule(speech0); if (hr) return hr; }
   // A word said twice ("before before") counts once.
   speech0 = String(speech0 || '').replace(/\b(\w+)(\s+\1\b)+/gi, '$1');
   // A lead-in before the request ("can you tell me pharmacy in Airmont", "please what time is it"): the request itself (Dec 28 tests).
@@ -1088,4 +1170,4 @@ async function understand(speech, opts = {}) {
   return { do: 'ask', q: r.q };
 }
 
-module.exports = { rules, understand, aiIntent, KINDS, shulName, mailQuestion };
+module.exports = { heimishPlain, rules, understand, aiIntent, KINDS, shulName, mailQuestion };
