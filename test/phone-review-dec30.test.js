@@ -26,3 +26,12 @@ test('on the phone: a shopping list with "and", trips from the shared list, and 
     assert.equal(srv.calls.filter((x) => /Calls\.json/.test(x.url || '')).length, 0);
   } finally { await srv.close(); }
 });
+
+test('owner decision (Dec 30): gambling help lines and casino nights stay blocked', () => {
+  const decency = require('../src/decency');
+  const blocklist = require('../src/blocklist');
+  for (const q of ['gambling addiction help line', 'casino night fundraiser']) {
+    assert.equal(decency.badName(q), true, q);
+    assert.equal(blocklist.blockedName(q), true, q);
+  }
+});

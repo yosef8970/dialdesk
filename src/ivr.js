@@ -4765,6 +4765,8 @@ function createIvr(deps) {
     if (CALL_WORD.test(speech) && (blocklist.blockedName(speech.replace(CALL_WORD, '')) || decency.badText(speech))) { log('decency', { what: 'blocked-line' }); return menu(m, blocklist.SAY + MAIN_KEYS); }
     if (decency.badText(speech)) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_KEYS); }
     if (is911(speech)) { log('say', { do: 'emergency' }); return menu(m, EMERGENCY + MAIN_KEYS); }
+    // Heimish greetings and closings around the request ("Shalom aleichem, ...", "..., yasher koach").
+    speech = intent.heimishPlain(speech);
     // Their own calendar, to-do list, notes and saved numbers first.
     const mine = await organizer.said(m, speech);
     if (mine) return mine;
