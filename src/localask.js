@@ -132,7 +132,7 @@ async function people(q, c) {
 
 async function plans(q, c) {
   const t = q.toLowerCase(), O = require('./organizer');
-  if (/\b(birthday|birthdays|anniversar|yahrzeit)/.test(t) && /\b(when|next|coming|whose|who|my|show|list)\b/.test(t)) {
+  if (/\b(birthday|birthdays|anniversar|yahrzeit)/.test(t) && /\b(when|next|coming|whose|who|my|show|list)\b/.test(t) && !/\b(gifts?|presents?|cakes?|cards?|part(y|ies)|ideas?|wish|poem|song|how)\b/.test(t)) {
     const l = await list(c.store, 'ph-days'), w = t.replace(/\b(when|is|whens|next|coming|whose|who|my|show|list|the|birthday|birthdays|anniversary|yahrzeit|of|for|s)\b|[^a-z ]/g, ' ').trim().split(/\s+/).filter(Boolean), hit = l.filter((x) => w.every((y) => String(x.n).toLowerCase().includes(y)));
     return { say: hit.length ? 'From Birthdays:' : 'That is not saved in Birthdays yet.', rows: hit.slice(0, 8).map((x) => ({ t: x.n, s: x.d ? nice(x.d) : '', to: '&v=days', mi: 'cake', c: '#a0427c' })), app: ['days', 'Birthdays'] };
   }

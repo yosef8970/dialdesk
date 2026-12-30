@@ -36,7 +36,33 @@ gets it, and private things are read only from that owner's own storage.
 
 ## Test results
 
-FIVE
+5,000,000 different questions, every answer checked against the right one,
+worked out apart (first full run):
+
+| What was asked | Questions | Right | No answer (goes on to the AI) | Wrong | Crash |
+|---|---|---|---|---|---|
+| Reminders | 1,764,159 | 1,764,159 (100.000%) | 0 | 0 | 0 |
+| Calendar, adding | 586,635 | 586,635 (100.000%) | 0 | 0 | 0 |
+| Numbers | 522,151 | 522,151 (100.000%) | 0 | 0 | 0 |
+| Trips | 384,941 | 384,941 (100.000%) | 0 | 0 | 0 |
+| Minyanim | 330,304 | 330,304 (100.000%) | 0 | 0 | 0 |
+| Notes | 292,991 | 292,991 (100.000%) | 0 | 0 | 0 |
+| To do | 289,171 | 289,171 (100.000%) | 0 | 0 | 0 |
+| Zmanim | 284,431 | 284,431 (100.000%) | 0 | 0 | 0 |
+| Trick questions, to be left alone | 211,235 | 211,160 (99.964%) | 0 | 75 | 0 |
+| For the ready answers or the AI | 202,639 | 202,639 (100.000%) | 0 | 0 | 0 |
+| Lists | 82,317 | 82,317 (100.000%) | 0 | 0 | 0 |
+| Calendar, asking | 49,026 | 49,026 (100.000%) | 0 | 0 | 0 |
+| **All** | **5,000,000** | **4,999,925 (99.999%)** | 0 | 75 | 0 |
+
+All 75 wrong ones were one question, "what is a good birthday gift for ...",
+answered from the saved birthdays. Fixed after that run.
+
+SECOND
+
+The questions are made from sentence patterns written for this test, so this
+shows the rules hold together. It does not promise that every real person's
+wording is understood. Before the fixes, the same kind of test scored 51%.
 
 ### The same questions on the phone line's own understanding
 
