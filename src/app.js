@@ -212,11 +212,11 @@ function createWebApp(env, opts = {}) {
 // The website, rebuilt when keys are connected on it.
 function createLiveWebApp(env, opts = {}) {
   const { applySecrets } = require('./secrets');
-  const { COOKIE, SESSION_MS, PAGE_JS_HASH, CSP } = require('./shop/web');
+  const { COOKIE, SESSION_MS, PAGE_JS_HASH, CSP, cspFor } = require('./shop/web');
   const store = vaultStore(env, opts.store || createSyncStore({ accountSid: env.ACCOUNT_SID, authToken: env.AUTH_TOKEN, service: env.DIALDESK_SYNC_SERVICE || 'default', fetchImpl: opts.fetchImpl || fetch }));
   let web = null, key = null;
   return {
-    COOKIE, SESSION_MS, PAGE_JS_HASH, CSP,
+    COOKIE, SESSION_MS, PAGE_JS_HASH, CSP, cspFor,
     async handle(req) {
       let sec = null;
       try { sec = store ? await store.get('secrets') : null; } catch { /* use what we had */ }

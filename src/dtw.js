@@ -5,10 +5,17 @@
 //   - Only what that website itself shows is shown: its own tznius minimum,
 //     its photo check and its list of stores that are on.
 //   - Then every word passes this phone's filter too.
-//   - No picture address is ever kept. The app draws the garment.
+//   - A photo is used only when that website marked it "garment only", with
+//     no person, it was also looked at here (photosok.js), and it comes from
+//     one of the few picture addresses in PHOTO_HOSTS.
+//     Anything else, and any cropped photo of a person, is drawn instead.
 const decency = require('./decency');
+const { seen } = require('./photosok');
 const HOST = 'https://dressthemwell.com';
 const FRESH = 20 * 60000;
+// Where the clothing photos come from: that website and its stores' own
+// picture servers. Only the Clothing pages may load them (web.js, cspFor).
+const PHOTO_HOSTS = ['dressthemwell.com', 'image.uniqlo.com', 'slimages.macysassets.com', 'assets.theplace.com', 'content.gapinc.com', 'i5.walmartimages.com', 'image.hm.com'];
 const WHO = { women: 'Women', girls: 'Girls', boys: 'Boys', baby: 'Baby and toddler' };
 const KIND = { skirt: 'Skirts', dress: 'Dresses', top: 'Tops and shells', layer: 'Sweaters and layers', coat: 'Coats and rainwear', shirt: 'Shirts', pants: 'Pants', baby: 'Sets and one-pieces', acc: 'Head coverings and more' };
 const COLOR = { black: '#1d1d22', white: '#f6f6f4', cream: '#eadfc6', grey: '#9a9ca6', navy: '#1f2f5c', camel: '#b98a55', blue: '#4a78bd', teal: '#1f8a86', green: '#3f7d4e', plum: '#6b2d5b', pink: '#e59ab0', purple: '#7a58b5', yellow: '#e8bf3a', red: '#b5342f' };
@@ -57,6 +64,14 @@ function sizesOf(label) {
 const LETTER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL', '4XL', '5XL'];
 const sizeAt = (z) => (z === 'Newborn' ? 0 : /M$/.test(z) && /^\d/.test(z) ? 1 + parseInt(z, 10) : /T$/.test(z) ? 100 + parseInt(z, 10) : LETTER.includes(z) ? 300 + LETTER.indexOf(z) : /^\dX$/.test(z) && z !== '6X' ? 400 + parseInt(z, 10) : z === '6X' ? 206.5 : /^\d+$/.test(z) ? 200 + Number(z) : 900);
 
+// The address of a photo that shows only the garment, or ''.
+function photo(d) {
+  const v = String(d.imgv || '');
+  if (!/garment[\s-]*only/i.test(v) || /cropped|model photo|not garment|hidden/i.test(v) || (d.imgk && d.imgk !== 'edited')) return '';
+  if (typeof d.img !== 'string' || d.img.length > 300) return '';
+  try { const u = new URL(d.img); return u.protocol === 'https:' && !u.port && !u.username && !u.password && PHOTO_HOSTS.includes(u.hostname) ? u.href : ''; } catch { return ''; }
+}
+
 function clean(id, d, stores, min) {
   if (!/^[A-Za-z0-9-]{3,60}$/.test(id) || !d || typeof d !== 'object') return null;
   if (!Object.hasOwn(WHO, d.w) || !Object.hasOwn(KIND, d.c)) return null;
@@ -66,6 +81,7 @@ function clean(id, d, stores, min) {
   const i = { id, n, w: d.w, c: d.c, p, st, col: Object.hasOwn(COLOR, d.col) ? d.col : '', cn: words(d.cn, 40), sl: step(d.sl, 5), ln: step(d.ln, 5), nk: step(d.nk, 4), sz: list(d.sz, 24, 24), out: list(d.szo, 24, 24), fab: words(d.fab, 160), tg: list(d.tg, 9, 12).map((x) => x.replace('yom tov', 'yomtov')).filter((x) => Object.hasOwn(FOR, x)), about: words(d.desc || d.en, 300), promo: words(d.promo, 160), rf: words(d.rf || shop.rf || shop.returns, 320), under: d.cov === 'layer', grp: words(d.grp, 60), add: /^\d{4}-\d\d-\d\d/.test(String(d.added)) ? String(d.added).slice(0, 10) : '', rt: Number(d.rt) > 0 && Number(d.rt) <= 5 ? Math.round(d.rt * 10) / 10 : 0, rc: Math.max(0, Math.floor(Number(d.rc)) || 0), chk: Date.parse(d.pchk || d.seen) || 0 };
   // A store's own color code (LTBLUOXFRD) is not a word: say the plain color.
   if (/^[A-Z0-9 /&.'-]+$/.test(i.cn)) i.cn = i.cn.split(/[ /]+/).some((w) => w.length > 9 || (w.length > 3 && !/[AEIOU]/.test(w))) ? i.col.replace(/^./, (c) => c.toUpperCase()) : i.cn.toLowerCase().replace(/(^|[ /-])[a-z]/g, (c) => c.toUpperCase());
+  const pic = photo(d); i.img = pic && seen(pic) ? pic : ''; if (pic && !i.img) i.unseen = pic;
   const was = cents(d.pw); i.was = was && was > p ? was : 0;
   i.sh = cents(d.sh); i.fs = cents(d.fs); i.member = shop.fsNoMember !== true;
   try { const u = new URL(d.url), own = [shop.site, shop.url].map((x) => { try { return new URL(x).hostname.replace(/^www2?\./, ''); } catch { return ''; } }).filter(Boolean); if (u.protocol === 'https:' && own.some((h) => u.hostname === h || u.hostname.endsWith('.' + h))) i.url = u.origin + u.pathname + (/pid=|colorDisplayCode=|ID=/i.test(u.search) ? u.search : ''); } catch { /* no address to show */ }
@@ -113,4 +129,4 @@ async function load({ fetchImpl, now = Date.now }) {
   MADE.set(fetchImpl, { ...(had || {}), busy });
   return busy;
 }
-module.exports = { load, clean, check, covers, sizesOf, sizeAt, WHO, KIND, COLOR, SLEEVE, HEM, NECK, FOR };
+module.exports = { PHOTO_HOSTS, photo, load, clean, check, covers, sizesOf, sizeAt, WHO, KIND, COLOR, SLEEVE, HEM, NECK, FOR };

@@ -49,3 +49,27 @@ test('the website is off, or its minimum is higher', async () => {
   const t = await signed({ route: site() }); await t.go({ v: 'wear' }); t.now.t += 3600000 * 0.4;
   assert.match(await t.go({ v: 'shop' }), /Dress Them Well/);
 });
+
+test('photos: the garment only, from the known addresses, and they can be turned off', async () => {
+  const ok = 'https://image.hm.com/assets/a.jpg?imwidth=1260', by = 'auto-checked 2026-12-24: garment only, no person';
+  assert.equal(W.photo({ img: ok, imgv: by }), ok);
+  assert.equal(W.photo({ img: ok, imgv: 'auto-checked: garment only, edited presentation: background and model removed', imgk: 'edited' }), ok);
+  for (const d of [{ img: ok }, { img: ok, imgv: 'cropped model photo' }, { img: ok, imgv: 'cropped model photo, garment only' }, { img: ok, imgv: by, imgk: 'model-crop' }, { img: ok, imgv: 'not checked' }, { imgv: by }, { img: 5, imgv: by },
+    ...['http://image.hm.com/a.jpg', 'https://image.hm.com.evil.example/a.jpg', 'https://image.hm.com@evil.example/a.jpg', 'https://image.hm.com:8443/a.jpg', 'javascript:alert(1)', 'data:image/png;base64,AA', '//image.hm.com/a.jpg'].map((img) => ({ img, imgv: by }))]) assert.equal(W.photo(d), '', JSON.stringify(d));
+  const ok2 = require('../src/photosok'); ok2.KEYS.add(ok2.key(ok));
+  const rows = { 'a-new': P('Linen Skirt', { img: 'https://image.hm.com/assets/not-looked-at.jpg' }), 'a-pic': P('Pleated Skirt', { img: ok }), 'a-crop': P('Tiered Skirt', { img: ok + '&crop', imgv: 'cropped model photo' }), 'a-far': P('Wool Skirt', { img: 'https://pics.example/"><script>.jpg' }) };
+  const s = await signed({ route: site(rows) });
+  const l = await s.go({ v: 'wear', s: 'list' });
+  assert.equal((l.match(/<img/g) || []).length, 1); assert.match(l, /imwidth=400" alt=""/); assert.match(l, /Tiered Skirt/); assert.match(l, /Linen Skirt/); assert.doesNotMatch(l, /not-looked-at/); assert.match(l, /Wool Skirt/); assert.doesNotMatch(l, /pics\.example|&crop/);
+  assert.match(await s.go({ v: 'wear', s: 'one', i: 'a-pic' }), /imwidth=1260"/);
+  assert.match(await s.go({ v: 'wear', a: 'phwear', do: 'pics', off: '1' }), /drawn now/); assert.doesNotMatch(await s.go({ v: 'wear', s: 'list' }), /<img/);
+  await s.go({ v: 'wear', a: 'phwear', do: 'std', sl: '1', ln: '1', nk: '1' }); assert.doesNotMatch(await s.go({ v: 'wear', s: 'list' }), /<img/, 'other choices do not turn photos on');
+  assert.match(await s.go({ v: 'wear', a: 'phwear', do: 'pics', off: '0' }), /shown now/); assert.match(await s.go({ v: 'wear', s: 'list' }), /<img/);
+});
+test('only the Clothing pages may load photos from the stores', () => {
+  const { CSP, cspFor } = require('../src/shop/web');
+  for (const q of [undefined, {}, { p: 'apps' }, { p: 'apps', v: 'mail' }, { p: 'list', v: 'wear' }, { p: 'apps', v: ['wear'] }]) assert.equal(cspFor(q), CSP);
+  const c = cspFor({ p: 'apps', v: 'wear' }), pics = /img-src ([^;]*);/.exec(c)[1].split(' ');
+  assert.equal(pics[0], "'self'"); assert.deepEqual(pics.slice(1), W.PHOTO_HOSTS.map((h) => 'https://' + h)); assert.doesNotMatch(pics.join(' '), /\*|data:|http:/);
+  assert.equal(c.replace(/img-src [^;]*;/, ''), CSP.replace(/img-src [^;]*;/, ''));
+});

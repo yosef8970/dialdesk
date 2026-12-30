@@ -1,7 +1,8 @@
 'use strict';
 // The Clothing app of My phone: everything on the owner's own website,
 // dressthemwell.com, shown inside the phone (read by src/dtw.js).
-//   - The pieces are drawn in their own color. No outside picture is used.
+//   - A real photo is shown when it is of the garment only, with no person
+//     (dtw.js photo, photosok.js). Without one, or with photos turned off, it is drawn.
 //   - Names, sizes, budgets and the saved list are the owner's alone, sealed
 //     in their own storage (ph-wear). Nothing about them goes to any website.
 //   - Nothing is bought here: a wrong size is easy to order and hard to send
@@ -40,13 +41,13 @@ const COAT = '<path d="M39 12q11 10 22 0l14 7 13 50-10 3-9-27 2 45H29l2-45-9 27-
 // Long sleeves are drawn when the store says so; a coat or a sweater has them unless it says otherwise.
 const drawn = (i) => { const long = i.sl == null ? ['coat', 'layer'].includes(i.c) : i.sl >= 3, d = DRAW[i.c]; return !long ? d : i.c === 'dress' ? DRESS + d.slice(d.indexOf('/>') + 2) : i.c === 'coat' ? COAT + d.slice(d.indexOf('/>') + 2) : d.replace(BODY, LONG); };
 const LIGHT = ['white', 'cream', 'yellow', 'pink', 'grey', 'camel', ''];
-const pic = (i, big = '') => `<span class="pwear${big}${LIGHT.includes(i.col) ? '' : ' dk'}" style="--g:${W.COLOR[i.col] || '#c9c4bd'}" aria-hidden="true"><svg viewBox="8 4 84 92">${drawn(i)}</svg></span>`;
+const draw = (i, big = '') => `<span class="pwear${big}${LIGHT.includes(i.col) ? '' : ' dk'}" style="--g:${W.COLOR[i.col] || '#c9c4bd'}" aria-hidden="true"><svg viewBox="8 4 84 92">${drawn(i)}</svg>${i.img ? `<img src="${esc(big ? i.img : i.img.replace(/([?&](?:wid|imwidth)=)\d+/, '$1400'))}" alt="" decoding="async"${big ? '' : ' loading="lazy"'} referrerpolicy="no-referrer">` : ''}</span>`;
 
 async function mine(store) {
   const d = (await store.get(KEY).catch(() => null)) || {};
   const l = (k) => (Array.isArray(d[k]) ? d[k].filter((x) => x && x.id) : []);
   const s = d.std && typeof d.std === 'object' ? d.std : {};
-  return { fam: l('fam'), saved: l('saved'), std: { sl: s.sl | 0, ln: s.ln | 0, nk: s.nk | 0, un: s.un === 1 ? 1 : 0 } };
+  return { fam: l('fam'), saved: l('saved'), std: { sl: s.sl | 0, ln: s.ln | 0, nk: s.nk | 0, un: s.un === 1 ? 1 : 0 }, ...(d.nop === 1 ? { nop: 1 } : {}) };
 }
 async function keep(u, d) { if (Buffer.byteLength(JSON.stringify(d)) > u.maxSealed) return false; await u.store.set(KEY, d); return true; }
 // The owner's own standard, never below the one of the website.
@@ -114,6 +115,7 @@ const ACTS = {
     if (p.do === 'drop') { d.saved = d.saved.filter((y) => y.id !== p.id); await keep(u, d); return 'Removed.'; }
     if (p.do === 'done') { d.saved = d.saved.filter((y) => !y.got); await keep(u, d); return 'Cleared.'; }
     if (p.do === 'std') { const n = (v, m) => Math.max(0, Math.min(m, parseInt(v, 10) || 0)); d.std = { sl: n(p.sl, 4), ln: n(p.ln, 4), nk: n(p.nk, 3), un: p.un === 'on' ? 1 : 0 }; return (await keep(u, d)) ? 'Saved. Only clothing that fits your standard is shown.' : FULL; }
+    if (p.do === 'pics') { if (p.off === '1') d.nop = 1; else delete d.nop; return (await keep(u, d)) ? (d.nop ? 'Saved. Every piece is drawn now.' : 'Saved. Photos are shown now.') : FULL; }
     if (p.do === 'fam') {
       const n = u.line(p.n, 30), note = u.line(p.note, 80), b = Math.round((Number(String(p.b || '').replace(/[$,]/g, '')) || 0) * 100);
       if (!n) return 'Please type a name.';
@@ -132,15 +134,15 @@ const ACTS = {
 };
 
 async function wear(p, u) {
-  const { f, hid, to } = u, d = await mine(u.store), data = await u.ctx.wear();
-  let s = u.s; if (!s && p.a === 'phwear') s = { fam: 'fam', famdel: 'fam', std: 'std' }[p.do] || 'saved';
+  const { f, hid, to } = u, d = await mine(u.store), data = await u.ctx.wear(), pic = (i, big) => draw(d.nop && i.img ? { ...i, img: '' } : i, big);
+  let s = u.s; if (!s && p.a === 'phwear') s = { fam: 'fam', famdel: 'fam', std: 'std', pics: 'std' }[p.do] || 'saved';
   const left = d.saved.filter((x) => !x.got).length;
   const TABS = [['&v=wear', 'Shop', 'checkroom'], ['&v=wear&s=saved', 'My list', 'favorite', left], ['&v=wear&s=fam', 'Family', 'groups'], ['&v=wear&s=std', 'Standard', 'tune']];
   const tab = ['wear', TABS, '&v=wear' + (['saved', 'fam', 'std'].includes(s) ? '&s=' + s : '')];
   const famName = (id) => (d.fam.find((x) => x.id === id) || {}).n || '';
 
-  if (s === 'fam') return { tab, title: 'Family', body: family() };
-  if (!data) return { tab, body: `${UI.empty('checkroom', OFF, `<p>${to('&v=wear', 'Try again', 'btn')}</p>`)}${s === 'saved' && d.saved.length ? `<h3>Your list</h3><ul>${d.saved.map((x) => `<li>${esc(x.n)}${x.z ? ', size ' + esc(x.z) : ''}, ${esc(x.st)}, ${dollars(x.p)} when saved</li>`).join('')}</ul>` : ''}` };
+  if (s === 'fam') return { tab, scripts: 'pics', title: 'Family', body: family() };
+  if (!data) return { tab, scripts: 'pics', body: `${UI.empty('checkroom', OFF, `<p>${to('&v=wear', 'Try again', 'btn')}</p>`)}${s === 'saved' && d.saved.length ? `<h3>Your list</h3><ul>${d.saved.map((x) => `<li>${esc(x.n)}${x.z ? ', size ' + esc(x.z) : ''}, ${esc(x.st)}, ${dollars(x.p)} when saved</li>`).join('')}</ul>` : ''}` };
   const { items, min } = data, std = standard(d, min), old = data.old ? `<p class="muted">Dress Them Well is not answering, so this is from ${esc(u.when(data.at))}.</p>` : '';
 
   // What is being looked for, kept in every link.
@@ -157,18 +159,18 @@ async function wear(p, u) {
   if (s === 'std') {
     const sel = (n, name, say, lo) => `<label class="f">${name} <select name="${n}">${opt(say.map((t, k) => [k, t]).filter((y) => y[0] >= lo), std[n])}</select></label>`;
     const n = designs(pick(items, {}, std, d.std.un)).length;
-    return { tab, title: 'Your standard', body: `<p>Choose the least that is fine for your home. Anything short of it is not shown at all.</p>${f('phwear', `${hid({ do: 'std' })}<div class="pcard">${sel('sl', 'Sleeves, at least', W.SLEEVE, min.sl)}${sel('ln', 'Length, at least', W.HEM, min.ln)}${sel('nk', 'Neckline, at least', W.NECK, min.nk)}<label class="chk"><input type="checkbox" name="un"${d.std.un ? ' checked' : ''}> Also hide a piece when the store does not say its length, sleeve or neckline</label><p><button>Save</button></p></div>`)}<p role="status">${n.toLocaleString('en-US')} styles fit this standard.</p><p class="muted">This checks what the store writes about each piece. It is not a hechsher. For any question, ask your Rav.</p>` };
+    return { tab, scripts: 'pics', title: 'Your standard', body: `<p>Choose the least that is fine for your home. Anything short of it is not shown at all.</p>${f('phwear', `${hid({ do: 'std' })}<div class="pcard">${sel('sl', 'Sleeves, at least', W.SLEEVE, min.sl)}${sel('ln', 'Length, at least', W.HEM, min.ln)}${sel('nk', 'Neckline, at least', W.NECK, min.nk)}<label class="chk"><input type="checkbox" name="un"${d.std.un ? ' checked' : ''}> Also hide a piece when the store does not say its length, sleeve or neckline</label><p><button>Save</button></p></div>`)}<p role="status">${n.toLocaleString('en-US')} styles fit this standard.</p><h3>Photos</h3><p>${d.nop ? 'Photos are off. Every piece is drawn.' : 'Photos show the garment only, with no person in them.'}</p>${f('phwear', `${hid({ s: 'std', do: 'pics', off: d.nop ? '0' : '1' })}<p><button class="ghost">${d.nop ? 'Show photos' : 'Hide photos'}</button></p>`)}<p class="muted">Each photo was looked at before it was put here. A new piece is drawn until its photo is looked at too. A photo loads from the store's own picture address, so the store can see that a computer at your internet address opened it, but not who you are.</p><p class="muted">This checks what the store writes about each piece. It is not a hechsher. For any question, ask your Rav.</p>` };
   }
 
   if (s === 'one') {
     const i = okPiece(p.i) && data.by.get(p.i);
-    if (!i || W.check(i, std).no.length) return { tab, back: '&v=wear', title: 'Clothing', body: UI.empty('checkroom', i ? 'That piece does not fit your standard.' : 'That piece is not on Dress Them Well any more.', `<p>${to('&v=wear', 'See the clothing', 'btn')}</p>`) };
+    if (!i || W.check(i, std).no.length) return { tab, scripts: 'pics', back: '&v=wear', title: 'Clothing', body: UI.empty('checkroom', i ? 'That piece does not fit your standard.' : 'That piece is not on Dress Them Well any more.', `<p>${to('&v=wear', 'See the clothing', 'btn')}</p>`) };
     const k = W.check(i, std), others = items.filter((o) => o.id !== i.id && design(o) === design(i)).slice(0, 12), fam = d.fam.find((y) => y.id === (x.f || p.who)), want = x.z || (fam && fam.w === i.w ? fam.z : '');
     const fits = i.sz.filter((z) => !i.out.includes(z)), mineZ = want ? fits.find((z) => W.sizesOf(z).includes(want)) || '' : '';
     const fact = [['For', W.WHO[i.w]], ['Color', i.cn || i.col], i.sl !== null && W.covers(i) && i.c !== 'skirt' ? ['Sleeves', W.SLEEVE[i.sl]] : null, i.ln !== null && ['skirt', 'dress'].includes(i.c) ? ['Length', W.HEM[i.ln]] : null, i.nk !== null && W.covers(i) && i.c !== 'skirt' ? ['Neckline', W.NECK[i.nk]] : null, i.fab ? ['Fabric', i.fab] : null, i.tg.length ? ['Good for', i.tg.map((t) => W.FOR[t]).join(', ')] : null].filter(Boolean);
     const set = outfit(i, items, std, mineZ ? want : ''), less = cheaper(i, items, std);
     const ask = `${i.n}\n${[i.st, i.cn && 'Color: ' + i.cn, mineZ && 'Size: ' + mineZ, dollars(i.p)].filter(Boolean).join('\n')}${i.url ? '\n' + i.url : ''}`;
-    return { tab, back: '&v=wear', title: W.KIND[i.c], head: UI.printBtn('<span class="vh">Print</span>'), body: `${old}<div class="pwhero">${pic(i, ' big')}</div><h3 class="pwname">${esc(i.n)}</h3><p class="pwprice">${price(i)}</p><p class="muted">${esc(i.st)}${i.rt ? `. <span class="pstar"><b class="pstars" style="--s:${Math.round(i.rt * 20)}%" aria-hidden="true"></b> ${i.rt} out of 5${i.rc ? `, ${i.rc.toLocaleString('en-US')} reviews` : ''}</span>` : ''}</p>
+    return { tab, scripts: 'pics', back: '&v=wear', title: W.KIND[i.c], head: UI.printBtn('<span class="vh">Print</span>'), body: `${old}<div class="pwhero">${pic(i, ' big')}</div><h3 class="pwname">${esc(i.n)}</h3><p class="pwprice">${price(i)}</p><p class="muted">${esc(i.st)}${i.rt ? `. <span class="pstar"><b class="pstars" style="--s:${Math.round(i.rt * 20)}%" aria-hidden="true"></b> ${i.rt} out of 5${i.rc ? `, ${i.rc.toLocaleString('en-US')} reviews` : ''}</span>` : ''}</p>
 ${i.under ? '<p class="note">Made to be worn with something over it or under it.</p>' : ''}${k.ask.length ? `<p class="note">The store does not say the ${esc(k.ask.join(' or the '))}. Check it before you buy.</p>` : W.covers(i) ? `<p class="pok">${icon('check_circle')} Fits your standard</p>` : ''}
 ${i.about ? `<p>${esc(i.about)}</p>` : ''}${f('phwear', `${hid({ s: 'one', do: 'save', i: i.id, f: x.f })}<div class="two"><label class="f">Size <select name="z">${opt([['', 'Choose'], ...i.sz.map((z) => [z, z + (i.out.includes(z) ? ' (sold out)' : '')])], has(p, 'z') && i.sz.includes(p.z) ? p.z : mineZ)}</select></label>${d.fam.length ? `<label class="f">For <select name="who">${opt([['', 'Everyone'], ...d.fam.map((y) => [y.id, y.n])], fam ? fam.id : '')}</select></label>` : ''}</div><p class="row"><button>${icon('favorite')} Save to my list</button></p>`)}
 ${others.length ? `<h3>Other colors</h3><div class="pwsw">${others.map((o) => to(`&v=wear&s=one&i=${o.id}`, `<i style="background:${W.COLOR[o.col] || '#c9c4bd'}" aria-hidden="true"></i>${esc(o.cn || o.col || 'Another')}`)).join('')}</div>` : ''}
@@ -177,18 +179,18 @@ ${others.length ? `<h3>Other colors</h3><div class="pwsw">${others.map((o) => to
 ${set.length ? `<h3>Goes with it</h3>${grid(set.map((o) => [o]), want)}<p class="muted">The whole outfit: ${dollars(set.reduce((n, o) => n + o.p, i.p))} before shipping.</p>` : ''}${less.length ? `<h3>Like it, for less</h3>${grid(less.map((o) => [o]), want)}` : ''}` };
   }
 
-  if (s === 'saved') return { tab, title: 'My list', head: d.saved.length ? UI.printBtn('<span class="vh">Print</span>') : '', body: old + savedList() };
+  if (s === 'saved') return { tab, scripts: 'pics', title: 'My list', head: d.saved.length ? UI.printBtn('<span class="vh">Print</span>') : '', body: old + savedList() };
 
   if (s === 'list') {
     const fam = d.fam.find((y) => y.id === x.f); if (fam) { x.w = x.w || fam.w; x.z = x.z || fam.z; }
-    if (x.q && (decency.badText(x.q) || hasCard(x.q))) return { tab, back: '&v=wear', title: 'Clothing', body: search() + '<p class="warn">That cannot be searched here.</p>' };
+    if (x.q && (decency.badText(x.q) || hasCard(x.q))) return { tab, scripts: 'pics', back: '&v=wear', title: 'Clothing', body: search() + '<p class="warn">That cannot be searched here.</p>' };
     const base = items.filter((i) => (!x.w || i.w === x.w)), all = designs(order(pick(items, x, std, d.std.un), x.o)), pages = Math.max(1, Math.ceil(all.length / PAGE)), pg = Math.max(0, Math.min(pages - 1, parseInt(p.pg, 10) || 0)), show = all.slice(pg * PAGE, pg * PAGE + PAGE);
     const kinds = Object.entries(W.KIND).filter(([c]) => base.some((i) => i.c === c)), sizes = [...new Set(base.flatMap((i) => i.fit))].sort((a, b) => W.sizeAt(a) - W.sizeAt(b));
     if (x.z && !sizes.includes(x.z)) sizes.unshift(x.z);
     const on = [x.z, x.col, x.st, x.max, x.t, x.only].filter(Boolean).length;
     const title = fam ? `For ${fam.n}` : [x.w && W.WHO[x.w], x.c && W.KIND[x.c]].filter(Boolean).join(': ') || (x.t && W.FOR[x.t]) || (x.only ? 'Marked down' : 'Clothing');
     const stores = [...new Set(items.map((i) => i.st))].sort();
-    return { tab, back: '&v=wear', title, body: `${old}${search(x.q, { w: x.w, ...(x.f ? { f: x.f } : {}) })}${x.w ? UI.chips(to, [[`&v=wear&s=list${at({ c: '' })}`, 'All'], ...kinds.map(([c, n]) => [`&v=wear&s=list${at({ c })}`, n])], `&v=wear&s=list${at()}`) : UI.chips(to, Object.entries(W.WHO).map(([w, n]) => [`&v=wear&s=list${at({ w })}`, n]), '')}
+    return { tab, scripts: 'pics', back: '&v=wear', title, body: `${old}${search(x.q, { w: x.w, ...(x.f ? { f: x.f } : {}) })}${x.w ? UI.chips(to, [[`&v=wear&s=list${at({ c: '' })}`, 'All'], ...kinds.map(([c, n]) => [`&v=wear&s=list${at({ c })}`, n])], `&v=wear&s=list${at()}`) : UI.chips(to, Object.entries(W.WHO).map(([w, n]) => [`&v=wear&s=list${at({ w })}`, n]), '')}
 ${get(`<div class="two"><label class="f">Size <select name="z" data-auto>${opt([['', 'Every size'], ...sizes.map((z) => [z, z])], x.z)}</select></label><label class="f">Show first <select name="o" data-auto>${opt(SORT, x.o)}</select></label></div><details${x.col || x.st || x.max || x.t || x.only ? ' open' : ''}><summary>More filters${on ? ` (${on} on)` : ''}</summary><div class="two"><label class="f">Color <select name="col" data-auto>${opt([['', 'Every color'], ...Object.keys(W.COLOR).map((c) => [c, c[0].toUpperCase() + c.slice(1)])], x.col)}</select></label><label class="f">Store <select name="st" data-auto>${opt([['', 'Every store'], ...stores.map((t) => [t, t])], x.st)}</select></label></div><div class="two"><label class="f">Good for <select name="t" data-auto>${opt([['', 'Anything'], ...Object.entries(W.FOR)], x.t)}</select></label><label class="f">Up to (dollars) <input name="top" inputmode="decimal" maxlength="7" value="${x.max ? x.max / 100 : ''}"></label></div><label class="chk"><input type="checkbox" name="only" value="off"${x.only ? ' checked' : ''}> Only marked down</label></details><p class="row"><button class="small">Show</button>${on ? to('&v=wear&s=list' + at({ z: '', col: '', st: '', top: '', t: '', only: '', f: '' }), 'Clear', 'btn out') : ''}</p>`, { w: x.w, c: x.c, q: x.q })}
 <p class="muted" role="status">${all.length.toLocaleString('en-US')} ${all.length === 1 ? 'style' : 'styles'}${pages > 1 ? `, page ${pg + 1} of ${pages}` : ''}</p>${show.length ? grid(show, x.z) : UI.empty('checkroom', 'Nothing fits all of that.', '<p>Try fewer words, or take off a filter.</p>')}${pages > 1 ? `<p class="prow">${pg ? to(`&v=wear&s=list${at()}&pg=${pg - 1}`, 'Back', 'btn out') : ''}<span class="g"></span>${pg < pages - 1 ? to(`&v=wear&s=list${at()}&pg=${pg + 1}`, 'More', 'btn') : ''}</p>` : ''}` };
   }
@@ -197,11 +199,11 @@ ${get(`<div class="two"><label class="f">Size <select name="z" data-auto>${opt([
   const mineOnly = pick(items, {}, std, d.std.un), n = (w) => designs(mineOnly.filter((i) => i.w === w)).length;
   const FACE = { women: ['dress', 'plum'], girls: ['skirt', 'navy'], boys: ['shirt', 'blue'], baby: ['baby', 'yellow'] };
   const deals = designs(order(mineOnly.filter((i) => i.was && i.rt >= 4), 'off')), few = []; for (const g of deals) if (few.filter((y) => y[0].st === g[0].st).length < 2 && few.length < 6) few.push(g);
-  return { tab, body: `${old}${search()}<div class="phero"><p>Dress Them Well</p><b style="font-size:26px;line-height:32px">${designs(mineOnly).length.toLocaleString('en-US')} styles for the whole family</b><p>From ${new Set(mineOnly.map((i) => i.st)).size} stores, checked against your standard.</p></div>
+  return { tab, scripts: 'pics', body: `${old}${search()}<div class="phero"><p>Dress Them Well</p><b style="font-size:26px;line-height:32px">${designs(mineOnly).length.toLocaleString('en-US')} styles for the whole family</b><p>From ${new Set(mineOnly.map((i) => i.st)).size} stores, checked against your standard.</p></div>
 <div class="pgrid">${Object.keys(W.WHO).map((w) => to(list({ w }), `${pic({ c: FACE[w][0], col: FACE[w][1], sl: w === 'baby' ? null : 4 })}<b>${W.WHO[w]}</b><span class="muted">${n(w)} styles</span>`, 'ptile pwt')).join('')}</div>
 ${d.fam.length ? `<h3>Shop for</h3><div class="pbrand">${d.fam.map((y) => to(list({ f: y.id }), `${UI.ava(y.n)} ${esc(y.n)}${y.z ? `, size ${esc(y.z)}` : ''}`, 'btn out')).join('')}</div>` : `<div class="pcard"><p><b>Shop by person</b></p><p class="muted">Add your family with their sizes, and see only what fits each one.</p><p>${to('&v=wear&s=fam', `${icon('person_add')} Add someone`, 'btn out')}</p></div>`}
 <h3>What is it for?</h3><div class="pbrand">${Object.entries(W.FOR).map(([t, name]) => to(list({ t }), name, 'btn out')).join('')}</div>
-${few.length ? `<h3>Marked down the most</h3>${grid(few)}<p>${to(list({ only: 'off', o: 'off' }), 'See every markdown', 'btn out')} ${to(list({ top: '15', o: 'rate' }), 'Under $15', 'btn out')} ${to(list({ o: 'new' }), 'Newest', 'btn out')}</p>` : ''}<p class="muted">Drawn, not photographed: each picture shows the kind of clothing and its color, not the exact piece.</p>` };
+${few.length ? `<h3>Marked down the most</h3>${grid(few)}<p>${to(list({ only: 'off', o: 'off' }), 'See every markdown', 'btn out')} ${to(list({ top: '15', o: 'rate' }), 'Under $15', 'btn out')} ${to(list({ o: 'new' }), 'Newest', 'btn out')}</p>` : ''}<p class="muted">${d.nop ? 'Photos are off: each picture is a drawing of the kind of clothing and its color.' : 'Photos show the garment only, with no person. A piece without such a photo is drawn.'} ${to('&v=wear&s=std', 'Change')}</p>` };
 
   function family() {
     const e = d.fam.find((y) => y.id === p.i) || (u.bad ? p : {});

@@ -467,4 +467,6 @@ const ascii = (s) => s.replace(/[^\x00-\x7f]/g, (c) => '\\u' + c.charCodeAt(0).t
 const QR = `(${qrJs.toString()})((${otpJs.toString()})(), ${ascii(require('../decency').views.toString())});`;
 const MORE = `(${moreJs.toString()})();`;
 const LIB = require('../vendor/jsqr');
-module.exports = { otpJs, QR, MORE, LIB, tags: { qr: `<script>${LIB}</script><script>${QR}</script>`, more: `<script>${MORE}</script>`, audio: `<script>${AUDIO}</script>`, draw: `<script>${DRAW}</script>` }, scripts: [LIB, QR, MORE, AUDIO, DRAW] };
+// Clothing: a photo that does not load gives way to the drawing under it.
+const PICS = "document.querySelectorAll('.pwear img').forEach(function(i){var no=function(){i.remove();};i.addEventListener('error',no);if(i.complete&&!i.naturalWidth)no();});";
+module.exports = { otpJs, QR, MORE, LIB, tags: { qr: `<script>${LIB}</script><script>${QR}</script>`, more: `<script>${MORE}</script>`, audio: `<script>${AUDIO}</script>`, draw: `<script>${DRAW}</script>`, pics: `<script>${PICS}</script>` }, scripts: [LIB, QR, MORE, AUDIO, DRAW, PICS] };

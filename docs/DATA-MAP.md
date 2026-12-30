@@ -61,7 +61,7 @@ same way: see the setup guide, step 9.
 | Families | `src/families.js`. Only what the owner typed or pasted, sealed in their own storage. Found by name, never by a number. |
 | Assistant | `src/localask.js` answers from the owner's own phone and the lists above, free and private; then the ready answers in `src/howto.js`; then the AI with the owner's own key. Nothing answered from the owner's own things is ever sent to the AI. |
 | Shopping | `src/shop/departments.js` (departments and aisles) and `src/catalog-data.js` (brands and items, built from `data/shopping/`). Prices come from the connected stores, only on a press. |
-| Clothing | The owner's other website, dressthemwell.com, read live by `src/dtw.js` and kept for 20 minutes. Pieces are added or changed there, never here. No picture is taken from it. |
+| Clothing | The owner's other website, dressthemwell.com, read live by `src/dtw.js` and kept for 20 minutes. Pieces are added or changed there, never here. A photo is shown only when that website marked it garment only (no person) and it was also looked at (`src/photosok.js`), straight from the store's picture address; it is never copied or kept, and it can be turned off. |
 
 What the owner saves in these apps is only in their own storage:
 `ph-shopx` (saved things, price watch, lists), `ph-dirfav` and `ph-dirown`

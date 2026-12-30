@@ -543,7 +543,7 @@ test('site icon is allowed by the security rule (img-src self), on every page th
   assert.match(CSP, /(^|; )img-src 'self'(;|$)/);
   assert.match(CSP, /default-src 'none'/);
   const fn = require('fs').readFileSync(require('path').join(__dirname, '..', 'functions', 'shop.js'), 'utf8');
-  assert.match(fn, /web\.CSP \|\|/);
+  assert.match(fn, /web\.cspFor\(event\) : web\.CSP\) \|\|/);
   assert.match(fn, /img-src 'self'/);
 });
 
