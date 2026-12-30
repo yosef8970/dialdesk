@@ -207,6 +207,10 @@ function rules(speech0) {
   { const w0 = speech0.replace(/^(?:(?:hi|hello|hey|so(?! from\b| fun\b)|listen|excuse me|okay|ok|um|uh|please)(?: dialjet| dial jet)?,?\s+)+(?=\S+\s+\S+)/i, '').replace(/^(?:yes|yeah),?\s+(?=\S+\s+\S+\s+\S+)/i, '').replace(/^(?:i wanted to know|i was wondering|i'?d like to know)\s+(?=\S+\s+\S+)/i, '').replace(/(?:,?\s+(?:please|thank you|thanks|for me|if you can|if you could))+[.!?]*$/i, '').replace(/^wear (is|are|can|do|does|did|should)\b/i, 'where $1');
     if (w0.split(/\s+/).length >= 2 || /^(?:help|repeat|operator|news|weather|menu)$/i.test(w0)) speech0 = w0; }
   // "where is there still Maariv", "the zman for shkia in X": the plain question (million test).
+  // Questions only near a topic go to the assistant, not that topic's menu:
+  // "how long does Shacharis take", "how do I explain sunset to a child" (My phone review, Dec 30).
+  if (/^how long (?:does|do|is|will|should|would)\s+(?:a |the )?(?:shacharis|mincha|maariv|davening|minyan|shabbos|kiddush|bris|wedding|kriy?as hatorah|leining|selichos|megill?ah)\b/i.test(speech0)
+    || /^how (?:do|can|should|would|could) (?:i|you|we) (?:explain|teach|tell|describe)\b/i.test(speech0)) return { do: 'ask', q: speech0 };
   speech0 = speech0.replace(/\bthere still\b/i, 'there').replace(/\bthe zman (?:for|of) (?=\w)/i, '');
   { const li = speech0.match(/^(?:(?:um|uh|hey|ok|okay|please),?\s+)*(?:(?:can you tell me|could you tell me|can you please tell me|i want to know|i wanna know|i would like to know|do you know|tell me)\b)?\s*(.{3,})$/i); if (li && li[1].length < speech0.length && !/^(?:a|an|some|about|me|you|him|her|them|it|that|this)\b/i.test(li[1])) speech0 = li[1]; }
   // "a pizza store near me": near home is the default (Dec 28 tests).

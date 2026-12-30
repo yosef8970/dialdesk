@@ -1,5 +1,10 @@
 [
   {
+    "id": "2026-12-30-6",
+    "date": "December 30, 2026",
+    "text": "Phone: trip questions answered from the trips list; \"add flour and candles to my list\" stays one request; \"how long is Shacharis\" goes to the assistant."
+  },
+  {
     "id": "2026-12-30-5",
     "date": "December 30, 2026",
     "text": "New in My phone: an Assistant that knows your calendar, people, minyanim and trips. It answers free from your own phone and asks before it saves anything."

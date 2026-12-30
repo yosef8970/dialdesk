@@ -37,6 +37,9 @@ const MIX_KINDS = new Set(['shop', 'bestprice', 'unlist', 'list', 'car', 'call',
 function mixParts(speech) {
   const parts = String(speech).split(/\s*(?:,\s*)?\b(?:and then|and also|and|then|also|plus)\b\s*/i).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 2);
   if (parts.length < 2) return null;
+  // "Add flour and candles to my shopping list" is one request with two items.
+  const whole = intent.rules(speech);
+  if (whole.do === 'shop' && Array.isArray(whole.items) && /\b(?:list|cart)\b/i.test(speech)) return null;
   const a = intent.rules(parts[0]), b = intent.rules(parts[1]);
   return a.do && b.do && a.do !== b.do && MIX_KINDS.has(a.do) && MIX_KINDS.has(b.do) ? [parts[0], parts[1], a.do, b.do] : null;
 }
@@ -3988,6 +3991,23 @@ function createIvr(deps) {
     return menu({ ...s, s: 'main' }, `${directory.speakKind(r, town)} Dialjet does not dial these numbers. ` + MAIN_KEYS);
   }
 
+  // Trips from the shared trip list (src/localask.js), read before the AI:
+  // "where can we go for chol hamoed", "a museum for kids in Brooklyn" (My phone review, Dec 30).
+  const TRIP_WORDS = /\b(?:trips?|outings?|day trips?|chol ha ?moed|for (?:the )?kids|with (?:the )?kids|take the kids|rainy day|indoor (?:place|fun)|things to do|places? to go|where can (?:we|i) go)\b/i;
+  async function tripLocal(s, said) {
+    if (!TRIP_WORDS.test(String(said || ''))) return null;
+    let r = null;
+    try {
+      const home = Number.isFinite(cfg.homeLat) ? { lat: cfg.homeLat, lng: cfg.homeLng } : null;
+      r = await require('./localask').answer(String(said), { store: null, now: now(), today: new Date(now()).toISOString().slice(0, 10), tz: cfg.timeZone || 'America/New_York', lat: home && home.lat, lng: home && home.lng, home });
+    } catch (e) { r = null; }
+    const rows = r && Array.isArray(r.rows) ? r.rows.filter((x) => /v=trips/.test(x.to || '')) : [];
+    if (!rows.length) return null;
+    log('say', { do: 'trips-local', n: rows.length });
+    const list = rows.slice(0, 3).map((x, i) => `Number ${i + 1}: ${x.t}, ${x.s}.`).join(' ');
+    return menu({ ...s, s: 'main' }, `${r.say.replace(/\s*Call before you go\.?/i, '')} ${list} Prices and hours change, so call before you go. For more trips, say trips. ` + MAIN_KEYS);
+  }
+
   async function phoneHeard(s, speech, k) {
     if (k === '*') return askMenu(s);
     // Find a number, 1: who a phone number belongs to (Google Maps).
@@ -4972,6 +4992,7 @@ function createIvr(deps) {
         // "Is Evergreen open?" / "What time does it open tonight?": answer that first (owner, Dec 27).
         const hq = it.hours ? (/^(?:what time|when)\b|\bwhat time\b/i.test(String(speech || '')) ? (/\bclos/i.test(String(speech || '')) ? 'close' : 'when') : 'now') : undefined;
         // "Find a plumber in Lakewood": the owner's own directory first.
+        if (!hq && it.what) { const tl = await tripLocal(m, speech); if (tl) return tl; }
         if (!hq && it.what && deps.store) { const fromKind = await dirKind(m, String(it.what).replace(/^(?:please )?(?:find|get|look for|search for|i need|we need)\s+(?:me\s+)?/i, '')); if (fromKind) return fromKind; }
         const r = it.what && deps.directions && deps.directions.nearbySaid ? await deps.directions.nearbySaid({ ...m, hq }, ctx, it.what).catch(() => null) : null;
         return r || play(m, ['2', '2'], '');
@@ -5067,7 +5088,7 @@ function createIvr(deps) {
       case 'find': if (it.who && it.name && looksLikePerson(it.name) && (() => { try { const N = require('./names-data'); const w = String(it.name).toLowerCase().trim().split(/\s+/); return w.length === 2 || [N.b, N.g, N.lb, N.lg].some((x) => x && x[w[0]]) || (N.s && N.s[w[w.length - 1]]); } catch { return false; } })()) { log('say', { step: 'person-number' }); const mine = deps.store ? await organizer.findPerson({ ...m, s: 'main' }, it.name).catch(() => null) : null; if (mine) return mine; const fromDir = await dirAnswer(m, it.name, townSaid(speech), true); if (fromDir) return fromDir; return menu({ ...m, s: 'main' }, `I did not find ${String(it.name).slice(0, 40)} in the people you saved in My phone${dirLoaded ? ' or in your own directory' : ' on your website'}. ${dirLoaded ? '' : 'Your own directory, like 411, is not loaded yet; the setup guide says how. '}Dialjet can find the number of a business or a shul. ` + MAIN_KEYS); }
         return it.name ? phoneHeard({ ...m, s: 'pfsay' }, it.name, '') : phoneSay({ ...m, s: 'ask' });
       case 'chat': return it.name ? support.key({ ...m, s: 'sr' }, sctx, '', String(it.name).replace(/\b[a-z]/g, (c) => c.toUpperCase())) : play(m, ['4', '3']);
-      case 'ask': return askHeard({ ...m, s: 'asksay' }, it.q || speech, '');
+      case 'ask': { if (it.guess) { const tl = await tripLocal(m, it.q || speech); if (tl) return tl; } return askHeard({ ...m, s: 'asksay' }, it.q || speech, ''); }
       default: return sayWhat(s, 'I did not understand that. ');
     }
   }
