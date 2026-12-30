@@ -269,8 +269,35 @@ function heimishRule(t) {
 // Yiddish said in English letters is turned into English first. When the
 // English gives no feature but the Yiddish words did (the older Yiddish
 // rules), the Yiddish answer is kept.
+// The whole request is a store's exact name with "get me", "call", "hours" or
+// "open", or an item for the list, so one word in it ("market", "shop",
+// "butcher", "pin", "in brine") must not send it to another feature
+// (found with 20 million practice questions, Dec 30).
+const POLITE0 = /^(?:(?:hi|hello|hey|so|yes|listen|excuse me|okay|ok|um|uh|please|dialjet|can you tell me|i wanted to know|do you know)\b,?\s+)+/;
+const POLITE1 = /(?:,?\s+(?:please|thank you|thanks|for me|if you can|now))+$/;
+function exactFirst(speech) {
+  const t = String(speech || '').toLowerCase().replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim().replace(POLITE0, '').replace(POLITE1, '');
+  if (!t || /\b(hatzol\w*|hatzal\w*|shomrim|chaverim|911|ambulance|police|emergency|fire)\b/.test(t)) return null;
+  const exact = (n) => { const h = require('./rewrite').storeIn(n); return h && h.d === 0 && !h.alias && !h.town ? h.name : ''; };
+  let m = t.match(/^(?:(get me)|call|dial|phone|rif|ruf|connect me to|farbind mich mit) (?:the )?(.{3,60})$/);
+  if (m && (m[1] || /\bpins?$/.test(m[2])) && !/\b(?:car|cab|taxi|ride)\b/.test(m[2]) && !shopItemLike(m[2]) && !/\b(?:my|your|our) /.test(m[2])) { const n = exact(m[2]); if (n && (!m[1] || n.split(' ').length > 1)) return { do: 'call', name: n }; }
+  m = t.match(/^(.{3,50}?) hours$/);
+  if (m && m[1].split(' ').length > 1 && /\b(?:markets?|shops?|grocery|butcher)$/.test(m[1])) { const n = exact(m[1]); if (n) return { do: 'nearby', what: n, hours: 1 }; }
+  m = t.match(/^(?:add|put|write) (.{3,60}? in (?:brine|oil|water|liquid broth|tomato sauce|syrup|juice)) (?:to|on|onto) (?:my |the )?(?:shopping |grocery )?list$/) || t.match(/^(?:add|order|buy) (.{3,60}? in (?:brine|oil|water|liquid broth|tomato sauce|syrup|juice))$/);
+  if (m) return { do: 'shop', item: m[1] };
+  m = t.match(/^(?:of )?(a good [a-z ]{3,40} (?:in|near) [a-z' ]{3,30})$/);
+  if (m && t !== String(speech).toLowerCase().trim() && !PRAYW.test(m[1])) return rules('i need ' + m[1]);
+  m = t.match(/^(?:directions|vi azoy kum ich) (?:to|tsu) (silver spring|(?:the )?[a-z' ]{3,30} pin(?: in [a-z' ]{3,30})?)$/);
+  if (m) return { do: 'directions', place: m[1] };
+  m = t.match(/^did the (shul|yeshiva|school) e ?mail me(?: (today|yesterday|this morning|this week))?$/);
+  if (m) return { do: 'mailq', ask: 'any', name: m[1], when: m[2] || '' };
+  m = t.match(/^(?:is there|are there|do i have) (?:an? |any )?(?:e ?mails?|mail) from (?:the )?(yeshiva|shul|school|cheder|kollel)$/);
+  if (m) return { do: 'mailq', ask: 'any', name: m[1], when: '' };
+  return null;
+}
 function rules(speech0) {
   const Y = require('./yiddish');
+  { const x = exactFirst(speech0); if (x) return x; }
   if (!Y.isYiddish(speech0)) return rulesOne(speech0, false);
   const a = rulesOne(speech0, false);
   // A deliberate "ask" (no guess) is an answer, not a miss.
