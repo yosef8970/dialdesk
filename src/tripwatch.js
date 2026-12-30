@@ -1,8 +1,9 @@
 'use strict';
 const { timed } = require('./net');
 // Traffic calls for a saved driving trip (maps key 8, then 3 in the trip).
-// A free timer (a scheduled GitHub Action) opens /shop?p=tick about every
-// 10 minutes. Each tick does nothing unless a trip has traffic calls on.
+// The free Cloudflare timer (src/worker-code.js) opens /shop?p=tick&r=1
+// every 10 minutes. Each tick does nothing unless a trip has traffic calls
+// on. (GitHub's own timer runs only every few hours: too late for a trip.)
 // Then, at most every 8 minutes:
 //   - before leaving (up to 30 minutes ahead): once, is the trip now 10 or
 //     more minutes longer than planned? If so, call: maybe leave earlier.
