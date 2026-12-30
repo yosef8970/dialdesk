@@ -56,16 +56,25 @@ same way: see the setup guide, step 9.
 | App | Where it looks |
 |---|---|
 | Directory | `src/jdir-data.js`, built from `data/community/*.csv` by `scripts/build-data.js`. A phone number or hours come only from Google Maps, when the owner presses for them. |
+| Shuls | `src/shultimes.js` over the shul lists in `data/shuls/*.csv` (built into `src/shuls-data.js`), each time with the paper and date it came from. More times come from the shul's own website, only when the owner presses, or are typed by the owner. |
+| Trips | `src/trips.js` over `src/trips-data.js`, built from `data/community/trip-directory.csv` (the owner's papers) and `data/community/btdt-trips.csv` (facts from beentheredonethattrips.com). |
+| Families | `src/families.js`. Only what the owner typed or pasted, sealed in their own storage. Found by name, never by a number. |
+| Assistant | `src/localask.js` answers from the owner's own phone and the lists above, free and private; then the ready answers in `src/howto.js`; then the AI with the owner's own key. Nothing answered from the owner's own things is ever sent to the AI. |
 | Shopping | `src/shop/departments.js` (departments and aisles) and `src/catalog-data.js` (brands and items, built from `data/shopping/`). Prices come from the connected stores, only on a press. |
 | Clothing | The owner's other website, dressthemwell.com, read live by `src/dtw.js` and kept for 20 minutes. Pieces are added or changed there, never here. No picture is taken from it. |
 
 What the owner saves in these apps is only in their own storage:
 `ph-shopx` (saved things, price watch, lists), `ph-dirfav` and `ph-dirown`
-(favorites and own listings), `ph-trips` (recent directions), and, sealed,
+(favorites and own listings), `ph-trips` (recent directions), `ph-shul` and
+`ph-shulweb` (own shuls and times read from a website), `ph-outing` and
+`ph-outday` (saved trips and a planned day), and, sealed, `ph-fam-0` to
+`ph-fam-f` (families), `ph-ask-0` to `ph-ask-5` (the last six conversations),
 `ph-mailset` (email settings) and `ph-wear` (family sizes and clothing list).
 
 ## How this is tested
 
+- `node scripts/assistant-test.js` asks the Assistant **5,000,000 different
+  questions** and checks every answer against the right one, worked out apart.
 - `node scripts/million.js` makes **1,000,000 different questions** and
   checks that each one reaches the right feature. The questions cover every
   topic above, each said many ways: plain English, with "um" and "please",

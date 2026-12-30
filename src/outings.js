@@ -14,7 +14,8 @@ const { paged } = require('./paged');
 // second call costs nothing.
 const { DIRECTORIES, PLACES: OWN, AREAS } = require('./outings-data');
 // Trips from the frum trip guides (built from data/community/trip-directory.csv); our own checked list first.
-let TRIPS = []; try { TRIPS = require('./trips-data'); } catch (e) { TRIPS = []; }
+// A trip with no place on the map can not be "near" anyone; it is only in the Trips app.
+let TRIPS = []; try { TRIPS = require('./trips-data').filter((t) => Number.isFinite(t.lat) && Number.isFinite(t.lng) && !require('./decency').badName(t.name)); } catch (e) { TRIPS = []; }
 
 const { sayDigits } = require('./zips');
 

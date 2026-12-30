@@ -4,6 +4,8 @@
 //   Drawing  draws with the mouse or a finger; it stays in this browser
 const UI = require('./phoneui');
 const R = require('../reminders');
+const F = require('../families');
+const T = require('../trips');
 const howto = require('../howto');
 const { esc, icon } = UI;
 
@@ -15,7 +17,7 @@ const low = (t) => String(t || '').toLowerCase();
 
 // Everything that can be found: [app, picture, name, list of [words, link, more words]]
 async function everything(u) {
-  const [ppl, cal, todo, notes, lists, days, rem, wal, places, pack, own] = await Promise.all(['ph-people', 'ph-cal', 'ph-todo', 'ph-notes', 'ph-lists', 'ph-days', R.KEY, 'ph-wallet', 'ph-places', 'ph-pack', 'ph-dirown'].map((k) => u.rows(u.store, k).catch(() => [])));
+  const [ppl, cal, todo, notes, lists, days, rem, wal, places, pack, own, shul, out, fam] = await Promise.all(['ph-people', 'ph-cal', 'ph-todo', 'ph-notes', 'ph-lists', 'ph-days', R.KEY, 'ph-wallet', 'ph-places', 'ph-pack', 'ph-dirown', 'ph-shul', 'ph-outing'].map((k) => u.rows(u.store, k).catch(() => [])).concat(F.all(u.store).catch(() => [])));
   const full = await Promise.all(notes.slice(0, 100).map((n) => u.store.get('ph-note-' + n.id).catch(() => null)));
   return [
     ['people', 'Contacts', ppl.map((x) => [x.n, '&v=people&i=' + x.id, [x.ph, x.p2, x.e, x.a, x.g, x.o].filter(Boolean).join(' ')])],
@@ -28,6 +30,9 @@ async function everything(u) {
     ['wallet', 'Wallet', wal.map((x) => [x.n, '&v=wallet&i=' + x.id, [x.num, x.o].filter(Boolean).join(' ')])],
     ['maps', 'Places', places.map((x) => [x.n, '&v=maps&dest=' + encodeURIComponent(x.a || ''), x.a || ''])],
     ['pack', 'Packages', pack.map((x) => [x.n, '&v=pack', x.num || ''])],
+    ['fam', 'Families', fam.map((x) => [F.nameOf(x), '&v=fam&s=one&id=' + x.id, [...(x.p || []).map((y) => y[1]), x.a, x.t, x.k, ...(x.g || [])].filter(Boolean).join(' ')])],
+    ['shul', 'My shuls', shul.map((x) => [x.n, '&v=shul&s=one&id=' + x.id, [x.ad, x.o].filter(Boolean).join(' ')])],
+    ['trips', 'Saved trips', out.map((x) => [x.n || (T.byId(x.k || x.id) || {}).name, '&v=trips&s=one&tk=' + encodeURIComponent(x.k || x.id), x.o || ''])],
     ['dir', 'My own listings', own.map((x) => [x.n, '&v=dir&s=own', Object.values(x).filter((v) => typeof v === 'string' && v !== x.id && v !== x.n).join(' ')])],
   ];
 }

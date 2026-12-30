@@ -48,7 +48,7 @@ async function mine(store) {
   const s = d.std && typeof d.std === 'object' ? d.std : {};
   return { fam: l('fam'), saved: l('saved'), std: { sl: s.sl | 0, ln: s.ln | 0, nk: s.nk | 0, un: s.un === 1 ? 1 : 0 } };
 }
-async function keep(u, d) { if (Buffer.byteLength(JSON.stringify(d)) > u.max) return false; await u.store.set(KEY, d); return true; }
+async function keep(u, d) { if (Buffer.byteLength(JSON.stringify(d)) > u.maxSealed) return false; await u.store.set(KEY, d); return true; }
 // The owner's own standard, never below the one of the website.
 const standard = (d, min) => ({ sl: Math.max(d.std.sl, min.sl), ln: Math.max(d.std.ln, min.ln), nk: Math.max(d.std.nk, min.nk) });
 const design = (i) => `${i.st}|${i.grp || i.n.toLowerCase()}`;

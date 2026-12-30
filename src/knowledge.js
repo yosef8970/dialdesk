@@ -85,6 +85,19 @@ async function lookup(store, question, { home = '', lat, lng, ms = 2500 } = {}) 
       if (lines.length) tasks.push(Promise.resolve(`From Dialjet's shul lists (times change; say to confirm with the shul): ${lines.join(' | ')}`));
     }
   }
+  // The coming minyanim, and family trips (src/shultimes.js, src/trips.js).
+  if (/\b(minyan|minyanim|shacharis|mincha|maariv)\b/i.test(q) && Number.isFinite(lat) && Number.isFinite(lng)) {
+    try {
+      const T = require('./shultimes'), w = require('./localask').where(q, { lat, lng }), p = /shacharis/i.test(q) ? 's' : /mincha/i.test(q) ? 'm' : /maariv/i.test(q) ? 'a' : '', r = T.next(w.lat, w.lng, { p, km: 8 });
+      if (r.list.length && !r.info.shabbos && !r.info.yomTov) tasks.push(Promise.resolve(`Coming minyanim ${w.name ? 'in ' + w.name : 'near home'} from Dialjet's printed lists (weekday times; say to confirm): ${r.list.slice(0, 6).map((x) => `${new Date(x.ms).toLocaleTimeString('en-US', { timeZone: r.info.tz, hour: 'numeric', minute: '2-digit' })} ${T.P[x.p]}, ${x.shul.name}${x.shul.address ? ', ' + x.shul.address : ''}${x.shul.date ? ` (list of ${x.shul.date})` : ''}`).join(' | ')}`));
+    } catch { /* the rest still answers */ }
+  }
+  if (/\b(trips?|outings?|chol hamoed|zoo|museum|farm|boat ride|playground|hike|places? to go)\b/i.test(q)) {
+    try {
+      const T = require('./trips'), w = require('./localask').where(q, { lat, lng }), k = T.KINDS.find((x) => x[4] && !['old', 'park'].includes(x[0]) && x[4].test(q)), l = T.find({ lat: w.lat, lng: w.lng, kind: k ? k[0] : '', cost: /\bfree\b/i.test(q) ? 'free' : '', place: /indoor|rain/i.test(q) ? 'indoor' : '' }).slice(0, 5);
+      if (l.length) tasks.push(Promise.resolve(`Family trips from Dialjet's trip guides, closest first (say to call first): ${l.map((x) => `${x.name}, ${[x.town, x.st].filter(Boolean).join(' ')}${x.mins != null ? ', ' + T.drive(x.km) : ''}${x.price ? ', ' + String(x.price).slice(0, 60) : ''} (${x.src}${x.year ? ', ' + x.year : ''})`).join(' | ')}`));
+    } catch { /* the rest still answers */ }
+  }
   const st = L.storeIn(q);
   // A town's name is not a store ("Boro Park").
   if (st && !L.hasTown(st.name) && !/shul|synagog/i.test(st.type || '')) tasks.push(Promise.resolve(`From Dialjet's local store list: ${st.name}, ${st.type || 'store'}${st.area ? `, in ${st.area}` : ''}.`));
