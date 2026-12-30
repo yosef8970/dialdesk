@@ -6,7 +6,7 @@
 // Dialjet's own code and its public lists, with made-up sentences.
 //
 //   node scripts/discover.js                 check, write build/discover.md
-//   node scripts/discover.js 50000           a smaller or larger practice set
+//   node scripts/discover.js 50000           a smaller set (compared only if the bar used the same size)
 //   node scripts/discover.js --baseline      save today's scores as the bar
 //
 // 1. Understanding: practice sentences for every topic (from million.js).
@@ -68,10 +68,12 @@ function lists() {
 
 function main() {
   const args = process.argv.slice(2);
-  const n = Number(args.find((a) => /^\d+$/.test(a))) || 100000;
+  const saved = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')) : null;
+  // The same made-up sentences every run (fixed seed), so only a real change moves a score.
+  const n = Number(args.find((a) => /^\d+$/.test(a))) || (saved && saved.n) || 200000;
   const t0 = Date.now();
   const u = understanding(n);
-  const bar = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')) : { pct: {} };
+  const bar = saved && saved.n === n ? saved : { pct: {} };
   const down = Object.entries(u.pct).filter(([t, p]) => bar.pct[t] != null && p < bar.pct[t] - SLACK);
   const L = lists();
   const md = [`# Dialjet discovery report`, '', `${n.toLocaleString('en-US')} made-up practice sentences, ${((Date.now() - t0) / 1000).toFixed(0)} seconds. Nothing from callers; no websites searched.`, '',
