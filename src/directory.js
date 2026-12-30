@@ -117,9 +117,24 @@ function streetOf(a) {
 // { n: name, al: [other ways to say it], t: town, p: [numbers], s: source, f: flags }.
 // Knows the shapes of the files the owner uses; anything else with a name and
 // a phone also works.
+// Files mark an unsure number in different ways: check, checkNumber, verify,
+// "(check)" after the number, or a note. Any of them hides it.
+const yes = (v) => !!v && !/^(false|no|0)$/i.test(String(v));
+const marked = (x) => yes(x.check) || yes(x.checkNumber) || yes(x.checkNumbers && x.checkNumbers.length !== 0 && x.checkNumbers) || yes(x.verify) || yes(x.needsCheck)
+  || /\b(check|verify|outdated|not sure|unsure)\b/i.test(typeof x.note === 'string' ? x.note : '');
+const markedPhone = (p) => (typeof p === 'string' ? /\b(check|verify)\b/i.test(p) : !!p && (marked(p) || /\b(check|verify)\b/i.test(`${p.number || p.phone || ''} ${p.label || ''}`)));
+
 function entriesOf(data, label = '') {
   const out = [];
-  const add = (e) => { e.p = (e.p || []).map(tidyPhone).filter((p) => p.length === 10 || p.length === 7); if (e.n && e.p.length) out.push(e); };
+  const put = (e) => { e.p = (e.p || []).map(tidyPhone).filter((p) => p.length === 10 || p.length === 7); if (e.n && e.p.length) out.push(e); };
+  // One entry's numbers: an unsure one goes in its own hidden entry, so the
+  // sure ones are still found.
+  const add = (e, raw = e.p) => {
+    const num = (p) => (typeof p === 'string' ? p : p && (p.number || p.phone)) || '';
+    const bad = (raw || []).filter(markedPhone); const good = (raw || []).filter((p) => !markedPhone(p));
+    if (good.length) put({ ...e, p: good.map(num) });
+    if (bad.length) put({ ...e, p: bad.map(num), f: (e.f || 0) | F.check });
+  };
   const list = Array.isArray(data) ? data : data && (data.listings || data.entries || data.items);
   if (data && !Array.isArray(data) && Array.isArray(data.pages)) {
     // Community pages: English pages are lines ("Name 718-555-0100 (check)"),
@@ -146,17 +161,19 @@ function entriesOf(data, label = '') {
       // A paper's "all listings" file: one number with the ads it appeared in.
       const last = x.listings[x.listings.length - 1] || {};
       const t = String(last.t || '').replace(/\s+/g, ' ').trim();
-      add({ n: t.slice(0, 90), t: townOf(t), p: [x.phone], s: `${(x.papers || [])[0] || label} ${String(last.date || '').slice(0, 7)}`.trim(), f: F.ad });
+      add({ n: t.slice(0, 90), t: townOf(t), p: [x.phone], s: `${(x.papers || [])[0] || label} ${String(last.date || '').slice(0, 7)}`.trim(), f: F.ad | (marked(x) ? F.check : 0) });
       continue;
     }
     if (x.name_english || x.name_yiddish) {
       // The Brooklyn names file: read an English name only when it is sure.
-      const nums = [x.phone, ...((x.more_numbers || []).map((m) => m.phone))].filter(Boolean);
-      add({ n: x.name_english, al: x.also_said || [], t: townOf(x.address, x.area) || 'brooklyn', p: nums, s: 'Brooklyn Jewish Business Directory 2026', f: (x.check || !x.name_sure || /\[/.test(x.name_english) ? F.check : 0) | (x.name_sure ? F.sure : 0), c: x.kind || '' });
+      const nums = [x.phone, ...(x.more_numbers || [])].filter(Boolean);
+      // The year the file itself gives ("from the 2023 Yiddish pages").
+      const year = (String(data.about || '').match(/\b20\d\d\b/) || ['2026'])[0];
+      add({ n: x.name_english, al: x.also_said || [], t: townOf(x.address, x.area) || 'brooklyn', p: nums, s: `Brooklyn Jewish Business Directory ${year}`, f: (year < '2025' ? F.old : 0) | (marked(x) || !x.name_sure || /\[/.test(x.name_english) ? F.check : 0) | (x.name_sure ? F.sure : 0), c: x.kind || '' });
       continue;
     }
-    const phones = Array.isArray(x.phones) ? x.phones.map((p) => (typeof p === 'string' ? p : p && p.number)) : [x.phone, x.phone2].filter(Boolean);
-    let f = 0;
+    const phones = Array.isArray(x.phones) ? x.phones.filter(Boolean) : [x.phone, x.phone2].filter(Boolean);
+    let f = marked(x) ? F.check : 0;
     if (x.type === 'rav' || x.type === 'beis horaah' || x.type === 'beis din' || /rabbon|dayan|horaah/i.test((x.lists || []).join(' '))) f |= F.rav;
     const place = x.place || x.area || x.city || '';
     if (/montreal/i.test(place)) f |= F.check; // to be confirmed first (owner)
@@ -198,7 +215,7 @@ function build(entries) {
     if (part.length) out[`${KEY}-${k}-${n++}`] = { e: part };
     sizes[k] = n;
   }
-  out[KEY] = { v: 1, sources, sizes, n: seen.size, t: Date.now() };
+  out[KEY] = { v: 2, sources, sizes, n: seen.size, t: Date.now() };
   return out;
 }
 
