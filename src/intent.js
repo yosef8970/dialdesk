@@ -461,9 +461,11 @@ function rulesMain(speech) {
   const tailDont = String(speech).match(/^(.{6,}?),\s*(?:but )?(?:don'?t|do not)\b.*$/i);
   if (tailDont) { const r2 = rulesInner(tailDont[1]); if (r2.do !== 'ask') return r2; }
   // "Track my package with Shabbos candles": the candles are an item here.
-  if (/\b(shabbos|yahrzeit|havdalah|yom tov) candles\b/i.test(String(speech)) && /\b(track|package|order|list|buy|add|cart|price)\b/i.test(String(speech))) {
-    const r2 = rulesInner(String(speech).replace(/\b(shabbos|yahrzeit|havdalah|yom tov) candles\b/gi, 'candles'));
-    if (r2.do !== 'ask') return JSON.parse(JSON.stringify(r2).replace(/\bcandles\b/, (m) => (String(speech).match(/\b(shabbos|yahrzeit|havdalah|yom tov) candles\b/i) || [m])[0]));
+  // "Price of Shabbos candles", "where is a yahrtzeit memorial candle cheapest" (discovery report).
+  const CANDLE = /\b(shabbos|shabbat|yahrzeit|yahrtzeit|havdalah|yom tov|memorial|neshama|chanukah|chanuka|hanukkah|menorah)( memorial| colou?red)? candles?\b/i;
+  if (CANDLE.test(String(speech)) && /\b(track|package|order|list|buy|add|cart|price|prices|cheapest|cheaper|cost|costs|how much)\b/i.test(String(speech))) {
+    const r2 = rulesInner(String(speech).replace(new RegExp(CANDLE.source, 'gi'), 'tapers'));
+    if (r2.do !== 'ask' && r2.do !== 'zmanim' && r2.do !== 'shabbos') return JSON.parse(JSON.stringify(r2).replace(/\btapers\b/, () => (String(speech).match(CANDLE) || ['candles'])[0]));
   }
   return rulesInner(speech);
 }

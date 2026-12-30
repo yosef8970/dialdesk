@@ -1,0 +1,25 @@
+# Weekly testing and discovery (owner, Dec 29): made-up practice sentences
+# for every topic, plus checks of the public shul and store lists. The
+# report shows on the run's page. If any topic understands less than its
+# saved bar, the run fails and GitHub emails the owner. No secrets, no
+# calls, no websites searched; changes nothing.
+name: discover
+on:
+  schedule:
+    - cron: '41 16 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discover:
+    if: github.repository == 'yosef8970/dialdesk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Practice sentences and list checks
+        run: node scripts/discover.js 200000
