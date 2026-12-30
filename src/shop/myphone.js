@@ -23,6 +23,8 @@ const dirApp = require('./phonedir');
 const mailApp = require('./phonemail');
 const moreApps = require('./phonemore');
 const wearApp = require('./phonewear');
+// Shuls, Trips and Families: each an app of its own.
+const own3 = [require('./phoneshul'), require('./phonetrips'), require('./phonefam'), { APPS: [], ...require('./phonehelp') }];
 const reminders = require('../reminders');
 const UI = require('./phoneui');
 const { esc } = UI;
@@ -33,6 +35,8 @@ const newId = () => randomBytes(6).toString('hex');
 const okId = (v) => /^[0-9a-f]{12}$/.test(String(v || ''));
 const NYC = { lat: 40.7128, lon: -74.006 };
 const MAX_ITEM = 15000; // a store item holds 16 KB
+const MAX_SEALED = 11000; // sealing makes it a third bigger
+const SEALED = /^ph-(health|wallet|drafts|mailset|wear|fam|ask)/;
 
 const APPS = [
   { v: 'mail', name: 'Email', mi: 'mail', c: '#b3261e' },
@@ -46,17 +50,17 @@ const APPS = [
   { v: 'calc', name: 'Calculator', mi: 'calculate', c: '#3f4148' },
   { v: 'clock', name: 'Clock', mi: 'schedule', c: '#26262c' },
   { v: 'web', name: 'Websites', mi: 'language', c: '#4d6070' },
-  ...more.APPS, ...plusApps.APPS, ...wearApp.APPS, ...moreApps.APPS,
+  ...more.APPS, ...plusApps.APPS, ...wearApp.APPS, ...moreApps.APPS, ...own3.flatMap((x) => x.APPS),
   { v: 'set', name: 'Settings', mi: 'settings', c: '#5b5e66' },
 ];
 const NAME = Object.fromEntries(APPS.map((x) => [x.v, x.name]));
-const ACTS = { ...base.ACTS, ...more.ACTS, ...plusApps.ACTS, ...shopApp.ACTS, ...dirApp.ACTS, ...mailApp.ACTS, ...moreApps.ACTS, ...wearApp.ACTS };
-const VIEWS = { ...base.VIEWS, ...more.VIEWS, ...plusApps.VIEWS, ...shopApp.VIEWS, ...dirApp.VIEWS, ...mailApp.VIEWS, ...moreApps.VIEWS, ...wearApp.VIEWS };
+const ACTS = { ...base.ACTS, ...more.ACTS, ...plusApps.ACTS, ...shopApp.ACTS, ...dirApp.ACTS, ...mailApp.ACTS, ...moreApps.ACTS, ...wearApp.ACTS, ...Object.assign({}, ...own3.map((x) => x.ACTS)) };
+const VIEWS = { ...base.VIEWS, ...more.VIEWS, ...plusApps.VIEWS, ...shopApp.VIEWS, ...dirApp.VIEWS, ...mailApp.VIEWS, ...moreApps.VIEWS, ...wearApp.VIEWS, ...Object.assign({}, ...own3.map((x) => x.VIEWS)) };
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 async function rows(store, key) { const d = await store.get(key); return Array.isArray(d) ? d.filter((x) => x && x.id) : []; }
 async function put(store, key, list) {
-  if (Buffer.byteLength(JSON.stringify(list)) > MAX_ITEM) return false;
+  if (Buffer.byteLength(JSON.stringify(list)) > (SEALED.test(key) ? MAX_SEALED : MAX_ITEM)) return false;
   await store.set(key, list);
   return true;
 }
@@ -68,7 +72,7 @@ async function act(a, p, ctx) {
   if (!has(ACTS, a)) return '';
   const del = async (key) => { const l = await rows(store, key); const k = l.filter((x) => x.id !== p.id); if (k.length === l.length) return 'Already deleted.'; await store.set(key, k); return 'Deleted.'; };
   const today = reminders.dayOf(now(), (await reminders.place(store)).tz);
-  return ACTS[a](p, { store, now, log, line, para, day, rows, put, newId, okId, del, today, apps: APPS, ctx, max: MAX_ITEM });
+  return ACTS[a](p, { store, now, log, line, para, day, rows, put, newId, okId, del, today, apps: APPS, ctx, max: MAX_ITEM, maxSealed: MAX_SEALED });
 }
 
 async function view(p, ctx) {
@@ -121,7 +125,7 @@ async function view(p, ctx) {
 <form method="get" action="${site}/shop" class="psrch" role="search"><input type="hidden" name="p" value="apps"><input type="hidden" name="v" value="find"><input type="search" name="q" maxlength="60" data-find="phhome" autocomplete="off" placeholder="Search your phone" aria-label="Search your phone"><button aria-label="Search everything">${icon('search')}</button></form><ul class="phgrid" id="phhome">${grid.map(tile).join('')}</ul><p id="phhome-none" role="status" hidden>No app with that name. Press the search button to look in everything you saved.</p>`, foot: `<div class="pdock"><ul class="phgrid">${dock.map(tile).join('')}</ul></div>` };
   } else if (v === 'web') r = { body: await require('./apps').render({ store, f, base: site }) };
   else {
-    const u = { store, ctx, st, set, at, tz, noon, jew, iso, shabbos, apps: APPS, mine, esc, line, para, day, clock12, rows, newId, okId, f, to, hid, x, icon, base: site, now, today, when, nice, s: /^[a-z]{1,8}$/.test(String(p.s || '')) ? p.s : '',
+    const u = { store, ctx, st, set, at, tz, noon, jew, iso, shabbos, apps: APPS, mine, esc, line, para, day, clock12, rows, newId, okId, f, to, hid, x, icon, max: MAX_ITEM, maxSealed: MAX_SEALED, base: site, now, today, when, nice, s: /^[a-z]{1,8}$/.test(String(p.s || '')) ? p.s : '',
       // The form was not saved: its screen stays, with what was typed.
       bad: !!p.a && !!ctx.msg && !/^(Added|Saved|Deleted|Cleared|Removed|Ordered|Draft saved)/.test(ctx.msg) };
     r = await VIEWS[v](p, u);

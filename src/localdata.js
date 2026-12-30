@@ -177,4 +177,4 @@ function counts() {
   const N = names(); const S = shop();
   return { shuls: shuls().length, shulTowns: [...new Set(shuls().map((x) => x.community).filter(Boolean))].length, stores: stores().length, shopItems: S.top.size + S.every.size, brands: S.brands.size, firstNames: Object.keys(N.b).length + Object.keys(N.g).length, surnames: N.s.length };
 }
-module.exports = { listTimes, listShulsNear, rowTimes, shulsNear, shulsNamed, hasTown, storeIn, shopItem, mainName, isName, counts, norm };
+module.exports = { shulsAll: shuls, hav, listTimes, listShulsNear, rowTimes, shulsNear, shulsNamed, hasTown, storeIn, shopItem, mainName, isName, counts, norm };

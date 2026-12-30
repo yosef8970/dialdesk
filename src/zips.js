@@ -37,6 +37,19 @@ function lookupZip(zip) {
 // first ZIP code. If the town is in several states and none was said, the
 // one in preferState (the caller's home state); if still more than one
 // state, null (never a guess).
+// Every town once: its first ZIP code in each state, and how many it has there.
+let TOWNS = null;
+function towns() {
+  if (TOWNS) return TOWNS;
+  TOWNS = new Map();
+  for (const [zip, z] of load()) {
+    const c = z.city.toLowerCase().replace(/\bsaint\b/g, 'st').replace(/\bmount\b/g, 'mt').replace(/[.'-]/g, ' ').replace(/\s+/g, ' ');
+    let e = TOWNS.get(c); if (!e) TOWNS.set(c, e = { hits: new Map(), count: new Map() });
+    if (!e.hits.has(z.state)) e.hits.set(z.state, zip);
+    e.count.set(z.state, (e.count.get(z.state) || 0) + 1);
+  }
+  return TOWNS;
+}
 const ABBR = Object.fromEntries(Object.entries(STATES).map(([k, v]) => [v.toLowerCase(), k]));
 function findTown(said, preferState = '') {
   let t = String(said || '').toLowerCase().replace(/[^a-z .'-]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -49,14 +62,7 @@ function findTown(said, preferState = '') {
   if (ab && STATES[ab[1].toUpperCase()]) { st = ab[1].toUpperCase(); t = t.slice(0, -3).trim(); }
   t = t.replace(/^(?:the |city of |town of )/, '').replace(/\bsaint\b/g, 'st').replace(/\bmount\b/g, 'mt').replace(/[.'-]/g, ' ').replace(/\s+/g, ' ').trim();
   if (t.length < 3) return null;
-  const hits = new Map(); // state -> first zip
-  const count = new Map(); // state -> how many ZIP codes the town has there
-  for (const [zip, z] of load()) {
-    const c = z.city.toLowerCase().replace(/\bsaint\b/g, 'st').replace(/\bmount\b/g, 'mt').replace(/[.'-]/g, ' ').replace(/\s+/g, ' ');
-    if (c !== t) continue;
-    if (!hits.has(z.state)) hits.set(z.state, zip);
-    count.set(z.state, (count.get(z.state) || 0) + 1);
-  }
+  const { hits, count } = towns().get(t) || { hits: new Map(), count: new Map() };
   // A big city far bigger than its namesakes (Brooklyn, New York) counts
   // as said; otherwise several states is not a guess Dialjet makes.
   const big = [...count].sort((a, b) => b[1] - a[1]);

@@ -134,13 +134,20 @@ function reminderOf(text, now) {
   const late = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3)) <= now.m;
   // "At 5" with no A M or P M is the next 5 o'clock that comes.
   if (h && !d) d = late(h) ? plus(now.d, 1) : now.d;
+  // "Monday at 9", said on a Monday at 10, is next Monday.
+  else if (h && !r && d === now.d && late(h) && !/\b(?:today|tonight)\b/i.test(s) && new RegExp(`\\b(?:${DAYS.join('|')})\\b`, 'i').test(s)) d = plus(d, 7);
   else if (h && r === 'week' && d === now.d && late(h)) d = plus(d, 7);
   return { t: title(rest).replace(/^(?:To|About) /i, '').replace(/^./, (c) => c.toUpperCase()).slice(0, 120), d: d || (r ? now.d : ''), h, r };
 }
 
+// The question without "hi", "please" and "thank you" around it.
+const HI = /^(?:(?:please|hi|hello|hey|um+|uh+|so|ok|okay|well|yes|listen|quick(?:ly)?|excuse me|can you|could you|would you|will you|do you know|can you tell me|tell me|i want(?:ed)? to know|i(?:'d| would) like to know|i need to know|i need you to|i want you to)\b[,.!]*\s+)+/i;
+const BYE = /(?:(?<!\b(?:say|write|a|the|to)\s*)[\s,]*\b(?:please|thanks|thank you|thank you very much|for me|if you can)|[\s?.!,])+$/i;
+const plain = (t) => { const s = String(t || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim(); return s.replace(BYE, '').replace(HI, '').trim() || s; };
+
 // What a sentence asks for, or null when it is not about these.
 function understand(speech, today) {
-  const said = tidy(speech).replace(/\bto-do(s?)\b/gi, 'to do$1').replace(/^(?:please|can you|could you|i want to|i would like to|i need to)\s+/i, '');
+  const said = tidy(plain(speech)).replace(/\bto-do(s?)\b/gi, 'to do$1').replace(/^(?:please|can you|could you|i want to|i would like to|i need to)\s+/i, '');
   const t = said.toLowerCase().replace(/'/g, '');
   let m;
   // Reminders and wake-up calls
@@ -151,10 +158,12 @@ function understand(speech, today) {
   if ((m = /^(?:(?:whats|what is|tell me|read|hear|get|give me|i need)(?: me)? )?(?:my |the |a )?(?:login|log in|sign in|authenticator|two[ -]?step|2[ -]?step|two[ -]?factor|2[ -]?factor)(?: login| verification)? codes?(?: (?:for|of|from) (.+))?$/.exec(t)) || (m = /^(?:(?:whats|what is|tell me|read|hear|get|give me|i need)(?: me)? )?(?:my |the )?((?!(?:how|why|when|where|which|who|what|area|zip|a|send|make|create|can|do|is)\b)\S+(?: \S+){0,2}?) (?:login|log in|sign in|authenticator) code$/.exec(t))) return { k: 'a', name: m[1] || '' };
   // Notes
   if ((m = /^(?:take|make|add|save|write|new|leave)(?: down)?(?: me)? ?(?:an? |a new )?note\b(?: that says| that| saying| to self)?\s*(.*)$/i.exec(said))) return { k: 'n', add: m[1] };
+  if ((m = /^write (?:it )?down(?: that|:)?\s+(.+)$/i.exec(said))) return { k: 'n', add: m[1] };
   if ((m = /\bmy notes? (?:about|on|for|with|called) (.+)$/.exec(t))) return { k: 'n', find: m[1] };
   if (/^(?:(?:read|hear|open|check|play|what are|whats in|list)(?: me)? )?(?:all )?my notes?$/.test(t)) return { k: 'n' };
   // To do
   if ((m = /^(?:add|put|save)\s+(.+?)\s+(?:to|on|in) (?:my |the )?to do(?:s| list)?$/i.exec(said))) return { k: 't', add: m[1] };
+  if ((m = /^(?:add|put) (?:to|on) (?:my |the )?to do(?:s| list)?(?: to|:)?\s+(.+)$/i.exec(said))) return { k: 't', add: m[1] };
   if (/^(?:add|put) (?:something )?(?:to|on) (?:my |the )?to do(?:s| list)?$/.test(t)) return { k: 't', add: '' };
   if (/\b(?:my|the) to dos?(?: list)?\b|\bto do list\b/.test(t)) return { k: 't' };
   // Calendar
@@ -165,9 +174,9 @@ function understand(speech, today) {
   const day = takeDay(t, today);
   const left = day.rest.replace(/\s+/g, ' ');
   if (/^(?:(?:whats|what is|read|hear|open|check|show|play|when is|whens|do i have any)(?: me)? )?(?:on )?my (?:calendar|schedule|next appointment|appointments?)$/.test(left)) return { k: 'c', d: day.d };
-  if (day.d && /^(?:what do i have|what am i doing|do i have (?:anything|any appointments|an appointment|any plans)|whats on|what is on)(?: (?:planned|scheduled|going on|to do))?(?: on)?$/.test(left)) return { k: 'c', d: day.d };
+  if (day.d && /^(?:what do i have|what am i doing|do i have (?:anything|any appointments|an appointment|any plans)|whats on|what is on|what (?:appointments|plans|meetings) do i have|what are my (?:plans|appointments|meetings)|(?:whats|what is|read|show|check) (?:on )?my (?:calendar|schedule|plans)(?: for)?)(?: (?:planned|scheduled|going on|to do))?(?: on)?$/.test(left)) return { k: 'c', d: day.d };
   // A saved person's phone number
-  if ((m = /^(?:whats|what is|tell me|give me|find|get)?(?: me)? ?(?:the )?(?:phone |cell |telephone |mobile )?number (?:of|for) (.+)$/.exec(t)) || (m = /^(?:whats|what is|tell me|give me|find|get)(?: me)? (.+?) (?:phone |cell |telephone |mobile )?number$/.exec(t))) return { k: 'w', name: m[1] };
+  if ((m = /^(?:whats|what is|tell me|give me|find|get)?(?: me)? ?(?:the )?(?:phone |cell |home |telephone |mobile )?number (?:of|for) (.+)$/.exec(t)) || (m = /^(?:whats|what is|tell me|give me|find|get|look up|do you have|do i have|can i have|can i get|im looking for|i need)(?: me)? (.+?) (?:phone |cell |home |telephone |mobile )?number$/.exec(t)) || (m = /^((?!(?:my|your|the|a|an|this|what|which|wrong|how|why)\b)[a-z]+ [a-z]+) (?:phone|cell|home|telephone|mobile) number$/.exec(t))) return { k: 'w', name: m[1] };
   return null;
 }
 
@@ -579,4 +588,4 @@ function createOrganizer({ store, now, menu, today, book, trusted = async () => 
   async function findPerson(s, name, exact) { const l = await whoIs(name, exact); return l.length ? people(s, l) : null; }
   return { key, render, said, calendar, todo, notes, askWho, reminders, findPerson };
 }
-module.exports = { createOrganizer, reminderOf, understand, eventOf, takeDay, takeTime };
+module.exports = { plain, createOrganizer, reminderOf, understand, eventOf, takeDay, takeTime };

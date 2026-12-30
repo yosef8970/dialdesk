@@ -117,7 +117,31 @@ const acctLib = require('../connectors/plaid/accounts');
       today: require('../today').createToday({ fetchImpl, store, now, log }),
       trusted: String(env.DIALDESK_TRUSTED_CALLERS || ''),
       ring: () => require('../reminders').test({ env, store, fetchImpl, now, log }),
-      ask: aiKey ? (q) => require('../ask').ask(q, { apiKey: aiKey, serpKey, fetchImpl, place: z ? `${z.city} ${z.state}` : '', now: now(), timeoutMs: 8000, about: PHONE_ABOUT, store, lat: z ? z.lat : undefined, lng: z ? (z.lng != null ? z.lng : z.lon) : undefined }) : null,
+      ask: aiKey ? (q, history = []) => require('../ask').ask(q, { history, apiKey: aiKey, serpKey, fetchImpl, place: z ? `${z.city} ${z.state}` : '', now: now(), timeoutMs: 8000, about: PHONE_ABOUT, store, lat: z ? z.lat : undefined, lng: z ? (z.lng != null ? z.lng : z.lon) : undefined }) : null,
+      // Davening times from a shul's own website, or from around a town
+      // (src/minyanweb.js), for the Shuls app. Only when the owner presses.
+      minyan: {
+        canFind: !!serpKey,
+        async site(name, town, url) {
+          const MW = require('../minyanweb'); let u = String(url || '');
+          const gk = String(env.GOOGLE_MAPS_KEY || '').trim();
+          if (!u && serpKey) u = await MW.findShulSite(name, town, { serpKey, fetchImpl }).catch(() => '');
+          if (!u && gk) {
+            const g = require('../providers/google-maps').createGoogleMaps({ apiKey: gk, fetchImpl }), l = await g.searchLite(`${name} shul ${town}`, { lat: z ? z.lat : 40.7, lng: z ? z.lon : -74, radius: 50000, pages: 1 }).catch(() => []);
+            const w = require('../localdata').norm(name).split(' ').filter((x) => x.length > 3 && !/^(congregation|beis|bais|beth|medrash|khal|kahal|shul)$/.test(x)), hit = (l || []).find((x) => w.length && w.every((y) => require('../localdata').norm(x.name).includes(y)));
+            const d = hit ? await g.details(hit.id).catch(() => null) : null; u = (d && d.website) || '';
+          }
+          if (!u || require('../decency').badName(u.replace(/[^a-z0-9]+/gi, ' '))) return null;
+          const r = await MW.scanPages([u], { fetchImpl, ms: 4200 }).catch(() => ({}));
+          return { url: u, times: r[u] ? r[u].times : [] };
+        },
+        async area(place) {
+          const MW = require('../minyanweb'); if (!serpKey) return null;
+          const r = await MW.searchArea(place, { serpKey, fetchImpl, timeoutMs: 5000 }), sites = r.places.filter((x) => x.website).slice(0, 10);
+          const got = await MW.scanPages(sites.map((x) => x.website), { fetchImpl, ms: 4000 }).catch(() => ({}));
+          return r.places.map((x) => ({ name: x.name, addr: x.address, phone: x.phone, url: x.website, times: (x.website && got[x.website] && got[x.website].times) || [] }));
+        },
+      },
       bank: {
         ready: !!plaid && !!env.DIALDESK_MASTER_KEY,
         why: plaid ? 'Encryption is off, so no bank can be linked.' : plaidMode.why === 'live-not-approved' ? 'Bank linking is waiting for approval, so it is off for now.' : 'Bank linking is not set up on this website yet.',

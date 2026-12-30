@@ -13,18 +13,17 @@ const decency = require('../decency');
 const Z = require('../zmanim');
 const R = require('../reminders');
 const totp = require('../totp');
-const howto = require('../howto');
 const calls = require('../alertcalls');
 
 const APPS = [
-  { v: 'dir', name: 'Directory', mi: 'groups', c: '#7b3f1d', cat: 'Every day', about: 'Our own Jewish directory: stores, shuls, minyanim, trips and papers.' },
+  { v: 'dir', name: 'Directory', mi: 'groups', c: '#7b3f1d', cat: 'Every day', about: 'Our own Jewish directory: thousands of stores, offices and mosdos, by kind, by town and A to Z.' },
   { v: 'rem', name: 'Reminders', mi: 'notifications', c: '#a13d2d', cat: 'Every day', about: 'Your regular phone rings to remind you. Wake-up calls and medicine too.' },
   { v: 'shop', name: 'Shopping', mi: 'shopping_cart', c: '#a34a16', cat: 'Shopping and money', about: 'A whole mall in one app. Compare the stores, fill one cart and check out.' },
   { v: 'bank', name: 'Bank', mi: 'account_balance', c: '#22577a', cat: 'Shopping and money', about: 'Balances, activity, spending and bills from your own banks.' },
   { v: 'vm', name: 'Voicemail', mi: 'voicemail', c: '#8c3b6b', cat: 'Keep in touch', about: 'Messages that callers left for you.' },
   { v: 'qr', name: 'QR reader', mi: 'qr_code_scanner', c: '#34476b', cat: 'Instead of a smartphone', about: 'Reads a QR code from a picture or your computer\'s camera. Makes them too.' },
   { v: 'auth', name: 'Authenticator', mi: 'key', c: '#4b3fa0', cat: 'Instead of a smartphone', about: 'The 6 digit login codes that websites ask for.' },
-  { v: 'help', name: 'Ask', mi: 'help_center', c: '#1f6b6b', cat: 'Instead of a smartphone', about: 'How to do things without a smartphone.' },
+  { v: 'help', name: 'Assistant', mi: 'help_center', c: '#1f6b6b', cat: 'Instead of a smartphone', about: 'Ask anything: your plans, a number, the next minyan, a trip, or how to do something without a smartphone.' },
   { v: 'lists', name: 'Lists', mi: 'list_alt', c: '#4b6a1e', cat: 'Every day', about: 'As many lists as you like, to check off or print.' },
   { v: 'days', name: 'Birthdays', mi: 'cake', c: '#a0427c', cat: 'Family', about: 'Birthdays, anniversaries and yahrzeits, by the Hebrew or English date.' },
   { v: 'conv', name: 'Converter', mi: 'swap_horiz', c: '#0f6b6e', cat: 'Every day', about: 'Measurements, money, tips and Hebrew dates.' },
@@ -125,7 +124,6 @@ const ACTS = {
   },
   async photpdel(p, u) { if (p.sure !== '1') return 'Please check the box first.'; const l = await totp.list(u.store); await u.store.set(totp.KEY, l.filter((x) => x.id !== p.id)); return 'Deleted.'; },
   // Ask
-  phask: async () => '',
   phmake: async () => '',
   // Lists
   async phlist(p, u) {
@@ -319,25 +317,6 @@ ${t1.length ? `<h3>Today</h3><ul class="prems">${t1.map(row).join('')}</ul>` : '
 <details data-au-new><summary>Add a login</summary><ol class="psteps"><li><b>1</b><span>On that website, choose "authenticator app".</span></li><li><b>2</b><span>It shows a square code. Take a screenshot of it, or press "can't scan" to see a setup key.</span></li><li><b>3</b><span>Add it here. Then type the 6 digits on that website.</span></li></ol>
 <div data-qr data-otp-add><label class="btn big phfile">Choose the picture of the code <input type="file" accept="image/*"></label><p class="muted">Or paste a screenshot here with Control and V.</p><p role="status" data-qr-msg></p><label class="f">Or type its setup key <input data-au-key autocomplete="off" spellcheck="false" maxlength="600"></label><label class="f">Name <input data-au-name maxlength="40" placeholder="Google" autocomplete="off"></label><button type="button" data-au-add>Add</button></div></details>
 <p role="status" data-au-msg></p><div class="phnote"><p><b>Only on this computer.</b> Dialjet never gets the keys or codes on this page. Clearing this browser deletes them, so save each website's backup codes on paper.</p></div><p class="muted">Never tell a code to someone who called you.</p></div>` }),
-
-  async help(p, u) {
-    const q = u.para(p.q, 300);
-    let out = '';
-    if (p.a === 'phask' && q) {
-      const it = (t) => `<div class="pbub it">${t}</div>`;
-      if (hasCard(q)) out = it(`<p class="warn">${CARD}</p>`);
-      else {
-        const r = p.ai === '1' ? [] : howto.find(q);
-        const app = (k) => { const a = u.apps.find((x) => x.v === k); return a ? `<p>${u.to('&v=' + a.v, 'Open ' + esc(a.name), 'btn small')}</p>` : ''; };
-        const more = (t) => (u.ctx.ask ? u.f('phask', `${u.hid({ q, ai: 1 })}<button class="${r.length ? 'ghost' : ''}">${t}</button>`) + '<p class="muted">About a cent or two, from your own AI account.</p>' : '<p class="muted">To ask anything at all, connect the AI key once on the Connections page.</p>');
-        const l = r.map((x, i) => (i ? `<details><summary><b>${esc(x.q)}</b></summary><p>${esc(x.a)}</p>${app(x.app)}</details>` : it(`<b>${esc(x.q)}</b><p>${esc(x.a)}</p>${app(x.app)}`))).join('');
-        if (p.ai === '1' && u.ctx.ask) { const a = await u.ctx.ask(q).catch(() => null); out = it(`<div class="phtext" style="margin:0">${esc((a && a.text) || 'There is no answer right now. Please try again in a minute.')}</div>`) + '<p class="muted">The assistant can make mistakes. Check anything important.</p>'; } else if (r[0] && r[0].sure) out = l + more('Ask the assistant for more'); else out = it(r.length ? 'These may help:' : 'There is no ready answer for that.') + l + more('Ask the assistant');
-      }
-      out = `<div class="pbub me">${esc(q)}</div>${out}`;
-    }
-    const tip = ['How can I scan a QR code?', 'How can I create an email address?', 'How do I get a login code?', 'How do I deposit a check?'];
-    return { body: `${out || UI.empty('help_center', 'Ask how to do anything without a smartphone.')}${u.f('phask', `<div class="psrch"><input name="q" required maxlength="300" placeholder="Ask anything" aria-label="Ask anything"><button aria-label="Ask">${icon('send')}</button></div>`)}${out ? '' : `<div class="row">${tip.map((t) => u.f('phask', `${u.hid({ q: t })}<button class="ghost small">${t}</button>`, 'inline')).join('')}</div>`}<h3>Ready answers</h3><div class="psrch"><input type="search" data-find="phhow" autocomplete="off" placeholder="Search the answers" aria-label="Search the answers"></div><ul class="phlist" id="phhow">${howto.LIST.map(([a, k, t]) => `<li data-name="${esc((a + ' ' + k).toLowerCase())}"><details><summary>${esc(a)}</summary><p>${esc(t)}</p></details></li>`).join('')}</ul><p id="phhow-none" role="status" hidden>Nothing with those words. Try asking above.</p>` };
-  },
 
   async lists(p, u) {
     const l = await u.rows(u.store, 'ph-lists'), id = p.id || p.i0;

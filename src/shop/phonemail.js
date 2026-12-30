@@ -35,7 +35,7 @@ async function mine(store) {
   const d = (await store.get(SET).catch(() => null)) || {}, l = (k) => (Array.isArray(d[k]) ? d[k].filter(Boolean) : []);
   return { block: l('block'), vip: l('vip'), ready: l('ready'), later: l('later'), read: d.read === true };
 }
-async function keep(u, d) { if (Buffer.byteLength(JSON.stringify(d)) > u.max) return false; await u.store.set(SET, d); return true; }
+async function keep(u, d) { if (Buffer.byteLength(JSON.stringify(d)) > u.maxSealed) return false; await u.store.set(SET, d); return true; }
 const people = (v) => [...new Set(String(v || '').slice(0, 1500).split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean))];
 
 function letter(p, u) {

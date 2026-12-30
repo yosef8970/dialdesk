@@ -3,3 +3,4 @@ node_modules/
 test-status.json
 assets/
 out.json
+build/
