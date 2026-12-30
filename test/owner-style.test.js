@@ -181,12 +181,12 @@ test('odd questions, Dec 28: "shacharis tomorrow" gives tomorrow\'s list; "the l
   const srv = await startServer(HOME, { now: () => Date.parse('2026-12-10T17:30:00Z') });
   try {
     const t = await say(srv, 'earliest shacharis in monsey tomorrow');
-    assert.match(t.text, /list a Shacharis tomorrow, earliest first/);
+    assert.match(t.text, /list a Shacharis tomorrow, nearest to Monsey, NY first/);
     assert.doesNotMatch(t.text, /starting now|in \d+ minutes/);
     const l = await say(srv, 'what is the latest maariv in lakewood');
     assert.match(l.text, /Maariv still coming up today, latest first/);
     const n = await say(srv, 'next mincha in lakewood');
-    assert.match(n.text, /soonest first/);
+    assert.match(n.text, /nearest to Lakewood, NJ first/);
   } finally { await srv.close(); }
 });
 

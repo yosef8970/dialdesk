@@ -210,24 +210,21 @@ test('flow 1b: a shul with no website says so and never makes up times', async (
   assert.deepEqual(r.calls, ['7185550109']);
 });
 
-test('flow 2: a name in several cities asks which city; 1 lists the cities; a said city picks it', async () => {
+test('flow 2 (owner, Dec 30): a name in several cities is read closest first, with how far; a said city picks it', async () => {
   const r = rig(Date.parse('2026-12-17T19:00:00Z'));
   await r.begin(); await r.run('7');
   const q = await r.run('', 'Young Israel');
-  assert.equal(q.s.s, 'mnnc');
-  assert.match(q.t, /^I found 3 shuls with that name\. Which city or neighborhood are you looking for\? Say it now\. Or press 1 to hear the list of cities\./);
-  assert.doesNotMatch(q.t, /Flatbush|Passaic|Cedarhurst/, 'does not read them all blindly');
-  const l = await r.run('1');
-  assert.match(l.t, /Passaic, New Jersey, press \d\./);
-  assert.match(l.t, /Brooklyn, New York, press \d\./);
-  assert.match(l.t, /Cedarhurst, New York, press \d\./);
-  const n = Number(l.t.match(/Brooklyn, New York, press (\d)/)[1]);
+  assert.equal(q.s.s, 'mnncl');
+  assert.match(q.t, /^\d+ shuls with that name, closest to .* first\./);
+  assert.match(q.t, /press 9\. Or say a city/);
+  assert.match(q.t, /miles away, press 1\./);
+  assert.doesNotMatch(q.t, /near you/);
+  const n = Number(q.t.match(/Young Israel of Flatbush,[^.]*?press (\d)/)[1]);
   assert.match((await r.run(String(n))).t, /^Young Israel of Flatbush\./);
   // Saying the city instead.
   const r2 = rig(Date.parse('2026-12-17T19:00:00Z'));
   await r2.begin(); await r2.run('7'); await r2.run('', 'Young Israel');
   assert.match((await r2.run('', 'Passaic')).t, /^Young Israel of Passaic-Clifton\./);
-  assert.match((await r2.run('', 'Toronto')).t, /I did not find one there|Young Israel of Passaic/);
 });
 
 test('flow 3: a city asks which shul first; 1 reads a short list a few at a time; a name there opens it', async () => {
@@ -304,7 +301,8 @@ test('"Bobov in Boro Park": the shul name is looked up in that place, not treate
   const r = rig(Date.parse('2026-12-17T19:00:00Z'));
   await r.begin(); await r.run('7');
   const c = await r.run('', 'Bobov in Boro Park');
-  assert.match(c.t, /^Bobov Beis Medrash\. 1533 48th St, Brooklyn/);
+  assert.match(c.t, /closest to Borough Park.* first\. Bobov Beis Medrash, /);
+  assert.match((await r.run('1')).t, /^Bobov Beis Medrash\. 1533 48th St, Brooklyn/);
 });
 
 // ---------- December 20: the minyan finder made smarter ----------

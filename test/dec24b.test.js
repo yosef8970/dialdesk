@@ -38,19 +38,17 @@ test('2c: "directions to shop rite" goes to the saved place ShopRite', { timeout
   } finally { await srv.close(); }
 });
 
-test('2b: the first ZIP typed for shkia becomes the home ZIP; weather no longer asks', { timeout: 120000 }, async () => {
+test('2b (owner, Dec 30): a ZIP typed for shkia is used once and never saved as home', { timeout: 120000 }, async () => {
   const srv = await startServer({ DIALDESK_CONNECT: 'on' }, NOW);
   try {
-    let c = await login(srv);
+    const c = await login(srv);
     let r = await c.sayWords('what time is shkia', 0.7);
-    assert.match(r.text, /I will keep it as your home ZIP code/);
+    assert.match(r.text, /use Settings on your website/);
+    assert.doesNotMatch(r.text, /keep it as your home/);
     r = await c.press('08701');
-    assert.match(r.text, /^I saved ZIP code 0 8 7 0 1 as your home, so I will not ask again\./);
+    assert.doesNotMatch(r.text, /as your home/);
     assert.match(r.text, /Shkia, sunset, today in Lakewood, NJ is at/);
-    assert.equal((await srv.store.get('settings')).homeZip, '08701');
-    c = await login(srv);
-    r = await c.sayWords('what is the weather', 0.7);
-    assert.match(r.text, /^Weather for Lakewood, NJ\./);
+    assert.ok(!((await srv.store.get('settings')) || {}).homeZip);
   } finally { await srv.close(); }
 });
 
