@@ -129,7 +129,7 @@ const KIND = { b: 'birthday', a: 'anniversary', y: 'yahrzeit' };
 
 // Whether a repeating reminder rings on this day.
 function rings(x, d) {
-  if (d < x.d) return false;
+  if (d < x.d || (x.u && d > x.u)) return false;
   switch (x.r || '') {
     case '': return d === x.d;
     case 'day': return true;

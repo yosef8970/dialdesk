@@ -113,7 +113,9 @@ test('email script reader: list and read one message', async () => {
   assert.equal(code.match(/sendEmail/g).length, 2);
   assert.match(code, /p\.op === 'send' && e\.postData[^\n]*\n\s*GmailApp\.sendEmail/);
   // With attachments: also POST only, and only files from the owner's own email or P D F documents.
-  assert.match(code, /p\.op === 'send2' && e\.postData/);
+  // Everything that sends or changes something is taken only as a POST.
+  assert.match(code, /\(p\.op === 'send2' \|\| p\.op === 'send3'\) && e\.postData/);
+  for (const op of ['mark', 'replyall', 'reply', 'fwd', 'send']) assert.ok(code.includes(`p.op === '${op}' && e.postData`), op);
   assert.match(code, /getAttachments\(\)\[Number\(atts\[i\]\.n\) \|\| 0\]/);
 });
 
@@ -139,7 +141,7 @@ test('live website gives the cookie name and lifetime to the Twilio function', (
 });
 
 test('connect: an old email script gets an update box; a new one does not', async () => {
-  for (const [v, want] of [[undefined, true], [2, true], [3, true], [4, true], [5, true], [6, false]]) {
+  for (const [v, want] of [[undefined, true], [2, true], [3, true], [4, true], [5, true], [6, true], [7, false]]) {
     const store = createMemoryStore();
     await store.set('secrets', { mailUrl: MAILURL, mailSecret: 'a'.repeat(32) });
     const fetchImpl = async (url) => { const u = new URL(url); return { ok: true, status: 200, json: async () => (u.host === 'script.google.com' ? { ok: true, v } : {}) }; };

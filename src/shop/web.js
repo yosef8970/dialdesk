@@ -113,7 +113,7 @@ const acctLib = require('../connectors/plaid/accounts');
     const st = settingsLib.clean((await store.get('settings').catch(() => null)) || {});
     const z = st.homeZip && lookupZip(st.homeZip);
     return {
-      store, now, log, mail: mailClient(), cart, sealed: !!env.DIALDESK_MASTER_KEY,
+      store, now, log, mail: mailClient(), cart, wear: () => require('../dtw').load({ fetchImpl, now }), sealed: !!env.DIALDESK_MASTER_KEY,
       today: require('../today').createToday({ fetchImpl, store, now, log }),
       trusted: String(env.DIALDESK_TRUSTED_CALLERS || ''),
       ring: () => require('../reminders').test({ env, store, fetchImpl, now, log }),
@@ -1642,7 +1642,7 @@ ${sw('speech', 'Talking in email and maps', 'say a sender name or an address ins
       const j = r && r.ok ? await r.json().catch(() => null) : null;
       mailV = j && j.ok ? (Number(j.v) || 1) : 0;
     }
-    const update = mailOn && mailV >= 1 && mailV < 6 ? `<div class="todo card"><b>Update your email script (one time)</b> so you can add attachments to emails you write by phone (and so Dialjet can check that bank and company alerts really come from them, and you can reply by voice, hear attachments, forward emails, and email letters you say on the phone):<ol>
+    const update = mailOn && mailV >= 1 && mailV < 7 ? `<div class="todo card"><b>Update your email script (one time)</b> for the new Email app: several people at once, Cc and Bcc, reply to everyone, whole conversations, stars and putting emails away (and, if yours is older, so you can add attachments by phone, Dialjet can check that bank and company alerts really come from them, and you can reply by voice, hear attachments, forward emails, and email letters you say on the phone):<ol>
 <li>Open <a href="https://script.google.com/home" target="_blank" rel="noreferrer">script.google.com/home</a> and click your <b>Dialjet email</b> project (an older one may be called Untitled project; you can click its name and rename it Dialjet email).</li>
 <li>Click in its code box, press <b>Ctrl+A</b>, then <b>Delete</b>.</li>
 <li>Click in the box below, press <b>Ctrl+A</b>, <b>Ctrl+C</b>; go back and press <b>Ctrl+V</b>. Click save 💾.</li>

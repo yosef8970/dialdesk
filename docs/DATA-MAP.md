@@ -51,6 +51,19 @@ home or cell numbers go only into his own private storage (Twilio Sync). They
 never go into this repository. Every other owner loads their own files the
 same way: see the setup guide, step 9.
 
+## My phone on the website
+
+| App | Where it looks |
+|---|---|
+| Directory | `src/jdir-data.js`, built from `data/community/*.csv` by `scripts/build-data.js`. A phone number or hours come only from Google Maps, when the owner presses for them. |
+| Shopping | `src/shop/departments.js` (departments and aisles) and `src/catalog-data.js` (brands and items, built from `data/shopping/`). Prices come from the connected stores, only on a press. |
+| Clothing | The owner's other website, dressthemwell.com, read live by `src/dtw.js` and kept for 20 minutes. Pieces are added or changed there, never here. No picture is taken from it. |
+
+What the owner saves in these apps is only in their own storage:
+`ph-shopx` (saved things, price watch, lists), `ph-dirfav` and `ph-dirown`
+(favorites and own listings), `ph-trips` (recent directions), and, sealed,
+`ph-mailset` (email settings) and `ph-wear` (family sizes and clothing list).
+
 ## How this is tested
 
 - `node scripts/million.js` makes **1,000,000 different questions** and

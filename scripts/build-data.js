@@ -9,6 +9,9 @@
 //                          everyday items (no hechsher: never announced)
 //   src/community-data.js  local store names (names only: phone numbers and
 //                          hours come from the maps lookup, D3)
+//   src/catalog-data.js    the Shopping app's aisles: brands and items
+//   src/jdir-data.js       the Jewish directory app: businesses and papers
+//                          (again no phone numbers)
 // Run: node scripts/build-data.js
 const fs = require('fs');
 const path = require('path');
@@ -85,5 +88,59 @@ if (fs.existsSync(path.join(D, 'community/trip-directory.csv'))) {
       phone: r.phone || '', address: a, details: r.details || '', hours: r.hours || '', price: r.price || '', agesText: r.ages || '', drive: r.drive_from_lakewood || '', drive3: r.drive_monsey_bp_wmsbg || '', year });
   }
   sizes.trips = out('trips-data.js', 'Trips from frum trip guides (data/community/trip-directory.csv). Prices and hours are as the guide printed them: say the year and to call first.', trips);
+}
+
+// The Shopping app's aisles (src/shop/departments.js), filled from the lists:
+// for each aisle its best-known brands and its well-known items. Items from
+// the wide lists (tier "verified") only count toward the brands.
+{
+  const { DEPTS } = require('../src/shop/departments');
+  const { blocked } = require('../src/shop/plan');
+  const clean = (s) => String(s || '').normalize('NFKC').replace(/\s*[-–/|]+\s*$/, '').replace(/\s+/g, ' ').trim();
+  const plain = (s) => /^[\x20-\x7e’é]{3,46}$/.test(s) && !/\d{3,}|[_*#@]/.test(s) && !blocked(s);
+  const core = new Set(read('shopping/kosher-brands.csv').filter((r) => /yes/i.test(r.core_or_popular_kosher_brand)).map((r) => norm(r.brand.replace(/\s*\(.*/, ''))));
+  // Words that are not English: these lists come from the whole world.
+  const FOREIGN = /\b(de|du|des|la|le|les|aux?|et|con|mit|und|der|die|das|para|avec|sans|voor|met|di|al|y|en|il|poulet|volaille|fromage|kase|savon|gel douche|dentifrice|noirs?|vertes?|sel|leche|queso|pollo)\b/i;
+  const every = read('shopping/everyday-store-items.csv').map((r) => ({ n: clean(r.spoken_name), bs: String(r.popular_brands || '').split(/[,/]/).map((b) => clean(b.replace(/\(.*/, ''))).filter((b) => b && !/^generic/i.test(b)), best: r.typical_stores !== "Costco, BJ's, Walmart, Target, CVS, Walgreens, Amazon", food: 0 }));
+  const kosher = items.map((r) => ({ n: clean(r.spoken_name), bs: [clean(r.brand)], best: r.tier !== 'verified', food: /shabbos & household|judaica|baby & health/i.test(r.category) ? 0 : 1 }));
+  const cat = {};
+  for (const d of DEPTS) cat[d.k] = d.a.map(([, , re, not]) => {
+    const hit = [...every, ...kosher].filter((x) => (d.food ? x.food : !x.food || d.k === 'shab') && re.test(x.n.toLowerCase()) && !(not && not.test(x.n.toLowerCase())));
+    const cnt = {};
+    for (const x of hit) for (const b of x.bs) { if (!plain(b) || b.length > 24 || FOREIGN.test(b)) continue; const k = norm(b); if (!k) continue; const c = cnt[k] || (cnt[k] = { b, n: 0 }); c.n += (x.best ? 6 : 1) + (core.has(k) ? 8 : 0); }
+    // Food: kosher companies only. Anything else: the brands seen most.
+    const bs = Object.entries(cnt).filter(([k]) => !d.food || core.has(k)).sort((a, b) => b[1].n - a[1].n).slice(0, 10).map(([, c]) => c.b.replace(/^[a-z]/, (x) => x.toUpperCase()).replace(/'S\b/, "'s"));
+    const seen = new Set();
+    const its = hit.filter((x) => x.best && plain(x.n) && !FOREIGN.test(x.n) && x.n.split(' ').length > 1).map((x) => x.n.toLowerCase()).filter((n) => { const k = norm(n).split(' ').sort().join(' '); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.length - b.length).slice(0, 14);
+    return [bs, its];
+  });
+  sizes.catalog = out('catalog-data.js', "The Shopping app's aisles from the owner's lists (data/shopping/): [brands, items] for each aisle of src/shop/departments.js. Never used to say a product is kosher.", cat);
+}
+
+// The Jewish directory app: [name, group, area, town as printed, address, heading, source, ads].
+// No phone numbers: those come from the maps lookup (D3).
+{
+  const J = require('../src/jdir-groups');
+  const D2 = require('../src/decency');
+  const gi = Object.fromEntries(J.GROUPS.map((g, i) => [g[0], i]));
+  const srcs = [], src = (s) => { let i = srcs.indexOf(s); if (i < 0) i = srcs.push(s) - 1; return i; };
+  const tidy = (s) => String(s || '').normalize('NFKC').replace(/['’]{2,}/g, '’').replace(/\s*\(?(home|cell)\)?\s*$/i, '').replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+|[\s,;:.*-]+$/gu, '').trim();
+  const by = new Map();
+  for (const r of [...read('community/community-stores.csv').map((x) => ({ ...x, source: "The owner's own list", ads: 50 })), ...read('community/newspaper-stores.csv').map((x) => ({ ...x, address: '', ads: parseInt(x.ads_in_issues, 10) || 0 }))]) {
+    let name = tidy(r.store), addr = r.address || '';
+    // "Keren Vyoel Moshe, 55 Forest Rd": an address printed after the name.
+    const m = name.match(/^(.{4,}?),\s*(\d+[A-Za-z-]*\s+[A-Za-z0-9 .'-]{4,40}(?:St|Ave|Rd|Blvd|Dr|Ln|Pl|Ct|Pkwy|Hwy|Street|Avenue|Road)\b\.?.*)$/);
+    if (m) { name = tidy(m[1]); addr = addr || m[2]; }
+    const type = /^\d*$/.test(r.type || '') ? '' : tidy(String(r.type).replace(/\s*\(directory heading\)/i, ''));
+    // Names a scanner read badly, and numbers inside a name, are left out.
+    if (name.length < 3 || name.length > 60 || !/[a-z]{3}/i.test(name) || /[|~^=<>{}\\]|\d{3}[-. ]\d{4}|\b[A-Z]\d[A-Z] ?\d[A-Z]\d\b/.test(name + addr) || J.SKIP.test(`${name} ${type}`) || D2.badName(name) || D2.badName(type)) continue;
+    const g = gi[J.group(type, name)[0]], a = J.area(r.area), k = norm(name) + '|' + a, was = by.get(k);
+    if (was) { if (!was[4] && addr) was[4] = addr; if (was[1] === gi.other && g !== gi.other) { was[1] = g; was[5] = type; } was[7] = Math.max(was[7], r.ads); continue; }
+    by.set(k, [name, g, J.AREAS.findIndex((x) => x[0] === a), r.area, addr, type.slice(0, 40), src(r.source), r.ads]);
+  }
+  const rows2 = [...by.values()].sort((x, y) => y[7] - x[7] || x[0].localeCompare(y[0], 'en'));
+  // Printed papers and directories that still come out (no news websites).
+  const papers = read('community/orthodox-papers-and-directories.csv').filter((r) => !/closed/i.test(r.Status) && !/website|online|hotline|outlet|app\)|women/i.test(r.Type) && !D2.badName(r.Name)).map((r) => [r.Name, r.Type, r['How often'], r.Language, r.Area, /check/i.test(r.Status) ? 1 : 0]);
+  sizes.jdir = out('jdir-data.js', "The Jewish directory app's listings from the owner's community lists (data/community/). Names, headings and printed addresses only; never a phone number.", { srcs, rows: rows2, papers });
 }
 console.log(sizes);
