@@ -7,6 +7,9 @@
 //   node scripts/load-directory.js --upload out.json
 // which writes each part into Twilio Sync with the account in the
 // TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN settings, and removes old parts.
+// Personal listings (family, friends: like a SmartList) go after --personal:
+//   node scripts/load-directory.js out.json business.json --personal family.json
+// They are found by name only, never by kind ("a plumber").
 // Never commit the files or out.json: they hold people's numbers.
 const fs = require('fs');
 const dir = require('../src/directory');
@@ -40,15 +43,19 @@ async function main() {
   const [out, ...files] = a;
   if (!out || !files.length) { console.error('usage: node scripts/load-directory.js out.json file1.json ...'); process.exit(1); }
   const all = [];
+  let personal = false;
   for (const f of files) {
+    if (f === '--personal') { personal = true; continue; }
     const data = JSON.parse(fs.readFileSync(f, 'utf8'));
     const es = dir.entriesOf(data, require('path').basename(f).replace(/\.json$/, ''));
-    console.log(`${es.length} entries from ${require('path').basename(f)} (${es.filter((e) => e.f & dir.F.check).length} marked check)`);
+    if (personal) for (const e of es) e.f = (e.f || 0) | dir.F.person;
+    console.log(`${es.length}${personal ? ' personal' : ''} entries from ${require('path').basename(f)} (${es.filter((e) => e.f & dir.F.check).length} marked check)`);
     all.push(...es);
   }
   const parts = dir.build(all);
   fs.writeFileSync(out, JSON.stringify(parts));
-  console.log(`${parts[dir.KEY].n} entries, ${Object.keys(parts).length - 1} parts, ${Math.round(fs.statSync(out).size / 1024)} KB`);
+  const kinds = Object.keys(parts[dir.KEY].sizes).filter((k) => k.startsWith('k_')).length;
+  console.log(`${parts[dir.KEY].n} entries, ${kinds} kinds of business, ${Object.keys(parts).length - 1} parts, ${Math.round(fs.statSync(out).size / 1024)} KB`);
 }
 
 main().catch((e) => { console.error(e.message); process.exit(1); });

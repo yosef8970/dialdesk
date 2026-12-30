@@ -3978,6 +3978,16 @@ function createIvr(deps) {
     return menu({ ...s, s: 'main' }, `${directory.speak(hits, nm)} Dialjet does not dial these numbers. ` + MAIN_KEYS);
   }
 
+  async function dirKind(s, said) {
+    const m = String(said || '').match(/^(.{2,60}?)(?:\s+(?:in|near|by|from)\s+([a-z][a-z .'-]{2,30}))?$/i);
+    if (!m || !directory.kindSaid(m[1])) return null;
+    const town = m[2] ? m[2].trim().toLowerCase() : '';
+    const r = await directory.findKind(deps.store, m[1], town).catch(() => ({ hits: [] }));
+    if (!r.hits || !r.hits.length) return null;
+    log('phone-find', { step: 'directory-kind', n: r.hits.length });
+    return menu({ ...s, s: 'main' }, `${directory.speakKind(r, town)} Dialjet does not dial these numbers. ` + MAIN_KEYS);
+  }
+
   async function phoneHeard(s, speech, k) {
     if (k === '*') return askMenu(s);
     // Find a number, 1: who a phone number belongs to (Google Maps).
@@ -4018,6 +4028,8 @@ function createIvr(deps) {
     // read their number, never dial it, no search.
     if (deps.store && want && want.split(' ').length <= 3 && !BIZ_WORD.test(who)) { const mine = await organizer.findPerson({ ...s, s: 'main' }, who, true).catch(() => null); if (mine) { log('phone-find', { step: 'saved-person' }); return mine; } }
     if (deps.store && want) { const fromDir = await dirAnswer(s, who, '', false); if (fromDir) return fromDir; }
+    // "A plumber in Lakewood": that kind of business in the owner's own directory.
+    if (deps.store && want) { const fromKind = await dirKind(s, who); if (fromKind) return fromKind; }
     log('phone-find', { step: 'heard' });
     // A help line, a government program or an account ("Trump Account
     // customer service", "Social Security"): not a place on the map. Its
@@ -4959,6 +4971,8 @@ function createIvr(deps) {
       case 'nearby': {
         // "Is Evergreen open?" / "What time does it open tonight?": answer that first (owner, Dec 27).
         const hq = it.hours ? (/^(?:what time|when)\b|\bwhat time\b/i.test(String(speech || '')) ? (/\bclos/i.test(String(speech || '')) ? 'close' : 'when') : 'now') : undefined;
+        // "Find a plumber in Lakewood": the owner's own directory first.
+        if (!hq && it.what && deps.store) { const fromKind = await dirKind(m, String(it.what).replace(/^(?:please )?(?:find|get|look for|search for|i need|we need)\s+(?:me\s+)?/i, '')); if (fromKind) return fromKind; }
         const r = it.what && deps.directions && deps.directions.nearbySaid ? await deps.directions.nearbySaid({ ...m, hq }, ctx, it.what).catch(() => null) : null;
         return r || play(m, ['2', '2'], '');
       }

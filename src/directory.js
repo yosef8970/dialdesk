@@ -17,7 +17,76 @@ const { sound, soundsLike } = require('./heard');
 const KEY = 'dir';
 const PART_CHARS = 12000;
 // Flags on an entry.
-const F = { check: 1, rav: 2, old: 4, noArea: 8, ad: 16, sure: 32 };
+const F = { check: 1, rav: 2, old: 4, noArea: 8, ad: 16, sure: 32, person: 64 };
+// Kinds of business, from the name and the file's category ("a plumber in
+// Lakewood"). Rabbonim, gemachim and the owner's personal listings are never
+// found by kind: only by name (owner, 4a, D4).
+const KINDS = [
+  ['plumber', 'plumbers', /\bplumb(er|ers|ing)\b/],
+  ['electrician', 'electricians', /\belectric(ian|ians|al contractor)?\b(?! (supply|supplies|bike))/],
+  ['pharmacy', 'pharmacies', /\b(pharmacy|pharmacies|drugs?(store)?|chemist|apothecary)\b/],
+  ['dentist', 'dentists', /\b(dentist|dentists|dental|orthodont\w*|dds)\b/],
+  ['doctor', 'doctors', /\b(doctors?|physicians?|pediatric\w*|md|internal medicine|family medicine|medical (group|associates|care|office))\b/],
+  ['optician', 'eyeglass stores', /\b(optical|optician|optometrist|eyeglass\w*|eye care|vision center)\b/],
+  ['car service', 'car services', /\b(car service|taxi|cab|limo\w*|car (and|&) van|ride ?share)\b/],
+  ['auto repair', 'auto repair shops', /\b(auto (repair|body|service)|automobile repair|collision|mechanic|tires?|service station)\b/],
+  ['locksmith', 'locksmiths', /\blocksmiths?\b/],
+  ['exterminator', 'exterminators', /\b(exterminat\w*|pest control)\b/],
+  ['hvac', 'heating and air conditioning', /\b(hvac|heating|air condition\w*|boiler\w*)\b/],
+  ['appliance', 'appliance stores and repair', /\bappliances?\b/],
+  ['contractor', 'contractors', /\b(contractors?|construction|renovation\w*|remodel\w*|handyman|repairs)\b/],
+  ['moving', 'movers', /\b(movers?|moving)\b/],
+  ['cleaning', 'cleaning services', /\b(cleaning|cleaners|maid|carpet clean\w*)\b(?! store)/],
+  ['caterer', 'caterers', /\b(caterer|caterers|catering)\b/],
+  ['bakery', 'bakeries', /\b(bakery|bakeries|bake shop)\b/],
+  ['pizza', 'pizza shops', /\bpizz(a|eria)\b/],
+  ['restaurant', 'restaurants', /\b(restaurants?|grill|steakhouse|take ?out|sushi|cafe|bistro|deli)\b/],
+  ['butcher', 'butchers', /\b(butchers?|meat market|meats)\b/],
+  ['grocery', 'grocery stores', /\b(grocery|groceries|supermarket|food market|market place)\b/],
+  ['fish', 'fish stores', /\b(fish (store|market)|seafood)\b/],
+  ['seforim', 'seforim and Judaica stores', /\b(seforim|sefarim|judaica|bookstore|book store)\b/],
+  ['sofer', 'sofrim', /\b(sofer|sofrim|stam|mezuzah? ?check\w*)\b/],
+  ['shatnez', 'shatnez labs', /\bshatnez\b/],
+  ['mikvah', 'mikvahs', /\bmikv(ah|aos|eh|ehs|ahs)\b/],
+  ['wedding hall', 'halls', /\b(wedding|simcha|catering|banquet|party) halls?\b|\bhall\b/],
+  ['jeweler', 'jewelers', /\bjewel(er|ers|ry|lery)\b/],
+  ['clothing', 'clothing stores', /\b(clothing|boutique|apparel|shoes?|outfitters?|menswear|childrens wear|kids wear)\b/],
+  ['wig', 'sheitel stores', /\b(sheitels?|wigs?)\b/],
+  ['insurance', 'insurance agents', /\binsurance\b/],
+  ['accountant', 'accountants', /\b(accountants?|accounting|cpa|tax prep\w*|bookkeep\w*)\b/],
+  ['lawyer', 'lawyers', /\b(lawyers?|attorneys?|law (firm|office|group)|esq)\b/],
+  ['real estate', 'real estate agents', /\b(real estate|realty|realtors?)\b/],
+  ['printing', 'printers', /\b(printing|printers?|print shop)\b/],
+  ['photographer', 'photographers', /\b(photograph\w*|photo studio|videograph\w*)\b/],
+  ['florist', 'florists', /\b(florist|florists|flowers?)\b/],
+  ['hardware', 'hardware stores', /\bhardware\b/],
+  ['furniture', 'furniture stores', /\bfurniture\b/],
+  ['travel', 'travel agents', /\b(travel agen\w*|travel|tours)\b/],
+  ['therapist', 'therapists', /\b(therap\w*|counsel\w*|psycholog\w*|social worker)\b/],
+  ['hospital', 'hospitals', /\b(hospital|medical center)\b/],
+  ['school', 'schools', /\b(yeshiv\w*|school|cheder|talmud torah|bais yaakov|beis yaakov|mesivta|seminary)\b/],
+  ['camp', 'summer camps', /\bcamps?\b/],
+];
+const KIND_BY = new Map(KINDS.map(([k, l]) => [k, l]));
+// What kind of business a name (and its category) is, or ''.
+function kindOf(name, cat = '') {
+  const t = norm(`${name} ${cat}`);
+  // Emergency numbers come only from the checked emergency list (owner, T32).
+  if (/\b(gemach|gmach|gemachim|rabbon\w*|rebbes?|horaah|dayan\w*|beis din|bais din|hatz[oa]l\w*|chaverim|shomrim|emergency|hotline)\b/.test(t)) return '';
+  // A piece of an ad, not a business name ("Sign up today:", "call now").
+  const nm = String(name || '').trim();
+  if (/[:©®]|^(sign up|call|book|order|visit|www|http|for |to |get |free )/i.test(nm) || norm(nm).replace(/[^a-z]/g, '').length < 4) return '';
+  for (const [k, , re] of KINDS) if (re.test(t)) return k;
+  return '';
+}
+// The kind said ("a plumber", "the pharmacies"), or ''.
+function kindSaid(said) {
+  const t = norm(said).replace(/\b(a|an|the|any|some|good|cheap|kosher|jewish|frum|heimish|near|nearby|closest|in|me|my|find|number|numbers|phone|of|for|please|is|there|who|what|whats)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.split(' ').length > 4) return '';
+  // Only the kind itself ("plumber"), not a name with it ("Greenbaum Pharmacy").
+  for (const [k, , re] of KINDS) if (re.test(t) && !t.replace(new RegExp(re.source, 'g'), ' ').replace(/\b(store|stores|shop|shops|service|services|company|companies|place|places|s)\b/g, ' ').trim()) return k;
+  return '';
+}
 const STOP = new Set('the a an of and or in at on for to by inc llc corp co ltd rabbi rav reb harav mr mrs ms dr r cong congregation khal kahal bais beis beth bet bes the office ofc main fax cell home tel phone number numbers ny nj usa new york jersey'.split(' '));
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -108,10 +177,14 @@ function build(entries) {
     if (!srcIx.has(e.s)) { srcIx.set(e.s, sources.length); sources.push(e.s); }
     const row = [e.n, e.t || '', e.p, srcIx.get(e.s), e.f || 0];
     row.push(e.al && e.al.length ? e.al.slice(0, 6) : 0);
-    if (e.a) row.push(e.a);
+    // Personal listings and rabbonim are found by name only, never by kind.
+    const kind = e.f & (F.person | F.rav | F.check | F.ad) ? '' : kindOf(e.n, e.c);
+    if (e.a || kind) row.push(e.a || '');
+    if (kind) row.push(kind);
     const keys = new Set();
     const ws = e.f & F.ad ? words(e.n).slice(0, 6) : words([e.n, ...(e.al || [])].join(' '));
     for (const w of ws) { const k = shardOf(w); if (k) keys.add(k); }
+    if (kind) keys.add('k_' + kind.replace(/ /g, '_'));
     for (const k of keys) { if (!shards.has(k)) shards.set(k, []); shards.get(k).push(row); }
   }
   const out = {}; const sizes = {};
@@ -172,6 +245,43 @@ async function find(store, said0, town = '', max = 3) {
   return out;
 }
 
+// Businesses of one kind, in a town if one is said ("a plumber in Lakewood").
+// Up to max, the ones in that town first; never a personal listing, a rav,
+// an ad or a number marked check.
+async function findKind(store, said, town = '', max = 3) {
+  const kind = kindSaid(said);
+  if (!store || !kind) return { kind: '', hits: [] };
+  const idx = await store.get(KEY).catch(() => null);
+  const k = 'k_' + kind.replace(/ /g, '_');
+  const n = idx && idx.sizes ? idx.sizes[k] || 0 : 0;
+  if (!n) return { kind, hits: [] };
+  const parts = await Promise.all(Array.from({ length: Math.min(n, 30) }, (_, i) => store.get(`${KEY}-${k}-${i}`).catch(() => null)));
+  const tn = norm(town);
+  const hits = []; const seen = new Set();
+  for (const p of parts) for (const r of (p && p.e) || []) {
+    const [name, t, phones, s, f] = r;
+    if (f & (F.check | F.person | F.rav | F.ad)) continue;
+    if (tn && !(t && (t.includes(tn) || tn.includes(t)))) continue;
+    if (seen.has(phones[0])) continue;
+    seen.add(phones[0]);
+    hits.push({ name, town: t, phones, source: idx.sources[s] || '', noArea: !!(f & F.noArea), old: !!(f & F.old), sure: !!(f & F.sure) });
+  }
+  // Newer, surer listings first; old lists last.
+  hits.sort((a, b) => (a.old - b.old) || (b.sure - a.sure) || a.name.localeCompare(b.name));
+  return { kind, label: KIND_BY.get(kind), total: hits.length, hits: hits.slice(0, max) };
+}
+function speakKind(r, town) {
+  if (!r.hits.length) return '';
+  const where = town ? ` in ${title(town)}` : '';
+  const lines = r.hits.map((h, i) => {
+    const num = digits(h.phones[0]);
+    const from = h.source ? ` From ${h.source}${h.old ? ', which may be old' : ''}.` : '';
+    const area = h.noArea ? ' It was printed with no area code.' : '';
+    return `Number ${i + 1}: ${h.name.slice(0, 60)}${h.town && !town ? ', ' + title(h.town) : ''}.${from} The number is ${num}. Again, ${num}.${area}`;
+  });
+  return `Your own directory has ${r.total} ${r.label}${where}. Here ${r.hits.length === 1 ? 'is one' : `are ${r.hits.length}`}. ${lines.join(' ')}${r.total > r.hits.length ? ' To hear more, say the name of the one you want, or say the town.' : ''} Details can change, so check before you go.`;
+}
+
 const digits = (p) => (p.length === 10 ? `${p.slice(0, 3).split('').join(' ')}, ${p.slice(3, 6).split('').join(' ')}, ${p.slice(6).split('').join(' ')}` : `${p.slice(0, 3).split('').join(' ')}, ${p.slice(3).split('').join(' ')}`);
 const title = (s) => String(s).replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
@@ -189,4 +299,4 @@ function speak(hits, said) {
   return `I found ${hits.length === 1 ? 'one match' : `${hits.length} matches`} for ${said} in your own directory. ${lines.join(' ')}`;
 }
 
-module.exports = { KEY, F, streetOf, entriesOf, build, find, speak, townOf, words, shardOf, phoneOk };
+module.exports = { KEY, F, KINDS, kindOf, kindSaid, streetOf, entriesOf, build, find, findKind, speak, speakKind, townOf, words, shardOf, phoneOk };

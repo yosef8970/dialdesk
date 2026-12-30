@@ -58,7 +58,23 @@ worked out apart (first full run):
 All 75 wrong ones were one question, "what is a good birthday gift for ...",
 answered from the saved birthdays. Fixed after that run.
 
-SECOND
+The second full run, on the final code, from another start:
+
+| What was asked | Questions | Right | No answer (goes on to the AI) | Wrong | Crash |
+|---|---|---|---|---|---|
+| Reminders | 1,763,556 | 1,763,556 (100.000%) | 0 | 0 | 0 |
+| Calendar, adding | 587,563 | 587,563 (100.000%) | 0 | 0 | 0 |
+| Numbers | 522,344 | 522,344 (100.000%) | 0 | 0 | 0 |
+| Trips | 385,028 | 385,028 (100.000%) | 0 | 0 | 0 |
+| Minyanim | 330,487 | 330,487 (100.000%) | 0 | 0 | 0 |
+| Notes | 293,209 | 293,209 (100.000%) | 0 | 0 | 0 |
+| To do | 289,874 | 289,874 (100.000%) | 0 | 0 | 0 |
+| Zmanim | 284,316 | 284,316 (100.000%) | 0 | 0 | 0 |
+| Trick questions, to be left alone | 210,668 | 210,668 (100.000%) | 0 | 0 | 0 |
+| For the ready answers or the AI | 201,555 | 201,555 (100.000%) | 0 | 0 | 0 |
+| Lists | 82,052 | 82,052 (100.000%) | 0 | 0 | 0 |
+| Calendar, asking | 49,348 | 49,348 (100.000%) | 0 | 0 | 0 |
+| **All** | **5,000,000** | **5,000,000 (100.000%)** | 0 | 0 | 0 |
 
 The questions are made from sentence patterns written for this test, so this
 shows the rules hold together. It does not promise that every real person's
