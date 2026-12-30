@@ -241,11 +241,26 @@ function createLiveWebApp(env, opts = {}) {
             : e1.DIALDESK_MAIL_URL && e1.DIALDESK_MAIL_SECRET ? require('./mailscript').makeScriptMail({ url: e1.DIALDESK_MAIL_URL, secret: e1.DIALDESK_MAIL_SECRET, fetchImpl: opts.fetchImpl || fetch }) : null);
           try { return await require('./reminders').tick({ env: e1, store, gmail, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }); } catch (e) { (opts.log || defaultLog)('reminder-check', { kind: e.kind || 'error' }); return { r: 'error' }; }
         };
-        if (req.params.r === '1') { const x = await rem(); return { status: 200, body: req.timer && x.soon ? 'soon' : 'ok' }; }
+        const trip = async () => {
+          try { return await require('./tripwatch').createTripWatch({ env: e1, store, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }).tick(); } catch (e) { (opts.log || defaultLog)('trip-check', { kind: e.kind || 'error' }); return 'error'; }
+        };
+        // Call backs the owner asked for (src/callback.js, owner R1).
+        const back = async () => {
+          try { return await require('./callback').due({ env: e1, store, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }); } catch (e) { (opts.log || defaultLog)('call-back', { kind: e.kind || 'error' }); return 'error'; }
+        };
+        if (req.params.r === '1') {
+          // Every 10 minutes: traffic calls and call backs can't wait for the
+          // hourly check (a trip is only looked at from 30 minutes before
+          // leaving). Each reads one small item and stops when nothing is
+          // waiting. Skipped when the reminders took long: Twilio stops a
+          // request after 10 seconds, and the next look is minutes away.
+          const began = Date.now();
+          const x = await rem();
+          if (Date.now() - began < 3000) { await trip(); if (Date.now() - began < 5000) await back(); }
+          return { status: 200, body: req.timer && x.soon ? 'soon' : 'ok' };
+        }
         await rem();
-        const { createTripWatch } = require('./tripwatch');
-        let r = 'error';
-        try { r = await createTripWatch({ env: applySecrets(env, sec), store, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }).tick(); } catch (e) { (opts.log || defaultLog)('trip-check', { kind: e.kind || 'error' }); }
+        const r = await trip();
         // Alert calls (src/alertcalls.js): nothing unless the owner turned them on.
         let ac = 'error';
         try {
@@ -255,9 +270,7 @@ function createLiveWebApp(env, opts = {}) {
           const home = Number.isFinite(Number(e2.DIALDESK_WEATHER_LAT)) && Number.isFinite(Number(e2.DIALDESK_WEATHER_LON)) && e2.DIALDESK_WEATHER_LAT ? { lat: Number(e2.DIALDESK_WEATHER_LAT), lng: Number(e2.DIALDESK_WEATHER_LON) } : undefined;
           ac = await require('./alertcalls').check({ env: e2, store, gmail, fetchImpl: fi, now: opts.now, log: opts.log || defaultLog, home });
         } catch (e) { (opts.log || defaultLog)('alert-call', { kind: e.kind || 'error' }); }
-        // Call backs the owner asked for (src/callback.js, owner R1).
-        let cb = 'error';
-        try { cb = await require('./callback').due({ env: applySecrets(env, sec), store, fetchImpl: opts.fetchImpl || fetch, now: opts.now, log: opts.log || defaultLog }); } catch (e) { (opts.log || defaultLog)('call-back', { kind: e.kind || 'error' }); }
+        const cb = await back();
         (opts.log || defaultLog)('tick', { r, ac, cb });
         return { status: 200, body: r };
       }

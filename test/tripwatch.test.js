@@ -131,3 +131,35 @@ test('by phone: turn traffic calls on for a saved driving trip, and switch to ne
     assert.match(r.text, /^Traffic calls are off for this trip\./);
   } finally { await srv.close(); }
 });
+
+test('the 10-minute timer (r=1) makes traffic calls and call backs, once each', async () => {
+  const { createLiveWebApp } = require('../src/app');
+  const alertcalls = require('../src/alertcalls');
+  const cb = require('../src/callback');
+  const sites = require('../src/sites');
+  const store = createMemoryStore();
+  const { f, calls } = fakeFetch({ seconds: 3600 });
+  let now = T0 - 20 * 60000;
+  const env = { ...ENV, DIALDESK_BASE_URL: 'https://dd.example', DIALDESK_SESSION_SECRET: 'a'.repeat(64), DIALDESK_PIN_HASH: require('../src/session').hashPin('12345678') };
+  const web = createLiveWebApp(env, { store, fetchImpl: f, now: () => now, log: () => {} });
+  const tick = () => web.handle({ params: { p: 'tick', r: '1' }, cookie: '' });
+  // Nothing waiting: no call.
+  assert.equal((await tick()).body, 'ok');
+  assert.equal(calls.length, 0);
+  // Leaving in 20 minutes, and the trip is now 30 minutes longer.
+  await store.set('trip', baseTrip({ lv: Math.round(T0 / 60000) }));
+  await tick(); await tick();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].Twiml, /Traffic got heavier for your trip to the office/);
+  // A call back the owner asked for, once its answer is ready.
+  await store.del('trip');
+  await alertcalls.save(store, { on: false, to: '+12015550123', from: '+12015550100', kinds: [] });
+  await cb.ask(store, { id: 'j1', kind: 'site', ids: ['s1'], since: now, what: 'PSE and G' }, now);
+  await tick();
+  assert.equal(calls.length, 1, 'not ready yet');
+  await store.set(sites.FACTS_KEY || 'sitefacts', { s1: { t: now + 1000, st: 'ok', facts: [] } });
+  now += 10 * 60000;
+  await tick(); await tick();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].To, '+12015550123');
+});

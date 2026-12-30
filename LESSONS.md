@@ -368,3 +368,12 @@ with these fixes already in place.
 - If listening fails on a screen (a speech error), Twilio follows a backup
   link to the same screen with keys only.
 
+## Timers (December 30)
+
+- **A check that must be on time belongs on the 10-minute timer.** Traffic
+  calls look at a trip only from 30 minutes before leaving, but they ran on
+  the hourly check, and on GitHub's timer, which really runs every 3 to 9
+  hours. So most trips were never looked at in time, and a call back could
+  come an hour late. Both now run on the Cloudflare timer's 10-minute look
+  (`/shop?p=tick&r=1`), and `test/tripwatch.test.js` checks that address, not
+  only the code behind it. Alert emails stay on the hourly check.

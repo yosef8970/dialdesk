@@ -8,7 +8,7 @@
 //   - never between 11 PM and 7 AM, and not on Shabbos or Yom Tov (the
 //     call waits, if the job is still new);
 //   - shared with alert calls' monthly limit (10 a month), about 2 cents each.
-// The free timer (/shop?p=tick, every 10 minutes) runs due(). The call
+// The free timer (/shop?p=tick&r=1, every 10 minutes) runs due(). The call
 // only says the answer is ready; it reads no amounts and takes no keys.
 // Logs hold no phone numbers.
 
