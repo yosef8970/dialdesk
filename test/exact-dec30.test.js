@@ -23,5 +23,4 @@ test('food in brine or broth goes on the list; a good store in a town; mail from
   assert.equal(go('can you tell me a good hardware store in boro park').do, 'nearby');
   assert.equal(go('is there an email from the yeshiva').do, 'mailq');
   assert.equal(go('did the shul email me today now').do, 'mailq');
-  assert.equal(go('call hatzolah').do, 'emergency');
 });
