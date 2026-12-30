@@ -227,14 +227,14 @@ function rules(speech0) {
   { const rp = String(speech).match(/^reply to ([a-z' ]{2,30}?) saying\b/); if (rp && !/\b(the|last|this|that|email|message)\b/.test(rp[1])) return { do: 'mailfrom', name: rp[1], reply: 1 }; }
   // A chassidus or shul said by name ("Klausenburg", "minyan at Klozenburg"):
   // a shul, never a town to look up on the map or a question for the AI (owner, Dec 27).
-  { const CH = /\b(?:(?:t?[sz]anz|tsanz|sanz)[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|pl[ae]a?[sz][ae]n[td]? ?b[eu]rg|plau?s[ae]n ?b[eu]rg|p[lo]?oi?[sz][oe]n ?b[eu]rg|cl[ae]i?y?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|kl[ao][iy]?ze?n? ?b[eu]rg|kl[ao]uzen ?b[eu]rg|t?[sz]anz|tsanz|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
+  { const CH = /\b(?:(?:t?[sz]anz|tsanz|sanz)[- ]?)?(kl[ao]u?s[ae]n ?b[eu]rg|pl[ae]a?[sz][ae]n[td]? ?b[eu]rg|plau?s[ae]n ?b[eu]rg|p[lo]?oi?[sz][oe]n ?b[eu]rg|cl[ae]i?y?s[ae]n ?b[eu]rg|kl[ao]zen ?b[eu]rg|clausen ?b[eu]rg|kl[ao][iy]?ze?n? ?b[eu]rg|kl[ao]uzen ?b[eu]rg|kl[ao]u?[iy]?[sz][ae]m?n? ?b[eu]rg|close and b[eu]rg|t?[sz]anz|tsanz|bobov|bobover|satmar|vizhnitz|vishnitz|viznitz|belz|belzer|skver|squarer|pupa|pappa|munkatch|munkacs|spinka|karlin|stolin|bostoner|nitra|tosh|tosher|breslov|modzitz|sadigura|toldos aharon|novominsk|kossov|kosov|bluzhev|klausenburger|kaliv|kaliver|rachmastrivka|rachmistrivka|slonim|lelov|biala|dushinsky|lubavitch|lubavitcher|zidichov|kretchnif|satmarer|vizhnitzer|belzer|spinker|munkatcher|sadigurer|stoliner|nitra|boyan|boyaner|sassov|vien|gerer)\b/;
     const low = String(speech).toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim();
     const m = low.match(CH);
     const words = low.split(' ').length;
     // Only a davening question, or the name said almost alone; never a town like Kiryas Tosh (tester, Dec 28).
     if (m && words <= 12 && (words <= 3 || /\b(minyan|minyanim|minyonim|minion|mincha|minchah|minha|maariv|mariv|shacharis|shachris|daven|davening|shul|kloyz|kloiz|beis medrash|bais medrash|tefil+a|next one)\b/.test(low)) && !new RegExp('\\b(?:kiryas|kiryat|kiras|kiris|in kiryas) ' + m[1].split(' ')[0]).test(low) && !/\b(call|email|e mail|reply|text|tell|order|buy|news|weather|flights?|fly|directions|drive|trip|hotel)\b/.test(low)) {
       let name = m[0].replace(/^(?:t?[sz]anz|tsanz)[- ]?(?=kl|cl)/, '');
-      if (/^kl|^cl[ae]|^pl|^po/.test(name)) name = 'klausenburg';
+      if (/^kl|^cl[ae]|^close and|^pl|^po/.test(name)) name = 'klausenburg';
       else if (/^t?[sz]anz$/.test(name)) name = 'sanz';
       const pr = /\bshach|\bshac|morning/.test(low) ? 's' : /\bmin(?:cha|chah|ha)\b/.test(low) ? 'm' : /\bma ?ariv|\bmariv|\bevening/.test(low) ? 'a' : 'n';
       return { do: 'minyan', prayer: pr, shul: name };

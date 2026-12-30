@@ -4590,26 +4590,14 @@ function createIvr(deps) {
   const ZNAME = { shabbos: 'Shabbos', candles: 'Candle lighting', shkia: 'Shkia, sunset,', neitz: 'Neitz, sunrise,', alos: 'Alos, dawn,', shma: 'The latest Shema', tfila: 'The latest time for Shacharis', chatzos: 'Chatzos', plag: 'Plag hamincha', tzeis: 'Tzeis, nightfall,', fast: 'Fast times' };
   // No home saved yet: one ZIP code, then the answer.
   function zmanZipAsk(s, pre = '') {
-    return menu({ ...s, s: 'znzip' }, `${pre}${ZNAME[s.zw] || 'Zmanim'}: for which place? Type a 5 digit ZIP code, then pound.${Number.isFinite(cfg.homeLat) ? '' : ' I will keep it as your home ZIP code.'} To go back, press star.`, ZIP_OPTS);
+    return menu({ ...s, s: 'znzip' }, `${pre}${ZNAME[s.zw] || 'Zmanim'}: for which place? Type a 5 digit ZIP code, then pound.${Number.isFinite(cfg.homeLat) ? '' : ' To set your home for next time, use Settings on your website.'} To go back, press star.`, ZIP_OPTS);
   }
   // With no home saved yet, the first ZIP typed becomes home, so it is
   // never asked again (tester 2b). Said out loud; changed in Settings.
-  async function saveHomeZip(k) {
-    if (Number.isFinite(cfg.homeLat) || !deps.store || !/^\d{5}$/.test(k || '')) return '';
-    try {
-      const st = (await deps.store.get('settings')) || {};
-      if (st.homeZip) return '';
-      await deps.store.set('settings', { ...st, homeZip: k });
-      log('home-zip', { saved: true });
-      // In use at once on this line too, not only after the settings reload.
-      const z = lookupZip(k);
-      if (z) {
-        Object.assign(cfg, { homeLat: z.lat, homeLng: z.lon, homeName: `${z.city}, ${z.state}` });
-        if (deps.weather && !deps.weather.home) try { deps.weather.home = { lat: z.lat, lon: z.lon, name: `${z.city}, ${z.state}` }; } catch { /* read only */ }
-      }
-      return `I saved ZIP code ${sayDigits(k)} as your home, so I will not ask again. To change it, use Settings on your website. `;
-    } catch { return ''; }
-  }
+  // Owner, Dec 30: Dialjet must never decide where home is by itself. A ZIP
+  // typed for one search is used for that search only; home is set only on
+  // the website, in Settings.
+  async function saveHomeZip() { return ''; }
   async function zmanZipKey(s, k) {
     if (k === '*') return render({ ...s, s: 'main', zw: undefined });
     const z = /^\d{5}$/.test(k || '') ? lookupZip(k) : null;
@@ -4983,10 +4971,13 @@ function createIvr(deps) {
         // A shul by name: say its name into the minyan search.
         if (it.shul && deps.store && deps.directions) {
           // "Mincha at Ohr Chaim in Monsey": the town said after the shul goes with it (owner, Dec 28).
-          const twm = String(speech || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim().match(/ (?:in|near|by) ([a-z ]{3,25}?)(?: (?:today|tonight|tomorrow|now|this [a-z]+))?$/);
+          const twm = String(speech || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim().match(/.* (?:in|near|by) ([a-z ]{3,25}?)(?: (?:today|tonight|tomorrow|now|this [a-z]+))?$/);
           // Only a real town: "the next minyan in Kloyzeburg" is a shul, not a town (owner, Dec 28).
           const realTown = (w) => { try { return require('./rewrite').townSet().has(w) || !!require('./zips').findTown(w, 'NJ') || !!require('./zips').findTown(w, 'NY'); } catch { return false; } };
-          const tws = twm && !String(it.shul).toLowerCase().includes(twm[1]) && realTown(twm[1]) ? ` in ${twm[1]}` : '';
+          // "Mincha in Klausenburg Lakewood": a town said right after the name, with no "in".
+          const tw2 = String(speech || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+          const tail2 = twm && realTown(twm[1]) ? null : [tw2.match(/ ([a-z]+ [a-z]+)$/), tw2.match(/ ([a-z]+)$/)].find((x) => x && realTown(x[1]));
+          const tws = twm && !String(it.shul).toLowerCase().includes(twm[1]) && realTown(twm[1]) ? ` in ${twm[1]}` : tail2 && !String(it.shul).toLowerCase().includes(tail2[1]) && !/^(today|tonight|tomorrow|now|please|shul)$/.test(tail2[1]) && realTown(tail2[1]) ? ` in ${tail2[1]}` : '';
           await deps.store.set(SAY_KEY(m), { t: ((/\bshul\b/.test(it.shul) ? it.shul : `${it.shul} shul`) + tws).slice(0, 80) }, 300).catch(() => {});
           return play(m, ['6', '7', '~'], '');
         }

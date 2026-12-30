@@ -50,7 +50,7 @@ function fixHeard(text, { shulContext = false } = {}) {
   for (const [re, w] of FIXES) t = t.replace(re, w);
   if (shulContext) t = t.replace(/\bschools?\b/gi, 'shul')
     // "Klausenburg" as the phone hears it (owner's calls, Dec 28-29).
-    .replace(/\b(?:pl[ae]a?[sz][ae]n[td]?|plau?s[ae]n|p[lo]?oi?[sz][oe]n|cl[ae]i?y?s[ae]n|kl[ao]i?y?z[ae]n) ?b[eu]rg\b/gi, 'klausenburg');
+    .replace(/\b(?:pl[ae]a?[sz][ae]n[td]?|plau?s[ae]n|p[lo]?oi?[sz][oe]n|cl[ae]i?y?s[ae]n|kl[ao]i?y?z[ae]n|kl?[ao]u?[iy]?[sz][ae]?m?n?|cl[ao]u?[iy]?[sz][ae]?m?n?|close and|clause?s?) ?b[eu]rg[h]?\b/gi, 'klausenburg');
   return t.replace(/\s+/g, ' ').trim();
 }
 

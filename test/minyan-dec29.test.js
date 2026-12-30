@@ -32,8 +32,10 @@ test('dec29: "Klausenburg" from a Lakewood home lists the Lakewood shuls by name
     const c = new Call(srv); c.classic = false; c.autoStepUp = false;
     await c.dial(); await c.press(PIN);
     const r = await c.sayWords('what is the next minyan in klausenburg', 0.95);
-    assert.match(r.text, /near you\. Sanz Klausenburg/);
-    assert.doesNotMatch(r.text, /Brooklyn|Which city/);
+    assert.match(r.text, /closest to Lakewood first\. Sanz Klausenburg/);
+    assert.doesNotMatch(r.text, /Which city|near you/);
+    // Lakewood first, farther ones after (owner, Dec 30: list by distance).
+    assert.ok(r.text.indexOf('Lakewood, about') < r.text.indexOf('Brooklyn'), 'closest first');
     const r2 = await c.press('2');
     assert.match(r2.text, /Lakewood/);
   } finally { await srv.close(); }
