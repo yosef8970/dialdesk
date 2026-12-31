@@ -552,6 +552,9 @@ function createIvr(deps) {
     // to the list", "stop, never mind"): turned into the words every screen
     // already knows (owner, P1 step 3). Not while dictating or in a chat.
     if (speech && !/^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay)$/.test(s.s || '')) {
+      // "Gut Shabbos" as the first words of the call is a hello, not a goodbye (owner, Dec 30).
+      const hello = s.fs && (!s.s || s.s === 'main') ? require('./clarify').greeting(speech) : '';
+      if (hello) { log('say', { do: 'greeting' }); return menu({ ...s, fs: 1 }, `${hello} How may I help you?`, START_OPTS()); }
       const g = require('./pipeline').command(speech);
       if (g && !(g === 'goodbye' && !require('./pipeline').strongBye(speech) && /^sh/.test(s.s || ''))) { log('global', { w: g }); speech = require('./pipeline').SAY[g]; }
     }
@@ -4765,8 +4768,19 @@ function createIvr(deps) {
     if (CALL_WORD.test(speech) && (blocklist.blockedName(speech.replace(CALL_WORD, '')) || decency.badText(speech))) { log('decency', { what: 'blocked-line' }); return menu(m, blocklist.SAY + MAIN_KEYS); }
     if (decency.badText(speech)) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_KEYS); }
     if (is911(speech)) { log('say', { do: 'emergency' }); return menu(m, EMERGENCY + MAIN_KEYS); }
+    // What he meant (owner, Dec 30): the answer to "In which town?" joined to
+    // his question, the last thing said when he corrects himself, and a
+    // Yiddish question with a known shape in English. Checked again after.
+    const clarify = require('./clarify');
+    if (s.mh) { speech = clarify.join(s.mh, clarify.tidy(speech)); s = { ...s, mh: undefined }; delete m.mh; }
+    speech = clarify.tidy(speech);
+    speech = require('./yiddish-ask').shapedSay(speech);
+    if (decency.badText(speech) || (CALL_WORD.test(speech) && blocklist.blockedName(speech.replace(CALL_WORD, '')))) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_KEYS); }
     // Heimish greetings and closings around the request ("Shalom aleichem, ...", "..., yasher koach").
     speech = intent.heimishPlain(speech);
+    // He stopped before the end: one short question, never a guess.
+    const gap = clarify.missing(speech);
+    if (gap) { log('say', { do: 'missing' }); return sayWhat({ ...s, mh: gap.head.slice(0, 120) }, `${gap.ask} `, true); }
     // Their own calendar, to-do list, notes and saved numbers first.
     const mine = await organizer.said(m, speech);
     if (mine) return mine;

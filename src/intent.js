@@ -250,6 +250,10 @@ function heimishRule(t) {
   if ((m = s.match(/^(?:i'?m|i am) (?:looking for|trying to find) ([a-z]+ [a-z]+) (?:he|she|they) lives? (?:on|in|by) ([a-z0-9 .'-]{2,30})$/))) return { do: 'find', who: 1, name: m[1], town: m[2] };
   // "Leave a message for Avi that I have a ladder": a message (email).
   if ((m = s.match(/^(?:leave|send) (?:a message|word|a note) (?:for|to) ([a-z' ]{2,40}?) (?:that|saying) (.{2,80})$/))) return { do: 'writemail', to: m[1] };
+  // "Email Avi Testman that I'm coming": writing, not reading (Dec 30).
+  if ((m = s.match(/^(?:please )?(?:e ?mail|write to) ((?:my )?[a-z']{2,20}(?: [a-z']{2,20})?) (?:that|saying) .{2,80}$/)) && !NOT_A_NAME.test(m[1])) return { do: 'writemail', to: m[1] };
+  // "What is the number of the Testman shul": its phone number, not its minyan times (Dec 30).
+  if ((m = s.match(/^(?:what'?s|what is|give me|i need|can you give me|do you have) the (?:phone )?number (?:of|for) (?:the )?([a-z' ]{3,40} (?:shul|synagogue|kever|mikvah|yeshiva|beis medrash))(?: in ([a-z .'-]{2,30}))?$/))) return { do: 'find', name: m[1] + (m[2] ? ' in ' + m[2] : '') };
   // "What's the price of candles in Beit Shemesh": a price.
   if ((m = s.match(/^(?:what'?s|what is) the price of (.{2,40}?)(?: (?:in|at) [a-z .'-]{2,30})?$/))) return { do: 'bestprice', item: m[1] };
   // "I need to get candles in London Tuesday", "I would like to buy a kokosh cake": an order.
@@ -297,6 +301,18 @@ function exactFirst(speech) {
 }
 function rules(speech0) {
   const Y = require('./yiddish');
+  // Pauses and repeats out, and the last thing said when he corrects himself (owner, Dec 30).
+  speech0 = require('./clarify').tidy(speech0);
+  speech0 = String(speech0 || '').replace(/^((?:.* )?(?:number|rav|rabbi|call) .{3,60}?),? i have an? (?:shailah|shaila|she'?eilah|sheilah|she'?elah|question)$/i, '$1');
+  // A Yiddish question: the same answer as in English (owner, Dec 30).
+  { const YA = require('./yiddish-ask'); const en = YA.english(speech0); if (en !== String(speech0 || '')) { const r = rulesSaid(en); if (!(r.do === 'ask' && r.guess) && r.do !== 'unfinished' && !(/^(?:minyan|today|nearby)$/.test(r.do) && YA.bareName(speech0))) {
+    // Only word by word: when the older rules reach the same kind of answer, theirs stays.
+    if (YA.shapedSay(speech0) === speech0) { const old = rulesSaid(speech0); if (old.do === r.do) return old; }
+    return r; } } }
+  return rulesSaid(speech0);
+}
+function rulesSaid(speech0) {
+  const Y = require('./yiddish');
   { const x = exactFirst(speech0); if (x) return x; }
   if (!Y.isYiddish(speech0)) return rulesOne(speech0, false);
   const a = rulesOne(speech0, false);
@@ -306,6 +322,8 @@ function rules(speech0) {
   return b.do !== 'ask' && b.do !== 'cant' ? b : a;
 }
 function rulesOne(speech0, keepYiddish) {
+  // "Main Street" is an address, not mail (Dec 30).
+  { const ms = /^(?:please )?(?:where(?:'?s| is)|how do i get to|find|vu iz|vi iz) ((?:[a-z0-9]+ ){0,3}main (?:street|st)(?: in [a-z .'-]{2,30})?)\W*$/i.exec(String(speech0 || '').trim()); if (ms) return { do: 'directions', place: ms[1].toLowerCase() }; }
   speech0 = heimishPlain(speech0, keepYiddish);
   if (DAY_AS_TIME.test(speech0) && DAY_OTHER.test(speech0)) speech0 = speech0.replace(DAY_AS_TIME, (w) => (/^erev/i.test(w) ? 'friday' : 'saturday night'));
   { const hr = heimishRule(speech0); if (hr) return hr; }
