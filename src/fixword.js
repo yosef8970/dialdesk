@@ -30,21 +30,34 @@ const NEAR = {};
 for (const [g, c] of [['pb', 0.3], ['bm', 0.45], ['pm', 0.45], ['td', 0.3], ['kg', 0.3], ['sz', 0.2], ['sS', 0.35], ['SC', 0.35], ['Cj', 0.35], ['fv', 0.3], ['fT', 0.35], ['vb', 0.45], ['sT', 0.45], ['mn', 0.35], ['lr', 0.5], ['kC', 0.5], ['hC', 0.5], ['hk', 0.5], ['dT', 0.4], ['tT', 0.4], ['wv', 0.4], ['wr', 0.6], ['lw', 0.6], ['zj', 0.5], ['tC', 0.5], ['tk', 0.6], ['pt', 0.65], ['pk', 0.65], ['bg', 0.65], ['bd', 0.65], ['dg', 0.65], ['nl', 0.65], ['nd', 0.6], ['pf', 0.55], ['yi', 0.2], ['yj', 0.5]]) { NEAR[g[0] + g[1]] = c; NEAR[g[1] + g[0]] = c; }
 const swap = (a, b) => (a === b ? 0 : VOW.has(a) && VOW.has(b) ? 0.3 : NEAR[a + b] || 1);
 const drop = (a) => (VOW.has(a) ? 0.4 : a === 'h' || a === 'w' || a === 'y' ? 0.5 : 0.8);
-// 0 = the same sound, 1 = nothing in common.
-function apart(a, b) {
-  const x = sound(a), y = sound(b);
+// The same costs as tables of letter numbers: a big list is compared fast.
+const SWAP = new Float64Array(128 * 128), DROP = new Float64Array(128);
+for (let i = 0; i < 128; i++) { const a = String.fromCharCode(i); DROP[i] = drop(a); for (let j = 0; j < 128; j++) SWAP[i * 128 + j] = swap(a, String.fromCharCode(j)); }
+let P = new Float64Array(80), C = new Float64Array(80);
+// 0 = the same sound, 1 = nothing in common. Past `most` it stops counting (1).
+function apart(a, b, most = 1) { return soundApart(sound(a), sound(b), most); }
+function soundApart(x, y, most = 1) {
   if (!x || !y) return 1;
   if (x === y) return 0;
-  const n = x.length, m = y.length;
-  if (Math.abs(n - m) > Math.max(n, m) * 0.6) return 1;
-  let p = new Float64Array(m + 1), c = new Float64Array(m + 1);
-  for (let j = 1; j <= m; j++) p[j] = p[j - 1] + drop(y[j - 1]);
+  const n = x.length, m = y.length, big = n > m ? n : m;
+  if (Math.abs(n - m) > big * 0.6) return 1;
+  if (m >= P.length) { P = new Float64Array(m + 20); C = new Float64Array(m + 20); }
+  const stop = most * big + 1e-9;
+  let p = P, c = C; p[0] = 0;
+  for (let j = 1; j <= m; j++) p[j] = p[j - 1] + DROP[y.charCodeAt(j - 1) & 127];
   for (let i = 1; i <= n; i++) {
-    c[0] = p[0] + drop(x[i - 1]);
-    for (let j = 1; j <= m; j++) c[j] = Math.min(p[j - 1] + swap(x[i - 1], y[j - 1]), p[j] + drop(x[i - 1]), c[j - 1] + drop(y[j - 1]));
-    [p, c] = [c, p];
+    const xi = x.charCodeAt(i - 1) & 127, dx = DROP[xi], row = xi * 128;
+    let low = c[0] = p[0] + dx;
+    for (let j = 1; j <= m; j++) {
+      const yj = y.charCodeAt(j - 1) & 127;
+      let v = p[j - 1] + SWAP[row + yj]; const u = p[j] + dx, l = c[j - 1] + DROP[yj];
+      if (u < v) v = u; if (l < v) v = l;
+      c[j] = v; if (v < low) low = v;
+    }
+    if (low > stop) return 1;
+    const t = p; p = c; c = t;
   }
-  return Math.min(1, p[m] / Math.max(n, m));
+  const d = p[m] / big; return d < 1 ? d : 1;
 }
 
 // Words that are never the one he means, unless he says so himself.
@@ -222,4 +235,4 @@ function put(last, from, to, { kind = null } = {}) {
   return p ? { text: [...ws.slice(0, p.i), ...split(to), ...ws.slice(p.i + p.n)].join(' '), from: ws.slice(p.i, p.i + p.n).join(' '), to } : null;
 }
 
-module.exports = { fix, put, maybe, read, apart, sound, place, norm };
+module.exports = { fix, put, maybe, read, apart, soundApart, sound, place, norm };

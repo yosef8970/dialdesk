@@ -245,7 +245,7 @@ function heimishRule(t) {
     || (/\b(?:chase?neh?|chasuna|chatunah|wedding|bar mitzvah|bris|vort|kiddush|sheva br[ao]chos|aufruf|oifruf|l'?chaim)\b/.test(s) && /^(?:what time'?s|what time is|where is|where'?s|when'?s|when is)\b/.test(s))
     || (/\bshiur(?:im)?\b/.test(s) && /^(?:when'?s|when is|is there|are there|what time)\b/.test(s)) || /^we need a place (?:for|to stay)\b/.test(s)
     || /^(?:who'?s|who is) making a\b|^where'?s the \S+(?: \S+)? (?:kiddush|vort|l'?chaim|bris|sheva brachos|siyum)\b|^what hall is\b/.test(s)
-    || (/\b(?:cheder|chayder|yeshiva|yeshivah|mesifta|kollel|talmud torah|bais yaakov|beis yaakov|seminary)\b/.test(s) && /^(?:is there|when does|when do|does|are they)\b/.test(s))) return { do: 'ask', q: t };
+    || (/\b(?:cheder|chayder|yeshiva|yeshivah|mesifta|kollel|talmud torah|bais yaakov|beis yaakov|seminary)\b/.test(s) && /^(?:is there|when does|when do|does|are they)\b/.test(s) && !/\b(?:mincha|maariv|shacharis|daven|davening|minyan|minyanim)\b/.test(s))) return { do: 'ask', q: t };
   // "I'm looking for Avi Testman, he lives on Route 59": a person's number.
   if ((m = s.match(/^(?:i'?m|i am) (?:looking for|trying to find) ([a-z]+ [a-z]+) (?:he|she|they) lives? (?:on|in|by) ([a-z0-9 .'-]{2,30})$/))) return { do: 'find', who: 1, name: m[1], town: m[2] };
   // "Leave a message for Avi that I have a ladder": a message (email).
@@ -489,7 +489,7 @@ function plainAsks2(t) {
   if (/^is it going to be (?:windy|humid|nice|sunny|cloudy|stormy|foggy)\b|^(?:will|is) it (?:going to )?(?:be )?(?:windy|sunny|stormy)/.test(t)) { const p = t.match(/ in ([a-z' -]+)$/); return { do: 'weather', ...(p ? { place: p[1] } : {}) }; }
   // Topics Dialjet has not got yet: say so plainly, never a wrong answer (owner, 3F c).
   if (/\b(?:bus|buses|train schedule|lirr|nj transit)\b.*\b(?:leave|leaves|come|comes|next|schedule|when)\b|^when (?:is|does) the (?:next )?(?:bus|train)\b/.test(t)) return { do: 'cant', what: 'buses' };
-  if (/\b(?:simchas?(?! torah| beis)|whose (?:wedding|bris|bar mitzvah|vort|lchaim)|wedding tonight|weddings tonight)\b/.test(t)) return { do: 'cant', what: 'simchas' };
+  if (!/\b(?:shul|daven|davening|davens|mincha|maariv|shacharis|minyan|minyanim|bais|beis|ohr|zichron|kollel|congregation)\b/.test(t) && /\b(?:simchas?(?! torah| beis)|whose (?:wedding|bris|bar mitzvah|vort|lchaim)|wedding tonight|weddings tonight)\b/.test(t)) return { do: 'cant', what: 'simchas' };
   if (/\b(?:apartments?|house|houses|rooms?) (?:for rent|to rent|for sale)\b|\brent an apartment\b/.test(t)) return { do: 'cant', what: 'apartments' };
   if (/^remind me\b/.test(t)) return { do: 'cant', what: 'reminders' };
   if (/\b(?:what day is it|what is the date|what's the date|today's date)\b.*\b(?:jewish|hebrew)\b|\b(?:jewish|hebrew) date\b/.test(t)) return { do: 'today' };
@@ -668,7 +668,7 @@ function gemachRule(speech) {
   if (/\b(shiurim|shiur) (line|lines|by phone|on the phone)\b|\b(connect me to|call|dial) (a |the )?shiur( line)?\b|\b(kol haloshon|kol halashon|torah anytime|chazak line)\b/.test(t)) return { do: 'shiur' };
   // Messages other callers left on his line (owner, 7d).
   if (/^(?:(?:play|hear|check|get|read|any|do i have any)\s+)?(?:my\s+)?(?:new\s+)?(?:voice ?mails?|voice messages?|phone messages?|messages on (?:my|the) line)$/.test(t)) return { do: 'vm' };
-  if (/\b(gemach|gemachs|gmach|gemacht|g mach|gamach|gemah)\b/.test(t)) return { do: 'gemach', q: t };
+  if (/\b(gemach|gemachs|gmach|gemacht|g mach|gamach|gemah)\b/.test(t) && !/\b(?:mincha|maariv|shacharis|daven|davening|next minyan|minyanim)\b/.test(t)) return { do: 'gemach', q: t };
   const b = t.match(/^(?:where can i |can i |i need to |i want to |who can i )?borrow (?:a |an |some )?(.{3,40})$/);
   if (b) return { do: 'gemach', q: b[1] };
   return null;

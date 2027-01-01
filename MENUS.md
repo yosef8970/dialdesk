@@ -145,6 +145,12 @@ ketchup is the most popular", "compare Heinz and Hunt's ketchup", "is there a
 recall on strollers". What is not on file goes to the assistant. Nothing here
 says a food is kosher (`test/fixword.test.js`).
 
+A shul is found by its name from the list of 4,467 shuls, with or without
+Google Maps, by sound and by town (`src/shulfind.js`). When the name was not
+surely heard: "Did you mean Zichron Yida, in Brooklyn? If yes, press 1." A
+name in many places is read closest first, the plain name before longer ones
+(`test/shulfind.test.js`, `scripts/shul-million.js`).
+
 One wrong word is fixed by saying the right one ("Pampers", "no, Pampers",
 "not members, Pampers"). When it is not clear which word, it asks. When
 Dialjet is not sure of what it heard, it says it back with "If that is not

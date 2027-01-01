@@ -4919,7 +4919,9 @@ function createIvr(deps) {
     // Too unclear to act on or look up ("the thing", "do it", "buy"): a
     // question back, never an action (owner, Part C).
     let it;
-    const quick = intent.rules(speech);
+    let quick = intent.rules(speech);
+    // "Maariv at Lakeview Place" is a shul on the list, not places nearby (owner, Jan 1).
+    try { const sh = require('./shulfind').instead(speech, quick); if (sh) quick = { ...sh, sure: true }; } catch { /* as the rules said */ }
     const vague = QUICK_SAY.has(quick.do) || quick.sure ? '' : vagueAsk(speech);
     if (vague) { log('say', { do: 'unclear' }); return sayWhat(s, vague, true); }
     // One word that is not a menu word ("blue"): asked for a few more words.
@@ -5151,7 +5153,7 @@ function createIvr(deps) {
           if (wm) return menu({ ...m, s: 'main' }, `${wm} ${MAIN_KEYS}`, START_OPTS());
         }
         // A shul by name: say its name into the minyan search.
-        if (it.shul && deps.store && deps.directions) {
+        if (it.shul && deps.store) {
           // "Mincha at Ohr Chaim in Monsey": the town said after the shul goes with it (owner, Dec 28).
           const twm = String(speech || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim().match(/.* (?:in|near|by) ([a-z ]{3,25}?)(?: (?:today|tonight|tomorrow|now|this [a-z]+))?$/);
           // Only a real town: "the next minyan in Kloyzeburg" is a shul, not a town (owner, Dec 28).
@@ -5159,7 +5161,9 @@ function createIvr(deps) {
           // "Mincha in Klausenburg Lakewood": a town said right after the name, with no "in".
           const tw2 = String(speech || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
           const tail2 = twm && realTown(twm[1]) ? null : [tw2.match(/ ([a-z]+ [a-z]+)$/), tw2.match(/ ([a-z]+)$/)].find((x) => x && realTown(x[1]));
-          const tws = twm && !String(it.shul).toLowerCase().includes(twm[1]) && realTown(twm[1]) ? ` in ${twm[1]}` : tail2 && !String(it.shul).toLowerCase().includes(tail2[1]) && !/^(today|tonight|tomorrow|now|please|shul)$/.test(tail2[1]) && realTown(tail2[1]) ? ` in ${tail2[1]}` : '';
+          // "South Williamsburg", "Flatbush": a part of town the shul lists know.
+          const shulTown = (say, name) => { try { const F = require('./shulfind'), w = F.townIn(F.bareName(say)).town; return w && !F.townIn(F.bareName(name)).town ? ` in ${w}` : ''; } catch { return ''; } };
+          const tws = twm && !String(it.shul).toLowerCase().includes(twm[1]) && realTown(twm[1]) ? ` in ${twm[1]}` : tail2 && !String(it.shul).toLowerCase().includes(tail2[1]) && !/^(today|tonight|tomorrow|now|please|shul)$/.test(tail2[1]) && realTown(tail2[1]) ? ` in ${tail2[1]}` : shulTown(speech, it.shul);
           await deps.store.set(SAY_KEY(m), { t: ((/\bshul\b/.test(it.shul) ? it.shul : `${it.shul} shul`) + tws).slice(0, 80) }, 300).catch(() => {});
           return play(m, ['6', '7', '~'], '');
         }
@@ -5172,6 +5176,8 @@ function createIvr(deps) {
       case 'outings': {
         if (!deps.directions || !deps.directions.outingsAt) return play(m, ['2'], 'Getting around.');
         let c = null;
+        // "Willi" and "BP" are parts of Brooklyn.
+        if (/^(?:willi|willy|willie|villi)$/i.test(it.place || '')) it.place = 'Williamsburg, Brooklyn'; else if (/^(?:bp|b p)$/i.test(it.place || '')) it.place = 'Boro Park, Brooklyn';
         const reg = require('./outings').regionOf(it.place);
         if (reg) return deps.directions.outingsAt({ ...m, s: 'dir' }, ctx, { region: reg, label: it.place, kind: it.kind });
         if (it.place === 'home' && Number.isFinite(cfg.homeLat)) c = { lat: cfg.homeLat, lng: cfg.homeLng, label: cfg.homeName || 'home' };

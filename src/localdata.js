@@ -31,6 +31,24 @@ function shuls() {
   }).filter((x) => x.name);
   return SH;
 }
+// Where a listed shul is, for finding it by name: its ZIP, or (458 rows with
+// no ZIP) the middle of its town, marked approx (owner, Jan 1). Never used
+// for davening times.
+let TM = null;
+function whereIs(x) {
+  if (x.lat != null) return { lat: x.lat, lng: x.lng, approx: false };
+  if (!TM) {
+    TM = new Map();
+    for (const y of shuls()) if (y.lat != null) for (const k of [`${y.city}|${y.community}`, y.city, `|${y.community}`]) { const m = TM.get(k) || [0, 0, 0]; m[0] += y.lat; m[1] += y.lng; m[2]++; TM.set(k, m); }
+  }
+  const m = TM.get(`${x.city}|${x.community}`) || TM.get(x.city) || TM.get(`|${x.community}`);
+  if (m) return { lat: m[0] / m[2], lng: m[1] / m[2], approx: true };
+  // No ZIP in that whole town: the town itself.
+  if (x.community === 'Montreal') return { lat: 45.5, lng: -73.62, approx: true };
+  const st = { Chicago: 'IL', Miami: 'FL', Detroit: 'MI', Monroe: 'NY' }[x.community];
+  const t = st && (require('./zips').findTown(x.city, st) || require('./zips').findTown(x.community, st));
+  return t ? { lat: t.lat, lng: t.lon, approx: true } : null;
+}
 // Shuls within km of a point, closest first (places are ZIP middles).
 function shulsNear(lat, lng, km = 15, max = 60) {
   if (!(Number.isFinite(lat) && Number.isFinite(lng))) return [];
@@ -177,4 +195,4 @@ function counts() {
   const N = names(); const S = shop();
   return { shuls: shuls().length, shulTowns: [...new Set(shuls().map((x) => x.community).filter(Boolean))].length, stores: stores().length, shopItems: S.top.size + S.every.size, brands: S.brands.size, firstNames: Object.keys(N.b).length + Object.keys(N.g).length, surnames: N.s.length };
 }
-module.exports = { shulsAll: shuls, hav, listTimes, listShulsNear, rowTimes, shulsNear, shulsNamed, hasTown, storeIn, shopItem, mainName, isName, counts, norm };
+module.exports = { whereIs, shulsAll: shuls, hav, listTimes, listShulsNear, rowTimes, shulsNear, shulsNamed, hasTown, storeIn, shopItem, mainName, isName, counts, norm };
