@@ -4912,7 +4912,7 @@ function createIvr(deps) {
     // Yiddish question with a known shape in English. Checked again after.
     const clarify = require('./clarify');
     const answered = Boolean(s.mh);
-    if (s.mh) { speech = clarify.join(s.mh, (/\b(?:monroe|manchester) ___/.test(s.mh) && clarify.twinSaid(speech)) || clarify.tidy(speech)); s = { ...s, mh: undefined }; delete m.mh; }
+    if (s.mh) { speech = clarify.join(s.mh, (/\b(?:monroe|manchester) ___/.test(s.mh) && clarify.twinSaid(speech, s.mh)) || clarify.tidy(speech)); s = { ...s, mh: undefined }; delete m.mh; }
     speech = clarify.tidy(speech);
     speech = require('./yiddish-ask').shapedSay(speech);
     if (decency.badText(speech) || (CALL_WORD.test(speech) && blocklist.blockedName(speech.replace(CALL_WORD, '')))) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_KEYS); }
@@ -5191,7 +5191,7 @@ function createIvr(deps) {
         }
         const p = PRAY[it.prayer] || PRAY.n;
         // "Shacharis tomorrow", "the latest Maariv": passed to the minyan list (Dec 28).
-        { const sw = String(speech || '').toLowerCase(); const wd = { d: /\btomorrow\b/.test(sw) ? 1 : 0, late: /\b(latest|last)\b/.test(sw) ? 1 : 0 }; if (deps.store && (wd.d || wd.late)) await deps.store.set('mnw:' + m.c, wd, 300).catch(() => {}); }
+        { const sw = String(speech || '').toLowerCase(); const wd = { d: /\btomorrow\b/.test(sw) ? 1 : 0, late: /\b(latest|last)\b/.test(sw) ? 1 : 0, at: it.at || (require('./davenask').read(speech) || {}).at }; if (deps.store && (wd.d || wd.late || wd.at)) await deps.store.set('mnw:' + m.c, wd, 300).catch(() => {}); }
         // "Every shul in Passaic": the list of them, not the next minyan.
         const every = it.prayer === 'n' && (require('./davenask').read(speech) || {}).list;
         const keys = await placeKeys(it.place, every ? '6' : p[0]);

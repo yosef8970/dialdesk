@@ -19,6 +19,7 @@ const ASK = {
   any: ['i want a minyan', 'i need a minyan', 'find me a minyan', 'when is the next minyan', 'where is the next minyan', 'next minyan', 'minyan', 'minyanim', 'is there a minyan', 'are there any minyanim', 'i am looking for a minyan', 'where can i find a minyan', 'get me a minyan', 'i need to catch a minyan', 'where can i daven', 'i want to daven', 'i need a shul', 'find me a shul', 'look for a minyan'],
   list: ['find every shul', 'every shul', 'all the shuls', 'list of shuls', 'what shuls are there', 'tell me all the shuls', 'all minyanim', 'which shuls are there'],
 };
+const CLOCK = { s: ['at 8', 'at seven thirty', 'after eight', 'before 9', 'around 8:30'], m: ['at 2', 'after one thirty', 'before three', 'at 1:45', 'around four'], a: ['after nine', 'at ten', 'at 8:30', 'after 9 pm', 'before ten thirty'], n: ['at 9 pm', 'after eight pm', 'at 7:30 am'] };
 const WHERE = { home: ['', '', ' near me', ' near home', ' near my house', ' around here', ' close to me', ' nearby'], town: [' in {t}', ' near {t}', ' in {t}', ' around {t}', ' by {t}'] };
 function make(seed) {
   const r = rnd(seed), pick = (a) => a[Math.floor(r() * a.length)];
@@ -27,6 +28,8 @@ function make(seed) {
     const u = r(), kind = u < 0.55 ? 'one' : u < 0.9 ? 'any' : 'list', p = kind === 'one' ? pick(['s', 'm', 'a']) : 'n';
     const town = r() < 0.55 ? pick(TOWNS) : '', day = kind === 'list' ? '' : pick(DAY);
     let q = pick(ASK[kind]).replace('{p}', () => pick(P[p])) + (town ? pick(WHERE.town).replace('{t}', town) : pick(WHERE.home));
+    if (kind !== 'list' && !/^(?:prayer|PRAYER)/.test(q) && r() < 0.12) q += ' ' + pick(CLOCK[p]);
+    if (r() < 0.04) q += pick([' for my son', ' for my father', ' for the boys']);
     q = (r() < 0.15 && day ? day.trim() + ' ' + q : q + day);
     if (r() < 0.06) { const w = q.split(' '), k = Math.floor(r() * w.length); w.splice(k, 0, r() < 0.5 ? w[k] : pick(['uh', 'um', 'like'])); q = w.join(' '); }
     return { q: pick(PRE) + q + pick(END), p, town, kind };
@@ -43,6 +46,8 @@ function score(t) {
   if (g.shul) return ['wrong', show];
   if (t.kind === 'one' ? g.prayer !== t.p : g.prayer && g.prayer !== 'n') return ['prayer', show];
   if (t.town ? !near(A.place(g.place), A.place(t.town)) : g.place && g.place !== 'home') return ['place', show];
+  const ck = /\b(?:at|after|before|around) (?:(?:uh|um|like|at|after|before|around) )*(?:\d+|one|three|four|seven|eight|nine|ten)\b/.test(t.q);
+  if (ck !== !!g.at) return ['time', show + ' ' + JSON.stringify(g.at || '')];
   return ['right', show];
 }
 function run(seed, n, cap = 3) {

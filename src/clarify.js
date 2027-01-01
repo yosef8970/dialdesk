@@ -206,7 +206,7 @@ function twin(text) {
   return { head: `${m[1]} ${m[2]} ___${m[3]}`, ask: TWINS[m[2]] };
 }
 // "The New Jersey one" becomes "new jersey"; anything else said is kept.
-function twinSaid(text) { const m = /\b(new jersey|jersey|new york|york|england|english)\b/i.exec(String(text || '')); return m ? { jersey: 'new jersey', york: 'new york', english: 'england' }[m[1].toLowerCase()] || m[1].toLowerCase() : ''; }
+function twinSaid(text, said = '') { { const n = /\b(?:the )?(first|second|other|last)(?: one)?\b/i.exec(String(text || '')); if (n && said) { const two = /manchester/i.test(said) ? ['england', 'new jersey'] : ['new york', 'new jersey']; return two[/first/i.test(n[1]) ? 0 : 1]; } } const m = /\b(new jersey|jersey|new york|york|england|english)\b/i.exec(String(text || '')); return m ? { jersey: 'new jersey', york: 'new york', english: 'england' }[m[1].toLowerCase()] || m[1].toLowerCase() : ''; }
 
 // "That's wrong": the answer he just got was not what he asked for.
 const WRONG = /^(?:no )?(?:that(?:'?s| is| was) (?:wrong|not (?:right|what i (?:asked|said|meant|wanted)(?: for)?))|(?:the )?wrong answer|you got (?:it|that) wrong|you (?:heard|understood) (?:me|it|that) wrong|not what i (?:asked|said|wanted)(?: for)?|you did(?:n'?t| not) understand me)$/;

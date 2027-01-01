@@ -7,6 +7,19 @@
 //   read("um i need a minyan for mayriv near flatbush tonight")
 //     -> { prayer: 'a', place: 'flatbush' }       null: not (only) that.
 const A = require('./localask');
+// "After nine", "at 8:30", "before seven thirty": { af } or { bf }, minutes of
+// the day; which half of the day comes from the prayer.
+const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+const TIME = new RegExp(`\\b(?:(at or after|after|past|later than|before|by|at|around|about|for) )?(?:like |about )?(${Object.keys(NUM).join('|')}|1[0-2]|[1-9])(?:[: ]?([0-5]\\d)| (thirty|fifteen|forty five|o'?clock))?(?: ?(a ?m|p ?m|in the morning|in the evening|at night|in the afternoon))?(?= |$)(?! towns?)`, 'g');
+function timeIn(t, p) {
+  // "The next one" is no time: a clock word has "at", "after", minutes or PM.
+  const m = [...t.matchAll(TIME)].find((x) => x[1] || x[3] || x[4] || x[5]);
+  if (!m) return null;
+  const h0 = (NUM[m[2]] || Number(m[2])) % 12, mi = m[3] ? Number(m[3]) : { thirty: 30, fifteen: 15, 'forty five': 45 }[m[4]] || 0;
+  const am = m[5] ? /^a|morning/.test(m[5]) : p === 's' ? h0 >= 4 && h0 < 12 : p === 'a' && h0 < 4 && h0 > 0 ? true : false;
+  const min = (h0 + (am ? 0 : 12)) * 60 + mi + (am && p === 'a' ? 1440 : 0);
+  return { text: m[0], amb: p === 'n' && !m[5] ? 1 : undefined, ...(m[1] === 'before' || m[1] === 'by' ? { bf: min } : /after|past|later/.test(m[1] || '') ? { af: min } : { af: min - 15, bf: min + 60 }), say: `${m[1] === 'before' || m[1] === 'by' ? 'before' : /after|past|later/.test(m[1] || '') ? 'after' : 'around'} ${h0 || 12}${mi ? `:${String(mi).padStart(2, '0')}` : ''} ${am ? 'A M' : 'P M'}` };
+}
 const SAID = [
   ['s', /\b(?:sh?a[ck]h?a?r[iy]s|sh?a[ck]h?a?r[iy][st]|shachar[ie]?[st]h?|shaharis|shaharit|shachrith|schacharis|schachris)\b/g],
   ['m', /\b(?:min[ck]h?ah?|mincheh|minche|minkha|min ?hah?|min cha|mint cha|minn? ?chah?|mean ?chah?|men ?chah?)\b/g],
@@ -20,13 +33,18 @@ const WORDS = new Set(("minyan i we i'm i'll i've we're am is are was be there a
 const CORE = /\b(?:minyan|PRAYER|shuls?|shtiebels?|shteibels?|synagogues?|daven\w*|daaven\w*|(?:bais|beis) medrash)\b/;
 const twice = (w) => w.filter((x, i) => x !== w[i - 1]);
 function read(speech) {
-  let t = ` ${String(speech || '').toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]/g, ' ')} `.replace(/\s+/g, ' ');
-  if (t.length > 160 || /\d{2}/.test(t)) return null;
+  let t = ` ${String(speech || '').toLowerCase().replace(/[’`]/g, "'").replace(/([ap])\.\s?m\b\.?/g, '$1m').replace(/[^a-z0-9':]/g, ' ')} `.replace(/\s+/g, ' ');
+  if (t.length > 160 || /\d{3}/.test(t.replace(/\b\d{1,2} ?[0-5]\d\b/g, ' '))) return null;
   t = ` ${twice(t.trim().split(' ')).join(' ')} `;
   t = t.replace(FILL, ' ').replace(/\s+/g, ' ');
   const found = new Set();
   for (const [p, re] of SAID) t = t.replace(re, () => { found.add(p); return 'PRAYER'; });
   if (found.size > 1) return null;
+  const at = timeIn(t.trim(), [...found][0] || 'n');
+  if (at) t = t.replace(at.text, ' ').replace(/\s+/g, ' ');
+  if (/\d/.test(t)) return null;
+  // "For my son", "my father": who it is for changes nothing.
+  t = t.replace(/\b(?:for )?(?:my|our|the) (?:son|sons|father|father in law|brother|husband|boys?|kids|guests?|zaidy|tatty|uncle)\b/g, ' ');
   t = t.replace(MINYAN, 'minyan').replace(DAY, ' ').replace(/\s+/g, ' ');
   let home = false;
   t = t.replace(HOME, () => { home = true; return ' '; }).replace(/\s+/g, ' ').trim();
@@ -41,6 +59,6 @@ function read(speech) {
   // "Who", "how", "what is mincha", "how to daven": about davening, not where.
   if (/\b(?:who|how|about)\b/.test(t) || (/^(?:what|what's|what is|what's the)(?: is| are| does)?(?: a| the)? (?:PRAYER|minyan|shul|daven\w*)$/.test(t) && !home && !place)) return null;
   if (/\bname\b/.test(t)) return null;
-  return { prayer: [...found][0] || 'n', place: place || 'home', list: /\b(?:every|all|list|which|what|names) (?:of )?(?:the )?(?:shuls?|synagogues?|shtiebels?|minyan)\b/.test(t) };
+  return { ...(at ? { at: { af: at.af, bf: at.bf, say: at.say, amb: at.amb } } : {}), prayer: [...found][0] || 'n', place: place || 'home', list: /\b(?:every|all|list|which|what|names) (?:of )?(?:the )?(?:shuls?|synagogues?|shtiebels?|minyan)\b/.test(t) };
 }
 module.exports = { read };

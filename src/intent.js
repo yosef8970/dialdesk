@@ -1224,7 +1224,7 @@ function rules(speech) {
   // what they said about times of day (zmanim), calls and everything else.
   if (r && (r.do === 'minyan' || r.do === 'nearby' || r.do === 'find' || r.do === 'shop' || r.do === 'bill' || r.do === 'packages' || r.do === 'directions' || r.do === 'email' || (r.do === 'ask' && r.guess))) {
     let d = null; try { d = require('./davenask').read(speech); } catch { d = null; }
-    if (d) { const keep = r.do === 'minyan' ? r : {}; const { shul, ...rest } = keep; return { ...rest, do: 'minyan', prayer: d.prayer, place: d.place }; }
+    if (d) { const keep = r.do === 'minyan' ? r : {}; const { shul, ...rest } = keep; return { ...rest, do: 'minyan', prayer: d.prayer, place: d.place, ...(d.at ? { at: d.at } : {}) }; }
   }
   if (!r || r.do !== 'minyan' || !r.shul) return r;
   const m = ANY_SHUL.exec(String(r.shul).trim());

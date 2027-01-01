@@ -1,5 +1,15 @@
 [
   {
+    "id": "2027-01-01-7",
+    "date": "January 1, 2027",
+    "text": "Minyan: say it any way, like \"I want a minyan Shacharis\" or \"every shul in Passaic\". Searches no longer say \"expired\", and answers are short and clear."
+  },
+  {
+    "id": "2027-01-01-6",
+    "date": "January 1, 2027",
+    "text": "Dialjet knows which words are the item: \"something to get my fruit flies away\" finds a trap. Not sure it is something to buy? It asks first."
+  },
+  {
     "id": "2027-01-01-5",
     "date": "January 1, 2027",
     "text": "Find any shul by its name, even heard wrong: \"Maariv at Young Israel of Teaneck\". 4,467 shuls. Not sure? It asks which one. Works without Google Maps."
