@@ -27,7 +27,7 @@ const CANON = new Map();
 for (const g of SAME) { const w = g.split(' '); for (const x of w) if (!CANON.has(x)) CANON.set(x, w[0]); }
 const canon = (w) => CANON.get(w) || w;
 const DROP = new Set(['the', 'of', 'inc', 'and', 'a', 'an', 'at', 'in', 'on', 'to', 'by', 'is', 'usa', 'corp', 'corporation']);
-const one = (s) => L.norm(s).replace(/\bborough park\b|\bboropark\b/g, 'boro park').replace(/\bb n[ae][iy]\b/g, 'bnei').replace(/\b(at|by|in|the|find|called|cong|congregation) (?:call|kall|cal|kal)\b(?= [a-z])/g, '$1 khal').replace(/\b(at|by|in|the|called|cong|congregation) (?:our|ore|oar)\b(?= [a-z])/g, '$1 ohr');
+const one = (s) => L.norm(s).replace(/\bof(monsey|lakewood|flatbush|boro|williamsburg|brooklyn|teaneck|queens)\b/g, 'of $1').replace(/\bb[ie]lle? (?:h?arbor|harber)\b/g, 'belle harbor').replace(/\bborough park\b|\bboropark\b/g, 'boro park').replace(/\bb n[ae][iy]\b/g, 'bnei').replace(/\b(at|by|in|the|find|called|cong|congregation) (?:call|kall|cal|kal)\b(?= [a-z])/g, '$1 khal').replace(/\b(at|by|in|the|called|cong|congregation) (?:our|ore|oar)\b(?= [a-z])/g, '$1 ohr');
 const toks = (s) => one(s).split(' ').filter((w) => w && !DROP.has(w)).map(canon);
 
 // What is asked around the name ("when is the next mincha at ... shul please").
@@ -172,7 +172,7 @@ function find(text, { lat, lng, town: near = '', max = 12 } = {}) {
   const ix = index();
   const none = { how: 'none', sure: false, town: '', list: [] };
   // A word said twice is said once; "bath" is heard for beth, not in Bath Beach.
-  const t0 = bareName(String(text || '').replace(/\b(in|at|by) (?:iz|is|his) (?=ach)/gi, '$1 his').replace(/^.*\b(?:no,? (?:i mean|i meant|not that)?|i mean|i meant|sorry,?|actually)\s+(?=\S+)/i, (m) => (m.length < String(text).length - 3 ? '' : m))).replace(/\b(\w{3,}) \1\b/g, '$1').replace(/\bbath (?!beach|ave)/g, 'beth ').replace(/^(?:in|at|by|of) (?=\w+ \w)/, '');
+  const t0 = bareName(String(text || '').replace(/\b(?:iz|is|his) (?=achd)/gi, 'his').replace(/^.*\b(?:no,? (?:i mean|i meant|not that)?|i mean|i meant|sorry,?|actually)\s+(?=\S+)/i, (m) => (m.length < String(text).length - 3 ? '' : m))).replace(/\b(\w{3,}) \1\b/g, '$1').replace(/\bbath (?!beach|ave)/g, 'beth ').replace(/^(?:in|at|by|of) (?=\w+ \w)/, '');
   if (!t0) return none;
   { const t = one(String(text || '')).replace(/^(?:the|find|find me) /, ''); // "Flatbush Minyan"
     const w = / minyan$/.test(t) && !/\b(?:in|near|by|next|a)\b/.test(t) && !GENERIC.has(canon(t.split(' ')[0])) ? namedFor(t) : [];
