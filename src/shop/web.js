@@ -1042,10 +1042,13 @@ ${f('callsset', `<label class="sw"><input type="checkbox" name="con"${c.on ? ' c
     if (!r.turns) return `<section class="card"><h2>How well Dialjet understood you</h2><p>No spoken turns in the last 7 days.</p>${month}${models}</section>`;
     const pc = (x) => Math.round((x / r.turns) * 100);
     const rows = r.worst.map((x) => `<li>${esc(etTime(x.t))}, ${esc(x.s)}: "${esc(x.h)}"${x.c != null ? ` <span class="muted">(sure ${Math.round(x.c * 100)}%)</span>` : ''}</li>`).join('');
+    // The weekly top 20 of what it missed (owner, Dec 30).
+    const topRows = T.top(all30.filter((x) => x.t >= now() - 7 * 864e5), 20).map((x) => `<li>"${esc(x.h)}"${x.n > 1 ? ` <b>${x.n} times</b>` : ''}${x.wrong ? ' <span class="muted">(you said the answer was wrong)</span>' : ''}</li>`).join('');
     const sc = r.screens.filter((x) => x.miss).map((x) => `<li>${esc(x.s)}: ${x.miss} of ${x.n}</li>`).join('');
     return `<section class="card"><h2>How well Dialjet understood you</h2>
 <p>Last 7 days: ${r.turns} spoken turns. Understood ${r.understood} (${pc(r.understood)}%). Not understood ${r.missed} (${pc(r.missed)}%): ${r.heardWrong} the phone heard badly (the words came out wrong), ${r.understoodWrong} heard clearly but Dialjet did not know what to do.</p>
 ${sc ? `<p><b>Screens with the most misses</b></p><ul>${sc}</ul>` : ''}
+${topRows ? `<p><b>What it missed most this week</b></p><ol>${topRows}</ol><p class="muted">After a wrong answer, say "that's wrong" and it is added here.</p>` : ''}
 ${rows ? `<details><summary>The ${r.worst.length} turns Dialjet did not understand</summary><ul>${rows}</ul></details>` : ''}
 ${month}${models}
 <p class="muted">Only your own calls. Kept 30 days, then deleted. Never kept while you say a message or type to a company's chat, and numbers are blanked.</p></section>`;

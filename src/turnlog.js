@@ -36,6 +36,30 @@ async function list(store, days = 7, now = Date.now()) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+// The caller said "that's wrong": the last thing he asked is marked.
+async function flagLast(store, now = Date.now()) {
+  if (!store) return false;
+  const k = key(now);
+  const cur = await store.get(k).catch(() => null);
+  const last = cur && Array.isArray(cur.items) && cur.items[cur.items.length - 1];
+  if (!last || now - last.t > 15 * 60e3 || last.d === 'marked wrong') return false;
+  last.w = last.d; last.d = 'marked wrong';
+  await store.set(k, { items: cur.items }, KEEP_S);
+  return true;
+}
+// The questions Dialjet missed most: the same words counted together.
+function top(items, n = 20) {
+  const by = new Map();
+  for (const x of items) {
+    if (x.d !== 'not understood' && x.d !== 'marked wrong') continue;
+    const k = String(x.h || '').toLowerCase().replace(/[^\p{L}\d#' ]/gu, ' ').replace(/\s+/g, ' ').trim();
+    if (!k) continue;
+    const b = by.get(k) || { h: x.h, n: 0, wrong: 0, t: 0 };
+    b.n++; if (x.d === 'marked wrong') b.wrong++; b.t = Math.max(b.t, x.t); by.set(k, b);
+  }
+  return [...by.values()].sort((a, b) => b.n - a.n || b.wrong - a.wrong || b.t - a.t).slice(0, n);
+}
+
 // "Heard wrong" is a turn the recognizer itself was unsure of (confidence
 // under 0.6); "understood wrong" is a turn heard with good confidence that
 // Dialjet still could not place.
@@ -73,4 +97,4 @@ function models(items) {
   return Object.entries(by).map(([m, b]) => ({ m, name: MODEL_NAME[m] || m, n: b.n, understood: Math.round((b.ok / b.n) * 100), sure: b.cn ? Math.round((b.cs / b.cn) * 100) : null })).sort((a, b) => b.n - a.n);
 }
 
-module.exports = { record, list, report, models, key, DICTATING };
+module.exports = { flagLast, top, record, list, report, models, key, DICTATING };

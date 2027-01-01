@@ -558,6 +558,23 @@ function createIvr(deps) {
       const g = require('./pipeline').command(speech);
       if (g && !(g === 'goodbye' && !require('./pipeline').strongBye(speech) && /^sh/.test(s.s || ''))) { log('global', { w: g }); speech = require('./pipeline').SAY[g]; }
     }
+    // "That's wrong" after an answer: marked in his private report, and asked
+    // again. "Until what time?", "what about Lakewood?": the rest of his last
+    // question (owner, Dec 30). Not where words are typed out or a code is said.
+    if (speech && s.auth && !digits && !/^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|asksay|askans|pin|su|wx)$/.test(s.s || '')) {
+      const cl = require('./clarify');
+      if (cl.wrong(speech)) {
+        const kept = await require('./turnlog').flagLast(deps.store, now()).catch(() => false);
+        log('say', { do: 'wrong' });
+        return sayWhat(mainOf(s), `Sorry about that. ${kept ? 'I saved it so it can be fixed. ' : ''}What did you want? Say it in other words. `, true);
+      }
+      // The words as heard: "and" at the start is dropped as a filler by now.
+      const said = String(req.SpeechResult || speech);
+      if (deps.store && /^(?:and|so|what|how|until|till|the la|when is the last|biz|ביז)(?![\p{L}])/iu.test(said) && said.trim().split(/\s+/).length <= 7) {
+        const full = cl.follow(said, await deps.store.get('lastq:' + s.c).catch(() => null));
+        if (full) { log('say', { do: 'follow' }); return sayHeard(mainOf(s), full, ''); }
+      }
+    }
     // The owner's private record of this turn (V6b), for his report.
     if (speech && !require('./turnlog').DICTATING.test(s.s || '')) {
       let did = 'screen';
@@ -4772,14 +4789,15 @@ function createIvr(deps) {
     // his question, the last thing said when he corrects himself, and a
     // Yiddish question with a known shape in English. Checked again after.
     const clarify = require('./clarify');
-    if (s.mh) { speech = clarify.join(s.mh, clarify.tidy(speech)); s = { ...s, mh: undefined }; delete m.mh; }
+    const answered = Boolean(s.mh);
+    if (s.mh) { speech = clarify.join(s.mh, (/\b(?:monroe|manchester) ___/.test(s.mh) && clarify.twinSaid(speech)) || clarify.tidy(speech)); s = { ...s, mh: undefined }; delete m.mh; }
     speech = clarify.tidy(speech);
     speech = require('./yiddish-ask').shapedSay(speech);
     if (decency.badText(speech) || (CALL_WORD.test(speech) && blocklist.blockedName(speech.replace(CALL_WORD, '')))) { log('decency', { what: 'say' }); return menu(m, 'I am sorry, I cannot help with that on this line. ' + MAIN_KEYS); }
     // Heimish greetings and closings around the request ("Shalom aleichem, ...", "..., yasher koach").
     speech = intent.heimishPlain(speech);
     // He stopped before the end: one short question, never a guess.
-    const gap = clarify.missing(speech);
+    const gap = clarify.missing(speech) || (answered ? null : clarify.twin(speech));
     if (gap) { log('say', { do: 'missing' }); return sayWhat({ ...s, mh: gap.head.slice(0, 120) }, `${gap.ask} `, true); }
     // Their own calendar, to-do list, notes and saved numbers first.
     const mine = await organizer.said(m, speech);
@@ -4797,6 +4815,8 @@ function createIvr(deps) {
     if (quick.do === 'ask' && quick.guess && String(speech).trim().split(/\s+/).length === 1) { log('say', { do: 'unclear' }); return sayWhat(s, `What about ${String(speech).trim().slice(0, 30)}? Say a few more words. `, true); }
     try { it = QUICK_SAY.has(quick.do) || quick.sure || !deps.understand ? quick : await deps.understand(speech); } catch { it = quick; }
     log('say', { do: it.do });
+    // Kept five minutes, this call only, for a short question about the answer.
+    if (deps.store && /^(?:minyan|zmanim|weather|nearby)$/.test(it.do)) await deps.store.set('lastq:' + s.c, { do: it.do, place: it.place, prayer: it.prayer, which: it.which, what: it.what, day: (/\b(tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|shabbos)\b/i.exec(speech) || [])[1] }, 300).catch(() => {});
     if (OFF.has(INTENT_AREA[it.do])) return menu(m, OFF_SAY + MAIN_KEYS);
     const placeKeys = async (place, last) => {
       if (place === 'home' && Number.isFinite(cfg.homeLat)) return ['6', last];

@@ -73,3 +73,38 @@ test('by phone: a cut-off question is asked for the town, and the answer finishe
   assert.doesNotMatch(r.text, /In which town|did not understand/i);
   assert.match(r.text, /mincha|minyan|lakewood/i);
 }));
+test('a short question after an answer keeps what was asked before', () => {
+  const last = { do: 'minyan', place: 'lakewood', prayer: 'm' };
+  assert.equal(C.follow('until what time', last), 'the latest mincha in lakewood');
+  assert.equal(C.follow('what about Monsey?', last), 'when is mincha in monsey');
+  assert.equal(C.follow('and maariv', last), 'when is maariv in lakewood');
+  assert.equal(C.follow('and tomorrow', last), 'when is mincha in lakewood tomorrow');
+  for (const t of ['what about my package', 'and read my email', 'how about calling Avi']) assert.equal(C.follow(t, last), '', t);
+  assert.equal(C.follow('until what time', null), '');
+});
+test('one name for two towns is asked; a state said is enough', () => {
+  assert.match(C.twin('when is mincha in monroe').ask, /New York.*New Jersey/);
+  for (const t of ['when is mincha in monroe new york', 'when is mincha in lakewood', 'call manchester bakery']) assert.equal(C.twin(t), null, t);
+  assert.equal(C.twinSaid('the New Jersey one'), 'new jersey');
+  assert.equal(require('../src/zips').findTown('monroe new jersey').name, 'Monroe Township, New Jersey');
+});
+test('"that\'s wrong" marks the last question, and the top list counts the same words together', async () => {
+  const T = require('../src/turnlog'); const mem = new Map();
+  const store = { get: async (k) => mem.get(k) || null, set: async (k, v) => { mem.set(k, v); } };
+  const at = Date.parse('2026-12-17T17:00:00Z');
+  await T.record(store, { at, screen: 'main', heard: 'who sells testware', did: 'shop' });
+  assert.equal(await T.flagLast(store, at + 1000), true);
+  assert.equal(await T.flagLast(store, at + 2000), false);
+  for (let i = 1; i < 4; i++) await T.record(store, { at: at + i * 5000, screen: 'main', heard: 'Sample words', did: 'not understood' });
+  const top = T.top(await T.list(store, 2, at + 60000));
+  assert.deepEqual(top.map((x) => [x.h, x.n, x.wrong]), [['Sample words', 3, 0], ['who sells testware', 1, 1]]);
+  for (const t of ["that's wrong", 'That is not what I asked', 'wrong answer']) assert.ok(C.wrong(t), t);
+  for (const t of ['wrong number', 'what is wrong with my order', 'that is right']) assert.ok(!C.wrong(t), t);
+});
+test('by phone: "and maariv" keeps the town; "that\'s wrong" asks again', () => call(async (c) => {
+  await c.sayWords('when is shkia in lakewood');
+  let r = await c.sayWords('what about monsey');
+  assert.match(r.text, /Monsey/);
+  r = await c.sayWords("that's wrong");
+  assert.match(r.text, /Sorry about that\. I saved it/);
+}));

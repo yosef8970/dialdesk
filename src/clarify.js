@@ -169,4 +169,47 @@ function greeting(text) {
   return 'Hello.';
 }
 
-module.exports = { tidy, missing, join, greeting };
+// A short question about the last answer in the same call ("until what time?",
+// "what about Lakewood?", "and Maariv?", "and tomorrow?"): the whole question,
+// made from what he asked before. '' when it is not one.
+const PNAME = { s: 'shacharis', m: 'mincha', a: 'maariv', n: 'minyan' };
+const DAYQ = /^(today|tonight|tomorrow|the day after tomorrow|(?:on |this )?(?:sunday|monday|tuesday|wednesday|thursday|friday|shabbos))$/;
+function follow(text, last) {
+  if (!last || !last.do) return '';
+  const t = String(text || '').toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const place = last.place && last.place !== 'home' ? ` in ${last.place}` : '';
+  const day = last.day && DAYQ.test(last.day) ? ` ${last.day}` : '';
+  if (/^(?:and |so )?(?:until (?:what time|when)|till (?:what time|when)|how late|what(?:'?s| is) the (?:last|latest)(?: one)?|(?:and )?the (?:last|latest) one|when is the last one|biz ven|ביז ווען)$/.test(t)) {
+    if (last.do === 'minyan') return `the latest ${PNAME[last.prayer] || 'minyan'}${place}${day}`;
+    if (last.do === 'nearby' && last.what) return `what time does ${last.what} close`;
+    return '';
+  }
+  const m = t.match(/^(?:and |so )?(?:what about|how about|and)\s+(?:in |for )?(.{3,40})$/);
+  if (!m || !/^(?:minyan|zmanim|weather)$/.test(last.do)) return '';
+  const x = m[1].replace(/ please$/, '').trim();
+  const head = last.do === 'minyan' ? `when is ${PNAME[last.prayer] || 'minyan'}` : last.do === 'weather' ? 'what is the weather' : `when is ${ZNAME[last.which] || last.which || ''}`.trim();
+  if (last.do === 'zmanim' && head === 'when is') return '';
+  if (DAYQ.test(x)) return `${head}${place} ${x.replace(/^on /, '')}`;
+  if (last.do === 'minyan' && /^(?:shacharis|shachris|mincha|minche|maariv|mairev)$/.test(x)) return `when is ${x}${place}${day}`;
+  if (isTown(x)) return `${head} in ${x}${day}`;
+  return '';
+}
+const ZNAME = { shkia: 'shkia', shma: 'sof zman krias shema', tfila: 'sof zman tefila', plag: 'plag hamincha', neitz: 'netz', chatzos: 'chatzos', shabbos: 'candle lighting', tzeis: 'tzeis', alos: 'alos hashachar' };
+function isTown(w) { try { return towns().has(w) || Boolean(require('./zips').findTown(w, 'NJ') || require('./zips').findTown(w, 'NY')); } catch { return false; } }
+
+// One name, two towns callers here use: asked once, never picked for him (owner, Dec 30).
+const TWINS = { monroe: 'Monroe, New York, or Monroe, New Jersey?', manchester: 'Manchester in England, or Manchester, New Jersey?' };
+function twin(text) {
+  const t = String(text || '').toLowerCase().replace(/[^a-z0-9': ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const m = t.match(/^(.*\b(?:in|to|from|near)) (monroe|manchester)(?= (?:today|tonight|tomorrow|this|on|at|next|open)\b|$)(.*)$/);
+  if (!m || /\b(?:email|call|order|remind)\b/.test(m[1]) || /\bfrom .* to$/.test(m[1])) return null;
+  return { head: `${m[1]} ${m[2]} ___${m[3]}`, ask: TWINS[m[2]] };
+}
+// "The New Jersey one" becomes "new jersey"; anything else said is kept.
+function twinSaid(text) { const m = /\b(new jersey|jersey|new york|york|england|english)\b/i.exec(String(text || '')); return m ? { jersey: 'new jersey', york: 'new york', english: 'england' }[m[1].toLowerCase()] || m[1].toLowerCase() : ''; }
+
+// "That's wrong": the answer he just got was not what he asked for.
+const WRONG = /^(?:no )?(?:that(?:'?s| is| was) (?:wrong|not (?:right|what i (?:asked|said|meant|wanted)(?: for)?))|(?:the )?wrong answer|you got (?:it|that) wrong|you (?:heard|understood) (?:me|it|that) wrong|not what i (?:asked|said|wanted)(?: for)?|you did(?:n'?t| not) understand me)$/;
+function wrong(text) { return WRONG.test(String(text || '').toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim()); }
+
+module.exports = { tidy, missing, join, greeting, follow, twin, twinSaid, wrong };

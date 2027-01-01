@@ -68,6 +68,8 @@ function findTown(said, preferState = '') {
   const big = [...count].sort((a, b) => b[1] - a[1]);
   const clear = big.length && big[0][1] >= 20 && big[0][1] >= 5 * ((big[1] || [])[1] || 0) ? hits.get(big[0][0]) : '';
   const pick = st ? hits.get(st) : hits.get(preferState) || (hits.size === 1 ? [...hits.values()][0] : clear);
+  // "Monroe, New Jersey" is Monroe Township in the mail list (Dec 30).
+  if (!pick && st && !/ township$/.test(t)) { const tw = (towns().get(t + ' township') || { hits: new Map() }).hits.get(st); if (tw) return lookupZip(tw); }
   return pick ? lookupZip(pick) : null;
 }
 
