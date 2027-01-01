@@ -367,7 +367,7 @@ test('flow 5 and 6: "what are you looking for" first, then family outings near L
   assert.match(r.text, /Pine Zoo, Zoo, outdoors\. About 1\.\d miles from /);
   assert.doesNotMatch(r.text, /Free|kosher food on site/, 'no cost or frum claims without a source');
   r = await c.press('3');
-  assert.match(r.text, /The nearest kosher food I found on Google Maps is Kosher Grill, about 0\.\d miles from it, phone 7 3 2, 5 5 5, 0 3 0 4\. Check the hechsher\. The nearest shul is Bais Medrash Test/);
+  assert.match(r.text, /The nearest kosher food I found is Kosher Grill, about 0\.\d miles from it, phone 7 3 2, 5 5 5, 0 3 0 4\. Check the hechsher\. The nearest shul is Bais Medrash Test/);
   r = await c.press('2');
   assert.match(r.text, /Pine Zoo\. 1 Zoo Rd, Lakewood, NJ 08701\. The phone number is 7 3 2, 5 5 5, 0 3 0 1\./);
   r = await c.press('8');

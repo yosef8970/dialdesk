@@ -14,6 +14,18 @@ const MAP = 'dialdesk-shop';
 const wrap = (v) => (v !== null && typeof v === 'object' && !Array.isArray(v) && !('_v' in v) ? v : { _v: v });
 const unwrap = (d) => (d && typeof d === 'object' && !Array.isArray(d) && '_v' in d && Object.keys(d).length === 1 ? d._v : d);
 
+// One item holds at most 16 KB. A bigger one (a minyan search in Monsey is
+// 25 KB) used to be refused, and the caller then heard "that search expired"
+// (owner, Jan 1). Big ones are zipped: 25 KB becomes about 5.
+const zlib = require('zlib');
+const MAX = 16 * 1024 - 200;
+const bytes = (o) => Buffer.byteLength(JSON.stringify(o));
+const pack = (v) => { const w = wrap(v); return bytes(w) <= MAX ? w : { _z: zlib.gzipSync(JSON.stringify(w), { level: 9 }).toString('base64') }; };
+const unpack = (d) => {
+  if (!d || typeof d !== 'object' || typeof d._z !== 'string' || Object.keys(d).length !== 1) return unwrap(d);
+  try { return unwrap(JSON.parse(zlib.gunzipSync(Buffer.from(d._z, 'base64'), { maxOutputLength: 8e6 }).toString())); } catch { return null; }
+};
+
 function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl = fetch, timeoutMs = 4000 }) {
   if (!accountSid || !authToken) return null;
   const base = `https://sync.twilio.com/v1/Services/${encodeURIComponent(service)}`;
@@ -50,11 +62,11 @@ function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl
     const r = await call('GET', item(key));
     if (r.status === 404) return null;
     if (r.status >= 300) throw fail(r);
-    return r.body && r.body.data !== undefined ? unwrap(r.body.data) : null;
+    return r.body && r.body.data !== undefined ? unpack(r.body.data) : null;
   }
 
   async function set(key, data, ttl) {
-    const form = { Data: JSON.stringify(wrap(data)) };
+    const form = { Data: JSON.stringify(pack(data)) };
     if (ttl) form.Ttl = String(ttl);
     let r = await call('POST', item(key), form);
     if (r.status === 404) {
@@ -69,7 +81,7 @@ function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl
 
   // Saves only when the key is not there yet; true when this call saved it.
   async function add(key, data, ttl, again = true) {
-    const r = await call('POST', `/Maps/${MAP}/Items`, { Key: key, Data: JSON.stringify(wrap(data)), ...(ttl ? { Ttl: String(ttl) } : {}) });
+    const r = await call('POST', `/Maps/${MAP}/Items`, { Key: key, Data: JSON.stringify(pack(data)), ...(ttl ? { Ttl: String(ttl) } : {}) });
     if (r.status === 409) return false;
     if (r.status === 404 && again) { await ensureMap(); return add(key, data, ttl, false); }
     if (r.status >= 300) throw fail(r);
@@ -88,7 +100,7 @@ function createSyncStore({ accountSid, authToken, service = 'default', fetchImpl
       const r = await call('GET', path);
       if (r.status === 404) return out;
       if (r.status >= 300) throw fail(r);
-      for (const it of r.body.items || []) if (it.key.startsWith(prefix)) out[it.key] = unwrap(it.data);
+      for (const it of r.body.items || []) if (it.key.startsWith(prefix)) out[it.key] = unpack(it.data);
       const next = r.body.meta && r.body.meta.next_page_url;
       path = next ? next.slice(next.indexOf('/Maps/')) : null;
     }
@@ -109,6 +121,7 @@ function createMemoryStore(initial = {}) {
     async set(k, v) {
       const w = wrap(copy(v));
       if (w === null || typeof w !== 'object' || Array.isArray(w)) throw Object.assign(new Error('store error'), { kind: 'store', status: 400 });
+      if (bytes(w) > MAX && bytes(pack(w)) > MAX) throw Object.assign(new Error('store error'), { kind: 'store', status: 413 }); // as live
       m.set(k, w);
     },
     async add(k, v) { if (m.has(k)) return false; await this.set(k, v); return true; },
@@ -117,4 +130,4 @@ function createMemoryStore(initial = {}) {
   };
 }
 
-module.exports = { createSyncStore, createMemoryStore, MAP, wrap, unwrap };
+module.exports = { createSyncStore, createMemoryStore, MAP, wrap, unwrap, pack, unpack, MAX };

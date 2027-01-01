@@ -36,22 +36,22 @@ function rig({ nearby, pages = {}, web = null }) {
 
 const SITE = '<html><body><p>Mincha: 3:45 pm weekdays</p><p>Maariv 8:00 PM</p></body></html>';
 
-test('F2: a minyan time is spoken with its source and the date it was checked', async () => {
+test('a minyan time is said plainly, without where it came from (owner, Jan 1); the source is kept for the email', async () => {
   const r = rig({ nearby: [{ id: 'PL_a', name: 'Congregation Anshei Test', short: '1 Test St, Lakewood', phone: '(732) 555-0150', website: 'https://ansheitest.example/', kind: 'Synagogue', lat: LKW.lat + 0.004, lng: LKW.lng }],
     pages: { 'https://ansheitest.example/': SITE } });
   await r.begin();
   const res = await r.run('3'); // Mincha
-  assert.match(res.t, /Mincha at 3:45 P M, [^.]*from the shul's website, checked December 17\./);
+  assert.match(res.t, /Mincha at 3:45 P M, in \d+ minutes\./); assert.match(res.t, /call to confirm the time/); assert.doesNotMatch(res.t, /website|Google|list dated|the web/i);
   const all = await r.run('6');
-  assert.match(all.t, /^Anshei Test\. From the shul's website, checked December 17\. Mincha: 3:45 P M\./);
+  assert.match(all.t, /^Anshei Test\. Mincha: 3:45 P M\..*please call to confirm\./);
 });
 
-test('F2: a time from another site names that site, not "the shul\'s website"', async () => {
+test('a minyan known only from a web page: said without naming the site (owner, Jan 1)', async () => {
   const r = rig({ nearby: [], web: { places: [], pages: ['https://minyandir.example/lakewood'], times: [] },
     pages: { 'https://minyandir.example/lakewood': '<p>Mincha at the office park: 3:30 pm daily</p>' } });
   await r.begin();
   const res = await r.run('3');
-  assert.match(res.t, /Mincha at 3:30 P M, [^.]*from a minyan page on minyandir\.example, checked December 17\./);
+  assert.match(res.t, /Another minyan in the area\. Mincha at 3:30 P M, in \d+ minutes\./);
 });
 
 test('F3: same-name shuls in different places stay separate; the same shul twice is merged', () => {
@@ -87,7 +87,7 @@ test('F4: a number with no stored source page is never dialed', async () => {
   const one = await r.run('1');
   assert.match(one.t, /Some Minyan Group/);
   const call = await r.run('4');
-  assert.match(call.t, /I do not know where that number came from, so I will not call it/);
+  assert.match(call.t, /I could not confirm that number, so I will not call it/);
   assert.deepEqual(r.calls, []);
 });
 

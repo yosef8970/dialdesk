@@ -89,4 +89,4 @@ function sayDigits(s) {
   return String(s).split('').join(' ');
 }
 
-module.exports = { lookupZip, sayDigits, findTown, nearestZip };
+module.exports = { STATES, lookupZip, sayDigits, findTown, nearestZip };

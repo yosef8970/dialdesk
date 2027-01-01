@@ -122,7 +122,7 @@ function createSupport({ log = () => {} } = {}) {
     // Not on the checked list at all: look on the web right away.
     if (!c && sq && ctx.canChat && ctx.canChat()) { log('support', { step: 'web' }); return ctx.webChat({ ...s, sq }, sq); }
     const note = c && c.notes && c.src ? `${c.name}. ${c.notes}. ` : '';
-    return ctx.menu({ ...s, s: 'sru', sq }, `${note}I do not have checked routes for ${sq} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, press 2. To say another name, press 3. To go back, press star.`);
+    return ctx.menu({ ...s, s: 'sru', sq }, `${note}I do not have checked routes for ${sq} yet. To look for a chat page that works without logging in, press 1. To find their phone number, press 2. To say another name, press 3. To go back, press star.`);
   }
 
   async function unknownKey(s, ctx, k) {
@@ -219,8 +219,8 @@ function createSupport({ log = () => {} } = {}) {
         if (digits === '*') return ctx.back(s);
         if (digits === '3') return ask(s, ctx);
         const c = byId(s.si);
-        if (digits === '1' && c) return hasRoute(c, ctx) ? options({ ...s, si: c.id }, ctx) : ctx.menu({ ...s, s: 'sru', sq: c.name }, `I do not have checked routes for ${c.name} yet. To look for a chat page that works without logging in, press 1. To find their phone number on the web, press 2. To say another name, press 3. To go back, press star.`);
-        if (digits === '2') return ctx.menu({ ...s, s: 'sru' }, `I do not have ${s.sq || 'that name'} on my list. To look for a chat page that works without logging in, press 1. To find their phone number on the web, press 2. To say another name, press 3. To go back, press star.`);
+        if (digits === '1' && c) return hasRoute(c, ctx) ? options({ ...s, si: c.id }, ctx) : ctx.menu({ ...s, s: 'sru', sq: c.name }, `I do not have checked routes for ${c.name} yet. To look for a chat page that works without logging in, press 1. To find their phone number, press 2. To say another name, press 3. To go back, press star.`);
+        if (digits === '2') return ctx.menu({ ...s, s: 'sru' }, `I do not have ${s.sq || 'that name'} on my list. To look for a chat page that works without logging in, press 1. To find their phone number, press 2. To say another name, press 3. To go back, press star.`);
         return ctx.menu(s, `Did you mean ${c ? c.name : 'that'}? If yes, press 1. If no, press 2. To say it again, press 3. To go back, press star.`);
       }
       default: return ask(s, ctx);

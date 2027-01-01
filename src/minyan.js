@@ -19,11 +19,11 @@
 // affect this menu, never the rest of the phone line.
 let zm = null;
 const Z = new Proxy({}, { get: (_, k) => (zm || (zm = require('./zmanim')))[k] });
-const { lookupZip, sayDigits, findTown, nearestZip } = require('./zips');
+const { STATES, lookupZip, sayDigits, findTown, nearestZip } = require('./zips');
 const decency = require('./decency');
 const net = require('./net');
 // Google Maps did not answer in time (net.js): say so, and keep nothing.
-const SLOW = 'Google Maps is slow right now. Please try again in a minute. ';
+const SLOW = 'The search is taking longer than usual. Please try again in a minute. ';
 const { fixHeard, soundsLike } = require('./heard');
 const DB = require('./shuldb');
 
@@ -240,6 +240,8 @@ function createMinyanPhone(deps = {}) {
   }
   function townNoMaps(t, ctx) {
     const said = String(t || '').replace(/^(?:in|near|by|around)\s+/i, '').trim();
+    const own = ownTown(said, ctx);
+    if (own) return { lat: own.lat, lon: own.lng, name: own.label };
     const z = String((ctx.cfg || {}).homeZip || '');
     const hz = /^\d{5}$/.test(z) ? lookupZip(z) : null;
     // The phone-finder towns: the state from home, else New Jersey, then New York.
@@ -307,7 +309,7 @@ function createMinyanPhone(deps = {}) {
     if (shulWord && maps.shulsNamed) {
       // "Klausenburg shul in Boro Park": that name, closest to Boro Park first.
       const sIn = speech.match(/^(.{2,50}?)\s+(?:in|near|by)\s+([a-z][a-z .'-]{2,40})$/i);
-      const there = sIn ? (await maps.findPlace(sIn[2], home(ctx) || {}).catch(() => null)) || townPoint(sIn[2], ctx) : null;
+      const there = sIn ? await findAt(sIn[2], ctx, home(ctx)) : null;
       if (there) {
         const found = (await namedShuls(sIn[1], ctx, { lat: there.lat, lng: there.lng, radius: 20000 }).catch(() => [])).filter((x) => x.miles != null && x.miles <= 15);
         if (found.length) return gotNamed(named, ctx, found, sIn[1], there.label || there.name || sIn[2]);
@@ -321,7 +323,7 @@ function createMinyanPhone(deps = {}) {
     const placeWord = /\b(airport|hospital|medical|university|college|hotel|station|street|avenue|road|park|city|town|county|state)\b/i.test(speech);
     const inAt = !shulWord && !s.hr && maps.shulsNamed && speech.match(/^(.{2,40}?)\s+in\s+(.{2,60})$/i);
     if (inAt && !/\b(airport|hospital|hotel|street|avenue|road)\b/i.test(inAt[1])) {
-      const there = (await maps.findPlace(inAt[2], h || {}).catch(() => null)) || townPoint(inAt[2], ctx);
+      const there = await findAt(inAt[2], ctx, h);
       if (there) {
         const found = (await namedShuls(inAt[1], ctx, { lat: there.lat, lng: there.lng, radius: 20000 }).catch(() => []))
           .filter((x) => hav(there.lat, there.lng, x.lat, x.lng) <= 15);
@@ -334,7 +336,7 @@ function createMinyanPhone(deps = {}) {
     // with the same name as a shul nearby: ask which one.
     const tryName = !shulWord && !s.hr && h && !placeWord && maps.shulsNamed && speech.split(' ').length <= 6;
     let [p, near] = await Promise.all([
-      maps.findPlace(speech, h || {}).catch(() => null),
+      findAt(speech, ctx, h),
       tryName ? namedShuls(speech, ctx).catch(() => []) : Promise.resolve([]),
     ]);
     // A town by that name near home ("Mincha in Lakewood"): that town, not a
@@ -350,8 +352,8 @@ function createMinyanPhone(deps = {}) {
     let listTown = false;
     try { listTown = !shulWord && said0.split(' ').length <= 3 && (require('./rewrite').townSet().has(said0) || require('./localdata').hasTown(said0)); } catch { listTown = false; }
     if (listTown && (!p || !(!p.kind || TOWN.test(p.kind)))) {
-      const tw = findTown(said0, 'NY') || findTown(said0, 'NJ') || findTown(said0);
-      if (tw) p = { lat: tw.lat, lng: tw.lon, label: tw.name, name: tw.city, kind: 'locality' };
+      const tw = ownTown(said0, ctx) || townPoint(said0, ctx);
+      if (tw) p = { name: said0, kind: 'locality', ...tw };
     }
     if (listTown && p && !near.some((x) => x.miles != null && x.miles <= 3)) {
       ctx.log('minyan', { step: 'place', listTown: 1 });
@@ -439,7 +441,7 @@ function createMinyanPhone(deps = {}) {
       const cached = store ? await store.get(AREA(s)).catch(() => null) : null;
       const st = { ...s, mp, mi: 0, ml: k === '6' ? 1 : undefined, pg: 0, go: 1 };
       if (cached && cached.done) return ctx.goOn({ ...st, s: 'mnlist' }, 'One moment.');
-      return ctx.goOn({ ...st, s: 'mnload' }, 'One moment. I am searching the Dialjet shul lists, Google Maps, OpenStreetMap and the web for every shul and minyan there.');
+      return ctx.goOn({ ...st, s: 'mnload' }, 'One moment, please. I am looking for minyanim there.');
     }
     // Near home, a name said is any shul or place (the full search).
     if (s.top && speech) return heard({ ...s, top: undefined }, speech, '', ctx);
@@ -533,7 +535,7 @@ function createMinyanPhone(deps = {}) {
     if (k === '*' || !w) return start(s, ctx);
     if (k === '1') return ctx.menu({ ...s, s: 'mnwc' }, 'In which city or neighborhood is the shul? Say it, or type its ZIP code and then pound. To go back, press star.', CITYP);
     if (k === '2') {
-      const p = w.place || (maps && maps.findPlace ? await maps.findPlace(w.said, home(ctx) || {}).catch(() => null) : townPoint(w.said, ctx));
+      const p = w.place || await findAt(w.said, ctx, home(ctx));
       if (!p) return ctx.menu({ ...s, s: 'mnsay' }, 'I could not find that place either. Say it with the state or country, or press star.', SAYP);
       ctx.log('minyan', { step: 'place' });
       return place({ ...s, s: 'mn' }, ctx, p, `${p.label}. `);
@@ -547,7 +549,7 @@ function createMinyanPhone(deps = {}) {
     if (k === '*' || !w) return start(s, ctx);
     let c = null;
     if (/^\d{5}$/.test(k)) { const z = lookupZip(k); if (z) c = { lat: z.lat, lng: z.lon, label: `${z.city}, ${z.state}` }; }
-    else if (speech) c = await maps.findPlace(fixHeard(speech), home(ctx) || {}).catch(() => null);
+    else if (speech) c = await findAt(fixHeard(speech), ctx, home(ctx));
     if (!c) return ctx.menu(s, `I did not ${k || speech ? 'find that city' : 'hear you'}. Say the city or neighborhood, or type its ZIP code and then pound. To go back, press star.`, CITYP);
     const st = { ...s, mla: c.lat, mlo: c.lng, mln: c.label };
     const found = await deepFind(w.said, ctx, c);
@@ -562,7 +564,7 @@ function createMinyanPhone(deps = {}) {
   }
   async function typed(s, k, ctx) {
     if (k === '*') return start(s, ctx);
-    if (k === '1') return ctx.goOn({ ...s, s: 'mnload', mp: 'x', mi: 0, ml: 1, pg: 0, go: 1 }, 'One moment. I am searching for every shul and minyan there.');
+    if (k === '1') return ctx.goOn({ ...s, s: 'mnload', mp: 'x', mi: 0, ml: 1, pg: 0, go: 1 }, 'One moment, please. I am looking for every shul and minyan there.');
     const d = String(k || '').replace(/[^0-9]/g, '');
     if (d.length < 3) return typeAsk(s, ctx, k ? 'That is too short. ' : 'I did not get any keys. ');
     const c = { lat: s.mla, lng: s.mlo };
@@ -645,6 +647,19 @@ function createMinyanPhone(deps = {}) {
   // How far, said simply.
   const howFar = (m) => (m == null ? '' : m < 0.3 ? 'very close' : m < 1.5 ? `about ${m < 0.75 ? 'half a' : 'one'} mile away` : `${Math.round(m)} miles away`);
   // A town Maps did not answer for, from the built-in list.
+  // A town or neighborhood our own lists know ("Boro Park", "Lakewood"): its
+  // place at once, without asking anyone. The one near home first. Before,
+  // "Lakewood" could become a Lakewood in New York State (Jan 1).
+  function ownTown(t, ctx) {
+    const said = String(t || '').toLowerCase().replace(/^(?:in|near|by|around|the town of|the city of)\s+/, '').replace(/[^a-z '-]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!said || said.split(' ').length > 3) return null;
+    const A = require('./localask'), h = home(ctx);
+    let w = null;
+    if (h && !A.isHere(said)) { const hz = nearestZip(h.lat, h.lng); const n = hz && findTown(said, hz.state); if (n && hav(h.lat, h.lng, n.lat, n.lon) <= 60) w = { ...n }; }
+    if (!w) { let listed = A.isHere(said); try { listed = listed || require('./rewrite').townSet().has(said) || require('./localdata').hasTown(said); } catch { /* none */ } if (listed) w = A.place(said); }
+    return w && Number.isFinite(w.lat) ? { lat: w.lat, lng: w.lon, label: `${w.city}, ${STATES[w.state] || w.state}`, name: w.city, kind: 'locality', own: 1 } : null;
+  }
+  const findAt = async (t, ctx, h) => ownTown(t, ctx) || (maps && maps.findPlace ? await maps.findPlace(t, h || {}).catch(() => null) : null) || townPoint(t, ctx);
   const townPoint = (t, ctx) => { const w = townNoMaps(t, ctx); return w ? { lat: w.lat, lng: w.lon, label: w.name } : null; };
   async function gotNamed(s, ctx, found, said, from) {
     ctx.log('minyan', { step: 'named', found: found.length });
@@ -656,13 +671,13 @@ function createMinyanPhone(deps = {}) {
       // Closest first, from the place said (or home), never "near you" (owner, Dec 30).
       const label = from || (home(ctx) || {}).label || 'you';
       const five = found.slice(0, 5);
-      const more = found.length > 5 ? ` There are ${found.length - 5} more farther away; to hear them, press 9.` : '';
+      const more = found.length > 5 ? ` There ${found.length === 6 ? 'is' : 'are'} ${found.length - 5} more farther away; to hear ${found.length === 6 ? 'it' : 'them'}, press 9.` : '';
       return ctx.menu({ ...s, s: 'mnncl', np: 0 }, `${found[0].guess ? 'I am not sure I heard the name right. Did you mean one of these? ' : `${found.length} shuls with that name, closest to ${label} first. `}${five.map((x, i) => `${sayShul(x.name)}, ${x.town || String(x.address || '').split(',')[0]}, ${howFar(x.approx ? null : x.miles) || 'in that town'}, press ${i + 1}.`).join(' ')}${more}${found.length > 5 ? ' Or say a city to hear only the ones there.' : ''} To go back, press star.`, { timeout: 8, speech: true });
     }
     return ctx.menu({ ...s, s: 'mnnc' }, `I found ${found.length} shuls with that name. Which city or neighborhood are you looking for? Say it now. Or press 1 to hear the list of cities. To go back, press star.`, SAYP);
   }
   const NAMED = (s) => 'mnnm:' + s.c;
-  async function namedList(s) { const r = store ? await store.get(NAMED(s)).catch(() => null) : null; return r && Array.isArray(r.list) ? r.list : []; }
+  async function namedList(s) { const r = await read2(NAMED(s)); return r && Array.isArray(r.list) ? r.list : []; }
   function cityLabels(list) {
     const towns = list.map((x) => x.town || x.short || 'a place I do not know');
     return list.map((x, i) => (towns.filter((t) => t === towns[i]).length > 1 ? `${x.name}, in ${towns[i]}` : towns[i]));
@@ -670,7 +685,7 @@ function createMinyanPhone(deps = {}) {
   async function namedCityKey(s, k, speech, ctx) {
     const list = await namedList(s);
     if (k === '*') return start(s, ctx);
-    if (!list.length) return start(s, ctx, 'Sorry, that list expired. ');
+    if (!list.length) return start(s, ctx, 'Please say the name of the shul again. ');
     if (k === '1') {
       const labels = cityLabels(list);
       return ctx.menu({ ...s, s: 'mnncl' }, `${labels.map((l, i) => `${l}, press ${i + 1}.`).join(' ')} To go back, press star.`, { timeout: 8 });
@@ -680,7 +695,7 @@ function createMinyanPhone(deps = {}) {
     const w = words(speech).replace(/\b(in|the|city|of|neighborhood|town|please)\b/g, ' ').trim().replace(/\s+/g, ' ');
     let hits = w ? list.filter((x) => words(`${x.address} ${x.name}`).includes(` ${w} `) || words(`${x.address} ${x.name}`).includes(` ${w}`)) : [];
     if (!hits.length && maps && maps.findPlace) {
-      const p = await maps.findPlace(speech, {}).catch(() => null);
+      const p = await findAt(speech, ctx, null);
       if (p) hits = list.filter((x) => hav(p.lat, p.lng, x.lat, x.lng) <= 10);
     }
     if (hits.length === 1) return pickShul(s, ctx, hits[0]);
@@ -711,13 +726,13 @@ function createMinyanPhone(deps = {}) {
     if (store) await store.set(SHULK(s), shul, 1800).catch(() => {});
     if (shul.id || shul.address) await DB.learn(store, shul).catch(() => {});
     const st = { ...s, mla: Number.isFinite(d.lat) ? d.lat : s.mla, mlo: Number.isFinite(d.lng) ? d.lng : s.mlo, mln: shul.town || s.mln };
-    if (shul.website && !shul.scanned && deps.scanPages && store) return ctx.goOn({ ...st, s: 'mnshl', go: 1 }, `${shul.name}. One moment, I am reading its website for minyan times.`);
-    if (!shul.website && !shul.scanned && !shul.looked && deps.findShulSite && deps.scanPages && store) return ctx.goOn({ ...st, s: 'mnshl', go: 1 }, `${shul.name}. One moment, I am looking for its website and minyan times.`);
+    if (shul.website && !shul.scanned && deps.scanPages && store) return ctx.goOn({ ...st, s: 'mnshl', go: 1 }, `${shul.name}. One moment, please, while I check its minyan times.`);
+    if (!shul.website && !shul.scanned && !shul.looked && deps.findShulSite && deps.scanPages && store) return ctx.goOn({ ...st, s: 'mnshl', go: 1 }, `${shul.name}. One moment, please, while I check its minyan times.`);
     return shulCard({ ...st, s: 'mns' }, ctx, shul);
   }
   async function shulLoad(s, ctx) {
-    const shul = store ? await store.get(SHULK(s)).catch(() => null) : null;
-    if (!shul) return start(s, ctx, 'Sorry, that expired. ');
+    const shul = await read2(SHULK(s));
+    if (!shul) return start(s, ctx, 'Please say the name of the shul again. ');
     if (!shul.website && deps.findShulSite) {
       shul.looked = true;
       const u = await cap(deps.findShulSite(shul.name, shul.town || s.mln || '').catch(() => ''), 4500, '');
@@ -738,13 +753,13 @@ function createMinyanPhone(deps = {}) {
   }
   const SHUL_KEYS = "For today's zmanim there, press 1. For the address and phone number slowly, press 2. For directions, press 3. To call the shul, press 4. To repeat, press 5. To email it, press 7. To go back, press star.";
   function shulCard(s, ctx, shul, pre = '') {
-    const nus = shul.nusach ? ` Its website says ${shul.nusach}.` : /sephard|sefard|edot|mizrach/i.test(shul.name) ? ' Its name says it is Sephardic.' : '';
+    const nus = shul.nusach ? ` ${/nusach/i.test(shul.nusach) ? '' : 'Nusach '}${shul.nusach}.` : /sephard|sefard|edot|mizrach/i.test(shul.name) ? ' Its name says it is Sephardic.' : '';
     const where = shul.address ? ` ${shul.address}.` : '';
     const ph = shul.phone ? ` Phone: ${slowNum(shul.phone)}.` : ' I did not find a phone number for it.';
     // No times from its website: the newest of the owner's shul lists, with its date.
     const lt = shul.times.length || shul.approx ? null : require('./localdata').listTimes(shul.name, s.mla, s.mlo);
-    const listSay = lt ? ` ${/^official site$/i.test(lt.from) ? "The shul's own website" : lt.from ? 'The ' + lt.from.replace(/^the /i, '').replace(/ list$/i, '') + ' list' : 'A shul list'}${lt.date ? ' of ' + lt.date : ''} says: ${String(lt.times).replace(/;/g, '.').replace(/\b(Mincha|Maariv|Shacharis) (?=\1\b)/g, '')}.${lt.older ? ' That list is older.' : ''} Times change, so please confirm with the shul.` : '';
-    const times = shul.times.length ? ` Minyan times: ${allTimes(shul)}` : listSay ? listSay : shul.website ? ' I did not find minyan times on its website, so call to ask.' : shul.looked ? ' I did not find a website for it, so I could not find its minyan times. Call to ask.' : ' It has no website, so I could not find its minyan times. Call to ask.';
+    const listSay = lt ? ` Minyan times: ${String(lt.times).replace(/;/g, '.').replace(/\b(Mincha|Maariv|Shacharis) (?=\1\b)/g, '')}.${lt.older ? ' These times may be out of date.' : ''} Please call the shul to confirm.` : '';
+    const times = shul.times.length ? ` Minyan times: ${allTimes(shul)}` : listSay ? listSay : ' I do not have its minyan times. Please call the shul to ask.';
     ctx.log('minyan', { step: 'shul-card' });
     return ctx.menu({ ...s, s: 'mns' }, `${pre}${shul.name}.${where}${ph}${nus}${times} ${SHUL_KEYS}`, { timeout: 8 });
   }
@@ -757,8 +772,8 @@ function createMinyanPhone(deps = {}) {
     return `Today in ${s.mln}: Shacharis from ${Z.sayClock(sa, info.tz)} until ${Z.sayClock(sb, info.tz)}. Mincha from ${Z.sayClock(ma, info.tz)} until ${Z.sayClock(mb, info.tz)}. Maariv from nightfall, at ${Z.sayClock(aa, info.tz)}.${tz}`;
   }
   async function shulKey(s, k, ctx) {
-    const shul = store ? await store.get(SHULK(s)).catch(() => null) : null;
-    if (!shul) return start(s, ctx, 'Sorry, that expired. ');
+    const shul = await read2(SHULK(s));
+    if (!shul) return start(s, ctx, 'Please say the name of the shul again. ');
     switch (k) {
       case '1': { let t; try { t = prayerWindows(s); } catch { t = 'Sorry, I could not work out the zmanim right now.'; } return ctx.menu(s, `${t} For all of today's zmanim, press 8. ${SHUL_KEYS}`, { timeout: 8 }); }
       case '8': return zmanim({ ...s, s: 'mnz', back: 'mns' }, ctx);
@@ -783,7 +798,7 @@ function createMinyanPhone(deps = {}) {
     const num = usNum(it.phone);
     if (!num) return ctx.menu(s, `${it.phone ? `I can only connect calls to numbers in the United States. The number is ${slowNum(it.phone)}.` : 'I did not find a phone number for it.'} ${keys}`);
     // Never a number with no page it came from (owner, Part F4).
-    if (!hasSource(it)) { ctx.log('minyan', { step: 'call-refused', why: 'no-source' }); return ctx.menu(s, `I do not know where that number came from, so I will not call it. Call the shul from its own website or listing. ${keys}`); }
+    if (!hasSource(it)) { ctx.log('minyan', { step: 'call-refused', why: 'no-source' }); return ctx.menu(s, `I could not confirm that number, so I will not call it. Please call the shul another way. ${keys}`); }
     if (!ctx.connect) return ctx.menu(s, `Connecting calls is turned off on your website, in Settings. The number is ${slowNum(num)}. ${keys}`);
     ctx.log('minyan', { step: 'call' });
     return ctx.connect({ ...s }, num, it.name, 'Ask them when the next minyan is. ') || ctx.menu(s, `I cannot call that number from here. ${keys}`);
@@ -809,7 +824,7 @@ function createMinyanPhone(deps = {}) {
   }
   async function briefKey(s, k, ctx) {
     const r = await getRes(s);
-    if (!r || !r.items) return cityAsk(s, ctx, 'That list expired. ');
+    if (!r || !r.items) return again({ ...s, mp: 'x', ml: 1 }, ctx) || cityAsk(s, ctx);
     if (k === '*') return cityAsk(s, ctx);
     if (k === '9') return brief({ ...s, pg: (s.pg || 0) + 1 }, ctx, r);
     const i = (s.pg || 0) * PAGE + Number(k) - 1;
@@ -885,16 +900,18 @@ function createMinyanPhone(deps = {}) {
     const area = { places, extra, pages: w.pages || [], webErr: why ? (/429|run out|limit|quota|plan/i.test(why) ? 'quota' : 'down') : '', done: false };
     const slow = net.wasSlow();
     if (slow && !area.places.length && !area.pages.length) return start({ ...s, kq: undefined }, ctx, SLOW);
-    if (store) await store.set(AREA(s), area, slow ? 600 : 3 * 24 * 3600).catch(() => {});
+    const saved = store ? await store.set(AREA(s), area, slow ? 600 : 3 * 24 * 3600).then(() => true, () => false) : false;
     ctx.log('minyan', { step: 'found', maps: m1.length, web: m2.length, more: m3.length, places: area.places.length + extra.length });
-    if (!area.places.length && !area.pages.length) return none(s, ctx, area.webErr === 'quota' ? 'The web search is out of searches for this month. ' : '');
+    if (!area.places.length && !area.pages.length) return none(s, ctx, '');
+    // Not saved: the next step could not find it, so the list is said now.
+    if (!saved) return list({ ...s, ra: undefined }, ctx, area);
     const sites = area.places.filter((p) => p.website).length + area.pages.length;
     const n = area.places.length + extra.length;
-    return ctx.goOn({ ...s, s: 'mnscan', go: 1 }, `I found ${n === 1 ? '1 shul or minyan' : `${n} shuls and minyanim`}.${sites ? ' Now I am reading their websites for minyan times.' : ''}`);
+    return ctx.goOn({ ...s, s: 'mnscan', go: 1 }, `I found ${n === 1 ? '1 shul or minyan' : `${n} shuls and minyanim`}.${sites ? ' One moment, please, while I check the times.' : ''}`);
   }
-  async function scan(s, ctx) {
-    const area = store ? await store.get(AREA(s)).catch(() => null) : null;
-    if (!area) return prayerMenu(s, ctx, 'Sorry, that search expired. ');
+  async function scan(s, ctx, have = null) {
+    const area = (have && have.places ? have : null) || await read2(AREA(s));
+    if (!area) return again(s, ctx) || prayerMenu(s, ctx);
     const urls = [...area.places.filter((p) => p.website).sort((a, b) => (a.miles ?? 99) - (b.miles ?? 99)).map((p) => p.website), ...area.pages];
     const read = deps.scanPages && urls.length ? await cap(deps.scanPages(urls.slice(0, 10), { ms: 5500 }), 6500, {}) : {};
     let n = 0;
@@ -914,7 +931,7 @@ function createMinyanPhone(deps = {}) {
     area.done = true;
     if (store) await store.set(AREA(s), area, 3 * 24 * 3600).catch(() => {});
     ctx.log('minyan', { step: 'scan', pages: Object.keys(read || {}).length, withTimes: n });
-    return list(s, ctx, area);
+    return list({ ...s, ra: undefined }, ctx, area);
   }
 
   // ---------- results ----------
@@ -961,17 +978,17 @@ function createMinyanPhone(deps = {}) {
     const what = s.mp === 'n' ? 'minyan' : PRAYER[s.mp];
     const withTime = r.items.filter((x) => x.next).length;
     const head = s.mp === 'x' ? `${r.items.length} shuls and minyanim near ${s.mln}, nearest first. `
-      : withTime ? `${withTime} place${withTime === 1 ? '' : 's'} list a ${what} ${s.md ? 'tomorrow' : 'still coming up today'}, ${s.mz ? 'latest' : `nearest to ${s.mln}`} first. The times are from shul lists and websites, so call to confirm. `
+      : withTime ? `${withTime} place${withTime === 1 ? ' lists' : 's list'} a ${what} ${s.md ? 'tomorrow' : 'still coming up today'}, ${s.mz ? 'latest' : `nearest to ${s.mln}`} first. Please call to confirm the time. `
         : `No minyan time found for a ${what} ${s.md ? 'tomorrow' : 'still coming up today'}. ${estimateFor(s)}Here are the shuls nearby, so you can call and ask. `;
-    const quota = r.webErr === 'quota' ? 'The web search is out of searches for this month, so this is from Google Maps only. ' : '';
-    return one({ ...s, s: 'mnr', mi: 0 }, ctx, r, quota + head);
+    return one({ ...s, s: 'mnr', mi: 0 }, ctx, r, head);
   }
 
   function sayItem(it, i, total, s, tz, nowMs) {
     const blob = `${it.name} ${it.kind}`;
-    const kind = /chabad|lubavitch/i.test(blob) ? 'a Chabad house' : /group/i.test(it.kind) ? 'a minyan group' : /chapel|chaplain/i.test(blob) && !/synag|shul/i.test(blob) ? 'a chapel' : /web page/.test(it.kind) ? 'a minyan web page' : '';
+    const kind = /chabad|lubavitch/i.test(blob) ? 'a Chabad house' : /group/i.test(it.kind) ? 'a minyan group' : /chapel|chaplain/i.test(blob) && !/synag|shul/i.test(blob) ? 'a chapel' : '';
     const dist = sayMiles(it.miles);
-    let line = `${i + 1} of ${total}. ${it.name}${kind ? ', ' + kind : ''}${dist ? ', ' + dist : ''}${it.address ? ', ' + it.address : ''}.`;
+    // A minyan known only from a web page: its address is a website's name, not said.
+    let line = `${i + 1} of ${total}. ${it.kind === 'web page' ? 'Another minyan in the area' : it.name}${kind ? ', ' + kind : ''}${dist ? ', ' + dist : ''}${it.address ? ', ' + it.address : ''}.`;
     if (it.note) line += ` ${it.note}.`;
     if (it.next) {
       const mins = Math.round((it.next.when - nowMs) / 60000);
@@ -979,11 +996,11 @@ function createMinyanPhone(deps = {}) {
       const rel = it.next.rel ? ` That is ${Math.abs(it.next.rel.min)} minutes ${it.next.rel.min < 0 ? 'before' : 'after'} ${it.next.rel.z === 'neitz' ? 'sunrise' : 'shkia'}.` : '';
       const days = it.next.days ? (DAY_SAY[it.next.days] ? ` Listed ${DAY_SAY[it.next.days]}.` : '') : ' It does not say which days.';
       const others = it.later.map((w) => Z.sayClock(w, tz));
-      line += ` ${PRAYER[it.next.p]} at ${Z.sayClock(it.next.when, tz)}${soon}, ${srcSay(it.next, it, tz)}.${rel}${days}${others.length ? ' Also at ' + others.join(', ') + '.' : ''}`;
-    } else if (s.mp !== 'x' && it.has) line += ` The ${s.mp === 'n' ? 'minyan' : PRAYER[s.mp]} times on its website are over for today, or for other days. For all its times, press 6.`;
-    else if (it.times.length) line += ' Its website lists minyan times: press 6 to hear them.';
-    else line += ' I did not find its minyan times on the web.';
-    line += it.phone ? ` To call${it.phoneFrom ? ' the number on ' + it.phoneFrom : ''}, press 4.` : ' I did not find a phone number for it.';
+      line += ` ${PRAYER[it.next.p]} at ${Z.sayClock(it.next.when, tz)}${soon}.${rel}${days}${others.length ? ' Also at ' + others.join(', ') + '.' : ''}`;
+    } else if (s.mp !== 'x' && it.has) line += ` The ${s.mp === 'n' ? 'minyan' : PRAYER[s.mp]} times I have are over for today, or for other days. For all its times, press 6.`;
+    else if (it.times.length) line += ' For its minyan times, press 6.';
+    else line += ' I do not have its minyan times.';
+    line += it.phone ? ` To call, press 4.` : ' I did not find a phone number for it.';
     return line;
   }
   const KEYS_SHORT = 'For the next one, press 5. For all choices, press 0. To go back, press star.';
@@ -993,35 +1010,38 @@ function createMinyanPhone(deps = {}) {
     return ctx.menu({ ...s, s: 'mnr' }, `${pre}${sayItem(it, s.mi, r.items.length, s, r.tz, now())} ${KEYS_SHORT}`, { timeout: 8 });
   }
   const ALL_KEYS = 'Help. Zmanim, 1. Address and phone slowly, 2. Directions, 3. Call, 4. Next one, 5. All its minyan times, 6. Email the details, 7. Go back, star. ';
-  async function getRes(s) { return (store && (await store.get(RES(s)).catch(() => null))) || null; }
-  // "from the shul's website, checked December 20" (owner, Part F2).
-  function srcSay(t, place, tz) {
-    const host = String((t && t.src) || '').trim();
-    const own = host && place && place.website && hostOf(place.website) === host;
-    if (t && t.kind === 'list') return `from ${host || 'the Dialjet shul list'}${t.ldate ? `, a list dated ${t.ldate}` : ''}`;
-    const from = t && t.kind === 'search' ? `from a web search result${host ? ' on ' + host : ''}`
-      : t && t.kind === 'page' ? `from a minyan page on ${host || 'the web'}`
-        : own ? "from the shul's website"
-          : host ? `from ${host}` : 'from a website';
-    let when = '';
-    try { if (t && Number.isFinite(t.at)) when = `, checked ${new Date(t.at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: tz || 'America/New_York' })}`; } catch { when = ''; }
-    return from + when;
+  // A read that fails is tried once more; a list that is gone is made again
+  // from the saved search. Nothing tells the caller it "expired" (Jan 1).
+  const read2 = async (k) => { if (!store) return null; try { return await store.get(k); } catch { return store.get(k).catch(() => null); } };
+  async function getRes(s) {
+    const r = await read2(RES(s));
+    if (r && r.items) return r;
+    if (s.mla == null) return null;
+    const area = await read2(AREA(s));
+    if (!area) return null;
+    const b = build(s, area);
+    if (store) await store.set(RES(s), b, 1800).catch(() => {});
+    return b;
   }
+  // Nothing saved at all: search again, once, and go on.
+  const again = (s, ctx) => (s.mla != null && !s.ra ? ctx.goOn({ ...s, s: 'mnload', mp: s.mp || 'n', ra: 1, go: 1 }, 'One moment, please.') : null);
+  // Where a time came from is kept with it, and not said on the phone
+  // (owner, Jan 1: "just answer professionally").
   function allTimes(it) {
-    if (!it.times.length) return 'I did not find minyan times for it on the web.';
+    if (!it.times.length) return 'I do not have its minyan times.';
     const by = {};
     for (const t of it.times) {
       const k = `${PRAYER[t.p]}${t.days && DAY_SAY[t.days] ? ' ' + DAY_SAY[t.days] : ''}`;
       const say = t.t ? Z.sayClock(Z.atClock({ y: 2026, m: 1, d: 1 }, t.t, 'UTC'), 'UTC') : `${Math.abs(t.rel.min)} minutes ${t.rel.min < 0 ? 'before' : 'after'} ${t.rel.z === 'neitz' ? 'sunrise' : 'shkia'}`;
       (by[k] = by[k] || []).push(say);
     }
-    const src = [...new Set(it.times.map((t) => srcSay(t, it)))].join(', and ');
-    return `${src ? src[0].toUpperCase() + src.slice(1) + '. ' : ''}${Object.entries(by).map(([k, v]) => `${k}: ${v.join(', ')}`).join('. ')}. Websites can be out of date, so call to confirm.`;
+    return `${Object.entries(by).map(([k, v]) => `${k}: ${v.join(', ')}`).join('. ')}. Times can change, so please call to confirm.`;
   }
 
   async function resultKey(s, k, ctx) {
     const r = await getRes(s);
-    if (!r || !r.items || !r.items[s.mi]) return prayerMenu(s, ctx, 'That list expired. ');
+    if (!r || !r.items) return again(s, ctx) || prayerMenu(s, ctx);
+    if (!r.items[s.mi]) return one({ ...s, mi: 0 }, ctx, r);
     const it = r.items[s.mi];
     if (k === '*') return s.ml ? brief({ ...s, pg: Math.floor(s.mi / PAGE) }, ctx, r) : prayerMenu(s, ctx);
     if (k === '5') return s.mi + 1 < r.items.length ? one({ ...s, mi: s.mi + 1 }, ctx, r) : (s.ml ? cityAsk(s, ctx, 'That was the last one. ') : prayerMenu(s, ctx, 'That was the last one. '));
@@ -1048,6 +1068,8 @@ function createMinyanPhone(deps = {}) {
   // No minyan time found: the calculated window, said as an estimate
   // (owner, Part F7). Zmanim are calculated; minyan times are set by people.
   function estimate(info, p) {
+    // No nightfall there now (far north or south): nothing to say.
+    if (p === 'a' && !Number.isFinite(Number(info.t.tzeis)) || p !== 'a' && Z.window(info, p).some((x) => !Number.isFinite(Number(x)))) return '';
     if (p === 'a') return `Maariv can be davened from nightfall, at ${Z.sayClock(info.t.tzeis, info.tz)}. `;
     const [a, b] = Z.window(info, p);
     return `${PRAYER[p]} can be davened from ${Z.sayClock(a, info.tz)} until ${p === 'm' ? 'shkia at ' : ''}${Z.sayClock(b, info.tz)}. `;
@@ -1060,7 +1082,7 @@ function createMinyanPhone(deps = {}) {
       if (p) span = estimate(info, p);
       local = span && info.tz !== Z.tzOf(40.7, -74) ? 'That is local time there. ' : '';
     } catch { span = ''; }
-    return ctx.menu({ ...s, s: 'mnnone' }, `${pre}I did not find a shul or a minyan near ${s.mln}, on Google Maps or on the web. ${span}${local}For tips on finding one, press 1. To hear all the zmanim, press 5. To go back, press star.`);
+    return ctx.menu({ ...s, s: 'mnnone' }, `${pre}I did not find a shul or a minyan near ${s.mln}. ${span}${local}For tips on finding one, press 1. To hear all the zmanim, press 5. To go back, press star.`);
   }
   const TIPS = [
     'Call the nearest Chabad house: they almost always know of a minyan, even an informal one.',

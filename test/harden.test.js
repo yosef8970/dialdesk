@@ -46,7 +46,7 @@ test('outings: kosher food more than 15 miles away is not offered', async () => 
   let said = '';
   const ctx = { store, log: () => {}, menu: (st, text) => { said = text; return text; } };
   await o.key(s, '3', ctx, () => {}, {});
-  assert.match(said, /^I did not find kosher food within 15 miles of it on Google Maps\. Bring food along\./);
+  assert.match(said, /^I did not find kosher food within 15 miles of it\. Bring food along\./);
   assert.doesNotMatch(said, /Kosher Grill/);
   assert.match(said, /The nearest shul is Bais Medrash Test/);
 });

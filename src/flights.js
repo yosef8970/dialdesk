@@ -484,7 +484,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
     if (k === '*') return ctx.back(s);
     if (k === '9') return start(s, ctx);
     const r = await load(s, ctx);
-    if (!r) return start(s, ctx, 'That search expired. ');
+    if (!r) return start(s, ctx, 'Let us search again. ');
     if (k === '8' && (s.pg + 1) * PAGE < r.list.length) return page({ ...s, pg: s.pg + 1 }, ctx, r);
     if (k === '7' && s.pg) return page({ ...s, pg: s.pg - 1 }, ctx, r);
     const j = s.pg * PAGE + Number(k) - 1;
@@ -504,7 +504,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   }
   async function oneKey(s, k, ctx) {
     const r = await load(s, ctx);
-    if (!r || !r.list[s.j]) return start(s, ctx, 'That search expired. ');
+    if (!r || !r.list[s.j]) return start(s, ctx, 'Let us search again. ');
     const f = r.list[s.j];
     if (k === '*') return page({ ...s, s: 'fll', j: undefined }, ctx, r);
     if (k === '5') return one(s, ctx, r);
@@ -547,7 +547,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   }
   async function agentKey(s, k, ctx) {
     const r = await load(s, ctx);
-    if (!r || !r.list[s.j]) return start(s, ctx, 'That search expired. ');
+    if (!r || !r.list[s.j]) return start(s, ctx, 'Let us search again. ');
     if (k === '*') return one({ ...s, s: 'flone' }, ctx, r);
     const a = (await ctx.agents())[Number(k) - 1];
     if (!a) return ctx.menu(s, 'That key is not an option. Press a number, or star to go back.');
@@ -555,7 +555,7 @@ function createFlightsPhone(flights, { now = () => Date.now() } = {}) {
   }
   async function mailKey(s, k, ctx) {
     const r = await load(s, ctx);
-    if (!r || !r.list[s.j]) return start(s, ctx, 'That search expired. ');
+    if (!r || !r.list[s.j]) return start(s, ctx, 'Let us search again. ');
     if (k === '*') return one({ ...s, s: 'flone' }, ctx, r);
     const to = ctx.emailTo()[Number(k) - 1];
     if (!to) return ctx.menu(s, 'That key is not an option. Press a number, or star to go back.');

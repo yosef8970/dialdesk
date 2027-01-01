@@ -235,7 +235,7 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
 
   async function cardKey(s, k, ctx, back, hooks) {
     const list = await getList(s, ctx);
-    if (!list || !list.items || !list.items[s.oi]) return start(s, ctx, { lat: s.ola, lng: s.olo, label: s.oln }, 'That list expired. ');
+    if (!list || !list.items || !list.items[s.oi]) return start(s, ctx, { lat: s.ola, lng: s.olo, label: s.oln }, 'Let us search again. ');
     const it = list.items[s.oi];
     switch (k) {
       case '4': return s.oi + 1 < list.items.length ? card({ ...s, oi: s.oi + 1 }, ctx, list) : ctx.menu({ ...s, d: 'outf', pg: 0 }, paged(`That was the last one. ${FILTER_PROMPT}`));
@@ -249,8 +249,8 @@ function createOutings({ provider, log = () => {}, communityOk = () => true }) {
         if (!Number.isFinite(it.lat)) return ctx.menu(s, `I do not know where it is. ${CARD_KEYS}`);
         const n = await nearestFrum(it, ctx);
         ctx.log('outings', { step: 'near-frum' });
-        const food = n.food ? `The nearest kosher food I found on Google Maps is ${n.food.name}, ${aboutMi(n.food.mi)} from it${n.food.phone ? `, phone ${slowPhone(n.food.phone)}` : ''}. Check the hechsher.` : 'I did not find kosher food within 15 miles of it on Google Maps. Bring food along.';
-        const shul = n.shul ? ` The nearest shul is ${n.shul.name}, ${aboutMi(n.shul.mi)} from it${n.shul.phone ? `, phone ${slowPhone(n.shul.phone)}` : ''}.` : ' I did not find a shul within about 12 miles of it on Google Maps.';
+        const food = n.food ? `The nearest kosher food I found is ${n.food.name}, ${aboutMi(n.food.mi)} from it${n.food.phone ? `, phone ${slowPhone(n.food.phone)}` : ''}. Check the hechsher.` : 'I did not find kosher food within 15 miles of it. Bring food along.';
+        const shul = n.shul ? ` The nearest shul is ${n.shul.name}, ${aboutMi(n.shul.mi)} from it${n.shul.phone ? `, phone ${slowPhone(n.shul.phone)}` : ''}.` : ' I did not find a shul within about 12 miles of it.';
         return ctx.menu(s, `${food}${shul} ${CARD_SHORT}`, { timeout: 10 });
       }
       case '7': {

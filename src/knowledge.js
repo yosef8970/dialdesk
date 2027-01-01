@@ -106,6 +106,6 @@ async function lookup(store, question, { home = '', lat, lng, ms = 2500 } = {}) 
 }
 
 // What the AI is told about these facts.
-const RULES = `Facts from Dialjet's own community lists may come with the question, inside <dialjet_lists>. Use them first when they answer the question, and say where each fact came from and its date in a few words ("the Boro Park View of December 16 says ..."). They may not fit the question: use only what really answers it, and if none does, answer as usual. Say that details can change. Never read out a private person's home address or a number marked [number]. From the gemach list give one gemach and one number only. Never say a food or store is kosher because it is listed; never name a hechsher unless the source says it.`;
+const RULES = `Facts from Dialjet's own community lists may come with the question, inside <dialjet_lists>. Use them first when they answer the question, and just give the answer: do not name the list, paper or website it came from, unless the caller asks. For a time, price or event that may be old, say its date. They may not fit the question: use only what really answers it, and if none does, answer as usual. Say that details can change. Never read out a private person's home address or a number marked [number]. From the gemach list give one gemach and one number only. Never say a food or store is kosher because it is listed; never name a hechsher unless the source says it.`;
 
 module.exports = { lookup, target, RULES, noPhones };

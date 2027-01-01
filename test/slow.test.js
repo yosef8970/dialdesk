@@ -43,7 +43,7 @@ test('every outside request hangs: no phone request takes more than 9 seconds', 
     assert.doesNotMatch(r.text, /application error/i);
     c = await login();
     r = await c.sayWords('minyan in Monsey');
-    assert.match(r.text, /Google Maps is slow right now\. Please try again in a minute\./);
+    assert.match(r.text, /The search is (?:slow right now|taking longer than usual)\. Please try again in a minute\./);
     assert.doesNotMatch(r.text, /Congregation|1 of 1|I found/, 'a slow search for Monsey does not fall back to home');
     c = await login();
     r = await c.sayWords('what is the weather');

@@ -24,10 +24,10 @@ const nice = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { tim
 const dayWord = (d, t) => (d === t ? 'today' : d === plus(t, 1) ? 'tomorrow' : nice(d));
 
 // The neighborhoods and towns people here mean, by the ZIP code of the middle.
-const HERE = { 'boro park': '11219', 'borough park': '11219', flatbush: '11230', midwood: '11230', williamsburg: '11211', 'crown heights': '11213', 'marine park': '11234', 'kew gardens hills': '11367', queens: '11367', 'five towns': '11559', 'far rockaway': '11691', lawrence: '11559', 'staten island': '10314', monroe: '10950', 'kiryas joel': '10950', 'new square': '10977', 'spring valley': '10977', suffern: '10901', lakewood: '08701', jackson: '08527', 'toms river': '08753', howell: '07731', linden: '07036', passaic: '07055', clifton: '07012', bergenfield: '07621', englewood: '07631', edison: '08817', manhattan: '10001', 'washington heights': '10033', bronx: '10463', riverdale: '10463' };
+const HERE = { 'boro park': '11219', 'borough park': '11219', flatbush: '11230', midwood: '11230', williamsburg: '11211', 'crown heights': '11213', 'marine park': '11234', 'kew gardens hills': '11367', queens: '11367', 'five towns': '11559', 'far rockaway': '11691', lawrence: '11559', 'staten island': '10314', monroe: '10950', 'kiryas joel': '10950', 'kiryas yoel': '10950', 'kiryas yoil': '10950', kj: '10950', 'new square': '10977', skver: '10977', willi: '11211', 'willy b': '11211', bp: '11219', bloomingburg: '12721', 'sunset park': '11220', 'sea gate': '11224', canarsie: '11236', 'sheepshead bay': '11235', 'spring valley': '10977', suffern: '10901', lakewood: '08701', jackson: '08527', 'toms river': '08753', howell: '07731', linden: '07036', passaic: '07055', clifton: '07012', bergenfield: '07621', englewood: '07631', edison: '08817', manhattan: '10001', 'washington heights': '10033', bronx: '10463', riverdale: '10463' };
 function place(said) {
   const t = String(said || '').toLowerCase().replace(/[^a-z .'-]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^the /, ''), k = t.replace(/ (ny|nj|brooklyn|new york|new jersey)$/, '');
-  if (Object.prototype.hasOwnProperty.call(HERE, k)) { const z = lookupZip(HERE[k]); if (z) return { ...z, city: k.replace(/\b[a-z]/g, (c) => c.toUpperCase()) }; }
+  if (Object.prototype.hasOwnProperty.call(HERE, k)) { const z = lookupZip(HERE[k]); if (z) return { ...z, city: ({ kj: 'Kiryas Joel', 'kiryas yoel': 'Kiryas Joel', 'kiryas yoil': 'Kiryas Joel', willi: 'Williamsburg', 'willy b': 'Williamsburg', bp: 'Boro Park', skver: 'New Square' })[k] || k.replace(/\b[a-z]/g, (c) => c.toUpperCase()) }; }
   return findTown(t);
 }
 
@@ -176,4 +176,5 @@ async function answer(question, c) {
   for (const f of [plans, people, minyan, zmanim, trips]) { try { const r = await f(q, c); if (r) return r; } catch { /* the next one, or the AI */ } }
   return null;
 }
-module.exports = { answer, where, place, plain };
+const isHere = (t) => Object.prototype.hasOwnProperty.call(HERE, String(t || '').toLowerCase().trim());
+module.exports = { isHere, answer, where, place, plain };

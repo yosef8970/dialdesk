@@ -299,7 +299,7 @@ function exactFirst(speech) {
   if (m) return { do: 'mailq', ask: 'any', name: m[1], when: '' };
   return null;
 }
-function rules(speech0) {
+function rulesBase(speech0) {
   const Y = require('./yiddish');
   // Pauses and repeats out, and the last thing said when he corrects himself (owner, Dec 30).
   speech0 = require('./clarify').tidy(speech0);
@@ -1215,4 +1215,15 @@ async function understand(speech, opts = {}) {
   return { do: 'ask', q: r.q };
 }
 
+// "Find every shul in Passaic", "find me a shul in Flatbush": no shul is named
+// "every" or "me a"; it is the shuls there (owner, Jan 1).
+const ANY_SHUL = /^(?:(?:find|get|show|give|tell|list|read)?\s*(?:me|us)?\s*(?:(?:a |the )?(?:full )?list of)?\s*)(every|all(?: of)?(?: the)?|each|any|a|an|another|some|the (?:nearest|closest|next)|nearest|closest|local|nearby)?(?: (?:orthodox|heimish|chasidish|litvish|sephardic|other|nearest|closest|local|nearby))*\s*(?:shuls?|shul'?n|shtiebels?|shtiblach|synagogues?|minyan|minyanim|bais medrash|beis medrash)(?: (?:in|near|by|around|at|closest to|nearest to) (.+))?$/i;
+function rules(speech) {
+  const r = rulesBase(speech);
+  if (!r || r.do !== 'minyan' || !r.shul) return r;
+  const m = ANY_SHUL.exec(String(r.shul).trim());
+  if (!m || (m[2] && !require('./localask').place(m[2]) && !/^(?:me|us|here|home)$/i.test(m[2]))) return r;
+  const { shul, ...rest } = r;
+  return { ...rest, place: !m[2] || /^(?:me|us|here|home)$/i.test(m[2]) ? r.place || 'home' : m[2] };
+}
 module.exports = { shopItemLike, heimishPlain, rules, understand, aiIntent, KINDS, shulName, mailQuestion };

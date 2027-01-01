@@ -95,15 +95,15 @@ test('next minyan: Maps, web search and websites together, soonest first, with w
   const r = rig(Date.parse('2026-12-17T19:00:00Z')); // Thursday 2:00 PM in Lakewood
   await r.begin();
   const res = await r.run('1');
-  assert.ok(r.said.some((t) => /searching the Dialjet shul lists, Google Maps, OpenStreetMap and the web/.test(t)));
-  assert.ok(r.said.some((t) => /I found 3 shuls and minyanim\. Now I am reading their websites/.test(t)));
+  assert.ok(r.said.some((t) => /One moment, please\. I am looking for minyanim there/.test(t)));
+  assert.ok(r.said.some((t) => /I found 3 shuls and minyanim\. One moment, please, while I check the times/.test(t)));
   // 4:17 PM Mincha (15 before shkia) from the shul website comes first.
-  assert.match(res.t, /1 place list a minyan still coming up today/);
-  assert.match(res.t, /1 of \d+\. For Bais Medrash Ohr Chaim, press 0\.3 miles away, 12 Main St, Lakewood\. Mincha at 4:\d\d P M, in 1\d\d minutes, from the shul's website, checked December \d+|Mincha at 4:\d\d P M(, in \d+ minutes)?, from the shul's website, checked December \d+/);
+  assert.match(res.t, /1 place lists a minyan still coming up today/);
+  assert.match(res.t, /Bais Medrash Ohr Chaim, 0\.3 miles away, 12 Main St, Lakewood\. Mincha at 4:\d\d P M(, in \d+ minutes)?\. /);
   assert.match(res.t, /15 minutes before shkia/);
-  assert.match(res.t, /To call the number on ohrchaim\.example, press 4/);
+  assert.match(res.t, /To call, press 4/);
   assert.doesNotMatch(res.t, /Pizza|Reform/);
-  assert.match((await r.run('6')).t, /From the shul's website, checked December \d+\. Shacharis on weekdays: 6:15 A M, 7 A M, 8 A M\. .*Maariv on weekdays: 8 P M, 9:45 P M/);
+  assert.match((await r.run('6')).t, /Ohr Chaim\. Shacharis on weekdays: 6:15 A M, 7 A M, 8 A M\. .*Maariv on weekdays: 8 P M, 9:45 P M/);
   assert.match((await r.run('4')).t, /CONNECT Bais Medrash Ohr Chaim/);
   assert.deepEqual(r.calls, ['7325550177']);
   await r.run('*');
@@ -125,13 +125,14 @@ test('second search of the same place uses what was found (no new web searches)'
   assert.equal(r.searched.length, n);
 });
 
-test('airport: also searches chapels; out of web searches still uses Maps and says so', async () => {
+test('airport: also searches chapels; out of web searches still answers', async () => {
   const r = rig(Date.parse('2026-12-17T19:00:00Z'), { quota: true });
   await r.begin(); await r.run('7');
   assert.match((await r.run('', 'Kennedy airport')).t, /^Kennedy Airport, Queens, NY\. If that is wrong, press star\. For the next minyan, press 1/);
   const res = await r.run('3');
   assert.ok(r.searched[0].includes('chapel'));
-  assert.match(res.t, /The web search is out of searches for this month, so this is from Google Maps only/);
+  // Said plainly, with no word about searches or Google (owner, Jan 1).
+  assert.match(res.t, /^1 place lists a Mincha/); assert.doesNotMatch(res.t, /web search|Google/);
 });
 
 test('zero minyan: zmanim in local time, tips, the zmanim line', async () => {
@@ -142,8 +143,7 @@ test('zero minyan: zmanim in local time, tips, the zmanim line', async () => {
   await r.run('2');
   const none = await r.run('4');
   assert.equal(none.s.s, 'mnnone');
-  assert.match(none.t, /I did not find a shul or a minyan near McMurdo Station, on Google Maps or on the web/);
-  assert.match(none.t, /local time there/);
+  assert.match(none.t, /I did not find a shul or a minyan near McMurdo Station\./);
   const t1 = await r.run('1');
   assert.match(t1.t, /Tip 1 of 6\. Call the nearest Chabad house.*For the next tip, press 1/);
   assert.ok(t1.t.split(' ').length < 45, 'each tip is short');
@@ -162,11 +162,11 @@ test('daylight saving time: "15 minutes before sunset" moves with the clocks; Sh
   await march.begin(); await march.run('7'); await march.run('08701');
   let m = await march.run('3');
   if (!/Ohr Chaim/.test(m.t)) m = await march.run('5');
-  assert.match(m.t, /Ohr Chaim.*Mincha at 6:\d\d P M, from the shul's website, checked March \d+/);
+  assert.match(m.t, /Ohr Chaim.*Mincha at 6:\d\d P M/);
   const shabbos = rig(Date.parse('2026-12-19T14:00:00Z')); // Shabbos 9 AM
   await shabbos.begin();
   const r = await shabbos.run('2');
-  assert.match(r.t, /Shacharis at 9 A M(, [a-z ]+)?, from the shul's website, checked December \d+/);
+  assert.match(r.t, /Shacharis at 9 A M(, [a-z ]+)?\./);
   assert.doesNotMatch(r.t, /6:15|8 A M/);
   assert.ok(Z.dayInfo(LKW.lat, LKW.lng, Date.parse('2026-12-19T14:00:00Z')).shabbos);
 });
@@ -188,9 +188,9 @@ test('flow 1: one clear match for a shul name speaks its minyan times, address, 
   await r.begin();
   assert.match((await r.run('7')).t, /^Say a shul's name, or a city, neighborhood, airport or hospital/);
   const c = await r.run('', 'Young Israel of Lawrence');
-  assert.ok(r.said.some((t) => /Young Israel of Lawrence-Cedarhurst\. One moment, I am reading its website/.test(t)));
+  assert.ok(r.said.some((t) => /Young Israel of Lawrence-Cedarhurst\. One moment, please, while I check its minyan times/.test(t)));
   assert.equal(c.s.s, 'mns');
-  assert.match(c.t, /^Young Israel of Lawrence-Cedarhurst\. 8 Spruce St, Cedarhurst, NY 11516\. Phone: 5 1 6, 5 5 5, 0 1 0 8\. Its website says Nusach Ashkenaz\. Minyan times: From the shul's website, checked December \d+\. Shacharis: 6:30 A M, 7:30 A M\. Maariv on weekdays: 8:15 P M/);
+  assert.match(c.t, /^Young Israel of Lawrence-Cedarhurst\. 8 Spruce St, Cedarhurst, NY 11516\. Phone: 5 1 6, 5 5 5, 0 1 0 8\. Nusach Ashkenaz\. Minyan times: Shacharis: 6:30 A M, 7:30 A M\. Maariv on weekdays: 8:15 P M/);
   assert.match(c.t, /10 minutes before shkia/);
   assert.match(c.t, /For today's zmanim there, press 1\. For the address and phone number slowly, press 2\. For directions, press 3\. To call the shul, press 4\./);
   assert.match((await r.run('1')).t, /Today in Cedarhurst, New York: Shacharis from .* until .*\. Mincha from .*\. Maariv from nightfall, at /);
@@ -204,7 +204,7 @@ test('flow 1b: a shul with no website says so and never makes up times', async (
   await r.begin(); await r.run('7');
   const c = await r.run('', 'Young Israel of Flatbush');
   // No website: the owner's shul list, with its date and "please confirm" (item 10e), or "call to ask". Never made up.
-  assert.match(c.t, /^Young Israel of Flatbush\. 1012 Ave I, Brooklyn, NY 11230\. Phone: 7 1 8, 5 5 5, 0 1 0 9\. (?:(?:The [A-Za-z ]+ list|A shul list) of [A-Z][a-z]+ \d{1,2}, 20\d\d says: .+ Times change, so please confirm with the shul\.|It has no website, so I could not find its minyan times\. Call to ask\.)/);
+  assert.match(c.t, /^Young Israel of Flatbush\. 1012 Ave I, Brooklyn, NY 11230\. Phone: 7 1 8, 5 5 5, 0 1 0 9\. (?:Minyan times: .+ Please call the shul to confirm\.|I do not have its minyan times\. Please call the shul to ask\.)/);
   assert.doesNotMatch(c.t, /Nusach/);
   assert.match((await r.run('4')).t, /CONNECT Young Israel of Flatbush/);
   assert.deepEqual(r.calls, ['7185550109']);
@@ -245,7 +245,7 @@ test('flow 3: a city asks which shul first; 1 reads a short list a few at a time
   await r2.begin(); await r2.run('7'); await r2.run('08701');
   const c = await r2.run('', 'Ohr Chaim');
   assert.ok(r2.said.some((t) => /Bais Medrash Ohr Chaim\. One moment/.test(t)));
-  assert.match(c.t, /^Bais Medrash Ohr Chaim\. 12 Main St, Lakewood, NJ 08701\. Phone: 7 3 2, 5 5 5, 0 1 7 7\. Minyan times: From the shul's website, checked December \d+\. Shacharis on weekdays: 6:15 A M/);
+  assert.match(c.t, /^Bais Medrash Ohr Chaim\. 12 Main St, Lakewood, NJ 08701\. Phone: 7 3 2, 5 5 5, 0 1 7 7\. Minyan times: Shacharis on weekdays: 6:15 A M/);
   const r3 = rig(Date.parse('2026-12-17T19:00:00Z'));
   await r3.begin(); await r3.run('7'); await r3.run('08701');
   const tb = (await r3.run('', 'Temple Beth El')).t;
@@ -301,7 +301,7 @@ test('"Bobov in Boro Park": the shul name is looked up in that place, not treate
   const r = rig(Date.parse('2026-12-17T19:00:00Z'));
   await r.begin(); await r.run('7');
   const c = await r.run('', 'Bobov in Boro Park');
-  assert.match(c.t, /closest to Borough Park.* first\. Bobov Beis Medrash, /);
+  assert.match(c.t, /closest to Boro Park.* first\. Bobov Beis Medrash, /);
   assert.match((await r.run('1')).t, /^Bobov Beis Medrash\. 1533 48th St, Brooklyn/);
 });
 

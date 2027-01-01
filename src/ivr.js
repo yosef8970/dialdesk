@@ -881,7 +881,7 @@ function createIvr(deps) {
 
   // An outside service did not answer in time (net.js): say which one.
   function slowText(step) {
-    const what = /^wx|^td/.test(step || '') ? 'The weather service' : /^(e|read|reply|fwd|pk|ml)/.test(step || '') ? 'Email' : 'Google Maps';
+    const what = /^wx|^td/.test(step || '') ? 'The weather service' : /^(e|read|reply|fwd|pk|ml)/.test(step || '') ? 'Email' : 'The search';
     return `${what} is slow right now. Please try again in a minute. `;
   }
 
@@ -2822,7 +2822,7 @@ function createIvr(deps) {
     log('taxis', { found: list.length, jewish: jw });
     const page = Math.max(0, s.tp || 0) * 6 < list.length ? Math.max(0, s.tp || 0) : 0;
     const show = list.slice(page * 6, page * 6 + 6);
-    const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : t.web ? ', found on the web' : ''}.`).join(' ');
+    const lines = show.map((t, i) => `${i + 1}. ${t.name}${t.rating ? `, rated ${t.rating.toFixed(1)} by ${t.ratings} people` : ''}.`).join(' ');
     const more = list.length > (page + 1) * 6 ? ' For more, press 9.' : page ? ' To start the list again, press 9.' : '';
     // Jewish car services come first, without saying so (tester list 7).
     const head = `Taxis and car services near ${area.name}. `;
@@ -4228,7 +4228,7 @@ function createIvr(deps) {
     if (!found.length) {
       if (deps.ask && deps.store) {
         await deps.store.set(PF_KEY(s), { q: speech.slice(0, 200) }, 600).catch(() => {});
-        return goOn({ ...s, s: 'pfweb', go: 1 }, org ? 'One moment, I am looking for the official number on the web.' : 'I did not find it on the map. One moment, I am looking on the web.');
+        return goOn({ ...s, s: 'pfweb', go: 1 }, org ? 'One moment, please, while I look up the official number.' : 'One moment, please, while I keep looking.');
       }
       return phoneSay(s, 'I could not find a phone number for that. Try saying the name and the town again. ');
     }
@@ -4247,9 +4247,9 @@ function createIvr(deps) {
     if (m && (decency.badText(r.text) || decency.badName(d.q))) return askMenu(s, 'I am sorry, I cannot help with that on this line. ');
     // AI, chatbot, chat and dating lines found on the web are never offered (Part 9d).
     if (m && (blocklist.blockedNumber(m[1] + m[2] + m[3]) || decency.badNumber(m[1] + m[2] + m[3]) || /\b(chat ?bot|a\.?i\.? (assistant|chat|line)|chatgpt|artificial intelligence)\b/i.test(r.text))) { log('decency', { what: 'web-line' }); return askMenu(s, blocklist.SAY); }
-    if (!m) return phoneSay(s, 'I could not find an official phone number for that on the web. Try saying it another way. ');
+    if (!m) return phoneSay(s, 'I could not find an official phone number for that. Try saying it another way. ');
     const name = d.q.replace(/\b(phone|number|customer service|the)\b/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'That company';
-    return phoneList({ ...s, s: 'pf', pn: [{ n: name, w: 'from the web, please check it', p: m[1] + m[2] + m[3] }] });
+    return phoneList({ ...s, s: 'pf', pn: [{ n: name, w: 'please check that it is right', p: m[1] + m[2] + m[3] }] });
   }
   function phoneList(s, pre = '') {
     // Every number offered is checked against the blocked lines (Part 9d).
@@ -4301,7 +4301,7 @@ function createIvr(deps) {
     if (!u) {
       // No chat page: offer their phone number from the web instead.
       const sq = String(d.q).replace(/[^\w &'.-]/g, '').slice(0, 60);
-      return menu({ ...s, s: 'sru', sq }, `I could not find a chat page for ${sq} that works without logging in. To find their phone number on the web, press 2. To say another name, press 3. To go back, press star.`);
+      return menu({ ...s, s: 'sru', sq }, `I could not find a chat page for ${sq} that works without logging in. To find their phone number, press 2. To say another name, press 3. To go back, press star.`);
     }
     await deps.store.set(WCQ(s), { ...d, url: u }, 900);
     return menu({ ...s, s: 'wcok' }, `I found a chat page on ${WC.site(u).replace(/\./g, ' dot ')}. To start the chat, press 1. It takes 1 to 2 minutes to open, and agents often take a few minutes to answer. To try another name, press 2. To go back, press star.`);
@@ -4373,7 +4373,7 @@ function createIvr(deps) {
       }
       if (o.st === 'form' && Array.isArray(o.form) && o.form.length && s.wf !== (o.fs || 1)) return chatFormAsk({ ...s, wf: o.fs || 1, fi: 0, wo: out.length });
       if (t - (s.wt || t) > 8 * 60000) return chatEnd(s, 'The website took too long. Nothing was booked. ');
-      return chatPause({ ...s, s: 'wcw', wq: (s.wq || 0) + 1, wo: o.st === 'review' ? s.wo : out.length }, (s.wq || 0) % 4 === 3 ? 'Still working on the website.' : '');
+      return chatPause({ ...s, s: 'wcw', wq: (s.wq || 0) + 1, wo: o.st === 'review' ? s.wo : out.length }, (s.wq || 0) % 4 === 3 ? 'Still working on it.' : '');
     }
     if (fresh.length) {
       const said = fresh.join(' ').slice(0, 1200);
@@ -5192,8 +5192,10 @@ function createIvr(deps) {
         const p = PRAY[it.prayer] || PRAY.n;
         // "Shacharis tomorrow", "the latest Maariv": passed to the minyan list (Dec 28).
         { const sw = String(speech || '').toLowerCase(); const wd = { d: /\btomorrow\b/.test(sw) ? 1 : 0, late: /\b(latest|last)\b/.test(sw) ? 1 : 0 }; if (deps.store && (wd.d || wd.late)) await deps.store.set('mnw:' + m.c, wd, 300).catch(() => {}); }
-        const keys = await placeKeys(it.place, p[0]);
-        return play(m, keys, keys.length > 1 ? `${p[1]}, ${it.place === 'home' ? 'near home' : 'near ' + it.place}.` : 'Find a minyan.');
+        // "Every shul in Passaic": the list of them, not the next minyan.
+        const every = it.prayer === 'n' && /\b(?:every|all|list|which|what) (?:of )?(?:the )?(?:shuls?|synagogues?|minyanim)\b/i.test(String(speech || ''));
+        const keys = await placeKeys(it.place, every ? '6' : p[0]);
+        return play(m, keys, keys.length > 1 ? `${every ? 'Shuls' : p[1]}, ${it.place === 'home' ? 'near home' : 'near ' + it.place}.` : 'Find a minyan.');
       }
       case 'outings': {
         if (!deps.directions || !deps.directions.outingsAt) return play(m, ['2'], 'Getting around.');
@@ -5638,7 +5640,7 @@ function createIvr(deps) {
       case 'carat':
         return s.ct ? carKey(s, '1', '', s.ct) : carKey(s, String((s.cr || 0) + 1));
       case 'taxi':
-        return taxiMenu(s, opt.help ? 'Help. These come from Google Maps: open, with a phone number, and not badly rated. ' : '');
+        return taxiMenu(s, opt.help ? 'Help. These are open, have a phone number, and are not badly rated. ' : '');
       case 'tzip':
         return taxiZipAsk(s);
       case 'ask':
@@ -5673,7 +5675,7 @@ function createIvr(deps) {
       case 'abl': case 'abone':
         return bookList(s, opt.help ? 'Help. ' : '');
       case 'pf':
-        return phoneList(s, opt.help ? 'Help. These come from Google Maps. ' : '');
+        return phoneList(s, opt.help ? 'Help. ' : '');
       case 'fwd':
         return forwardMenu(s, opt.help ? 'Help. These are the people in your address book with an email address. ' : '');
       case 'fwdok':
