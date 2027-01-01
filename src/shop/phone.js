@@ -101,6 +101,10 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     if (/\b(?:my list|on the list|what(?:'s| is) on)\b/.test(t)) return listPage({ ...base(s), s: 'shl' }, ctx, 0);
     if (/\b(?:my orders?|order status|where is my order)\b/.test(t)) return orderStatus(s, ctx);
     if (/\b(?:assistant|help me shop)\b/.test(t)) return assistantStart(s, ctx);
+    // Is it a thing to buy, and which words are it (owner, Jan 1).
+    const w0 = prefOf(said).pref ? null : whatItem(s, ctx, said);
+    if (w0 && w0.page) return w0.page;
+    if (w0 && w0.item) said = w0.item;
     const pf = prefOf(said);
     if (pf.pref && s.pn && (!pf.rest || pf.rest.length < 3)) return choicesStart({ ...s, pf: pf.pref }, ctx);
     const p = parseSpoken((pf.pref && pf.rest ? pf.rest : said).replace(/^(?:(?:what(?:'s| is) )?the )?(?:best |cheapest )?price (?:of |for )?|^how much (?:is|are|does|do) (?:a |an |the )?|\s+cost$/gi, ''));
@@ -111,11 +115,21 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     const w = { ...base(s), s: 'shpl', pn: p.name.slice(0, 50), pb: p.brand ? p.brand.slice(0, 30) : undefined, pz: p.size ? p.size.slice(0, 30) : undefined, pf: pf.pref || undefined };
     return checking(s, ctx, w, full, p.name);
   }
+  // { page } to ask, { item } the words that are the item, or null.
+  function whatItem(s, ctx, said) {
+    if (!ctx.checkSaid) return null;
+    let r = null;
+    try { r = require('../whatitem').settle(said, { do: 'shop', item: said }); } catch { r = null; }
+    if (!r) return null;
+    if (r.do === 'check') return { page: ctx.checkSaid({ ...base(s), s: 'sh' }, said, r) };
+    if (r.do === 'ideas') return ctx.askAbout ? { page: ctx.askAbout(s, said) } : null;
+    return r.do === 'shop' && r.item ? { item: r.item } : null;
+  }
   // Not sure of the item: the words are said back, and star right then
   // fixes them (src/fixword.js); else "One moment" as always.
   function checking(s, ctx, w, full, item) {
     const text = `One moment, I am checking prices for ${full}.`;
-    if (ctx.starFixes && s.c && !products.known(item) && !products.known(full)) { log('shop-unsure', {}); return T.response(ctx.starFixes(w, `I am checking prices for ${full}.`), T.redirect(ctx.url(w))); }
+    if (ctx.starFixes && s.c && !products.known(item) && !products.known(full) && !require('../whatitem').known(item)) { log('shop-unsure', {}); return T.response(ctx.starFixes(w, `I am checking prices for ${full}.`), T.redirect(ctx.url(w))); }
     return T.response(ctx.speak(w, text), T.redirect(ctx.url(w)));
   }
   // Questions about a product or its company (owner, Jan 1, src/products.js):
@@ -978,10 +992,11 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // "The best price for paper towels": that item's cheapest stores, not the
   // whole list. The item goes on the list (or is found there) so it can be
   // ordered or changed right after.
-  async function priceSaid(s, ctx, text) {
+  async function priceSaid(s, ctx, text, yes = false) {
     if (!shop) return start(s, ctx);
     const info = await infoSaid(s, ctx, text);
     if (info) return info;
+    if (!yes) { const w0 = whatItem(s, ctx, text); if (w0 && w0.page) return w0.page; if (w0 && w0.item) text = w0.item; }
     if (isQuestion(text)) return start(s, ctx, QUESTION_SAY);
     const l = await shop.getList();
     let at = findItem(l.items, text);
@@ -993,7 +1008,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       if (!p.name || isFiller(p.name) || !shop.priceOne) return start(s, ctx, 'I did not catch the item. ');
       const full = label({ name: p.name, brand: p.brand, details: p.size });
       const w = { ...base(s), s: 'shpl', pn: p.name.slice(0, 50), pb: p.brand ? p.brand.slice(0, 30) : undefined, pz: p.size ? p.size.slice(0, 30) : undefined };
-      return checking(s, ctx, w, full, p.name);
+      return yes ? T.response(ctx.speak(w, `One moment, I am checking prices for ${full}.`), T.redirect(ctx.url(w))) : checking(s, ctx, w, full, p.name);
     }
     const paper = paperPrices([it.brand, it.name].filter(Boolean).join(' '));
     const alts = (await shop.itemAlternatives(it.id).catch(() => [])).slice(0, 3);

@@ -28,18 +28,13 @@ test('a hundred thousand made-up mishearings: none mended wrong', () => {
 });
 test('on a call: the word alone, "no", and star right after his words are said back', async () => calls(async (dial) => {
   let c = await dial(); let r;
-  r = await c.sayWords('how much are members');
-  assert.match(r.text, /If that is not what you meant, press star/);
-  r = await c.sayWords('pampers');
-  assert.match(r.text, /I changed members to pampers/); assert.match(r.text, /prices for pampers/);
-  c = await dial();
-  r = await c.sayWords('how much are members'); r = await c.press('*');
-  assert.match(r.text, /Which word is wrong/);
-  r = await c.sayWords('pampers'); assert.match(r.text, /prices for pampers/);
-  c = await dial();
-  r = await c.sayWords('how much are members'); r = await c.sayWords('no, challah');
-  assert.match(r.text, /Which word should be challah/);
-  r = await c.sayWords('members'); assert.match(r.text, /prices for challah/);
+  // "Members" is not a thing to buy: asked first (owner, Jan 1, src/whatitem.js).
+  for (const say of ['pampers', 'no, pampers', 'not members, pampers', 'i said pampers']) {
+    c = await dial();
+    r = await c.sayWords('how much are members');
+    assert.match(r.text, /Is members something you want to buy\? Say yes, or press 1/);
+    r = await c.sayWords(say); assert.match(r.text, /prices for pampers\./, say);
+  }
   c = await dial();
   r = await c.sayWords('when is shkia in makewood', 0.3);
   assert.match(r.text, /I heard: when is shkia in makewood\. If that is not what you meant, press star/);

@@ -800,14 +800,21 @@ function createIvr(deps) {
     // "Did you say X?" (src/confirm.js): 1 goes on with X, 2 asks again and
     // X is never offered again on this call. Anything said is a new answer.
     if (s.s === 'hc') {
-      const back = { ...s, s: s.ho, d: s.hd, hv: undefined, ho: undefined, hd: undefined };
+      const back = { ...s, s: s.ho, d: s.hd, hv: undefined, ho: undefined, hd: undefined, hvi: undefined };
       const kind = confirmLib.kindOf(back) || 'it';
       // "Yes" or "no" said aloud works like 1 or 2.
+      if (speech && !digits) {
+        const W = require('./whatitem'), a = W.reply(speech);
+        if (a === 'yes') { digits = '1'; speech = ''; } else if (a === 'no') { digits = '2'; speech = ''; }
+        else if (a.changed) { speech = a.say; if (s.hvi && shopPhone && shopPhone.priceSaid && (W.listed(a.say) || W.known(a.say) === 'all') && intent.rules(a.say).do !== 'minyan') return shopPhone.priceSaid({ ...mainOf(back), hm: undefined }, ctx, a.say, true); return sayHeard({ ...mainOf(back), hm: undefined }, speech, ''); }
+      }
       if (speech && !digits) {
         const yn = speech.toLowerCase().replace(/[^a-z ]/g, '').trim();
         if (/^(yes|yeah|yep|yup|correct|right|thats right|that is right|yes please|sure|exactly)$/.test(yn)) { digits = '1'; speech = ''; }
         else if (/^(no|nope|wrong|not right|thats wrong|no thats wrong|incorrect)$/.test(yn)) { digits = '2'; speech = ''; }
       }
+      // Yes, it is something to buy: its price.
+      if (digits === '1' && s.hv && s.hvi && shopPhone && shopPhone.priceSaid) return shopPhone.priceSaid({ ...mainOf(back), hm: undefined }, ctx, s.hv, true);
       if (digits === '1' && s.hv) { heardNote = s.hv; return route({ ...back, hm: undefined }, '', s.hv, String(req.From || ''), String(req.To || '')); }
       if (digits === '2') { preNote = confirmLib.afterNo(s.hv || '', kind); shortRetry = true; return render({ ...back, hn: confirmLib.remember(s.hv, s.hn), hm: (s.hm || 0) + 1 }); }
       if (speech) s = back;
@@ -1296,7 +1303,7 @@ function createIvr(deps) {
     }
     return fallback ? fallback(s) : render({ ...s, s: 'main' });
   }
-  const ctx = { menu, speak, starFixes: deps.store ? (st, t) => starFixes(st, t) : null, askAbout: deps.ask && deps.store ? (s, said) => askHeard({ ...s, s: 'asksay' }, said, '') : null, goodbye, act: (s, k) => act(s, k), back: (s) => backOne(s), shop: (s) => shopMenu(s), packages: deps.gmail ? (s) => goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.') : null, connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
+  const ctx = { menu, speak, starFixes: deps.store ? (st, t) => starFixes(st, t) : null, checkSaid: (st, heard, r) => checkSaid(st, heard, r), askAbout: deps.ask && deps.store ? (s, said) => askHeard({ ...s, s: 'asksay' }, said, '') : null, goodbye, act: (s, k) => act(s, k), back: (s) => backOne(s), shop: (s) => shopMenu(s), packages: deps.gmail ? (s) => goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.') : null, connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
 
   // ---------- things that can only be done online ----------
   // A service that needs a card or more money on its account: say so
@@ -4712,7 +4719,7 @@ function createIvr(deps) {
     // The owner's v3 master pack after his own names (P2).
     return { ...START_OPTS(), hints: hintsOf(SAY_HINTS, names, (require('./speech-hints').master || []).slice(0, 120)) };
   }
-  const SAY_HINTS = 'gemach, Chaverim, locked out, flat tire, shiur line, Gourmet Glatt, Kedem, Hatzolah, Shomrim, shkia, when is shkia, sunset, zmanim, Mincha, Shacharis, Maariv, minyan, shul, daven, davening, vasikin, shtiebel, Bais Medrash, the fast, when is the fast over, taanis, weather, weather tomorrow, weather in Lakewood, live agent, customer service, car service, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat';
+  const SAY_HINTS = 'Shacharis, Mincha, Maariv, minyan, I want a minyan, minyan for Shacharis, gemach, Chaverim, locked out, flat tire, shiur line, Gourmet Glatt, Kedem, Hatzolah, Shomrim, shkia, when is shkia, sunset, zmanim, shul, daven, davening, vasikin, shtiebel, Bais Medrash, the fast, when is the fast over, taanis, weather, live agent, customer service, car service, call, package, email, shopping, shopping list, paper towels, best price, taxi, directions, flights, stocks, trips, letter, fax, chat';
   // The assistant (main menu 8): ask anything, or say what to do.
   const VAGUE_WORDS = new Set('the a an it its that this these those thing things stuff something anything one ones um umm uh uhh er hmm what whats about can could would you do does did for me i im i\'m my mine need want wanna help with please yes yeah no ok okay like last time before from guy usual account talk to and or so just well again same also then now today tomorrow tonight there here some any more other another way how know mean think get got go going be is are was were of on in at'.split(' '));
   const VERB_ASK = { buy: 'What would you like to buy?', order: 'What would you like to order?', shop: 'What would you like to buy?', call: 'Who would you like to call?', phone: 'Who would you like to call?', dial: 'Who would you like to call?', pay: 'Who would you like to pay?', send: 'What would you like to send?', write: 'What would you like to write?', email: '', book: 'What would you like to book?', find: 'What would you like to find?', check: 'What would you like me to check?', read: 'What would you like me to read?' };
@@ -4723,6 +4730,13 @@ function createIvr(deps) {
     if (rest.length === 1 && VERB_ASK[rest[0]]) return `${VERB_ASK[rest[0]]} Say it in a few words. `;
     if (!rest.length) return 'Sorry, what would you like? Say it in a few words, like my emails, the weather, or Mincha near home. Or press 0 to hear the menu. ';
     return '';
+  }
+  // "I heard: million shock rest. Did you mean a minyan?" Yes goes on; a no
+  // or new words are heard again. r is from src/whatitem.js.
+  function checkSaid(s, heard, r) {
+    log('say', { do: r.name ? 'check-topic' : 'check-item' });
+    if (r.name) s = { ...mainOf(s), hm: s.hm };
+    return menu({ ...s, s: 'hc', ho: s.s, hd: s.d, d: undefined, hv: (r.say || r.item).slice(0, 80), hvi: r.say ? undefined : 1 }, require('./whatitem').question(r, heard), { input: 'dtmf speech', hints: 'yes,no,yeah,Shacharis,Mincha,Maariv,minyan,right,wrong', speechTimeout: 2 });
   }
   async function sayWhat(s, pre = '', short = false) {
     const names = await myNames().catch(() => []);
@@ -4922,6 +4936,14 @@ function createIvr(deps) {
     let quick = intent.rules(speech);
     // "Maariv at Lakeview Place" is a shul on the list, not places nearby (owner, Jan 1).
     try { const sh = require('./shulfind').instead(speech, quick); if (sh) quick = { ...sh, sure: true }; } catch { /* as the rules said */ }
+    // What he wants to buy, and whether it is a thing to buy at all (owner,
+    // Jan 1, src/whatitem.js). Not sure: asked, never just shopped for.
+    try {
+      const w = mixParts(speech) || vagueAsk(speech) ? null : require('./whatitem').settle(speech, quick);
+      if (w && w.do === 'check') return checkSaid({ ...m, s: 'main' }, speech, w);
+      if (w && w.do === 'ideas') quick = { do: 'ask', q: speech, sure: true };
+      else if (w) quick = w;
+    } catch { /* as the rules said */ }
     const vague = QUICK_SAY.has(quick.do) || quick.sure ? '' : vagueAsk(speech);
     if (vague) { log('say', { do: 'unclear' }); return sayWhat(s, vague, true); }
     // One word that is not a menu word ("blue"): asked for a few more words.
