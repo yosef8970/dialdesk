@@ -1220,6 +1220,12 @@ async function understand(speech, opts = {}) {
 const ANY_SHUL = /^(?:(?:find|get|show|give|tell|list|read)?\s*(?:me|us)?\s*(?:(?:a |the )?(?:full )?list of)?\s*)(every|all(?: of)?(?: the)?|each|any|a|an|another|some|the (?:nearest|closest|next)|nearest|closest|local|nearby)?(?: (?:orthodox|heimish|chasidish|litvish|sephardic|other|nearest|closest|local|nearby))*\s*(?:shuls?|shul'?n|shtiebels?|shtiblach|synagogues?|minyan|minyanim|bais medrash|beis medrash)(?: (?:in|near|by|around|at|closest to|nearest to) (.+))?$/i;
 function rules(speech) {
   const r = rulesBase(speech);
+  // A davening question read as a whole (src/davenask.js): the rules keep
+  // what they said about times of day (zmanim), calls and everything else.
+  if (r && (r.do === 'minyan' || r.do === 'nearby' || r.do === 'find' || r.do === 'shop' || r.do === 'bill' || r.do === 'packages' || r.do === 'directions' || r.do === 'email' || (r.do === 'ask' && r.guess))) {
+    let d = null; try { d = require('./davenask').read(speech); } catch { d = null; }
+    if (d) { const keep = r.do === 'minyan' ? r : {}; const { shul, ...rest } = keep; return { ...rest, do: 'minyan', prayer: d.prayer, place: d.place }; }
+  }
   if (!r || r.do !== 'minyan' || !r.shul) return r;
   const m = ANY_SHUL.exec(String(r.shul).trim());
   if (!m || (m[2] && !require('./localask').place(m[2]) && !/^(?:me|us|here|home)$/i.test(m[2]))) return r;

@@ -5193,7 +5193,7 @@ function createIvr(deps) {
         // "Shacharis tomorrow", "the latest Maariv": passed to the minyan list (Dec 28).
         { const sw = String(speech || '').toLowerCase(); const wd = { d: /\btomorrow\b/.test(sw) ? 1 : 0, late: /\b(latest|last)\b/.test(sw) ? 1 : 0 }; if (deps.store && (wd.d || wd.late)) await deps.store.set('mnw:' + m.c, wd, 300).catch(() => {}); }
         // "Every shul in Passaic": the list of them, not the next minyan.
-        const every = it.prayer === 'n' && /\b(?:every|all|list|which|what) (?:of )?(?:the )?(?:shuls?|synagogues?|minyanim)\b/i.test(String(speech || ''));
+        const every = it.prayer === 'n' && (require('./davenask').read(speech) || {}).list;
         const keys = await placeKeys(it.place, every ? '6' : p[0]);
         return play(m, keys, keys.length > 1 ? `${every ? 'Shuls' : p[1]}, ${it.place === 'home' ? 'near home' : 'near ' + it.place}.` : 'Find a minyan.');
       }

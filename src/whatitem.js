@@ -95,7 +95,8 @@ function known(item) {
   const end = isGood(t) || isGood(w[w.length - 1]) || (w.length > 1 && isGood(w.slice(-2).join(' ')));
   if (w.length === 1 && !end && !listed(t) && !products.isBrand(t)) return '';
   if (products.known(t) || end || (w.length > 1 && /^(?:for|with)$/.test(w[1]) && good(w[0]))) return w.every((x) => numbered.test(x) || good(x)) ? 'all' : 'some';
-  return /\b(?:for|with)\b/.test(t) && known(t.split(/ (?:for|with) /)[0]) ? 'some' : '';
+  const head = t.split(/ (?:for|with) /)[0];
+  return head.length < t.length && known(head) ? 'some' : '';
 }
 const endGood = (t) => { const w = norm(t).split(' '); return isGood(w[w.length - 1]) || /^(?:mix|snack|snacks|chips|crackers|sauce|seasoning)$/.test(w[w.length - 1]); };
 // On the lists by its whole name.
@@ -167,6 +168,8 @@ function settle(said, it) {
   if (!was && !OTHER.test(it.do)) return null;
   if (it.do === 'minyan') {
     if (/\b(?:filet|fillet|fillay)\b/.test(t)) return { do: 'shop', item: 'filet mignon', sure: true };
+    // The whole sentence is understood: nothing was misheard.
+    if (require('./davenask').read(said)) return null;
     // "I want a shul": any shul near home, not one named "I want a".
     if (it.shul && /^(?:i|we)\b.*\b(?:a|an|any|want|need)$/.test(norm(it.shul))) return { do: 'minyan', prayer: it.prayer || 'n', place: 'home', sure: true };
     // "A minion shock race": the prayer heard wrong after it.
