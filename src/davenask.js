@@ -36,7 +36,7 @@ function read(speech) {
   let t = ` ${String(speech || '').toLowerCase().replace(/[’`]/g, "'").replace(/([ap])\.\s?m\b\.?/g, '$1m').replace(/[^a-z0-9':]/g, ' ')} `.replace(/\s+/g, ' ');
   if (t.length > 160 || /\d{3}/.test(t.replace(/\b\d{1,2} ?[0-5]\d\b/g, ' '))) return null;
   t = ` ${twice(t.trim().split(' ')).join(' ')} `;
-  t = t.replace(FILL, ' ').replace(/\s+/g, ' ');
+  for (let i = 0; i < 2; i++) t = t.replace(FILL, ' ').replace(/\s+/g, ' ');
   const found = new Set();
   for (const [p, re] of SAID) t = t.replace(re, () => { found.add(p); return 'PRAYER'; });
   if (found.size > 1) return null;

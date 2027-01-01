@@ -997,6 +997,8 @@ function createMinyanPhone(deps = {}) {
     return one({ ...s, s: 'mnr', mi: 0 }, ctx, r, noAt + head);
   }
 
+  // Half a year old or more, or with no date: said as maybe changed.
+  const oldTime = (x, nowMs) => x.kind === 'list' && !(nowMs - Date.parse(x.ldate || '') < 182 * 864e5);
   function sayItem(it, i, total, s, tz, nowMs) {
     const blob = `${it.name} ${it.kind}`;
     const kind = /chabad|lubavitch/i.test(blob) ? 'a Chabad house' : /group/i.test(it.kind) ? 'a minyan group' : /chapel|chaplain/i.test(blob) && !/synag|shul/i.test(blob) ? 'a chapel' : '';
@@ -1010,7 +1012,7 @@ function createMinyanPhone(deps = {}) {
       const rel = it.next.rel ? ` That is ${Math.abs(it.next.rel.min)} minutes ${it.next.rel.min < 0 ? 'before' : 'after'} ${it.next.rel.z === 'neitz' ? 'sunrise' : 'shkia'}.` : '';
       const days = it.next.days ? (DAY_SAY[it.next.days] ? ` Listed ${DAY_SAY[it.next.days]}.` : '') : ' It does not say which days.';
       const others = it.later.map((w) => Z.sayClock(w, tz));
-      line += ` ${PRAYER[it.next.p]} at ${Z.sayClock(it.next.when, tz)}${soon}.${rel}${days}${others.length ? ' Also at ' + others.join(', ') + '.' : ''}`;
+      line += ` ${PRAYER[it.next.p]} at ${Z.sayClock(it.next.when, tz)}${soon}.${oldTime(it.next, nowMs) ? ' This time may have changed.' : ''}${rel}${days}${others.length ? ' Also at ' + others.join(', ') + '.' : ''}`;
     } else if (s.mp !== 'x' && it.has) line += ` The ${s.mp === 'n' ? 'minyan' : PRAYER[s.mp]} times I have are over for today, or for other days. For all its times, press 6.`;
     else if (it.times.length) line += ' For its minyan times, press 6.';
     else line += ' I do not have its minyan times.';
