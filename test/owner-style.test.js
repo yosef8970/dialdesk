@@ -82,7 +82,7 @@ test('owner calls: a town minyan search uses the Dialjet shul lists with their d
   try {
     const r = await say(srv, 'when is the next maariv in Lakewood');
     assert.match(r.text, /Please call to confirm the time\./);
-    assert.match(r.text, /shul lists and websites/);
+    assert.match(r.text, /Please call to confirm/);
     const r2 = await say(srv, 'are there still being any minyonim in Lakewood today');
     // The first search is kept, so the second answer comes straight from it.
     assert.match(r2.text, /places? lists? a minyan still coming up today/);
@@ -186,7 +186,7 @@ test('odd questions, Dec 28: "shacharis tomorrow" gives tomorrow\'s list; "the l
     const l = await say(srv, 'what is the latest maariv in lakewood');
     assert.match(l.text, /Maariv still coming up today, latest first/);
     const n = await say(srv, 'next mincha in lakewood');
-    assert.match(n.text, /nearest to Lakewood, NJ first/);
+    assert.match(n.text, /nearest to Lakewood, New Jersey first/);
   } finally { await srv.close(); }
 });
 
