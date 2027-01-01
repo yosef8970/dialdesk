@@ -11,7 +11,9 @@
 const T = require('../twiml');
 const { money, storeName, STORES, blocked } = require('./plan');
 const { REFUSAL } = require('./ai');
-const { label, sizesFor } = require('./shop');
+const { label, sizesFor, topSizes } = require('./shop');
+const products = require('../products');
+const recalls = require('../recalls');
 const { fixItem, matchBrand, matchSize } = require('./spell');
 const { priceWords, mixedSizes } = require('./units');
 
@@ -92,6 +94,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   async function shopSaid(s, ctx, said) {
     const t = String(said || '').toLowerCase().replace(/[.!?]/g, '').trim();
     if (isFiller(t)) return start(s, ctx, 'I did not catch the item. ');
+    const info = await infoSaid(s, ctx, said);
+    if (info) return info;
     if (/^(?:please )?(?:add|put|buy)\b/.test(t)) return addSaid(s, ctx, said);
     if (/^(?:please )?(?:remove|delete|take off|take)\b/.test(t)) return removeSaid(s, ctx, said.replace(/^(?:please )?(?:remove|delete|take off|take)\s+/i, '').replace(/\s+(?:from|off) (?:my |the )?list$/i, ''));
     if (/\b(?:my list|on the list|what(?:'s| is) on)\b/.test(t)) return listPage({ ...base(s), s: 'shl' }, ctx, 0);
@@ -105,7 +109,73 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     // and size said ride along, so the price is for that one.
     const full = label({ name: p.name, brand: p.brand, details: p.size });
     const w = { ...base(s), s: 'shpl', pn: p.name.slice(0, 50), pb: p.brand ? p.brand.slice(0, 30) : undefined, pz: p.size ? p.size.slice(0, 30) : undefined, pf: pf.pref || undefined };
-    return T.response(ctx.speak(w, `One moment, I am checking prices for ${full}.`), T.redirect(ctx.url(w)));
+    return checking(s, ctx, w, full, p.name);
+  }
+  // Not sure of the item: the words are said back, and star right then
+  // fixes them (src/fixword.js); else "One moment" as always.
+  function checking(s, ctx, w, full, item) {
+    const text = `One moment, I am checking prices for ${full}.`;
+    if (ctx.starFixes && s.c && !products.known(item) && !products.known(full)) { log('shop-unsure', {}); return T.response(ctx.starFixes(w, `I am checking prices for ${full}.`), T.redirect(ctx.url(w))); }
+    return T.response(ctx.speak(w, text), T.redirect(ctx.url(w)));
+  }
+  // Questions about a product or its company (owner, Jan 1, src/products.js):
+  // sizes, who makes it, since when, the most popular, two side by side.
+  // null when it is not such a question.
+  async function infoSaid(s, ctx, said) {
+    const rc = recalls.latest(said) ? '-' : recalls.read(said);
+    if (rc) { const w = { ...base(s), s: 'shpq', rcl: rc.slice(0, 50) }; return T.response(ctx.speak(w, `${rc === '-' ? 'Recalls.' : `Recalls for ${rc}.`} One moment.`), T.redirect(ctx.url(w))); }
+    const q = products.read(said);
+    if (!q) return null;
+    const live = shop && shop.priceChoices && (q.ask === 'sizes' || q.ask === 'pop' || q.ask === 'compare');
+    if (live) {
+      const w = { ...base(s), s: 'shpq', pq: String(said).slice(0, 120) };
+      return T.response(ctx.speak(w, `${q.ask === 'compare' ? `Comparing ${wordsOf(q.a)} and ${wordsOf(q.b)}.` : q.ask === 'pop' ? `The most popular ${q.said}.` : `Sizes of ${q.said}.`} One moment.`), T.redirect(ctx.url(w)));
+    }
+    const f = products.facts(q);
+    // Not on file: the assistant looks it up (it says so itself).
+    if (!f) return ctx.askAbout && q.brand && !/^ask/.test(s.s || '') ? ctx.askAbout(s, said) : null;
+    return infoAnswer(s, ctx, q, f);
+  }
+  const wordsOf = (x) => [x.brand && x.brand.name, x.item].filter(Boolean).join(' ');
+  const INFO_KEYS = 'To hear prices, press 1. Or say another item or question. To go back, press star.';
+  function infoAnswer(s, ctx, q, text) {
+    const pn = (q.item || (q.brand && q.brand.name) || q.said || '').slice(0, 50);
+    log('shop-info', { ask: q.ask, known: !!text });
+    return ctx.menu({ ...base(s), s: 'shpi', pn: pn || undefined, pb: q.brand && q.item ? q.brand.name.slice(0, 30) : undefined }, `${text || 'I could not find that right now.'} ${INFO_KEYS}`, SAY);
+  }
+  const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((res) => setTimeout(() => res(null), ms))]);
+  const look = (x, pref) => within(shop.priceChoices((x.item || x.brand.name).slice(0, 50), x.brand && x.item ? { brand: x.brand.name.slice(0, 30) } : {}, pref), 6800);
+  const own = (x, c) => !x.brand || products.key(`${c.b} ${c.t}`).includes(products.key(x.brand.name));
+  async function infoRun(s, ctx) {
+    if (s.rcl) { const item = s.rcl === '-' ? '' : s.rcl; const r = await recalls.find(item, { ms: 6500 }).catch(() => null); log('shop-recall', { found: r ? r.list.length : -1 }); return ctx.menu({ ...base(s), s: 'shpi', pn: item || undefined }, `${recalls.say(item, r)} ${item ? INFO_KEYS : 'Or say an item. To go back, press star.'}`, SAY); }
+    const q = products.read(s.pq || '');
+    if (!q) return start(s, ctx);
+    const offer = (c) => { const o = c.offers[0]; return `${priceWords(o, money, mixedSizes(c.offers))} at ${storeName(o.r)}`; };
+    const stars = (c) => (c.s && c.n ? `, ${c.s} stars from ${c.n} reviews` : '');
+    if (q.ask === 'sizes') {
+      const r = await look(q, '');
+      const titles = ((r && r.choices) || []).filter((c) => own(q, c)).flatMap((c) => c.offers.map((o) => o.t || c.t));
+      const sizes = topSizes(titles, 6);
+      const numbered = [...new Set(titles.flatMap((t) => [...String(t).matchAll(/\bsize (newborn|n|\d{1,2})\b/gi)].map((m) => m[1].toLowerCase().replace(/^n$/, 'newborn'))))].sort((a, b) => (a === 'newborn' ? -1 : Number(a)) - (b === 'newborn' ? -1 : Number(b)));
+      const off = products.facts(q);
+      const live = `${numbered.length > 1 ? `At your stores I see size ${products.and(numbered)}. ` : ''}${sizes.length ? `${numbered.length > 1 ? 'The packs are' : 'At your stores I see'} ${products.and(sizes.map(products.sizeSay))}.` : ''}`.trim();
+      return infoAnswer(s, ctx, q, live || off || `I could not find the sizes of ${q.said} right now.`);
+    }
+    if (q.ask === 'pop') {
+      const r = await look(q, 'pop');
+      const seen = new Set(); const top = [];
+      for (const c of (r && r.choices) || []) { const b = (c.b || shortTitle(c.t).split(' ').slice(0, 2).join(' ')); if (!c.n || seen.has(products.key(b))) continue; seen.add(products.key(b)); top.push({ b, c }); if (top.length === 3) break; }
+      return infoAnswer(s, ctx, q, top.length ? `At your stores, the ${q.said} with the most reviews: ${top.map(({ b, c }, i) => `${['first', 'second', 'third'][i]}, ${b}, ${c.n} reviews${c.s ? `, ${c.s} stars` : ''}, ${offer(c)}`).join('. ')}.` : `I could not find which ${q.said} people buy most right now.`);
+    }
+    const [x, y] = await Promise.all([look(q.a, 'pop'), look(q.b, 'pop')]);
+    const a = ((x && x.choices) || []).find((c) => own(q.a, c)), b = ((y && y.choices) || []).find((c) => own(q.b, c));
+    const line = (w, c) => (c ? `${products.say(wordsOf(w))}: ${shortTitle(c.t)}, ${offer(c)}${stars(c)}.` : `I did not find ${products.say(wordsOf(w))} at your stores.`);
+    // "Cheaper" only for the same size; else the sizes are said instead.
+    const za = a && topSizes([a.t], 1)[0], zb = b && topSizes([b.t], 1)[0];
+    const pa = a && a.offers[0].p, pb = b && b.offers[0].p;
+    const end = a && b ? (za && za === zb ? (pa === pb ? ' They cost the same.' : ` For the same size, ${products.sizeSay(za)}, ${products.say(wordsOf(pa < pb ? q.a : q.b))} costs less.`) : ` The sizes are not the same${za && zb ? `: ${products.sizeSay(za)} and ${products.sizeSay(zb)}` : ''}, so check the size too.`) : '';
+    const f = [q.a, q.b].map((w) => w.brand && products.facts({ ask: 'who', brand: w.brand })).filter((t) => t && !/^I do not/.test(t) && (t.match(/belongs to (.+)\.$/) || [])[1] !== undefined).join(' ');
+    return infoAnswer(s, ctx, { ask: 'compare', item: q.a.item || '', brand: q.a.brand, said: wordsOf(q.a) }, `${line(q.a, a)} ${line(q.b, b)}${end}${f ? ` ${f}` : ''}`);
   }
   // A new order of the same item (same words): "One moment", then choices.
   function choicesStart(s, ctx) {
@@ -767,6 +837,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       }
       case 'shbw': return best({ ...s, s: 'shb' }, ctx);
       case 'shpl': return lookOne(s, ctx);
+      case 'shpq': return infoRun(s, ctx);
       case 'sha': {
         const yesNo = !k && said ? String(said).toLowerCase().replace(/[^a-z ]/g, '').trim() : '';
         if (k === '1' || /^(yes|yeah|yep|correct|right|thats right|add it|sure)( please)?$/.test(yesNo)) return doAdd({ ...s, s: 'shv' }, ctx, s.an, s.aq || 1, { brand: s.ab, size: s.az });
@@ -785,6 +856,12 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
         return askMany(s, ctx, (s.am || []).map((p) => ({ name: p.n, qty: p.q || 1, brand: p.b })), k ? 'That key is not an option. ' : 'I did not catch that. ');
       }
       case 'shpc': return choicesKey(s, ctx, k, said);
+      case 'shpi': {
+        if (k === '*') return start(s, ctx);
+        if (k === '1' && s.pn) { const w = { ...base(s), s: 'shpl', pn: s.pn, pb: s.pb }; return T.response(ctx.speak(w, 'One moment.'), T.redirect(ctx.url(w))); }
+        if (!k && said) return shopSaid(s, ctx, said);
+        return ctx.menu(s, `${k ? 'That key is not an option. ' : 'I did not catch that. '}${INFO_KEYS}`, SAY);
+      }
       case 'shpo': {
         if (k === '*') return start(s, ctx);
         if (k === '9' && !s.pu && s.pz) return choicesStart({ ...s, pb: undefined, pz: undefined }, ctx);
@@ -846,8 +923,10 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       case 'shbl': return lookBarcode(s, ctx);
       case 'shbc': return ctx.menu(s, BARCODE_ASK, { numDigits: 14, finishOnKey: '#', timeout: 15 });
       case 'shpc': return lookOne({ ...s, pb: undefined, pz: undefined }, ctx);
+      case 'shpi': return ctx.menu(s, INFO_KEYS, SAY);
       case 'shpo': if (s.pu) return lookBarcode(s, ctx); return lookOne(s, ctx);
       case 'shpl': return lookOne(s, ctx);
+      case 'shpq': return infoRun(s, ctx);
       case 'shs': return stores(s, ctx);
       case 'shi': return itemWalk(s, ctx, s.i || 0);
       case 'shl': return listPage(s, ctx, s.pg || 0);
@@ -901,6 +980,8 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
   // ordered or changed right after.
   async function priceSaid(s, ctx, text) {
     if (!shop) return start(s, ctx);
+    const info = await infoSaid(s, ctx, text);
+    if (info) return info;
     if (isQuestion(text)) return start(s, ctx, QUESTION_SAY);
     const l = await shop.getList();
     let at = findItem(l.items, text);
@@ -912,7 +993,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
       if (!p.name || isFiller(p.name) || !shop.priceOne) return start(s, ctx, 'I did not catch the item. ');
       const full = label({ name: p.name, brand: p.brand, details: p.size });
       const w = { ...base(s), s: 'shpl', pn: p.name.slice(0, 50), pb: p.brand ? p.brand.slice(0, 30) : undefined, pz: p.size ? p.size.slice(0, 30) : undefined };
-      return T.response(ctx.speak(w, `One moment, I am checking prices for ${full}.`), T.redirect(ctx.url(w)));
+      return checking(s, ctx, w, full, p.name);
     }
     const paper = paperPrices([it.brand, it.name].filter(Boolean).join(' '));
     const alts = (await shop.itemAlternatives(it.id).catch(() => [])).slice(0, 3);
@@ -956,7 +1037,7 @@ function createShopPhone({ shop, assistant, speech = true, directions = null, lo
     return ctx.menu({ ...base(s), s: 'shst' }, `${await balanceText()} ${SET_KEYS}`);
   }
 
-  return { zincBalance: safe(zincBalance), hasOrders: async () => ((await shop.orders().catch(() => [])) || []).length > 0, ordersHome: safe((s, ctx) => ordersMenu(s, ctx)), start: safe(start), key: safe(key), render: safe(render), addSaid: safe(addSaid), removeSaid: safe(removeSaid), priceSaid: safe(priceSaid), list: safe(list), orders: safe(orderStatus) };
+  return { zincBalance: safe(zincBalance), hasOrders: async () => ((await shop.orders().catch(() => [])) || []).length > 0, ordersHome: safe((s, ctx) => ordersMenu(s, ctx)), start: safe(start), key: safe(key), render: safe(render), addSaid: safe(addSaid), removeSaid: safe(removeSaid), infoSaid: safe(infoSaid), priceSaid: safe(priceSaid), list: safe(list), orders: safe(orderStatus) };
 }
 
 // At most 5 names in one sentence: "milk, eggs, bread, rice, water and 8 more".

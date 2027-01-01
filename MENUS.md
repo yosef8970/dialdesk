@@ -139,6 +139,17 @@ rated, then the lowest price). A number opens that product: 1 adds it to
 the list, 2 orders it now, 9 goes back to the choices. Holders, cases and
 other add-ons are left out unless asked for (`test/combined.test.js`).
 
+Questions work here, at the welcome and in the assistant: "what sizes does
+Pampers come in", "who makes Tide", "when did Heinz start", "which brand of
+ketchup is the most popular", "compare Heinz and Hunt's ketchup", "is there a
+recall on strollers". What is not on file goes to the assistant. Nothing here
+says a food is kosher (`test/fixword.test.js`).
+
+One wrong word is fixed by saying the right one ("Pampers", "no, Pampers",
+"not members, Pampers"). When it is not clear which word, it asks. When
+Dialjet is not sure of what it heard, it says it back with "If that is not
+what you meant, press star."; star asks which word is wrong.
+
 ### shop-new: Place a new order
 
 Path: 3 1

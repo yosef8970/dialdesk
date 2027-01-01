@@ -212,4 +212,4 @@ function twinSaid(text) { const m = /\b(new jersey|jersey|new york|york|england|
 const WRONG = /^(?:no )?(?:that(?:'?s| is| was) (?:wrong|not (?:right|what i (?:asked|said|meant|wanted)(?: for)?))|(?:the )?wrong answer|you got (?:it|that) wrong|you (?:heard|understood) (?:me|it|that) wrong|not what i (?:asked|said|wanted)(?: for)?|you did(?:n'?t| not) understand me)$/;
 function wrong(text) { return WRONG.test(String(text || '').toLowerCase().replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim()); }
 
-module.exports = { tidy, missing, join, greeting, follow, twin, twinSaid, wrong };
+module.exports = { tidy, missing, join, greeting, follow, twin, twinSaid, wrong, isTown };

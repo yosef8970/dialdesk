@@ -1215,4 +1215,4 @@ async function understand(speech, opts = {}) {
   return { do: 'ask', q: r.q };
 }
 
-module.exports = { heimishPlain, rules, understand, aiIntent, KINDS, shulName, mailQuestion };
+module.exports = { shopItemLike, heimishPlain, rules, understand, aiIntent, KINDS, shulName, mailQuestion };

@@ -114,4 +114,4 @@ order; anything not about shopping gets "I can only help with shopping." AI spen
 
 ## License
 
-The code is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later); see the LICENSE file. Dialjet uses @hebcal/core (GPL-2.0-or-later) to calculate zmanim. The license covers the code only: the Dialjet name and logo are not licensed to others.
+The code is free software under the GNU General Public License, version 3 or later (GPL-3.0-or-later); see the LICENSE file. Dialjet uses @hebcal/core (GPL-2.0-or-later) to calculate zmanim. Product names, kinds and sizes come from Open Food Facts, Open Beauty Facts and Open Products Facts (Open Database License, openfoodfacts.org); company facts from Wikidata (CC0); recalls are read live from the U.S. Consumer Product Safety Commission and the FDA. The license covers the code only: the Dialjet name and logo are not licensed to others.

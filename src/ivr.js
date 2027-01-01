@@ -101,7 +101,7 @@ function createIvr(deps) {
   // drawing does something (places a call, sends), and prompts that only
   // ask for a ZIP code, a name or an amount, are never kept.
   const backCtx = new AsyncLocalStorage();
-  const NO_BACK = /^(obs|obk|obg|obi|obz|obq|obd|obx|oby|obw|prepw|alload|balload|balask|balaskgo|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|wcw|wcs|wcfind|askrun|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
+  const NO_BACK = /^(obs|obk|obg|obi|obz|obq|obd|obx|oby|obw|prepw|alload|balload|balask|balaskgo|siw|siwk|balamt|balst|su|sdh|carat|carhow|lok|mlok|fwdok|rconf|payok|shc|shw|shpl|shpq|wcw|wcs|wcfind|askrun|uq|uqgo|fw|pklive|pkgload|taxiload|tdload|hdm|code|paused|pin|idx|wxzip|znzip|tzip|pfsay|tripat|pktype|payamt|abname|abaddr|abmail|abnum|caradd|carnum|agtadd|agtnum|mlsay|mlmore|reply|shv|shq|shy|sha|shx|tdsq|say|wc|wcsay|wcf|mnsay|mnkey|mnwhat|mnwc|asksay|askans|abkind)$/;
   // Screens where a spoken item or shul name is expected, and the section each is in.
   const OFF_TOPIC_FROM = { sh: 'shop', shpo: 'shop', mncity: 'minyan' };
   const SECTION_OF = { email: 'mail', mailfrom: 'mail', packages: 'mail', weather: 'today', today: 'today', markets: 'today', stock: 'today', zmanim: 'minyan', minyan: 'minyan', flights: 'go', car: 'go', directions: 'go', outings: 'go', balance: 'money', money: 'money', letter: 'mail', writemail: 'mail', alerts: 'mail', shop: 'shop', list: 'shop', unlist: 'shop', bestprice: 'shop', orders: 'shop' };
@@ -291,6 +291,7 @@ function createIvr(deps) {
   // The waiting sound (owner, R3, src/prep.js): a lookup started as a
   // second request saves its answer here; the call checks after each sound.
   let curCall = {};
+  let curConf = 0; // how sure the phone was of these words, 0 when not told
   const PREP_KEY = (k) => 'prep:' + k;
   async function prepRun(req) {
     const key = String(req.prep);
@@ -303,13 +304,60 @@ function createIvr(deps) {
     if (typeof x === 'string' && deps.store) await deps.store.set(PREP_KEY(key), { x }, 300).catch(() => {});
     return T.response();
   }
-  async function goOnWait(state, text) {
+  async function goOnWait(state, text, star = '') {
+    const say1 = (st) => (star ? starFixes(st, star) + (text ? speak(st, text) : '') : speak(st, withHeard(text)));
+    if (star && (!cfg.waitUrl || !deps.prep || !deps.store || !curCall.sid)) return T.response(say1(state), T.redirect(url(state)));
     if (!cfg.waitUrl || !deps.prep || !deps.store || !curCall.sid) return goOn(state, text);
     const key = require('crypto').randomBytes(8).toString('hex');
     const t = new URL(url(state)).searchParams.get('t');
     const sent = await deps.prep({ t, CallSid: curCall.sid, From: curCall.from, To: curCall.to, AccountSid: curCall.acct, prep: key }).catch(() => false);
-    if (!sent) return goOn(state, text);
-    return T.response(speak(state, withHeard(text)), `<Play>${T.esc(cfg.waitUrl)}</Play>`, T.redirect(url({ ...state, s: 'prepw', pv: state.s, pk: key, pw: 0, go: 1 })));
+    if (!sent) return star ? T.response(say1(state), T.redirect(url(state))) : goOn(state, text);
+    return T.response(say1(state), `<Play>${T.esc(cfg.waitUrl)}</Play>`, T.redirect(url({ ...state, s: 'prepw', pv: state.s, pk: key, pw: 0, go: 1 })));
+  }
+  // What was heard, said back; star right then means it was not that (owner, Jan 1).
+  const NOT_THAT = ' If that is not what you meant, press star.';
+  function starFixes(state, text) {
+    return T.gather(speak(state, withHeard(text) + NOT_THAT), { action: url({ ...state, s: 'uq', uq: state.s, go: undefined }), numDigits: 1, timeout: 2, quick: true, finishOnKey: '', actionOnEmptyResult: false, input: 'dtmf speech', speechTimeout: 2 });
+  }
+  const wordKind = (w) => {
+    const t = String(w).toLowerCase();
+    if (t.length < 3) return '';
+    if (/^(mincha|maariv|shacharis|shkia|netz|candle lighting)$/.test(t)) return 'daven';
+    if (/^(today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|shabbos)$/.test(t)) return 'day';
+    try { if (require('./clarify').isTown(t)) return 'town'; } catch { /* no list */ }
+    return intent.shopItemLike(t) || require('./products').isBrand(t) ? 'item' : '';
+  };
+  // A menu word on its own ("weather") is a request, not a correction.
+  const wordBusy = (w) => !/^(shop|bestprice|ask|call|find|nearby|directions)$/.test(intent.rules(w).do);
+  // The mended sentence, done as if he had said it that way.
+  async function fixedGo(s, r, last) {
+    log('say', { do: 'fix-word' });
+    await deps.store.set('said:' + s.c, { ...last, t: r.text }, 300).catch(() => {});
+    preNote = `I changed ${r.from} to ${r.to}. `;
+    const s1 = { ...s, ft: undefined, ff: undefined, fx: undefined };
+    return last.ask ? askHeard({ ...s1, s: 'asksay' }, r.text, '') : sayHeard(mainOf(s1), r.text, '');
+  }
+  const FW_SAY = { input: 'dtmf speech', timeout: 8, speechTimeout: 2 };
+  function fixAsk(s, r, last, pre = '') {
+    const was = `I heard: ${last.t}.`;
+    if (r.ask === 'what') return menu({ ...mainOf(s), s: 'fw', ff: r.from.slice(0, 40), fx: s.fx }, `${pre}Not ${r.from}. What is the right word? To go back, press star.`, FW_SAY);
+    if (r.ask === 'which') return menu({ ...mainOf(s), s: 'fw', ft: r.to.slice(0, 40), fx: s.fx }, `${pre}${was} Which word should be ${r.to}? To go back, press star.`, FW_SAY);
+    return menu({ ...mainOf(s), s: 'fw', fx: s.fx }, `${pre}${was} Which word is wrong? Say only the right word, or say it all again. To go back, press star.`, FW_SAY);
+  }
+  // The answer on that screen. null: a new request, done the usual way.
+  async function fixWord(s, FW, heard, k, last) {
+    if (!last || !last.t) return null;
+    if (k === '*') return render(mainOf(s));
+    if (!heard || k) return (s.fx || 0) >= 2 ? render(mainOf(s)) : fixAsk({ ...s, fx: (s.fx || 0) + 1 }, s.ff ? { ask: 'what', from: s.ff } : s.ft ? { ask: 'which', to: s.ft } : { ask: 'any' }, last, k ? 'That key is not an option. ' : 'I did not hear you. ');
+    const said = FW.read(heard);
+    const whole = FW.norm(heard).split(' ').length;
+    if (s.ft) { const r = FW.put(last.t, said && said.from ? said.from : heard, s.ft, { kind: wordKind }); if (r) return fixedGo(s, r, last); }
+    if (s.ff && said && said.to && said.to.split(' ').length <= 4 && whole <= 8) { const r = FW.put(last.t, s.ff, said.to, { kind: wordKind }); if (r) return fixedGo(s, r, last); }
+    const r = FW.fix(last.t, heard, { bare: true, kind: wordKind, told: !s.ft && !s.ff });
+    if (r && r.text) return fixedGo(s, r, last);
+    if (whole >= 4 || (s.fx || 0) >= 2) return null;
+    if (r && r.ask) return fixAsk({ ...s, fx: (s.fx || 0) + 1 }, r, last);
+    return !s.ft && said && said.to ? fixAsk({ ...s, fx: (s.fx || 0) + 1 }, { ask: 'which', to: said.to }, last) : null;
   }
   async function prepWait(s) {
     const r = deps.store && /^[0-9a-f]{16}$/.test(String(s.pk || '')) ? await deps.store.get(PREP_KEY(s.pk)).catch(() => null) : null;
@@ -348,6 +396,7 @@ function createIvr(deps) {
   async function handleIn(req) {
     started = Date.now();
     saidHead = '';
+    curConf = Number(req.Confidence) || 0;
     heardNote = ''; preNote = ''; shortRetry = false; listenNext = false; noSpeechNow = false;
     spokeNow = !String(req.Digits ?? '').trim() && !!String(req.SpeechResult || '').trim();
     dialNote = req.t ? DIAL_NOTE[String(req.DialCallStatus || '')] || '' : '';
@@ -470,7 +519,7 @@ function createIvr(deps) {
       return readPart({ ...st, n: 0, k: (st.k || 0) + 1 });
     }
     // The shopping assistant coming back after "one moment" (no key expected).
-    if ((st.s === 'shw' || st.s === 'shbw' || st.s === 'shpl') && shopPhone) return shopPhone.key({ ...st, n: 0 }, '', '', ctx);
+    if ((st.s === 'shw' || st.s === 'shbw' || st.s === 'shpl' || st.s === 'shpq') && shopPhone) return shopPhone.key({ ...st, n: 0 }, '', '', ctx);
     // Website chat: quiet time is waiting for the agent, not silence.
     if ((st.s === 'wcs' || st.s === 'wcw') && !digits && !speech) return chatWait({ ...st, n: 0 });
     // Silence handling for every authenticated menu.
@@ -557,6 +606,51 @@ function createIvr(deps) {
       if (hello) { log('say', { do: 'greeting' }); return menu({ ...s, fs: 1 }, `${hello} How may I help you?`, START_OPTS()); }
       const g = require('./pipeline').command(speech);
       if (g && !(g === 'goodbye' && !require('./pipeline').strongBye(speech) && /^sh/.test(s.s || ''))) { log('global', { w: g }); speech = require('./pipeline').SAY[g]; }
+    }
+    // One word to fix (owner, Jan 1, src/fixword.js): after "how much are
+    // members", he says "pampers", "no, pampers" or "not members, pampers".
+    if (s.auth && deps.store && !(req.sp || st.sp) && (speech || s.s === 'fw') && !/^(reply|obs|mlsay|ltsay|lsay|wcs|wcw|wcsay|ewbody|pin|su|hc|hdm)$/.test(s.s || '')) {
+      const FW = require('./fixword');
+      const heard = String(req.SpeechResult || speech || '');
+      const key = 'said:' + s.c;
+      // Right after his words were said back he may press star, or just say it.
+      if (s.s === 'uq' && !digits) {
+        if (/^(?:yes|yeah|yep|right|correct|that'?s right|okay|ok|good|sure)\b/i.test(heard.trim())) return goOn({ ...s, s: s.uq || 'main', uq: undefined, go: 1 });
+        const last = await deps.store.get(key).catch(() => null);
+        if (!last || !last.t) return sayWhat(mainOf(s), 'Sorry about that. What did you want? ', true);
+        if (/^(?:no|nope|wrong|star|not that|nah)\W*$/i.test(heard.trim()) || require('./clarify').wrong(heard)) { log('say', { do: 'not-that' }); return fixAsk(s, { ask: 'any' }, last); }
+        s = { ...s, s: 'fw', uq: undefined };
+      }
+      if (s.s === 'fw') {
+        const r = await fixWord(s, FW, heard, digits, await deps.store.get(key).catch(() => null));
+        if (r) return r;
+        s = { ...mainOf(s), n: 0 };
+      } else if (!digits && speech) {
+        if (FW.maybe(heard)) {
+          const last = await deps.store.get(key).catch(() => null);
+          const onShop = /^sh/.test(s.s || '');
+          // Said alone ("pampers"), only where a request is expected, and
+          // only when it sounds like a word he just said.
+          const r = last && last.t ? FW.fix(last.t, heard, { bare: !onShop && /^(main|say|info|asksay|askans)?$/.test(s.s || ''), kind: wordKind, busy: wordBusy }) : null;
+          if (r && r.text) return fixedGo(s, r, last);
+          // A question back only where he says what he wants: another screen has
+          // words of its own ("no answer" gives the next number).
+          if (r && r.ask && (onShop || /^(main|say|info|asksay|askans)?$/.test(s.s || ''))) { log('say', { do: 'fix-ask' }); return fixAsk(s, r, last); }
+        }
+        if (!s.s || /^(main|say|info|asksay|askans|sh|shpc|shpo|shpi|shns)$/.test(s.s)) {
+          const conf = Number(req.Confidence);
+          const keep = { t: FW.norm(heard).slice(0, 300), ask: /^ask/.test(s.s || '') ? 1 : undefined, c: conf || undefined };
+          if (keep.t.split(' ').length >= 2 && !/(?:\d ?){4}/.test(keep.t)) { // (never a number: it could be a code)
+            await deps.store.set(key, keep, 300).catch(() => {});
+            // Really not sure of a whole request: said back first, and star fixes it.
+            if (conf > confirmLib.SURE && conf < 0.4 && /^(main|say)?$/.test(s.s || '') && !is911(speech) && keep.t.split(' ').length >= 3) {
+              log('heard', { tier: 'reflect' });
+              const next = { ...mainOf(s), s: 'uqgo', go: 1 };
+              return T.response(starFixes(next, `I heard: ${speech.replace(/[.?!]+$/, '')}.`), T.redirect(url(next)));
+            }
+          }
+        }
+      }
     }
     // "That's wrong" after an answer: marked in his private report, and asked
     // again. "Until what time?", "what about Lakewood?": the rest of his last
@@ -1049,6 +1143,13 @@ function createIvr(deps) {
       case 'ask': return askMenuKey(s, digits);
       case 'sr': case 'sru': case 'sro': case 'srmsg': case 'srmok': case 'srfb': case 'srtip': case 'srdm': return support.key(s, sctx, digits, speech);
       case 'hdm': return heardPick(s, digits);
+      // Star right after his words were said back: which word was wrong?
+      case 'uq': {
+        const last = deps.store ? await deps.store.get('said:' + s.c).catch(() => null) : null;
+        if (digits !== '*') return goOn({ ...s, s: s.uq || 'main', uq: undefined, go: 1 });
+        log('say', { do: 'not-that' });
+        return last && last.t ? fixAsk(s, { ask: 'any' }, last) : sayWhat(mainOf(s), 'Sorry about that. What did you want? ', true);
+      }
       case 'cbn': return callPick(s, digits);
       case 'wc': return chatHeard(s, speech, digits);
       case 'wcok': return chatOkKey(s, digits);
@@ -1195,7 +1296,7 @@ function createIvr(deps) {
     }
     return fallback ? fallback(s) : render({ ...s, s: 'main' });
   }
-  const ctx = { menu, speak, goodbye, act: (s, k) => act(s, k), back: (s) => backOne(s), shop: (s) => shopMenu(s), packages: deps.gmail ? (s) => goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.') : null, connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
+  const ctx = { menu, speak, starFixes: deps.store ? (st, t) => starFixes(st, t) : null, askAbout: deps.ask && deps.store ? (s, said) => askHeard({ ...s, s: 'asksay' }, said, '') : null, goodbye, act: (s, k) => act(s, k), back: (s) => backOne(s), shop: (s) => shopMenu(s), packages: deps.gmail ? (s) => goOn({ ...s, s: 'pkgload', go: 1 }, 'One moment, I am checking your email for packages.') : null, connect: cfg.connect ? connect : null, url, log, cfg, store: deps.store || null };
 
   // ---------- things that can only be done online ----------
   // A service that needs a card or more money on its account: say so
@@ -3876,7 +3977,7 @@ function createIvr(deps) {
   // Said in the middle of a conversation, these are done, not answered.
   const ASK_DO = /^(call|email|writemail|mailfrom|letter|car|directions|shop|list|unlist|bestprice|orders|packages|balance|money|book|chat|hangup|main|flights|outings|agent|alerts)$/;
   // Built in, so never the AI, even said as a question (owner, T2).
-  const ASK_BUILTIN = /^(zmanim|minyan|weather|markets|news|today|holiday|clock|secret|trick|dont|cant|help|operator|nearby|support|jumble)$/;
+  const ASK_BUILTIN = /^(bestprice|zmanim|minyan|weather|markets|news|today|holiday|clock|secret|trick|dont|cant|help|operator|nearby|support|jumble)$/;
   const askForget = (s) => (deps.store && deps.store.del ? deps.store.del(ASK_KEY(s)).catch(() => {}) : null);
   // ---------- contact a company without logging in (src/support.js) ----------
   const support = require('./support').createSupport({ log });
@@ -3915,11 +4016,18 @@ function createIvr(deps) {
     if (decency.badText(speech)) { log('decency', { what: 'ask' }); return askSay(s, 'I am sorry, I cannot help with that on this line. You can ask me anything else. '); }
     const ready = require('./howto').spoken(speech);
     if (ready) { log('ask', { step: 'ready' }); return menu({ ...s, s: 'askans' }, `${ready.a} To ask something else, just talk. To go back, press star.`, ASK_LISTEN); }
+    const pq = shopPhone && shopPhone.infoSaid ? await shopPhone.infoSaid({ ...s }, ctx, speech) : null;
+    if (pq) { log('ask', { step: 'product' }); return pq; }
     const prev = (await deps.store.get(ASK_KEY(s)).catch(() => null)) || {};
     await deps.store.set(ASK_KEY(s), { hist: prev.hist || [], n: prev.n || 0, q: speech.slice(0, 500) }, 600);
     log('ask', { step: 'heard' });
     // Say the question back, so the caller knows it was heard right (owner, Dec 29: it should always reflect the question).
-    return goOnWait({ ...s, s: 'askrun', go: 1 }, `${echoAsk(speech)}One moment, I am looking that up.`);
+    // Not sure of the words: star right after it fixes them (owner, Jan 1).
+    const echo = echoAsk(speech);
+    // (The words came with the request before this one.)
+    if (!curConf) { const d = await deps.store.get('said:' + s.c).catch(() => null); if (d && d.c && require('./fixword').norm(speech).includes(d.t.slice(-12))) curConf = d.c; }
+    if (echo && curConf > 0 && curConf < 0.7) return goOnWait({ ...s, s: 'askrun', go: 1 }, 'One moment, I am looking that up.', echo.trim());
+    return goOnWait({ ...s, s: 'askrun', go: 1 }, `${echo}One moment, I am looking that up.`);
   }
   // 'what time is my flight' -> 'You asked: what time is your flight. ' (short questions only).
   function echoAsk(q) {
@@ -4802,6 +4910,9 @@ function createIvr(deps) {
     // Their own calendar, to-do list, notes and saved numbers first.
     const mine = await organizer.said(m, speech);
     if (mine) return mine;
+    // "What sizes does Pampers come in", "who makes Heinz" (owner, Jan 1).
+    const pq = shopPhone && shopPhone.infoSaid ? await shopPhone.infoSaid({ ...m }, { ...ctx, speak: (st, t) => ctx.speak(st, withHeard(t)) }, speech) : null;
+    if (pq) { log('say', { do: 'product' }); return pq; }
     // "How can I ... without a smartphone?": a ready answer (src/howto.js).
     const ready = require('./howto').spoken(speech);
     if (ready) { log('say', { do: 'howto' }); return menu({ ...m, s: 'main' }, `${ready.a} Or say what you need.`, START_OPTS()); }
@@ -4885,7 +4996,7 @@ function createIvr(deps) {
       case 'mailq': return mailAnswer(m, it);
       case 'mailfind': return openList({ ...m, s: 'emenu' }, it.what === 'bills' ? MAIL_BILLS : MAIL_BANK, it.what === 'bills' ? 'Bills in your email' : 'Emails from banks');
       case 'rate': return rateSay(m, it.cur || 'ILS');
-      case 'bestprice': return it.item && shopPhone && shopPhone.priceSaid ? shopPhone.priceSaid({ ...m }, ctx, it.item) : play(m, ['3', '1', '3'], 'Best price for your shopping list.');
+      case 'bestprice': return it.item && shopPhone && shopPhone.priceSaid ? shopPhone.priceSaid({ ...m }, { ...ctx, speak: (st, t) => ctx.speak(st, withHeard(t)) }, it.item) : play(m, ['3', '1', '3'], 'Best price for your shopping list.');
       // "Where is my order": Dialjet orders and email packages, one screen.
       // "Where is my order": the orders and packages screen when there are
       // orders placed here; otherwise the packages found in the email.
@@ -5438,6 +5549,8 @@ function createIvr(deps) {
       case 'pktl': return pkgTypedSay(s);
       case 'code': return render({ ...s, s: 'main' });
       case 'say': return sayWhat(s, opt.help ? 'Help. ' : '');
+      case 'uqgo': { const d = deps.store ? await deps.store.get('said:' + s.c).catch(() => null) : null; return d && d.t ? sayHeard(mainOf(s), d.t, '') : render(mainOf(s)); }
+      case 'fw': { const d = deps.store ? await deps.store.get('said:' + s.c).catch(() => null) : null; return d && d.t ? fixAsk(s, s.ff ? { ask: 'what', from: s.ff } : s.ft ? { ask: 'which', to: s.ft } : { ask: 'any' }, d) : sayWhat(mainOf(s)); }
       case 'td': return todayMenu(s, opt.help ? 'Help. ' : '');
       case 'obc': case 'obh': case 'obd': case 'obr': case 'obx': case 'obs': case 'obk': case 'obt': case 'obf': case 'obn': case 'obl': case 'obo': case 'oby': case 'obw': case 'obp': case 'oba': case 'obg': case 'obe': case 'obi': case 'obz': case 'obj': case 'obq': return organizer.render(s, opt);
       case 'tdn': case 'tdload': return todayMenu(s);
