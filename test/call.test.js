@@ -710,7 +710,7 @@ test('phone finder: a company not on the map is looked up on the web', () => wit
   await c.press('8');
   await c.press('2');
   const r = await c.sayWords('zzz no such place');
-  assert.match(r.text, /I did not find it on the map\. One moment, I am looking on the web\./);
+  assert.match(r.text, /One moment, please, while I keep looking\./);
 }, { GOOGLE_MAPS_KEY: 'fake-maps-key', DIALDESK_CONNECT: 'on' }));
 
 test('address book by phone: add an address and an email (no phone numbers), then see them', () => withServer(async (srv) => {

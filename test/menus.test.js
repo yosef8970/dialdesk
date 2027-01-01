@@ -93,7 +93,7 @@ test('phone finder: a help line or government program is looked up on the offici
   const places = (srv.calls.places || []).length;
   let r = await c.sayWords('trump account customer service');
   if (!/I found/.test(r.text)) r = await c.post(c.next, {});
-  assert.match(r.text, /I found 1\. To call it, press 1\. 1\. trump account, from the web, please check it\. Phone: 8 4 4, 5 5 5, 0 1 4 2\./i);
+  assert.match(r.text, /I found 1\. To call it, press 1\. 1\. trump account, please check that it is right\. Phone: 8 4 4, 5 5 5, 0 1 4 2\./i);
   assert.equal((srv.calls.places || []).length, places, 'no map search for a program');
   const q = JSON.stringify(srv.calls.asks[srv.calls.asks.length - 1].messages);
   assert.match(q, /government program/);

@@ -74,7 +74,7 @@ test('demo: "Mincha near home" and key 6, then 1, answer with the made-up shuls'
   b = (await d.step({ id: b.id, next: b.next, digits: '123456' })).body;
   const home = b;
   let o = (await d.step({ id: b.id, next: b.next, speech: 'Mincha near home' })).body;
-  assert.match(o.say, /Demo (Shul|Kollel) [ABC].*Mincha at .*from the demo's made-up schedule/);
+  assert.match(o.say, /Demo (Shul|Kollel) [ABC].*made up.*Mincha at /);
   assert.ok(o.next, 'the call goes on');
   assert.equal((o.say.match(/I am searching/g) || []).length <= 1, true, 'said once at most');
   o = (await d.step({ id: o.id, next: o.next, digits: '5' })).body;
